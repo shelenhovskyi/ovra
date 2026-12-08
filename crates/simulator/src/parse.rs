@@ -114,3 +114,9 @@ pub(crate) fn password_field(json: &[u8]) -> bool {
         || says("subrole", "AXSecureTextField")
         || says("role_description", "secure text field")
 }
+
+/// `du -sk`'s first number, in bytes.
+pub(crate) fn du_bytes(out: &str) -> Option<u64> {
+    let kib: u64 = out.split_whitespace().next()?.parse().ok()?;
+    kib.checked_mul(1024)
+}

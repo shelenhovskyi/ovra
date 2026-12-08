@@ -703,6 +703,15 @@ impl Sessions {
             .collect()
     }
 
+    /// Every project with a session that has not ended.
+    pub(crate) fn active_projects(&self) -> std::collections::BTreeSet<ProjectId> {
+        lock(&self.list)
+            .iter()
+            .filter(|s| !s.info.status.is_ended())
+            .map(|s| s.info.project.clone())
+            .collect()
+    }
+
     /// Whether any session has not ended.
     pub(crate) fn not_ended_any(&self) -> bool {
         lock(&self.list).iter().any(|s| !s.info.status.is_ended())
@@ -1944,6 +1953,10 @@ impl AgentHost {
                 .unwrap_or_default();
             verdict = BeforeTool::Contain(grants);
         }
+        if let Some(why) = self.take_places(id, tool, &verdict).await {
+            self.audit_tool(tool, false, DecidedBy::Role).await;
+            return BeforeTool::Deny(why);
+        }
         if let Some(id) = id {
             self.sessions
                 .direct
@@ -1951,6 +1964,32 @@ impl AgentHost {
                 .await;
         }
         verdict
+    }
+
+    /// A build or a simulator boot takes a place on this computer
+    /// (`docs/specs/computer-limits.md`); the words that turn the call
+    /// back while it waits.
+    async fn take_places(
+        &self,
+        id: Option<&str>,
+        tool: &ToolRequest,
+        verdict: &BeforeTool,
+    ) -> Option<String> {
+        // A long run (no call id) has no end Ovra hears of per call: it is
+        // not counted, rather than holding a place for the session.
+        let id = id?;
+        let command = tool.call.command.as_deref()?;
+        if matches!(verdict, BeforeTool::Deny(_)) {
+            return None;
+        }
+        let core = self.sessions.core()?;
+        let project = self
+            .sessions
+            .find(&self.session, |s| s.info().project)
+            .ok()?;
+        crate::places::take(&core, &self.session, &project, Some(id), command)
+            .await
+            .err()
     }
 
     /// Ovra stopped a program while a tool call ran: the words for the
@@ -2006,6 +2045,9 @@ impl AgentHost {
         }
         if let AgentMessage::ToolResult { tool_use_id, .. } = &message {
             self.sessions.direct.tool_ended(&self.session, tool_use_id);
+            if let Some(core) = self.sessions.core() {
+                crate::places::call_ended(&core, &self.session, Some(tool_use_id));
+            }
         }
         if message == AgentMessage::Interrupted {
             // What the agent was writing when the person stopped it stays in view.
@@ -2144,6 +2186,18 @@ impl AgentHost {
         if changed && ended {
             let dropped = self.sessions.permissions.drop_session(&self.session);
             self.resolved(dropped, Decision::Deny);
+        }
+        if changed
+            && (ended || idle)
+            && let Some(core) = self.sessions.core()
+        {
+            // A turn's calls are over: their build and simulator places
+            // free, and an ended session waits for nothing.
+            if ended {
+                crate::places::session_ended(&core, &self.session);
+            } else {
+                crate::places::turn_ended(&core, &self.session);
+            }
         }
         if changed && idle && self.sessions.direct.turn_ended(&self.session) {
             self.sessions.record_turns(&self.session);

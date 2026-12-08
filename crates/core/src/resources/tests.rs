@@ -21,7 +21,7 @@ fn system(total_gib: u64, available_mib: u64) -> SystemLoad {
     SystemLoad {
         memory_total_bytes: total_gib * GIB,
         memory_available_bytes: available_mib << 20,
-        cpu_percent: 0,
+        ..SystemLoad::default()
     }
 }
 
@@ -296,6 +296,11 @@ async fn after_a_shortage_a_worker_waiting_only_for_a_place_does_not_slow_the_re
     let resources = Arc::new(FakeResources::default());
     resources.set_system(16 * GIB, GIB / 2, 10);
     let core = core_with(resources.clone()).await;
+    ok(
+        &core,
+        json!({"method": "agents.set_limit", "params": {"limit": 3}}),
+    )
+    .await;
     let mut rx = core.subscribe();
     ok(
         &core,
@@ -384,4 +389,50 @@ async fn an_editor_waiting_under_a_working_agent_is_stopped() {
         AgentStatus::Working,
         "the agent goes on"
     );
+}
+
+#[test]
+fn the_systems_own_word_and_growing_swap_say_memory_is_short() {
+    use super::system_short;
+    use crate::protocol::resources::MemoryLevel;
+    let with = |level: Option<MemoryLevel>, swap_used_gib: u64| SystemLoad {
+        swap_total_bytes: 20 * GIB,
+        swap_used_bytes: swap_used_gib * GIB,
+        memory_level: level,
+        ..system(24, 6000)
+    };
+    let at = Thresholds::of;
+    let quiet = VecDeque::new();
+    // macOS says warn: Light and Balanced wait, Most waits only at critical.
+    let warn = with(Some(MemoryLevel::Warn), 0);
+    assert!(system_short(&warn, &quiet, at(Computer::Balanced)));
+    assert!(!system_short(&warn, &quiet, at(Computer::Most)));
+    let critical = with(Some(MemoryLevel::Critical), 0);
+    assert!(system_short(&critical, &quiet, at(Computer::Most)));
+    assert!(!system_short(
+        &with(Some(MemoryLevel::Normal), 0),
+        &quiet,
+        at(Computer::Light)
+    ));
+    // 19 GiB of 20 in swap, but old swap the system has not needed back:
+    // not short. The same swap still growing: short.
+    let full = with(None, 19);
+    let still: VecDeque<u64> = [19 * GIB; 5].into_iter().collect();
+    assert!(!system_short(&full, &still, at(Computer::Balanced)));
+    let growing: VecDeque<u64> = [18 * GIB, 18 * GIB + GIB / 2].into_iter().collect();
+    assert!(system_short(&full, &growing, at(Computer::Balanced)));
+    // Growing swap under the level's share is fine.
+    let some: VecDeque<u64> = [GIB, 2 * GIB].into_iter().collect();
+    assert!(!system_short(&with(None, 3), &some, at(Computer::Balanced)));
+    assert!(system_short(
+        &with(None, 6),
+        &[5 * GIB].into_iter().collect(),
+        at(Computer::Light)
+    ));
+    // No swap at all says nothing.
+    assert!(!system_short(
+        &system(24, 6000),
+        &growing,
+        at(Computer::Light)
+    ));
 }

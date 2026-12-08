@@ -132,6 +132,20 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
         default_account: Some("account-1".into()),
         project_accounts: [(a.id.clone(), "account-1".into())].into(),
         max_working: Some(5),
+        builds_at_once: Some(3),
+        devices_at_once: Some(1),
+        memory_guard_off: true,
+        idle_device_off_min: Some(0),
+        sim_auto_clean: true,
+        sim_pool: vec![ovra_core::protocol::agents::PooledSim {
+            device: ovra_core::protocol::simulator::DeviceId::parse(
+                "A1B2C3D4-0000-4000-8000-000000000001",
+            )
+            .expect("a UUID"),
+            project: a.id.clone(),
+            used_ms: 7,
+            made: true,
+        }],
         research_limit: Some(4),
         schedules_enabled: true,
         terminal: true,

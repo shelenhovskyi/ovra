@@ -27,7 +27,16 @@ export type SystemLoad = {
   memory_available_bytes: number;
   /** How busy all cores are together, 0 to 100. */
   cpu_percent: number;
+  swap_total_bytes: number;
+  swap_used_bytes: number;
+  /** The system's own word on memory (macOS); absent where it has none. */
+  memory_level?: MemoryLevel;
+  /** Resident memory of every running simulator and emulator. */
+  simulators_bytes: number;
 };
+
+/** How hard the system finds it to give programs memory. */
+export type MemoryLevel = "normal" | "warn" | "critical";
 
 /** Why queued workers wait although a place may be free. */
 export type Pressure = "low_memory" | "busy_cpu";

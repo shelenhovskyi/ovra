@@ -1,5 +1,6 @@
-//! One cap for the whole project (CLAUDE.md, ADR 0006 rules): at most
-//! [`limit`] agents work at once, whichever task they belong to. A
+//! One cap for the whole app (CLAUDE.md, ADR 0006 rules,
+//! `docs/specs/computer-limits.md`): at most [`limit`] agents work at once,
+//! whichever project and task they belong to. A
 //! worker or a person's start beyond it waits `queued` and starts when a
 //! place frees, oldest first (`docs/specs/review-check.md`). Both are
 //! checked and their place taken under the one lock, so starts at the same
@@ -17,8 +18,8 @@ use crate::protocol::{ErrorCode, ProtocolError};
 use crate::resources;
 use crate::services::{Machine, ToolRole};
 
-/// Agents that may work at once in one project at each Computer level
-/// (`docs/specs/coordinator-setup.md` §5), unless the person chose another
+/// Agents that may work at once in all projects together at each Computer
+/// level (`docs/specs/computer-limits.md`), unless the person chose another
 /// number, from [`MIN_LIMIT`] to [`MAX_LIMIT`]: Light two; Balanced as
 /// many as the computer fits with two cores and 4 GiB each, at least
 /// three; Most of it one core and 2 GiB each, at least six. A computer
@@ -50,7 +51,7 @@ pub(crate) const MIN_LIMIT: u32 = 1;
 /// reads them.
 pub(crate) const MAX_LIMIT: u32 = 8;
 
-/// How many agents may work at once in one project now.
+/// How many agents may work at once in all projects together now.
 pub(crate) fn limit(core: &Core) -> usize {
     let state = core.orchestration_state();
     if let Some(limit) = state.lock().limit {
@@ -79,6 +80,14 @@ pub(crate) fn view(core: &Core) -> AgentLimit {
         min: MIN_LIMIT,
         max: MAX_LIMIT,
     }
+}
+
+/// Whether new work waits while memory is short ("Wait when memory is
+/// short", on by default).
+pub(crate) fn memory_guard(core: &Core) -> bool {
+    core.project_store()
+        .agent_settings()
+        .map_or(true, |s| !s.memory_guard_off)
 }
 
 /// The Computer level now; an unreadable setting is the default.
@@ -264,13 +273,31 @@ fn waiting(core: &Core, project: &ProjectId) -> Vec<crate::protocol::agents::Ses
         .collect()
 }
 
-/// Agents of `project` that work, and workers that wait for a place.
+/// Agents of every project that work, and workers of `project` that wait
+/// for a place: the cap is one for the whole app.
 /// Coordinators do not count: they only plan and wait for their workers,
 /// and counting them would let three tasks block each other's workers for
 /// good. A worker that asked for review and waits idle for the person does
 /// no work either, nor does a person's own session that waits idle for
 /// their reply; a message wakes either again, even at the cap.
 pub(super) fn count(core: &Core, state: &State, project: &ProjectId) -> (usize, usize) {
+    let mut projects = core.sessions().active_projects();
+    projects.extend(state.reserved.keys().cloned());
+    projects.extend(state.tasks.iter().map(|t| t.project.clone()));
+    projects.insert(project.clone());
+    let (mut working, mut queued) = (0, 0);
+    for each in &projects {
+        let (work, wait) = count_one(core, state, each);
+        working += work;
+        if each == project {
+            queued = wait;
+        }
+    }
+    (working, queued)
+}
+
+/// [`count`] for one project alone.
+fn count_one(core: &Core, state: &State, project: &ProjectId) -> (usize, usize) {
     let asked = tasks::asked_for_review(&state.reviews);
     let (mut working, mut queued) = (0, 0);
     for (id, status, role, mode) in core.sessions().active(project) {
@@ -379,6 +406,14 @@ pub(crate) fn start_queued(core: &Core, project: &ProjectId) {
     // Work a restart cut off was there first.
     super::restart::go_on_waiting(core, project);
     start(core, project, usize::MAX);
+    // The cap is one for the whole app: a place that freed here, or one
+    // left over, goes to the other projects next.
+    for other in core.sessions().active_projects() {
+        if &other != project {
+            super::restart::go_on_waiting(core, &other);
+            start(core, &other, usize::MAX);
+        }
+    }
 }
 
 /// Starts the oldest queued worker of `project` if there is room: after a

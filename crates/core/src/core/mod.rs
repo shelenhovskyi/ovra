@@ -308,6 +308,7 @@ impl CoreBuilder {
                 ext: crate::ext::handle::State::new(self.extensions, netproxy),
                 simulators: self.simulators,
                 simulator: crate::simulator::State::default(),
+                places: crate::places::Places::default(),
                 databases: self.databases,
                 db: crate::db::State::default(),
                 code: self.code,
@@ -389,6 +390,7 @@ struct Inner {
     ext: crate::ext::handle::State,
     simulators: Arc<dyn Simulators>,
     simulator: crate::simulator::State,
+    places: crate::places::Places,
     databases: Arc<dyn Databases>,
     db: crate::db::State,
     code: Arc<dyn crate::services::CodeRunner>,
@@ -657,6 +659,7 @@ impl Core {
             Request::Browser(r) => Box::pin(crate::browser::handle(self, r)).await,
             Request::Pr(r) => Box::pin(crate::pr::handle(self, r)).await,
             Request::Power(r) => crate::power::handle(self, r),
+            Request::Computer(r) => Box::pin(crate::computer::handle(self, r)).await,
             Request::Team(r) => Box::pin(crate::team::handle(self, r)).await,
             Request::Context(r) => Box::pin(crate::context::handle(self, r)).await,
             Request::Remote(r) => crate::remote::handle(self, r),
@@ -943,6 +946,10 @@ impl Core {
 
     pub(crate) fn db_state(&self) -> &crate::db::State {
         &self.inner.db
+    }
+
+    pub(crate) fn places(&self) -> &crate::places::Places {
+        &self.inner.places
     }
 
     pub(crate) fn simulator_state(&self) -> &crate::simulator::State {

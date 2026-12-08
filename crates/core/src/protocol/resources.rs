@@ -38,6 +38,28 @@ pub struct SystemLoad {
     pub memory_available_bytes: u64,
     /// How busy all cores are together, 0 to 100.
     pub cpu_percent: u32,
+    /// Swap space, and how much of it is in use.
+    #[serde(default)]
+    pub swap_total_bytes: u64,
+    #[serde(default)]
+    pub swap_used_bytes: u64,
+    /// The system's own word on memory (macOS); `None` where it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_level: Option<MemoryLevel>,
+    /// Resident memory of every running simulator and emulator, whoever
+    /// started it (`docs/specs/computer-limits.md`).
+    #[serde(default)]
+    pub simulators_bytes: u64,
+}
+
+/// How hard the system finds it to give programs memory, in its own words
+/// (macOS `kern.memorystatus_vm_pressure_level`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryLevel {
+    Normal,
+    Warn,
+    Critical,
 }
 
 /// Why queued workers wait although a place may be free.

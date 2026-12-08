@@ -47,6 +47,10 @@ pub(crate) fn shutdown(device: &DeviceId) -> Vec<String> {
     strings(&["simctl", "shutdown", device.as_str()])
 }
 
+pub(crate) fn erase(device: &DeviceId) -> Vec<String> {
+    strings(&["simctl", "erase", device.as_str()])
+}
+
 /// simctl writes the screenshot to a file: `-` is no stdout to it but a
 /// file named `-`, which fails in a launched app's read-only `/`.
 pub(crate) fn screenshot(device: &DeviceId, to: &Path) -> Vec<String> {

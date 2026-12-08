@@ -13,6 +13,7 @@ import type { AuditLogEvent, AuditRequest, AuditResponse } from "./audit";
 import type { BoardEvent, BoardRequest, BoardResponse, BoardResponseFor } from "./board";
 import type { BrowserEvent, BrowserRequest, BrowserResponse, BrowserResponseFor } from "./browser";
 import type { CatalogRequest, CatalogResponse } from "./catalog";
+import type { ComputerEvent, ComputerRequest, ComputerResponse, ComputerResponseFor } from "./computer";
 import type { ContextRequest, ContextResponse, ContextResponseFor } from "./context";
 import type { CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, CoordinatorResponseFor } from "./coordinator";
 import type { DbEvent, DbRequest, DbResponse, DbResponseFor } from "./db";
@@ -55,6 +56,7 @@ export type * from "./audit";
 export type * from "./board";
 export type * from "./browser";
 export type * from "./catalog";
+export type * from "./computer";
 export type * from "./context";
 export type * from "./coordinator";
 export type * from "./db";
@@ -140,7 +142,8 @@ export type Request =
   | TunnelsRequest
   | ProfilesRequest
   | DesktopRequest
-  | DebugRequest;
+  | DebugRequest
+  | ComputerRequest;
 
 export type Response =
   | InfoResponse
@@ -182,6 +185,7 @@ export type Response =
   | ProfilesResponse
   | DesktopResponse
   | DebugResponse
+  | ComputerResponse
   | { type: "ok" };
 
 export type CoreEvent =
@@ -216,7 +220,8 @@ export type CoreEvent =
   | TunnelsEvent
   | ProfilesEvent
   | DesktopEvent
-  | DebugEvent;
+  | DebugEvent
+  | ComputerEvent;
 
 export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "internal";
 
@@ -500,4 +505,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                                 ? NetResponse
                                                                 : R extends DebugRequest
                                                                   ? DebugResponseFor<R["method"]>
-                                                                  : never;
+                                                                  : R extends ComputerRequest
+                                                                    ? ComputerResponseFor<R["method"]>
+                                                                    : never;

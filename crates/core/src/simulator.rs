@@ -66,6 +66,10 @@ pub(crate) struct State {
     following: Mutex<follow::Followed>,
     /// Counts streams started, to tell them apart.
     streams: std::sync::atomic::AtomicU64,
+    /// When each simulator was last used, by an agent or the tab.
+    last_used: Mutex<HashMap<DeviceId, tokio::time::Instant>>,
+    /// Simulators agents started that are looked at for idleness.
+    watched: Mutex<HashSet<DeviceId>>,
     /// Who used each running simulator (a project's tab, with no session,
     /// or its session), the latest last: the tab shows the open task's.
     uses: Mutex<Vec<Used>>,
@@ -85,6 +89,16 @@ struct Used {
 impl State {
     fn shared(&self) -> MutexGuard<'_, HashMap<DeviceId, ProjectId>> {
         self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn last_used(&self) -> MutexGuard<'_, HashMap<DeviceId, tokio::time::Instant>> {
+        self.last_used
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn watched(&self) -> MutexGuard<'_, HashSet<DeviceId>> {
+        self.watched.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The lock of acts on `device`.
@@ -287,10 +301,13 @@ pub(crate) async fn handle(
             core.simulator_state().agents_booted().remove(&device);
             Ok(Response::Ok(OkResponse::Ok))
         }
-        SimulatorRequest::Frame { device, after } => service
-            .frame(&device, after)
-            .await
-            .map(|frame| Response::Simulator(SimulatorResponse::Frame(frame))),
+        SimulatorRequest::Frame { device, after } => {
+            idle::touch(core, &device);
+            service
+                .frame(&device, after)
+                .await
+                .map(|frame| Response::Simulator(SimulatorResponse::Frame(frame)))
+        }
         SimulatorRequest::Window { device } => {
             service.window(&device).await?;
             Ok(Response::Ok(OkResponse::Ok))
@@ -475,13 +492,26 @@ impl Core {
             drop(one);
             return self.ask_to_use(caller, listed).await;
         }
-        self.simulators().boot(device).await?;
-        state.share(device, Some(&caller.project));
-        self.follow_device(device, &caller.project, Some(&caller.session));
-        state
-            .agents_booted()
-            .insert(device.clone(), caller.project.clone());
-        Ok(())
+        // A simulator place, as a boot from the shell takes
+        // (`docs/specs/computer-limits.md`).
+        let call = format!("simulator_boot {}", device.as_str());
+        crate::places::take(
+            self,
+            &caller.session,
+            &caller.project,
+            Some(&call),
+            "xcrun simctl boot",
+        )
+        .await
+        .map_err(|why| ProtocolError::new(ErrorCode::Conflict, why))?;
+        let booted = self.simulators().boot(device).await;
+        if booted.is_ok() {
+            state.share(device, Some(&caller.project));
+            self.follow_device(device, &caller.project, Some(&caller.session));
+            idle::agent_booted(self, device, &caller.project);
+        }
+        crate::places::call_ended(self, &caller.session, Some(&call));
+        booted
     }
 
     /// `simulator_shutdown`: stops a simulator the project's agents booted;
@@ -514,6 +544,7 @@ impl Core {
         self.unfollow_device(device);
         state.share(device, None);
         state.agents_booted().remove(device);
+        idle::stopped(self, device);
         Ok(())
     }
 
@@ -827,7 +858,9 @@ impl Core {
                 ),
             ));
         }
-        self.ask_to_use(caller, listed).await
+        self.ask_to_use(caller, listed).await?;
+        idle::touch(self, device);
+        Ok(())
     }
 
     /// A running simulator not the caller's project's: asks the person once
@@ -1001,6 +1034,11 @@ async fn agent_may(
 }
 
 mod follow;
+pub(crate) mod idle;
+pub(crate) mod pool;
+pub(crate) use idle::{agents_devices, idle_off, shell_booted};
+pub(crate) use pool::{check as pool_check, clean as pool_clean};
+pub(crate) use pool::{made, refuse_change};
 pub(crate) mod look;
 mod profile;
 mod saved;

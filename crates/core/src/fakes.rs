@@ -2458,11 +2458,26 @@ impl FakeResources {
     /// A machine with `total` bytes of memory, `available` of them free,
     /// and its CPU `cpu_percent` busy.
     pub fn set_system(&self, total: u64, available: u64, cpu_percent: u32) {
-        *lock(&self.system) = crate::protocol::resources::SystemLoad {
-            memory_total_bytes: total,
-            memory_available_bytes: available,
-            cpu_percent,
-        };
+        let mut system = lock(&self.system);
+        system.memory_total_bytes = total;
+        system.memory_available_bytes = available;
+        system.cpu_percent = cpu_percent;
+    }
+
+    /// Swap of `swap_total` bytes with `swap_used` in use, the system's own
+    /// memory word, and `simulators` bytes taken by simulators.
+    pub fn set_memory(
+        &self,
+        swap_total: u64,
+        swap_used: u64,
+        level: Option<crate::protocol::resources::MemoryLevel>,
+        simulators: u64,
+    ) {
+        let mut system = lock(&self.system);
+        system.swap_total_bytes = swap_total;
+        system.swap_used_bytes = swap_used;
+        system.memory_level = level;
+        system.simulators_bytes = simulators;
     }
 
     /// The tree rooted at `pid` takes `usage`.

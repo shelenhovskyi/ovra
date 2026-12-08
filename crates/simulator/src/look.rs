@@ -382,6 +382,13 @@ fn privacy(service: SimPrivacyService) -> &'static str {
     }
 }
 
+/// A simulator's own data folder: apps, their data and sign-ins.
+pub(crate) fn device_data(home: &Path, device: &DeviceId) -> std::path::PathBuf {
+    home.join("Library/Developer/CoreSimulator/Devices")
+        .join(device.as_str())
+        .join("data")
+}
+
 /// The person's crash reports folder.
 pub(crate) fn reports_dir(home: &Path) -> std::path::PathBuf {
     home.join("Library/Logs/DiagnosticReports")

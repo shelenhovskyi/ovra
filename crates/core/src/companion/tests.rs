@@ -164,6 +164,10 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "ext.set", "params": {"id": "acme.x", "on": true}}),
         json!({"method": "ext.set_unsandboxed", "params": {"id": "acme.x", "on": true}}),
         json!({"method": "ext.remove", "params": {"id": "acme.x"}}),
+        // The computer's limits and its simulators are the computer's.
+        json!({"method": "computer.set", "params": {"devices": 3}}),
+        json!({"method": "computer.clean_device", "params": {"device": "A1B2C3D4-0000-4000-8000-000000000001"}}),
+        json!({"method": "computer.idle_devices_off"}),
     ];
     for value in refused {
         assert!(

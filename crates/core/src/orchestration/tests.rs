@@ -119,6 +119,12 @@ async fn fx_built(
     }
 }
 
+/// The person's "Agents at once", for all projects together.
+async fn set_limit(core: &Core, limit: u32) {
+    let set = json!({"method": "agents.set_limit", "params": {"limit": limit}});
+    ok(core, set).await;
+}
+
 /// The person's "Keep changes: Automatically" (`docs/specs/auto-keep.md`).
 async fn set_auto_keep(core: &Core, on: bool) {
     ok(
@@ -3391,6 +3397,42 @@ async fn a_persons_idle_session_holds_no_place_and_takes_replies_at_the_cap() {
     let reply = json!({"method": "agents.send", "params": {
         "session": direct.id.0, "text": "and the other typo"}});
     ok(&f.core, reply).await;
+}
+
+/// The cap is one for every project together
+/// (`docs/specs/computer-limits.md`): a start in another project waits,
+/// and starts when a place frees here.
+#[tokio::test]
+async fn the_agent_cap_is_shared_by_every_project() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    set_limit(&f.core, 1).await;
+    let other = crate::test_path!("/work/other");
+    ok(
+        &f.core,
+        json!({"method": "projects.add", "params": {"root": other}}),
+    )
+    .await;
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "one", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
+    ok(
+        &f.core,
+        json!({"method": "agents.start", "params": {
+        "project": "p2", "agent": "claude", "mode": "direct", "prompt": "fix it"}}),
+    )
+    .await;
+    assert_eq!(
+        status(&f.core, &SessionId("s3".into())),
+        AgentStatus::Queued
+    );
+
+    // The worker in p1 is done: its place goes to p2.
+    let me = caller(&worker.session.0, ToolRole::Worker);
+    assert!(f.core.request_review(&me, None, "done").await.is_ok());
+    until(&mut rx, "s3", AgentStatus::Idle).await;
 }
 
 #[tokio::test]

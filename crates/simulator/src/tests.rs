@@ -1516,3 +1516,20 @@ async fn a_stream_tells_whether_the_screen_changed_since() {
     assert!(seen.changed(std::time::Duration::from_secs(2)).await);
     streams.forget(&id());
 }
+
+#[test]
+fn a_simulators_size_is_read_from_du() {
+    assert_eq!(
+        crate::parse::du_bytes("2048\t/Users/a/x/data\n"),
+        Some(2 << 20)
+    );
+    assert_eq!(crate::parse::du_bytes("du: no such file"), None);
+    let device = DeviceId::parse("A1B2C3D4-0000-4000-8000-000000000001")
+        .unwrap_or_else(|_| unreachable!("a UUID"));
+    assert_eq!(
+        crate::look::device_data(std::path::Path::new("/Users/a"), &device),
+        std::path::Path::new(
+            "/Users/a/Library/Developer/CoreSimulator/Devices/A1B2C3D4-0000-4000-8000-000000000001/data"
+        )
+    );
+}

@@ -44,6 +44,10 @@ const XCRUN: &str = "/usr/bin/xcrun";
 const XCODE_SELECT: &str = "/usr/bin/xcode-select";
 /// Opens applications on a Mac.
 const OPEN: &str = "/usr/bin/open";
+/// Measures a simulator's data folder.
+const DU: &str = "/usr/bin/du";
+/// Measuring a large simulator can take a while.
+const DU_TIMEOUT: Duration = Duration::from_secs(60);
 /// Booting can take a while on a cold Mac.
 const BOOT_TIMEOUT: Duration = Duration::from_secs(120);
 /// Everything else is quick: a hung screenshot must not stall the tab.
@@ -306,6 +310,21 @@ impl XcodeSimulators {
         Ok(size)
     }
 
+    /// Ends what this Ovra runs for `device`: AXe's serves and video
+    /// stream, the warm lane, held touches.
+    fn forget(&self, device: &DeviceId) {
+        self.lock().remove(device);
+        self.serves.forget(device);
+        self.streams.forget(device);
+        self.warm.forget(device);
+        self.touches.forget(device);
+        self.hid.forget(device);
+        self.began
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(device);
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<DeviceId, (f64, f64)>> {
         self.points.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -323,6 +342,12 @@ impl Simulators for XcodeSimulators {
                 return Ok(SimFound::default());
             };
             let devices = parse::devices(&out);
+            // A simulator stopped elsewhere (Device Hub, a shell) leaves
+            // its AXe helpers holding memory: they end with it
+            // (`docs/specs/computer-limits.md`).
+            for device in devices.iter().filter(|d| !d.booted) {
+                self.forget(&device.id);
+            }
             Ok(SimFound {
                 available: true,
                 touch: self.working_axe().await.is_some(),
@@ -345,16 +370,7 @@ impl Simulators for XcodeSimulators {
 
     fn shutdown<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
-            self.lock().remove(device);
-            self.serves.forget(device);
-            self.streams.forget(device);
-            self.warm.forget(device);
-            self.touches.forget(device);
-            self.hid.forget(device);
-            self.began
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(device);
+            self.forget(device);
             match self.simctl(args::shutdown(device)).await {
                 // simctl refuses a simulator that is not running: it is down.
                 Err(e) if e.message.contains("current state: Shutdown") => Ok(()),
@@ -590,6 +606,30 @@ impl Simulators for XcodeSimulators {
                 lines: lines.iter().filter_map(|l| look::log_line(l)).collect(),
                 dropped: u32::try_from(dropped).unwrap_or(u32::MAX),
             })
+        })
+    }
+
+    fn data_bytes<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<Option<u64>>> {
+        Box::pin(async move {
+            let Some(home) = std::env::var_os("HOME") else {
+                return Ok(None);
+            };
+            let dir = look::device_data(Path::new(&home), device);
+            if !cfg!(target_os = "macos") || !dir.is_dir() {
+                return Ok(None);
+            }
+            let args = vec!["-sk".to_owned(), dir.to_string_lossy().into_owned()];
+            let Ok(out) = run(Path::new(DU), args, DU_TIMEOUT).await else {
+                return Ok(None);
+            };
+            Ok(parse::du_bytes(&String::from_utf8_lossy(&out)))
+        })
+    }
+
+    fn erase<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            self.forget(device);
+            self.simctl(args::erase(device)).await.map(drop)
         })
     }
 

@@ -85,6 +85,7 @@ write `<` in files and commands.
   test values too; never ask the person to. Before you ask the person to
   act on a device or a page, check with a screenshot that it shows what
   your ask expects, and set it up yourself if it does not.
+- Reuse the project's simulators; never delete one.
 - If something blocks you, say what and stop; the coordinator reads your
   output and can send you a message.
 - The coordinator that started you leads the task: when your turn ends,

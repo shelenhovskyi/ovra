@@ -88,8 +88,9 @@ pub(crate) use saved::restore;
 pub use settle::Settle;
 pub(crate) use settle::{Written, person_wrote};
 pub(crate) use slots::{
-    Reservation, capacity, computer, research_view as research_limit, reserve, reserve_research,
-    set_computer, set_limit, set_research_limit, start_next_queued, start_queued, view as limit,
+    Reservation, capacity, computer, memory_guard, research_view as research_limit, reserve,
+    reserve_research, set_computer, set_limit, set_research_limit, start_next_queued, start_queued,
+    view as limit,
 };
 pub(crate) use step::turn_started;
 pub(crate) use tasks::unless_cleaned;

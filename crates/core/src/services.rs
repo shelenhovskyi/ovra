@@ -379,6 +379,22 @@ pub trait Simulators: Send + Sync + Debug {
     fn boot<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>>;
     /// Shuts the simulator down; one not running is fine.
     fn shutdown<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>>;
+    /// What the simulator's own data takes on disk; `None` where unknown.
+    fn data_bytes<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<Option<u64>>> {
+        let _ = device;
+        Box::pin(async { Ok(None) })
+    }
+    /// Erases the simulator, which must not run: apps, data and sign-ins
+    /// go, as on a new one.
+    fn erase<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
+        let _ = device;
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "simulators cannot be erased here",
+            ))
+        })
+    }
     /// The running simulator's screen as a PNG.
     fn screen<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimScreen>>;
     /// The Simulator tab's next frame (`simulator.frame`): one newer than

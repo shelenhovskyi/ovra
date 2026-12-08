@@ -2422,6 +2422,7 @@ mod grants;
 mod long_runs;
 mod no_fable;
 mod pictures;
+mod places;
 mod plan_queue;
 mod plan_wait;
 mod reactions;

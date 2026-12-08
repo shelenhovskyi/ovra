@@ -12,8 +12,11 @@ use crate::Core;
 use crate::agents::Running as RunningSession;
 use crate::core::WeakCore;
 use crate::protocol::agents::SessionMode;
+use crate::protocol::computer::{ComputerEvent, Load, MemoryUse};
 use crate::protocol::projects::ProjectId;
-use crate::protocol::resources::{Pressure, ResourcesEvent, SessionResources, SystemLoad, Usage};
+use crate::protocol::resources::{
+    MemoryLevel, Pressure, ResourcesEvent, SessionResources, SystemLoad, Usage,
+};
 use crate::protocol::team::Computer;
 use crate::services::{Machine, ResourceMonitor};
 
@@ -44,6 +47,8 @@ struct State {
     running: bool,
     /// The machine's CPU share of the last samples, oldest first.
     cpu: VecDeque<u32>,
+    /// Swap in use at the last samples, oldest first.
+    swap: VecDeque<u64>,
     pressure: Option<Pressure>,
     /// A pressure ended and queued workers start one per sample until none
     /// waits for anything but a place, so they do not all start at once and
@@ -53,6 +58,10 @@ struct State {
     sampled: BTreeSet<ProjectId>,
     /// Prompt programs that sit idle under working agents.
     idle: prompting::Idle,
+    /// The top bar's load word.
+    word: crate::computer::load::Word,
+    /// The load last told, to say only changes.
+    load: Load,
 }
 
 impl Resources {
@@ -81,6 +90,55 @@ pub(crate) fn machine(core: &Core) -> Option<Machine> {
 pub(crate) fn holds_back(core: &Core) -> bool {
     let state = lock(&core.resources().state);
     state.pressure.is_some() || state.ramp
+}
+
+/// Whether memory is short now (`docs/specs/computer-limits.md`): new
+/// builds and boots wait.
+pub(crate) fn memory_short(core: &Core) -> bool {
+    lock(&core.resources().state).pressure == Some(Pressure::LowMemory)
+}
+
+/// The computer's load as the top bar shows it.
+pub(crate) fn load(core: &Core) -> Load {
+    let mut load = lock(&core.resources().state).load.clone();
+    let (waits, _) = crate::places::waits(core);
+    load.waits = waits;
+    load.waiting_agents = waiting_agents(core);
+    load
+}
+
+fn waiting_agents(core: &Core) -> u32 {
+    let n = core
+        .sessions()
+        .not_ended()
+        .into_iter()
+        .filter(|s| s.queued)
+        .count();
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// What waits changed: the load is told again, and the word may show
+/// "N wait" later.
+pub(crate) fn waits_changed(core: &Core) {
+    // Read before the lock: places' own lock takes no other.
+    let (waits, oldest) = crate::places::waits(core);
+    let waiting = waiting_agents(core);
+    let load = {
+        let mut state = lock(&core.resources().state);
+        let now = tokio::time::Instant::now();
+        let pressure = state.pressure;
+        state.word.see(pressure, oldest.is_some(), now);
+        let mut load = state.load.clone();
+        load.waits = waits;
+        load.waiting_agents = waiting;
+        load.waiting_long = state.word.waiting_long(now);
+        if load == state.load {
+            return;
+        }
+        state.load = load.clone();
+        load
+    };
+    core.emit(ComputerEvent::Load(load));
 }
 
 /// Whether a sampling loop runs.
@@ -144,8 +202,12 @@ async fn step(core: &Core, ticked: bool) -> bool {
         let mut state = lock(&resources.state);
         let sessions = core.sessions().not_ended();
         if sessions.is_empty() {
+            let calm = state.load.state != crate::protocol::computer::LoadState::Calm;
             let gone = std::mem::take(&mut *state).sampled;
             drop(state);
+            if calm {
+                core.emit(ComputerEvent::Load(load(core)));
+            }
             // Their lines and any pressure note go with the last session.
             for project in gone {
                 emit(core, project, SystemLoad::default(), None, Vec::new());
@@ -182,6 +244,7 @@ async fn step(core: &Core, ticked: bool) -> bool {
     }
     // Read once per sample: the person may change the level at any time.
     let at = Thresholds::of(crate::orchestration::computer(core));
+    let guard = crate::orchestration::memory_guard(core);
     let (pressure, ramp, gone) = {
         let mut state = lock(&resources.state);
         if ticked {
@@ -190,8 +253,22 @@ async fn step(core: &Core, ticked: bool) -> bool {
         while state.cpu.len() > CPU_WINDOW {
             state.cpu.pop_front();
         }
+        if ticked {
+            state.swap.push_back(sample.system.swap_used_bytes);
+        }
+        while state.swap.len() > CPU_WINDOW {
+            state.swap.pop_front();
+        }
         let before = state.pressure;
-        state.pressure = judge(before, &sample.system, &state.cpu, at);
+        let judged = judge(before, &sample.system, &state.cpu, at);
+        state.pressure = if !guard {
+            // The person turned the memory wait off.
+            judged.filter(|p| *p != Pressure::LowMemory)
+        } else if system_short(&sample.system, &state.swap, at) {
+            Some(Pressure::LowMemory)
+        } else {
+            judged
+        };
         if before.is_some() && state.pressure.is_none() {
             state.ramp = true;
         }
@@ -203,6 +280,13 @@ async fn step(core: &Core, ticked: bool) -> bool {
     for project in gone {
         emit(core, project, sample.system, pressure, Vec::new());
     }
+    let agents_bytes = by_project
+        .values()
+        .flatten()
+        .flat_map(|s| [s.agent, s.servers, s.browser])
+        .flatten()
+        .fold(0_u64, |sum, u| sum.saturating_add(u.memory_bytes));
+    tell_load(core, &sample.system, agents_bytes, ticked);
     for (project, list) in by_project {
         emit(core, project, sample.system, pressure, list);
     }
@@ -225,6 +309,53 @@ async fn step(core: &Core, ticked: bool) -> bool {
         }
     }
     true
+}
+
+/// Takes the sample into the load word and says the load when it changed.
+fn tell_load(core: &Core, system: &SystemLoad, agents_bytes: u64, ticked: bool) {
+    let (waits, oldest) = crate::places::waits(core);
+    let waiting_agents = waiting_agents(core);
+    let load = {
+        let mut state = lock(&core.resources().state);
+        let now = tokio::time::Instant::now();
+        if ticked {
+            let pressure = state.pressure;
+            state
+                .word
+                .see(pressure, oldest.is_some() || waiting_agents > 0, now);
+        }
+        let load = Load {
+            state: state.word.shown,
+            since_ms: state.word.since_ms,
+            waiting_agents,
+            waits,
+            waiting_long: state.word.waiting_long(now),
+            memory: MemoryUse {
+                total_bytes: system.memory_total_bytes,
+                available_bytes: system.memory_available_bytes,
+                simulators_bytes: system.simulators_bytes,
+                agents_bytes,
+                swap_total_bytes: system.swap_total_bytes,
+                swap_used_bytes: system.swap_used_bytes,
+            },
+        };
+        // Memory moves every sample: the word, what waits and how long
+        // say when to tell.
+        let same = load.state == state.load.state
+            && load.waits == state.load.waits
+            && load.waiting_agents == state.load.waiting_agents
+            && load.waiting_long == state.load.waiting_long;
+        state.load = load.clone();
+        if same && load.state == crate::protocol::computer::LoadState::Calm {
+            return;
+        }
+        load
+    };
+    core.emit(ComputerEvent::Load(load));
+    // Memory came back or a simulator stopped: waiters may go on.
+    if ticked {
+        crate::places::freed(core);
+    }
 }
 
 fn emit(
@@ -256,6 +387,11 @@ pub(crate) struct Thresholds {
     cpu_busy: u64,
     /// It ends below this mean.
     cpu_ends: u64,
+    /// The system's own word that counts as short of memory.
+    level: MemoryLevel,
+    /// Swap in use, in percent of swap total, that counts as short of
+    /// memory while it still grows.
+    swap_share: u64,
 }
 
 impl Thresholds {
@@ -265,13 +401,41 @@ impl Thresholds {
             Computer::Balanced => (10, 15, 90, 75),
             Computer::Most => (7, 10, 95, 85),
         };
+        let (level, swap_share) = match computer {
+            Computer::Light => (MemoryLevel::Warn, 25),
+            Computer::Balanced => (MemoryLevel::Warn, 50),
+            Computer::Most => (MemoryLevel::Critical, 75),
+        };
         Self {
             memory_low,
             memory_ends,
             cpu_busy,
             cpu_ends,
+            level,
+            swap_share,
         }
     }
+}
+
+/// Swap that grew by less than this over [`CPU_WINDOW`] is old swap the
+/// system has not needed back, not swapping now: macOS keeps swapped
+/// pages out long after the memory they left is free again.
+const SWAP_GROWTH: u64 = 256 << 20;
+
+/// Whether the system says memory is short although free memory may look
+/// fine (`docs/specs/computer-limits.md`): its own pressure word, or swap
+/// over the level's share that still grows. `swap` is swap in use of the
+/// last samples, oldest first.
+fn system_short(system: &SystemLoad, swap: &VecDeque<u64>, at: Thresholds) -> bool {
+    if system.memory_level.is_some_and(|level| level >= at.level) {
+        return true;
+    }
+    let total = system.swap_total_bytes;
+    let used = system.swap_used_bytes;
+    let oldest = swap.front().copied().unwrap_or(used);
+    total > 0
+        && used.saturating_mul(100) >= total.saturating_mul(at.swap_share)
+        && used.saturating_sub(oldest) >= SWAP_GROWTH
 }
 
 /// Whether the machine is short of memory or CPU now, given what it was.

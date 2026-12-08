@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
 use ovra_core::no_prompts::PROMPT_PROGRAMS;
-use ovra_core::protocol::resources::{SystemLoad, Usage};
+use ovra_core::protocol::resources::{MemoryLevel, SystemLoad, Usage};
 use ovra_core::services::{Machine, Prompting, ResourceMonitor, ResourceSample};
 use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
@@ -34,7 +34,7 @@ impl Default for SysResources {
 impl ResourceMonitor for SysResources {
     fn sample(&self, roots: &[u32]) -> ResourceSample {
         let mut system = self.system.lock().unwrap_or_else(PoisonError::into_inner);
-        system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+        system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram().with_swap());
         system.refresh_cpu_usage();
         // Threads are listed as processes on Linux; they share their
         // process's memory, so they are left out.
@@ -53,6 +53,7 @@ impl ResourceMonitor for SysResources {
                 memory: p.memory(),
                 cpu: p.cpu_usage(),
                 prompt: prompt_program(&p.name().to_string_lossy()),
+                device: is_device_root(&p.name().to_string_lossy()),
             })
             .collect();
         ResourceSample {
@@ -60,6 +61,10 @@ impl ResourceMonitor for SysResources {
                 memory_total_bytes: system.total_memory(),
                 memory_available_bytes: system.available_memory(),
                 cpu_percent: percent(system.global_cpu_usage()),
+                swap_total_bytes: system.total_swap(),
+                swap_used_bytes: system.used_swap(),
+                memory_level: memory_level(),
+                simulators_bytes: devices_memory(&processes),
             },
             trees: trees(&processes, roots),
             prompting: prompting(&processes, roots),
@@ -164,6 +169,56 @@ fn descendants(children: &BTreeMap<u32, Vec<u32>>, root: u32) -> BTreeSet<u32> {
     seen
 }
 
+/// Whether a process with this name is the root of a running simulator
+/// or emulator: `launchd_sim` for each booted iOS simulator, the Android
+/// emulator's `qemu-system-*`.
+fn is_device_root(name: &str) -> bool {
+    name == "launchd_sim" || name.starts_with("qemu-system-")
+}
+
+/// Resident memory of every simulator and emulator tree, each process once.
+fn devices_memory(processes: &[Proc]) -> u64 {
+    let children = children(processes);
+    let mut seen = BTreeSet::new();
+    for p in processes.iter().filter(|p| p.device) {
+        seen.extend(descendants(&children, p.pid));
+    }
+    processes
+        .iter()
+        .filter(|p| seen.contains(&p.pid))
+        .fold(0_u64, |sum, p| sum.saturating_add(p.memory))
+}
+
+/// macOS's own word on memory (`kern.memorystatus_vm_pressure_level`: 1
+/// normal, 2 warn, 4 critical).
+#[cfg(target_os = "macos")]
+fn memory_level() -> Option<MemoryLevel> {
+    // A tool every Mac has, so no unsafe call into the system is needed.
+    let out = std::process::Command::new("/usr/sbin/sysctl")
+        .args(["-n", "kern.memorystatus_vm_pressure_level"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    level_of(String::from_utf8_lossy(&out.stdout).trim().parse().ok()?)
+}
+
+/// Other systems have no such word; free memory and swap say it there.
+#[cfg(not(target_os = "macos"))]
+fn memory_level() -> Option<MemoryLevel> {
+    None
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn level_of(raw: i32) -> Option<MemoryLevel> {
+    match raw {
+        1 => Some(MemoryLevel::Normal),
+        2 => Some(MemoryLevel::Warn),
+        4 => Some(MemoryLevel::Critical),
+        _ => None,
+    }
+}
+
 /// One process as sampled.
 #[derive(Debug, Clone, Copy)]
 struct Proc {
@@ -174,6 +229,8 @@ struct Proc {
     cpu: f32,
     /// Which of [`PROMPT_PROGRAMS`] it runs, if any.
     prompt: Option<&'static str>,
+    /// It is the root of a simulator or emulator.
+    device: bool,
 }
 
 /// The usage of each root's tree: the root and every descendant; `None`
@@ -223,6 +280,7 @@ mod tests {
             memory,
             cpu,
             prompt: None,
+            device: false,
         }
     }
 
@@ -230,6 +288,36 @@ mod tests {
     fn the_machine_has_cores_and_memory() {
         let machine = SysResources::new().machine().expect("a size");
         assert!(machine.cpus >= 1 && machine.memory_total_bytes > 0);
+    }
+
+    #[test]
+    fn simulators_are_counted_whole_and_once() {
+        let device = |pid, parent| Proc {
+            device: true,
+            ..proc(pid, Some(parent), 100, 0.0)
+        };
+        let processes = [
+            proc(1, None, 5, 0.0),
+            device(10, 1),
+            proc(11, Some(10), 40, 0.0),
+            proc(12, Some(11), 7, 0.0),
+            // A second simulator, and one inside the first counts once.
+            device(20, 1),
+            device(13, 10),
+            proc(30, Some(1), 900, 0.0),
+        ];
+        assert_eq!(devices_memory(&processes), 100 + 40 + 7 + 100 + 100);
+        assert!(is_device_root("launchd_sim"));
+        assert!(is_device_root("qemu-system-aarch64"));
+        assert!(!is_device_root("Simulator"));
+    }
+
+    #[test]
+    fn the_systems_memory_words_are_read() {
+        assert_eq!(level_of(1), Some(MemoryLevel::Normal));
+        assert_eq!(level_of(2), Some(MemoryLevel::Warn));
+        assert_eq!(level_of(4), Some(MemoryLevel::Critical));
+        assert_eq!(level_of(0), None);
     }
 
     #[test]

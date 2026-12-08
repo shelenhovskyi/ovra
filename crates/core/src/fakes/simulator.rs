@@ -42,6 +42,10 @@ pub struct FakeSimulators {
     pub profiles: Mutex<Vec<(DeviceId, SimProfileQuery)>>,
     /// Where followed lines go in: a test sends them.
     pub follows: Mutex<Vec<(DeviceId, tokio::sync::mpsc::Sender<SimLogLine>)>>,
+    /// What each simulator's data takes; others are unknown.
+    pub sizes: Mutex<std::collections::HashMap<DeviceId, u64>>,
+    /// Simulators erased, in order.
+    pub erased: Mutex<Vec<DeviceId>>,
     /// The label of whatever element is at any point.
     pub label: Mutex<String>,
     /// Each app's data, by device and bundle id.
@@ -97,6 +101,8 @@ impl FakeSimulators {
             settings: Mutex::default(),
             profiles: Mutex::default(),
             follows: Mutex::default(),
+            sizes: Mutex::default(),
+            erased: Mutex::default(),
             label: Mutex::default(),
             data: Mutex::default(),
             copies: Mutex::default(),
@@ -141,6 +147,17 @@ impl Simulators for FakeSimulators {
     fn shutdown<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
         let result = self.set_booted(device, false);
         Box::pin(async move { result })
+    }
+
+    fn data_bytes<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<Option<u64>>> {
+        let size = lock(&self.sizes).get(device).copied();
+        Box::pin(async move { Ok(size) })
+    }
+
+    fn erase<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
+        lock(&self.erased).push(device.clone());
+        lock(&self.sizes).remove(device);
+        Box::pin(async { Ok(()) })
     }
 
     fn screen<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimScreen>> {

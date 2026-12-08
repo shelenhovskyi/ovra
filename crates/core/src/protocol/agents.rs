@@ -1009,7 +1009,7 @@ pub struct AgentSettings {
     /// without one, over [`Self::default_account`]; a project not listed
     /// uses that.
     pub project_accounts: std::collections::BTreeMap<ProjectId, String>,
-    /// How many agents may work at once in one project
+    /// How many agents may work at once in all projects together
     /// ([`AgentLimit`]); `None` is the default.
     pub max_working: Option<u32>,
     /// How many research sessions may work at once in one project (ADR
@@ -1055,6 +1055,27 @@ pub struct AgentSettings {
     pub pace: std::collections::BTreeMap<ProjectId, super::team::Pace>,
     /// How much of the computer agents use, for every project.
     pub computer: super::team::Computer,
+    /// The person's "Builds at once" when not the level's
+    /// (`docs/specs/computer-limits.md`); `None` follows the level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builds_at_once: Option<u32>,
+    /// The person's "Simulators" when not the level's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices_at_once: Option<u32>,
+    /// "Wait when memory is short" turned off; on by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub memory_guard_off: bool,
+    /// Minutes before a simulator an agent started is turned off when
+    /// idle, `0` never; `None` follows the level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_device_off_min: Option<u32>,
+    /// The projects' own simulators that grew are cleaned without asking;
+    /// off by default (`docs/specs/computer-limits.md`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sim_auto_clean: bool,
+    /// The simulators each project's agents keep to reuse.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sim_pool: Vec<PooledSim>,
     /// Projects whose parts may run in Claude's cloud (ADR 0035); off for
     /// every other.
     pub cloud: std::collections::BTreeSet<ProjectId>,
@@ -1933,4 +1954,17 @@ pub enum AgentsEvent {
         session: SessionId,
         stuck: Option<Stuck>,
     },
+}
+
+/// A simulator a project's agents started or made, kept to reuse.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PooledSim {
+    pub device: super::simulator::DeviceId,
+    pub project: ProjectId,
+    /// When an agent last used it (milliseconds since the epoch).
+    pub used_ms: u64,
+    /// An agent made it (`simctl create`): only such a one is cleaned
+    /// without asking. One it only started may be the person's own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub made: bool,
 }

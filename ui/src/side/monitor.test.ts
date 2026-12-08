@@ -39,7 +39,14 @@ it("sums a task with its parts, puts the heaviest first and says sizes in few wo
   expect(diskText({ bytes: MB, complete: true, exact: true })).toBe("1 MB");
   expect(diskText(null)).toBe("–");
   expect(
-    computerText({ memory_total_bytes: 16 * 2 ** 30, memory_available_bytes: 6.4 * 2 ** 30, cpu_percent: 35 }),
+    computerText({
+      memory_total_bytes: 16 * 2 ** 30,
+      memory_available_bytes: 6.4 * 2 ** 30,
+      cpu_percent: 35,
+      swap_total_bytes: 0,
+      swap_used_bytes: 0,
+      simulators_bytes: 0,
+    }),
   ).toBe("9.6 of 16 GB · 35% CPU");
 });
 

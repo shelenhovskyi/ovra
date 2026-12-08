@@ -253,6 +253,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::Ext(_) => false,
         // The Coordinator is set up at the computer (ADR 0033).
         Request::Team(_) => false,
+        // Limits are set at the computer (`docs/specs/computer-limits.md`).
+        Request::Computer(_) => false,
         // Logs are read at the computer, beside the task.
         Request::Logs(_) => false,
         // Profiles are a flame graph beside the task, on the computer.
@@ -421,6 +423,7 @@ pub(crate) fn shows(event: &Event) -> bool {
             | ProjectsEvent::CloneDone { .. } => false,
         },
         Event::Ext(_)
+        | Event::Computer(_)
         | Event::Team(_)
         | Event::Db(_)
         | Event::Tunnels(_)

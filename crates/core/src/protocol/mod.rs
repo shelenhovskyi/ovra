@@ -10,6 +10,7 @@ pub mod audit;
 pub mod board;
 pub mod browser;
 pub mod catalog;
+pub mod computer;
 pub mod context;
 pub mod coordinator;
 pub mod db;
@@ -75,6 +76,7 @@ pub enum Request {
     Shell(shell::ShellRequest),
     Browser(browser::BrowserRequest),
     Pr(pr::PrRequest),
+    Computer(computer::ComputerRequest),
     Power(power::PowerRequest),
     Profiles(profiles::ProfilesRequest),
     Debug(debug::DebugRequest),
@@ -120,6 +122,7 @@ pub enum Response {
     Shell(shell::ShellResponse),
     Browser(browser::BrowserResponse),
     Pr(pr::PrResponse),
+    Computer(computer::ComputerResponse),
     Power(power::PowerResponse),
     Profiles(profiles::ProfilesResponse),
     Debug(debug::DebugResponse),
@@ -173,6 +176,7 @@ pub enum Event {
     Browser(browser::BrowserEvent),
     Pr(pr::PrEvent),
     Resources(resources::ResourcesEvent),
+    Computer(computer::ComputerEvent),
     Power(power::PowerEvent),
     Profiles(profiles::ProfilesEvent),
     Debug(debug::DebugEvent),
@@ -387,6 +391,12 @@ impl From<resources::ResourcesEvent> for Event {
 impl From<ext::ExtEvent> for Event {
     fn from(e: ext::ExtEvent) -> Self {
         Self::Ext(e)
+    }
+}
+
+impl From<computer::ComputerEvent> for Event {
+    fn from(e: computer::ComputerEvent) -> Self {
+        Self::Computer(e)
     }
 }
 
