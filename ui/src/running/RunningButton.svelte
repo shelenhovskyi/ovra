@@ -66,9 +66,11 @@ function host(url: string): string {
     return url;
   }
 }
+/** Holds the button and its list: a press on the button toggles, it does not close and reopen. */
+let anchor = $state<HTMLDivElement>();
 </script>
 
-<div class="anchor">
+<div class="anchor" bind:this={anchor}>
   {#if running.count > 0 || opened}
     <button
       type="button"
@@ -76,12 +78,12 @@ function host(url: string): string {
       data-testid="running-button"
       aria-expanded={opened}
       aria-haspopup="dialog"
-      onclick={() => (opened = !opened)}><span class="dot" aria-hidden="true"></span>{running.count} running</button
+      onclick={() => (opened = !opened)}><span class="dot" aria-hidden="true"></span>{running.count}<span class="word">{" "}running</span></button
     >
   {/if}
   {#if opened}
     <div class="place" {@attach inside}>
-      <Popover label="Running now" onclose={close}>
+      <Popover label="Running now" modal={false} around={anchor} onclose={close}>
         <div class="list" data-testid="running-list">
           {#if running.count === 0}
             <p class="empty">Nothing runs now.</p>

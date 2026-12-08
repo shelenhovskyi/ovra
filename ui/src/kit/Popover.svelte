@@ -26,12 +26,30 @@ function coverRest(node: HTMLElement): () => void {
 <script lang="ts">
 // The surface and manners of everything that opens over the page for a
 // moment: a menu, the "Needs you" list, a risk box. While it is drawn it has
-// the focus and the rest of the window is inert; Escape or a press outside
+// the focus and the rest of the window is inert (unless `modal` is false); Escape or a press outside
 // asks to close the innermost one; Tab goes round inside it; closing gives
 // the focus back to where it came from. It does not place itself: the caller's own element does.
 import type { Snippet } from "svelte";
 
-let { label, onclose, children }: { label: string; onclose: () => void; children: Snippet } = $props();
+let {
+  label,
+  onclose,
+  modal = true,
+  around,
+  children,
+}: {
+  label: string;
+  onclose: () => void;
+  /**
+   * False for a list that only lies over the page (Needs you, Running now):
+   * the page under it still scrolls, and a press outside closes it and does
+   * what it pressed, as a macOS popover does (owner, 2026-12-08).
+   */
+  modal?: boolean;
+  /** With `modal` false: what holds the popover and its button, whose presses the caller handles (the button toggles). */
+  around?: HTMLElement;
+  children: Snippet;
+} = $props();
 
 let node: HTMLDivElement;
 
@@ -64,12 +82,14 @@ function cycle(event: KeyboardEvent): void {
 }
 
 function pressOutside(event: PointerEvent): void {
-  if (innermost() && !(event.target instanceof Node && node.contains(event.target))) onclose();
+  if (!innermost() || !(event.target instanceof Node)) return;
+  if (node.contains(event.target) || (!modal && around?.contains(event.target))) return;
+  onclose();
 }
 
 $effect(() => {
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const uncover = coverRest(node);
+  const uncover = modal ? coverRest(node) : () => {};
   open.push(node);
   // A box to type in is what such a popover is for: its field takes the focus before a "+" or a chip.
   (node.querySelector<HTMLElement>("textarea:not(:disabled)") ?? node.querySelector<HTMLElement>(TABBABLE) ?? node).focus();

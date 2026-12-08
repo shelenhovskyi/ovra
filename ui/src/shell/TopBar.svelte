@@ -4,7 +4,8 @@
 // (only while something runs), "Search or run",
 // and Settings. It is always there, over the list and the centre. When
 // the window narrows, the branch gives way first, then the project name, then the search
-// field; the buttons on the right never shrink. In the desktop app on macOS
+// field. Then words fold to icons step by step, measured (`fold`), so nothing
+// lies over anything at any width or with any count. In the desktop app on macOS
 // it is the title bar itself: the traffic lights sit on its left and its
 // empty space drags the window.
 import { listCommands } from "../keys/commands";
@@ -35,6 +36,65 @@ $effect(() => {
   searchKeys = keys ? liveKeys(keys, inBrowserTab()) : undefined;
 });
 
+/** The top bar folds its words step by step until it fits (`.bar[data-fold~=N]` below). */
+const FOLDS = 5;
+/** What the project's name keeps of itself before a word folds (all of a shorter name). */
+const NAME_MIN = 72;
+let bar = $state<HTMLElement>();
+/** The steps taken ("1 2 3"), also in the template: without it Svelte drops the `data-fold` rules as unused. */
+let folded = $state("");
+
+/** Measured, not guessed: counts, dots, the traffic lights and zoom all change what fits. */
+function fold(el: HTMLElement): void {
+  const lead = el.querySelector<HTMLElement>(".lead");
+  const trail = el.querySelector<HTMLElement>(".trail");
+  if (!lead || !trail) return;
+  const fits = (): boolean => {
+    const box = el.getBoundingClientRect();
+    const room = lead.getBoundingClientRect().right;
+    // Children only: an open menu below the bar is wider than its button and never counts.
+    const ends = [...lead.children].map((child) => child.getBoundingClientRect().right);
+    const name = lead.querySelector<HTMLElement>(".switcher .label");
+    let named = true;
+    if (name) {
+      // The whole name's width, however it is cut on the way down (a test page without layout has no ranges' boxes).
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const whole =
+        typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect().width : name.scrollWidth;
+      named = name.clientWidth + 0.5 >= Math.min(whole, NAME_MIN);
+    }
+    // The trail keeps the bar's own inset at its end.
+    const end = box.right - Number.parseFloat(getComputedStyle(el).paddingRight);
+    return Math.max(0, ...ends) <= room + 0.5 && trail.getBoundingClientRect().right <= end + 0.5 && named;
+  };
+  for (let step = 0; step <= FOLDS; step++) {
+    el.dataset.fold = Array.from({ length: step }, (_, i) => i + 1).join(" ");
+    if (fits()) break;
+  }
+  folded = el.dataset.fold ?? "";
+}
+
+$effect(() => {
+  const el = bar;
+  if (!el) return;
+  const refit = () => fold(el);
+  const sized = new ResizeObserver(refit);
+  sized.observe(el);
+  // A count, a new button or a longer name changes what fits as much as the window does.
+  // Not for what changes inside an open list (its clock, its rows): that list lies below the bar.
+  const changed = new MutationObserver((records) => {
+    const inList = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest("[role=dialog]");
+    if (!records.every((record) => inList(record.target))) refit();
+  });
+  changed.observe(el, { childList: true, subtree: true, characterData: true });
+  refit();
+  return () => {
+    sized.disconnect();
+    changed.disconnect();
+  };
+});
+
 function search(): void {
   void listCommands()
     .find((c) => c.id === SEARCH)
@@ -44,7 +104,7 @@ function search(): void {
 
 <!-- The press only hides a tooltip; the buttons inside do the work. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<header class="bar" data-tauri-drag-region data-testid="top-bar" onpointerdown={hush} {@attach warmTips}>
+<header class="bar" data-tauri-drag-region data-testid="top-bar" onpointerdown={hush} {@attach warmTips} bind:this={bar} data-fold={folded}>
   <div class="lead" data-tauri-drag-region>
     <h1 class="visually-hidden">Ovra</h1>
     {#if workspace.project}
@@ -55,7 +115,7 @@ function search(): void {
         data-testid="list-drawer-button"
         aria-expanded={listDrawer.open}
         aria-controls="task-list-drawer"
-        onclick={() => listDrawer.toggle()}><Icon name="panel-left" small /><span>Tasks</span></button
+        onclick={() => listDrawer.toggle()}><Icon name="panel-left" small /><span class="word">Tasks</span></button
       >
     {/if}
     {#if transport.remote}<RemoteChip remote={transport.remote} />{/if}
@@ -81,7 +141,7 @@ function search(): void {
     {#if workspace.project}<LayoutButtons />{/if}
     <button
       type="button"
-      class="btn quiet sm"
+      class="btn quiet sm settings"
       data-testid="open-settings"
       aria-pressed={settingsWindow.open}
       onclick={() => settingsWindow.toggle()}><Icon name="settings" small /><span class="word">Settings</span></button
@@ -204,31 +264,38 @@ function search(): void {
     transition: none;
   }
   /*
-   * Narrow (200% zoom on a laptop, or a window under 960 px): the search and
-   * Settings fold to their icons, so the project's name and the Needs you
-   * count keep their place instead of lying under each other (A11Y-14) or
-   * the name shrinking to its first letter. Their names stay for screen
-   * readers.
+   * Folding (`fold` above), one step at a time while the bar does not fit:
+   * 1. "N running" keeps its dot and count; phone access its icon.
+   * 2. Search and Settings fold to their icons (200% zoom on a laptop, A11Y-14).
+   * 3. Needs you keeps its dots and count.
+   * 4. The task list's button keeps its icon.
+   * 5. The branch leaves the bar (the side's Git tab still has it).
+   * The project's name keeps a few letters throughout. Folded words stay for screen readers.
    */
-  @media (max-width: 960px) {
-    .bar {
-      grid-template-columns: minmax(0, 1fr) auto max-content;
-    }
-    .search .label,
-    .search kbd,
-    .word {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-    .search {
-      width: var(--ctl);
-      justify-content: center;
-      padding: 0;
-    }
+  .bar[data-fold~="1"] :global(:is(.running, .indicator) .word),
+  .bar[data-fold~="2"] :is(.search .label, .search kbd, .settings .word),
+  .bar[data-fold~="3"] :global(.needs.dotted .word),
+  .bar[data-fold~="4"] .tasks .word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .bar[data-fold~="5"] .lead > :global(.branch) {
+    display: none;
+  }
+  .bar[data-fold~="1"] :global(.indicator > svg) {
+    display: block;
+  }
+  .bar[data-fold~="2"] {
+    grid-template-columns: minmax(0, 1fr) auto max-content;
+  }
+  .bar[data-fold~="2"] .search {
+    width: var(--ctl);
+    justify-content: center;
+    padding: 0;
   }
   .visually-hidden {
     position: absolute;

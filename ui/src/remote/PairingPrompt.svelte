@@ -7,6 +7,7 @@
 import { tick, untrack } from "svelte";
 import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import { PhoneAccess } from "./phone.svelte";
 
 const { transport } = useOvra();
@@ -33,7 +34,9 @@ const connected = $derived(phone.status?.connected ?? 0);
 
 {#if phone.status?.enabled}
   <button type="button" class="indicator" onclick={() => openSettings("phone")} data-testid="phone-indicator"
-    >{connected === 0 ? "Phone access on" : connected === 1 ? "1 phone connected" : `${connected} phones connected`}</button
+    ><Icon name="phone" small /><span class="word"
+      >{connected === 0 ? "Phone access on" : connected === 1 ? "1 phone connected" : `${connected} phones connected`}</span
+    ></button
   >
 {/if}
 {#if phone.request}
@@ -64,6 +67,15 @@ const connected = $derived(phone.status?.connected ?? 0);
     background: transparent;
     border: 0;
     cursor: default;
+  }
+  /* In the top bar: the words while there is room; folded to the phone's icon in a narrow bar (TopBar). */
+  .indicator {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .indicator > :global(svg) {
+    display: none;
   }
   .indicator:hover {
     color: var(--text);

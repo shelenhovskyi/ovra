@@ -396,3 +396,39 @@ it("stays while the side covers the whole window, as Tasks, even with nothing wa
   expect(target.querySelector("[data-testid=needs-button]")).toBeNull();
   expect(target.querySelector(".dim")).toBeNull();
 });
+
+it("lies over the page without stopping it: the page still scrolls, a press outside closes the list and does its own work", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the typo", { state: "waiting_for_approval" });
+  const page = document.createElement("button");
+  document.body.append(page);
+  const pressed = vi.fn();
+  page.addEventListener("click", pressed);
+  app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  void agentSessions(core).show("p1");
+  await settle();
+  core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "npm test" }, title: null });
+  await settle();
+  const button = target.querySelector<HTMLButtonElement>("[data-testid=needs-button]");
+  const list = () => target.querySelector("[data-testid=needs-list]");
+  button?.click();
+  await settle();
+  expect(list()).not.toBeNull();
+  // Not inert: the wheel and the press reach the page under it.
+  expect(page.closest("[inert]")).toBeNull();
+  page.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  page.click();
+  await settle();
+  expect(list()).toBeNull();
+  expect(pressed).toHaveBeenCalledOnce();
+
+  // A press on Needs you itself closes the list once, not closes and opens it again.
+  button?.click();
+  await settle();
+  expect(list()).not.toBeNull();
+  button?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  button?.click();
+  await settle();
+  expect(list()).toBeNull();
+  page.remove();
+});

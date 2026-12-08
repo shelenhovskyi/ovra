@@ -204,15 +204,18 @@ $effect(() =>
     if (!(await walk.goPart(workspace))) announce("Nothing else in this task needs you.");
   }),
 );
+/** Holds the button and its list: a press on the button toggles, it does not close and reopen. */
+let anchor = $state<HTMLDivElement>();
 </script>
 
 <!-- Shown when something waits (or its list is open), and always while the side covers the list. -->
-<div class="anchor">
+<div class="anchor" bind:this={anchor}>
   {#if count > 0 || opened || tasksPanel.open || full}
   <button
     type="button"
     class="btn needs"
     class:waits={count > 0}
+    class:dotted={shown.dots.length > 0}
     data-testid="needs-button"
     aria-expanded={opened !== null || tasksPanel.open}
     aria-haspopup="dialog"
@@ -222,14 +225,14 @@ $effect(() =>
         >{#each shown.dots as dot (dot.id)}<StatusGlyph kind={dot.kind} still={dot.still} />{/each}{#if shown.more > 0}<span
             class="more">+{shown.more}</span
           >{/if}</span
-      >{/if}{#if count === 0 && shown.dots.length === 0}Tasks{/if}{#if count > 0}Needs you · <span class="count"
+      >{/if}{#if count === 0 && shown.dots.length === 0}Tasks{/if}{#if count > 0}<span class="word">Needs you ·{" "}</span><span class="count"
       >{#key count}<span class="n" class:rolled class:rose>{count}</span>{/key}</span
     >{/if}{#key bumps}{#if bumps > 0}<span class="glow" aria-hidden="true"></span>{/if}{/key}</button
   >
   {/if}
   {#if opened}
     <div class="place" {@attach inside}>
-      <Popover label="Needs you" onclose={close}>
+      <Popover label="Needs you" modal={false} around={anchor} onclose={close}>
         <div class="list" data-testid="needs-list">
           <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} project={projectOf} {proposed} onproposed={(p) => void openProposed(p)} onopen={open} onreply={(need) => void reply(need)} />
         </div>
