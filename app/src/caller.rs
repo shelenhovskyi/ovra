@@ -152,6 +152,29 @@ mod tests {
             .collect()
     }
 
+    /// The menu-bar panel reaches its channel and its picks, nothing else, and
+    /// no other webview reaches them.
+    #[test]
+    fn the_panel_reaches_only_its_two_commands_and_only_it_does() {
+        let own = ["allow-ovra-tray-ready", "allow-ovra-tray-pick"];
+        assert_eq!(
+            capability("tray.json")["webviews"],
+            serde_json::json!(["tray"])
+        );
+        assert_eq!(permissions("tray.json"), own);
+        for other in ["main.json", "remote.json", "ext-screen.json"] {
+            let granted = permissions(other);
+            assert!(
+                own.iter().all(|o| !granted.iter().any(|g| g == o)),
+                "{other}: {granted:?}"
+            );
+            let webviews = capability(other)["webviews"].to_string();
+            assert!(!webviews.contains("tray"), "{other}: {webviews}");
+        }
+        // Not a caller: the core and every other command refuse it.
+        assert_eq!(caller("tray"), None);
+    }
+
     /// A screen reaches the three bridge commands and nothing else, and no
     /// other webview reaches them.
     #[test]

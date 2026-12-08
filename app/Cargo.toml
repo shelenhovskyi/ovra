@@ -56,7 +56,7 @@ serde.workspace = true
 serde_json.workspace = true
 # `unstable`: child webviews for extension screens (`src/screens.rs`,
 # `Window::add_child`); covered by the screens' security re-test on upgrade.
-tauri = { version = "=2.12.7", features = ["tray-icon", "image-png", "unstable"] }
+tauri = { version = "=2.12.7", features = ["tray-icon", "image-png", "unstable", "macos-private-api"] }
 tauri-plugin-dialog = "=2.8.4"
 # The shortcut that brings Ovra up from any app (`src/outside.rs`).
 tauri-plugin-global-shortcut = "=2.4.1"

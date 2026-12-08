@@ -31,6 +31,10 @@ fn main() {
         "ext_ready",
         "ext_changed",
         "ext_open",
+        // The menu-bar panel's page (`src/tray_panel.rs`), for
+        // `capabilities/tray.json` only.
+        "ovra_tray_ready",
+        "ovra_tray_pick",
     ]);
     remote_builds();
     if let Err(err) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))

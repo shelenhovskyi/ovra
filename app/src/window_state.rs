@@ -20,6 +20,8 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
                 | StateFlags::MAXIMIZED
                 | StateFlags::FULLSCREEN,
         )
+        // The menu-bar panel opens under the icon each time.
+        .with_denylist(&[crate::tray_panel::LABEL])
         .build()
 }
 

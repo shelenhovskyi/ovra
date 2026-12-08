@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 use std::sync::{Mutex, PoisonError};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::image::Image;
 use tauri::menu::{IconMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -26,7 +26,7 @@ const MAX_TITLE: usize = 60;
 const MAX_KEY: usize = 200;
 
 /// What a task's row is about.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum TaskState {
     /// Something of it waits for the person: an approval, a question, a failure.
@@ -48,7 +48,7 @@ impl TaskState {
 }
 
 /// A task's row, as the window lists it.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct TaskItem {
     /// The window's key for it, handed back when it is picked.
     pub(crate) key: String,
@@ -63,10 +63,33 @@ pub(crate) struct TaskItem {
     /// Its one approval, spelled out: answered with Allow or Deny here.
     #[serde(default)]
     pub(crate) ask: Option<String>,
+    /// Its kind of work (`TaskKind`), for its icon in the panel.
+    #[serde(default)]
+    pub(crate) kind: Option<String>,
+    /// Its one question with answers to pick, answered in the panel.
+    #[serde(default)]
+    pub(crate) question: Option<Question>,
+}
+
+/// A question the panel answers with one press: its words and the answers it offers.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub(crate) struct Question {
+    pub(crate) text: String,
+    pub(crate) options: Vec<String>,
+    /// The option the asker suggests, drawn as the main button.
+    #[serde(default)]
+    pub(crate) recommended: Option<usize>,
+}
+
+/// An open project the panel's box can tell the Coordinator of.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub(crate) struct ProjectChoice {
+    pub(crate) id: String,
+    pub(crate) name: String,
 }
 
 /// What the window says about the person's work.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Attention {
     /// Whether the person turned the menu-bar icon on (Settings > General).
     pub(crate) icon: bool,
@@ -77,11 +100,17 @@ pub(crate) struct Attention {
     pub(crate) dark: bool,
     /// One row per task: those that need the person, then those at work.
     pub(crate) tasks: Vec<TaskItem>,
+    /// The open projects, for the panel's "Tell the Coordinator" box.
+    #[serde(default)]
+    pub(crate) projects: Vec<ProjectChoice>,
+    /// The project the window shows now: the box's first pick.
+    #[serde(default)]
+    pub(crate) current: String,
 }
 
 impl Attention {
     /// The rows the menu can hand back.
-    fn rows(&self) -> impl Iterator<Item = &TaskItem> {
+    pub(crate) fn rows(&self) -> impl Iterator<Item = &TaskItem> {
         self.tasks
             .iter()
             .filter(|t| !t.key.is_empty() && t.key.len() <= MAX_KEY)
@@ -346,8 +375,10 @@ fn refused() -> String {
 #[derive(Default)]
 pub(crate) struct Outside {
     tray: Mutex<Option<Drawn>>,
-    /// The keys the menu offers Allow and Deny for now (`offered`).
-    asks: Mutex<HashSet<String>>,
+    /// What the window said last and the keys the menu offers Allow and Deny
+    /// for (`offered`), changed together: the panel draws it, and picks are
+    /// checked against it.
+    said: Mutex<(Attention, HashSet<String>)>,
 }
 
 /// The icon and what it shows now, so an unchanged picture is not set again.
@@ -373,19 +404,24 @@ impl Outside {
         }
         let mut tray = self.tray.lock().unwrap_or_else(PoisonError::into_inner);
         if !attention.icon {
+            *self.said.lock().unwrap_or_else(PoisonError::into_inner) =
+                (attention.clone(), HashSet::new());
+            crate::tray_panel::hide(app);
             if let Some(drawn) = tray.take() {
                 let _ = drawn.icon.set_visible(false);
                 let _ = app.remove_tray_by_id(drawn.icon.id());
             }
-            self.asks
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clear();
             return Ok(());
         }
         let lines = lines(attention);
         let menu = build_menu(app, &lines, attention.dark)?;
-        *self.asks.lock().unwrap_or_else(PoisonError::into_inner) = offered(&lines);
+        let asks = offered(&lines);
+        {
+            // Stored and sent under one lock, so the panel's last word is what picks are checked against.
+            let mut said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
+            *said = (attention.clone(), asks);
+            crate::tray_panel::draw(app, &said.0, &said.1);
+        }
         let (title, tooltip) = count_text(attention);
         let dot = attention.dot();
         // Without a dot the look does not depend on the menu bar's.
@@ -405,6 +441,10 @@ impl Outside {
             .icon(picture(dot, attention.dark))
             .icon_as_template(dot.is_none())
             .menu(&menu)
+            // Where the panel opens, a left click opens it and the menu
+            // stays on the right button; elsewhere the menu is all.
+            .show_menu_on_left_click(!crate::tray_panel::SHOWN)
+            .on_tray_icon_event(crate::tray_panel::on_icon)
             .tooltip(&tooltip)
             .on_menu_event(|app, event| on_pick(app, event.id().as_ref()));
         if let Some(title) = title {
@@ -415,6 +455,22 @@ impl Outside {
             look,
         });
         Ok(())
+    }
+}
+
+impl Outside {
+    /// What the window said last, and the keys Allow and Deny are offered for.
+    /// Hands what the window said last to `f`, under the lock that changes it.
+    pub(crate) fn with_said<T>(&self, f: impl FnOnce(&Attention, &HashSet<String>) -> T) -> T {
+        let said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
+        f(&said.0, &said.1)
+    }
+
+    pub(crate) fn now(&self) -> (Attention, HashSet<String>) {
+        self.said
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -491,9 +547,10 @@ fn on_pick<R: Runtime>(app: &AppHandle<R>, id: &str) {
         Pick::Answer { key, allow } => {
             let offered = app.try_state::<Outside>().is_some_and(|outside| {
                 outside
-                    .asks
+                    .said
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
+                    .1
                     .contains(key)
             });
             if !offered {
@@ -587,6 +644,8 @@ mod tests {
             line: line.to_owned(),
             state,
             ask: None,
+            kind: None,
+            question: None,
         }
     }
 
@@ -656,6 +715,7 @@ mod tests {
                 ),
                 task("working:s2", "spark", "Dark mode", "", TaskState::Working),
             ],
+            ..Attention::default()
         };
         insta::assert_snapshot!(outline(&lines(&attention)));
         assert_eq!(attention.dot(), Some(Dot::Needs));

@@ -23,6 +23,7 @@ mod remote;
 mod screens;
 #[cfg(feature = "security-test")]
 mod security_test;
+mod tray_panel;
 mod window_state;
 
 use std::sync::Arc;
@@ -596,6 +597,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     command_keys::install(app.handle().clone());
     app.manage(outside::Outside::default());
+    app.manage(tray_panel::Panel::default());
     app.manage(Importer {
         fs: fs.clone(),
         projects: store.clone(),
@@ -756,6 +758,9 @@ fn main() {
             if let tauri::WindowEvent::DragDrop(drag) = event {
                 on_drag_drop(window, drag);
             }
+            if let tauri::WindowEvent::Focused(false) = event {
+                tray_panel::blurred(window);
+            }
         })
         // With child webviews (the `unstable` feature) drags over a window's
         // page come as the webview's events, not the window's.
@@ -784,6 +789,8 @@ fn main() {
             ovra_preview_open,
             ovra_attention,
             ovra_global_shortcut,
+            tray_panel::ovra_tray_ready,
+            tray_panel::ovra_tray_pick,
             ovra_notice,
             ovra_zoom,
             screens::ovra_screen_open,
