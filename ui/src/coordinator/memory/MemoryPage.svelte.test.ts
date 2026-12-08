@@ -170,6 +170,26 @@ it("with a plan, opens on its line: the goal, the stops with now ringed, a stop'
   expect(target.textContent).toContain("Nothing yet.");
 });
 
+it("with an empty plan, offers to plan it with the Coordinator in one press", async () => {
+  const core = new FakeAgentCore();
+  core.plans.set("p1", { on: true });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
+  flushSync();
+  const items = contextMenu.open?.entries.filter((e): e is MenuItem => !!e && e !== "separator") ?? [];
+  closeContextMenu();
+  await items.find((i) => i.label === "Plan and memory")?.run();
+  await settle();
+  expect(target.querySelector("[data-testid=plan-empty]")?.textContent).toContain("No plan yet.");
+  byText("Plan it with the Coordinator")?.click();
+  await settle();
+  expect(memoryPage.open).toBe(false);
+  expect(target.textContent).toContain("Let's plan this project");
+});
+
 it("groups notes by subject, those without one first, and names each one's subject", async () => {
   const { core } = await show();
   core.notes.set("p1", [

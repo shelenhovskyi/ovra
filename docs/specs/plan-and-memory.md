@@ -117,7 +117,9 @@ something to show.
   cannot sit inside the row's). Changed decisions as lanes wait for a
   label that records them.
 - The Coordinator row in the list shows a small ring and "2/5" while a
-  plan exists; pressing the ring opens Plan.
+  plan exists, and "Plan" while the plan is on but has no stops yet;
+  pressing it opens Plan. An empty Plan page offers "Plan it with the
+  Coordinator", which tells the Coordinator to draft one.
 - Not built: dates, estimates, percentages, dragging, a separate decisions
   view, a text view (the file opens in the editor), a Plan tab in tasks.
 

@@ -368,6 +368,11 @@ it("shows a kept plan's ring on the Coordinator row, which opens the plan", asyn
   ring?.click();
   expect(memoryPage.open).toBe(true);
   memoryPage.open = false;
+  // On with no stops yet: still a way in.
+  core.plans.set("p1", { on: true });
+  await core.call({ method: "coordinator.set_plan", params: { project: "p1", on: true } });
+  await settle();
+  expect(target.querySelector("[data-testid=plan-ring]")?.textContent?.trim()).toBe("Plan");
   // Off: no ring.
   await core.call({ method: "coordinator.set_plan", params: { project: "p1", on: false } });
   await settle();

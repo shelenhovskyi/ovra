@@ -1,7 +1,8 @@
 <script lang="ts">
 // The plan at a glance beside a Coordinator row (ADR 0034): a small ring of
-// the stops done and "2/5"; pressing it opens the Plan page. Only while the
-// project keeps a plan with stops.
+// the stops done and "2/5"; pressing it opens the Plan page. While the
+// project keeps a plan: with no stops yet it reads "Plan", so the way in is
+// there from the moment "Keep a plan" is on.
 import type { ProjectId } from "../../lib/protocol";
 import { useOvra } from "../../shell/context";
 import { memoryPage } from "./notes.svelte";
@@ -13,19 +14,21 @@ const plans = coordinatorPlans(transport);
 
 $effect(() => plans.watch(project));
 
-const stops = $derived(plans.plan(project)?.on ? (plans.plan(project)?.stops ?? []) : []);
+const on = $derived(plans.plan(project)?.on === true);
+const stops = $derived(on ? (plans.plan(project)?.stops ?? []) : []);
 const done = $derived(stops.filter((s) => s.state === "done").length);
 /** The ring's circumference at r = 6. */
 const AROUND = 2 * Math.PI * 6;
 </script>
 
-{#if stops.length > 0}
+{#if on}
+  {@const said = stops.length > 0 ? `Plan: ${done} of ${stops.length} stops done` : "Plan: none yet"}
   <button
     type="button"
     class="ring"
     data-testid="plan-ring"
-    title="Plan: {done} of {stops.length} stops done"
-    aria-label="Plan: {done} of {stops.length} stops done"
+    title={said}
+    aria-label={said}
     onclick={() => {
       onopen();
       memoryPage.show("plan");
@@ -38,11 +41,11 @@ const AROUND = 2 * Math.PI * 6;
         cy="8"
         r="6"
         class="done"
-        stroke-dasharray="{(AROUND * done) / stops.length} {AROUND}"
+        stroke-dasharray="{stops.length > 0 ? (AROUND * done) / stops.length : 0} {AROUND}"
         transform="rotate(-90 8 8)"
       />
     </svg>
-    <span aria-hidden="true">{done}/{stops.length}</span>
+    <span aria-hidden="true">{stops.length > 0 ? `${done}/${stops.length}` : "Plan"}</span>
   </button>
 {/if}
 
