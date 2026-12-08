@@ -1,0 +1,337 @@
+<script lang="ts">
+// The questions a task's board holds for the person, as numbered cards at
+// the end of its conversation (docs/specs/readable-chat.md, "cards in
+// place"): they scroll with it like its last message, and new lines push
+// them to the end again until they are answered (as the Coordinator's
+// "These wait for you", owner 2026-12-06). Never pinned above the reply
+// box, which stays free (owner, 2026-12-08). Each is answered in place: an
+// option, Done, or the person's own words with files.
+import { tick } from "svelte";
+import ContextInput from "../agents/ContextInput.svelte";
+import { ANSWER_IN_MESSAGE } from "../agents/context.svelte";
+import { taskBoards } from "../board/boards.svelte";
+import type { SessionInfo } from "../lib/protocol";
+import type { BoardEntry } from "../lib/protocol/board";
+import { askLines, whyAndRest } from "../needs/ask";
+import SettingsRequest from "../requests/SettingsRequest.svelte";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import type { OpenTask } from "./open-task.svelte";
+
+let {
+  task,
+  session,
+  entries,
+  onanswered,
+  onlast,
+}: {
+  task: OpenTask;
+  session: SessionInfo;
+  /** The questions that wait for the person, the first one first. */
+  entries: BoardEntry[];
+  /** What an answer did, for the result line above the reply box. */
+  onanswered: (text: string) => void;
+  /** The last card was answered: the focus goes to the reply box, never the page (SR-2). */
+  onlast?: () => void;
+} = $props();
+
+const { transport } = useOvra();
+const boards = taskBoards(transport);
+
+let list = $state<HTMLDivElement>();
+let answer = $state("");
+/** The answer's field and its files (dropped, pasted or picked with @, as in the composer). */
+let answerField = $state<HTMLTextAreaElement>();
+let answerFiles = $state<ContextInput>();
+/** The question whose details are open, and the one being answered in words. */
+let opened = $state<string | null>(null);
+let wording = $state<string | null>(null);
+
+/** Which part asks, when a part does: the task's own agent goes unnamed. */
+function askerName(entry: BoardEntry): string | null {
+  return entry.author.kind === "worker" ? entry.author.name : null;
+}
+
+/** `words`: the person's own words, which may carry the field's files; a picked option or a press never does. */
+async function reply(entry: BoardEntry, text: string, words = false): Promise<void> {
+  const body = text.trim();
+  if (!task.board || !body) return;
+  let withFiles = false;
+  await task.run(async () => {
+    // The board carries words only: an answer in words with files goes as the person's message, first.
+    withFiles = words && ((await answerFiles?.sendWithFiles(session.id, body)) ?? false);
+    await boards.answer(task.board as string, entry.id, withFiles ? ANSWER_IN_MESSAGE : body);
+  });
+  if (!task.error) {
+    answer = "";
+    if (wording === entry.id) wording = null;
+    // A part's question says whose it was: the line stays under the lead's conversation, where the part is not.
+    const to = entry.author.kind === "worker" ? ` ${entry.author.name}` : "";
+    onanswered(withFiles ? `Answered${to}` : `Answered${to}: ${body}`);
+    // The answered card went: the focus goes to the next one that asks, else to the reply box (SR-2).
+    void tick().then(() => {
+      const now = document.activeElement;
+      if (now && now !== document.body && now.isConnected) return;
+      const next = list?.querySelector<HTMLElement>(".ask-card");
+      if (next) next.focus();
+      else onlast?.();
+    });
+  }
+}
+</script>
+
+{#if entries.length > 0}
+  <!-- Each question the task's board holds for the person, numbered, answered in place (docs/specs/readable-chat.md, step 3). -->
+  <div class="asks" role="list" bind:this={list} aria-label="Asks you" data-testid="task-question">
+    {#each entries as entry, i (entry.id)}
+      {@const body = entry.body.kind === "question" ? entry.body : null}
+      {@const lines = askLines(body ?? { text: "" })}
+      {@const told = whyAndRest(lines.more)}
+      <div
+        class="ask-card"
+        role="listitem"
+        tabindex="-1"
+        data-testid="task-ask"
+        data-need={task.board ? `question:${task.board}:${entry.id}` : undefined}
+      >
+        <span class="num" aria-hidden="true">{i + 1}</span>
+        <div class="ask-main">
+          <div class="ask-head">
+            <p class="ask"><span class="visually-hidden">{`${i + 1}. `}</span>{lines.title}</p>
+            {#if askerName(entry)}<span class="asker">{askerName(entry)}</span>{/if}
+            {#if told.rest}
+              <button
+                type="button"
+                class="icon-btn"
+                class:turned={opened === entry.id}
+                aria-label="Details"
+                aria-expanded={opened === entry.id}
+                title="Details"
+                onclick={() => (opened = opened === entry.id ? null : entry.id)}><Icon name="chevron" small /></button
+              >
+            {/if}
+          </div>
+          <!-- Why it asks, always in sight: a card with only a title and buttons leaves the person guessing (owner, 2026-12-07). -->
+          {#if told.why}<p class="ask-more" data-testid="task-ask-why">{told.why}</p>{/if}
+          {#if told.rest && opened === entry.id}<p class="ask-more">{told.rest}</p>{/if}
+          {#snippet other()}
+            {#if wording !== entry.id}
+              <button
+                type="button"
+                class="btn quiet sm"
+                data-testid="task-ask-words"
+                data-need-reply
+                onclick={() => {
+                  wording = entry.id;
+                  answer = "";
+                  void tick().then(() => answerField?.focus());
+                }}><Icon name="reply" small />{body?.options?.length || body?.done || body?.settings?.length ? "Other" : "Answer"}</button
+              >
+            {/if}
+          {/snippet}
+          {#if body?.settings?.length}
+            <SettingsRequest
+              changes={body.settings}
+              agreement={body.agreement}
+              {session}
+              busy={task.busy}
+              more={other}
+              onanswer={(text) => reply(entry, text)}
+            />
+          {/if}
+          {#if !body?.settings?.length || body?.options?.length || body?.done}
+          <!-- Right-aligned as on macOS: "Other" first, the main button rightmost. -->
+          <span class="buttons options">
+            {#if !body?.settings?.length}{@render other()}{/if}
+            {#each body?.options ?? [] as option, o (o)}
+              <button
+                type="button"
+                class="btn sm"
+                class:primary={body?.recommended === o}
+                title={body?.recommended === o ? body.reason : undefined}
+                disabled={task.busy}
+                onclick={() => void reply(entry, option)}
+                >{option}{#if body?.recommended === o}<span class="visually-hidden">, suggested</span>{/if}</button
+              >
+            {/each}
+            {#if body?.done}
+              <!-- Something the person does (sign in, plug in a device): Done once it is. -->
+              {#if body.fallback}
+                <button type="button" class="btn sm" disabled={task.busy} onclick={() => void reply(entry, body.fallback ?? "")}
+                  >{body.fallback}</button
+                >
+              {/if}
+              <button
+                type="button"
+                class="btn sm primary"
+                data-testid="task-ask-done"
+                disabled={task.busy}
+                onclick={() => void reply(entry, body.done ?? "")}><Icon name="check" small />{body.done}</button
+              >
+            {/if}
+          </span>
+          {/if}
+          {#if wording === entry.id}
+            <form
+              class="buttons"
+              onsubmit={(event) => {
+                event.preventDefault();
+                void reply(entry, answer, true);
+              }}
+            >
+              <label for="task-answer" class="visually-hidden">Answer {i + 1}</label>
+              <textarea
+                id="task-answer"
+                class="field"
+                rows="1"
+                placeholder="Answer in your words"
+                bind:this={answerField}
+                bind:value={answer}
+                oninput={() => answerFiles?.refresh()}
+                onclick={() => answerFiles?.refresh()}
+                onkeydown={(event) => {
+                  if (answerFiles?.keydown(event)) return;
+                  if (event.code === "Escape") {
+                    const card = event.currentTarget.closest<HTMLElement>(".ask-card");
+                    wording = null;
+                    // Back to "Other", never the page (SR-2).
+                    void tick().then(() => card?.querySelector<HTMLElement>("[data-testid=task-ask-words]")?.focus());
+                    return;
+                  }
+                  if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
+                    event.preventDefault();
+                    if (answer.trim()) void reply(entry, answer, true);
+                  }
+                }}
+              ></textarea>
+              <button type="submit" class="btn sm" disabled={task.busy || !answer.trim()}>Answer</button>
+            </form>
+            <ContextInput
+              bind:this={answerFiles}
+              field={answerField}
+              bind:value={answer}
+              project={session.project}
+              target="answer:{session.id}"
+              id="task-answer-context"
+            />
+          {/if}
+        </div>
+      </div>
+    {/each}
+  </div>
+{/if}
+
+<style>
+  .asks {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  /* A question as a quiet raised card, its number first: never a warm frame. */
+  .ask-card {
+    animation: ask-in var(--dur-3) var(--ease-out);
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-md);
+    background: var(--s1);
+  }
+  .num {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--warn-soft);
+    color: var(--waits);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .ask-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  .ask-head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+  }
+  .ask-head .ask {
+    flex: 1;
+    font-weight: 500;
+    min-width: 0;
+    line-height: 22px;
+  }
+  .asker {
+    flex: none;
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+    line-height: 22px;
+  }
+  .ask-more {
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+  }
+  .icon-btn {
+    all: unset;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r-xs);
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .icon-btn:hover {
+    background: var(--btn);
+    color: var(--text);
+  }
+  .icon-btn:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+  .icon-btn.turned {
+    transform: rotate(180deg);
+  }
+  /* A question rises into place as an approval does (ApprovalBox). */
+  @keyframes ask-in {
+    from {
+      opacity: 0;
+      transform: translateY(9px);
+    }
+  }
+  .ask {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--btn-gap);
+  }
+  /* A capsule field, as the approval box's Deny note. */
+  .field {
+    box-sizing: border-box;
+    flex: 1;
+    min-width: 0;
+    min-height: var(--ctl);
+    max-height: 30vh;
+    /* One line until the answer wraps: then the field grows with it. */
+    field-sizing: content;
+    resize: none;
+    padding: calc((var(--ctl) - 1lh) / 2 - 1px) var(--sp-4);
+    color: var(--text);
+    font: var(--t-body);
+    background: var(--s0);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-control);
+  }
+</style>

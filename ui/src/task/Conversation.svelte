@@ -5,7 +5,8 @@
 // output (the one the agent is in stays open while it works), "Go back to here" under
 // the person's messages with its result and Undo, and the items of a
 // numbered answer under it, then the person's `!` commands that have not gone
-// to the agent. What the agent does now sits above the composer.
+// to the agent, then the questions its board holds for the person (AskCards),
+// last like a message. What the agent does now sits above the composer.
 // Mod+F finds words in it (find.svelte.ts), with the bar at the column's top right.
 
 import { untrack } from "svelte";
@@ -21,10 +22,12 @@ import { isApple } from "../keys/shortcut";
 import Pulse from "../kit/Pulse.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
+import AskCards from "./AskCards.svelte";
 import CommandRuns from "./CommandRuns.svelte";
 import { taskCommands } from "./commands.svelte";
 import { ENDED } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
+import type { SheetFooter } from "./sheet-footer.svelte";
 
 let {
   task,
@@ -32,6 +35,8 @@ let {
   agent,
   root,
   onlink,
+  waits,
+  onlast,
 }: {
   task: OpenTask;
   session: SessionInfo;
@@ -40,6 +45,10 @@ let {
   /** The session's folder: files in it show relative to it. */
   root: string | null;
   onlink?: (href: string) => void;
+  /** What the task waits on: its board's questions are drawn here, at the end. */
+  waits?: SheetFooter;
+  /** The last question was answered: the focus goes to the reply box. */
+  onlast?: () => void;
 } = $props();
 
 const { transport } = useOvra();
@@ -109,6 +118,7 @@ const thinking = $derived(thinkingFirst(session.status, session.activity, task.m
 const capacity = $derived(sessions.capacity.get(session.project));
 /** Places free under the agent limit; agents already in line take theirs first. */
 const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working - capacity.queued) : undefined);
+const questions = $derived(waits?.questions ?? []);
 </script>
 
 <div class="conversation" data-testid="task-conversation" bind:this={frame}>
@@ -130,7 +140,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     undone={task.undone}
     ongoback={task.goesBack ? (turn, text) => void task.goBack(turn, text) : undefined}
     {onlink}
-    tail={task.items.length > 0 || runs.length > 0 || thinking ? after : undefined}
+    tail={task.items.length > 0 || runs.length > 0 || thinking || questions.length > 0 ? after : undefined}
     onanswer={task.canAnswer ? () => void task.answerInReply() : undefined}
     onsendanswers={(text) => void task.sendAnswers(text)}
     onstartitems={task.items.length > 0 && !task.itemsStarted ? () => picker?.pickAll() : undefined}
@@ -152,6 +162,9 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
       <div class="thinking" data-testid="task-thinking" aria-hidden="true">
         <Pulse word="Thinking" />
       </div>
+    {/if}
+    {#if waits && questions.length > 0}
+      <AskCards {task} {session} entries={questions} onanswered={(text) => waits.answer(text)} {onlast} />
     {/if}
   {/snippet}
   {#snippet items()}

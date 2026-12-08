@@ -45,13 +45,24 @@ export class SheetFooter {
     return current ? new Set([current.id, ...this.#s.sessions.workers(current.id)]) : new Set<string>();
   });
 
+  /**
+   * The questions the task's board holds for the person, the first one first: cards at the end of the
+   * conversation (AskCards), shown while the result line of an answer stands too.
+   */
+  readonly questions = $derived.by(() => {
+    const task = this.#task;
+    if (!task.current || !task.board) return [];
+    // The lead's report asks its Needs you in the conversation already, with answer boxes.
+    return this.#s.boards.openForPerson(task.board).filter((q) => !askedInAnswer(q, task.lastAnswer));
+  });
+
   readonly box = $derived.by((): FooterBox => {
     void this.#tick;
     const task = this.#task;
     const current = task.current;
     if (!current) return { kind: "composer" };
     const own = this.#own;
-    const { approvals, boards, inbox, sessions } = this.#s;
+    const { approvals, inbox, sessions } = this.#s;
     // Changes wait for no decision while anything of the task still works, its lead or any part (a part
     // queued to start too): the task is not done, so the composer stays until it is (needs/queue.ts).
     const works = sessions.taskUndecided(current.id);
@@ -60,10 +71,7 @@ export class SheetFooter {
     // The parts are kept together: while any of them still works, none waits for Keep all.
     const parts = works ? [] : inbox.waiting.filter((i) => i.session !== current.id && own.has(i.session));
     const answered = this.#answered?.session === current.id ? this.#answered : null;
-    // The lead's report asks its Needs you in the conversation already, with answer boxes.
-    const questions = (task.board ? boards.openForPerson(task.board) : []).filter(
-      (q) => !askedInAnswer(q, task.lastAnswer),
-    );
+    const questions = this.questions;
     return footerBox({
       status: current.status,
       resumable: current.resumable,

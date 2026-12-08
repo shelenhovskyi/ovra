@@ -286,7 +286,7 @@ it("says whose question an answer went to when a part asked it", async () => {
   expect(result?.textContent).toBe("Answered manual-run: Done");
 });
 
-it("numbers each question for the person, answers one by a button or in words, and keeps the field to talk", async () => {
+it("numbers each question for the person at the end of the conversation, answers one by a button or in words, and keeps the field to talk", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Run the CR flow", { state: "idle" });
   const part = core.addSession("p1", "manual-run", { state: "idle" });
@@ -345,6 +345,9 @@ it("numbers each question for the person, answers one by a button or in words, a
     ["Command line", false],
   ]);
   expect(cards[0]?.querySelector(".asker")?.textContent).toBe("manual-run");
+  // Not pinned above the reply box (owner, 2026-12-08): they end the conversation, which scrolls with them.
+  expect(cards.every((c) => c.closest("[data-testid=task-conversation] li.tail"))).toBe(true);
+  expect(document.querySelector("[data-testid=task-footer] [data-testid=task-ask]")).toBeNull();
   // The field to talk to the agent stays under the questions.
   expect(document.querySelector("#task-message")).not.toBeNull();
   // Words: the card opens its own field.
@@ -354,7 +357,9 @@ it("numbers each question for the person, answers one by a button or in words, a
   expect(field).not.toBeNull();
   cards[0]?.querySelector<HTMLButtonElement>("[data-testid=task-ask-done]")?.click();
   await settle();
-  // The answer's line shows a moment; then the next card answers with its option.
+  // The answer's line shows above the reply box, and the card that still waits stays in place under it.
+  expect(document.querySelector("[data-testid=task-footer]")?.getAttribute("data-box")).toBe("result");
+  expect(document.querySelectorAll("[data-testid=task-ask]")).toHaveLength(1);
   vi.advanceTimersByTime(RESULT_MS);
   await settle();
   [...document.querySelectorAll<HTMLButtonElement>("[data-testid=task-ask] .options button")]
