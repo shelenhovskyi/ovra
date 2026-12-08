@@ -8,9 +8,9 @@ import { untrack } from "svelte";
 import { autoArchive } from "../agents/archive.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
-import { unreadReplies } from "../agents/unread.svelte";
+import { repliesWords, unreadReplies } from "../agents/unread.svelte";
 import PlanRing from "../coordinator/memory/PlanRing.svelte";
-import { coordinatorThread, startedAgain } from "../coordinator/thread.svelte";
+import { coordinatorThread, type RowStatus, startedAgain } from "../coordinator/thread.svelte";
 import { finishedAt, known } from "../home/archive";
 import type { Card } from "../home/cards";
 import { type Place as Drawn, duration, easing, glide, measure } from "../kit/motion";
@@ -64,15 +64,17 @@ let {
   /**
    * With several projects open, each block has its own Coordinator row, first
    * (owner, 2026-12-04: Coordinators stay one per project). `open`: it is the
-   * page in the centre; `text`: its status line, for the window's project.
+   * page in the centre; `text`: its status line and `replies` its unread replies, for the window's project.
    */
-  coordinator?: { open: boolean; text: string; fresh: boolean; title: string } | null;
+  coordinator?: (RowStatus & { open: boolean; title: string }) | null;
   oncoordinator?: () => void;
   /** The list is folded to its glyphs (List's `rail`). */
   rail?: boolean;
 } = $props();
 
 const { transport, workspace } = useOvra();
+/** The Coordinator's unread replies in words (tooltip, screen readers): a dot on the mark says it; none while its page is open. */
+const replies = $derived(coordinator && !coordinator.open ? repliesWords(coordinator.replies) : "");
 const unread = unreadReplies(transport);
 const selected = $derived(workspace.selected);
 const byId = $derived(new Map(all.map((c) => [c.id, c])));
@@ -226,18 +228,21 @@ $effect(() => {
         data-row="coordinator:{project.id}"
         aria-current={coordinator?.open ? "page" : undefined}
         tabindex={coordinator?.open || (stop === null && workspace.project?.id === project.id) ? 0 : -1}
-        title="Open the {projectTitle(project)} Coordinator\n{shortPath(project.root)}"
+        title="Open the {projectTitle(project)} Coordinator\n{shortPath(project.root)}{replies ? `\n${replies}` : ''}"
         onclick={() => oncoordinator?.()}
         oncontextmenu={(event) => onheadmenu(event)}
       >
         <span class="badge"
-          ><ProjectMark {project} /><span class="mini" aria-hidden="true"><Icon name="network" small /></span></span
+          ><ProjectMark {project} /><span class="mini" aria-hidden="true"><Icon name="network" small /></span
+          >{#if replies}<span class="new"></span>{/if}</span
         >
         <span class="two">
-          <span class="name">{project.name}</span>
+          <span class="name">{project.name}</span>{#if replies}<span class="visually-hidden">, {replies}</span>{/if}
           <!-- Where it lives: the folder it sits in (owner, 2026-12-07, variant A, the name only); "Coordinator" is the mark's icon and the tooltip. -->
-          <span class="sub" class:fresh={coordinator?.fresh}
-            >{folderOf(project.root)}{#if coordinator?.text}<span class="status">{` · ${coordinator.text}`}</span>{/if}</span
+          <span class="sub"
+            >{folderOf(project.root)}{#if coordinator?.text}<span class="status" class:fresh={coordinator.fresh}
+                >{` · ${coordinator.text}`}</span
+              >{/if}</span
           >
         </span>
         {#if folded && top}
@@ -402,6 +407,25 @@ $effect(() => {
     width: 9px;
     height: 9px;
   }
+  /* Replies not read yet: the accent dot task rows wear (Row.svelte), on the mark's top right. */
+  .new {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 7px;
+    height: 7px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--s2);
+  }
+  .head:has(.who:hover) .new {
+    box-shadow: 0 0 0 2px var(--s3);
+  }
+  @media (forced-colors: active) {
+    .new {
+      background: Highlight;
+    }
+  }
   .two {
     display: flex;
     flex: 1;
@@ -422,7 +446,7 @@ $effect(() => {
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .sub.fresh {
+  .sub .fresh {
     color: var(--accent);
   }
   .glyph {

@@ -22,7 +22,7 @@ One window, two fixed places and an optional third:
 
 1. **List (left, fixed width).** Top: the pinned **Coordinator** row (its own
    icon, "Coordinator", a quiet status line: "Tell it what to do", "Draft
-   kept", "2 new replies"; `Mod+N` hint). Below: the warm group **Needs
+   kept"; unread replies a dot on its badge, owner 2026-12-08; `Mod+N` hint). Below: the warm group **Needs
    you** (tasks that wait, and parents with a part that waits; state words
    in the warm colour), then **Other tasks** in a stable order (newest
    first, never re-sorted). A split task shows only the parts that wait plus
@@ -52,7 +52,7 @@ waits ("Asks you · Rate-limit the public API · Answer"), and the new-task box
 as its dock. It never shows a commit form unless the person opens the side.
 `Mod+N` anywhere opens a small "Tell the Coordinator" box over the current
 task; the person stays where they are, the answer lands in the Coordinator
-conversation and the row shows "1 new reply". The app opens on the
+conversation and the row shows a dot. The app opens on the
 Coordinator.
 
 **Review rules carried over from B:** Keep acts at once, "Show changes"

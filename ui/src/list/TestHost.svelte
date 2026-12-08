@@ -11,4 +11,4 @@ let { transport, workspace, rail = false }: { transport: Transport; workspace: W
 provideOvra({ transport, workspace });
 </script>
 
-<List coordinator={{ text: "2 new replies", fresh: true }} {rail} />
+<List coordinator={{ text: "", fresh: false, replies: 2 }} {rail} />

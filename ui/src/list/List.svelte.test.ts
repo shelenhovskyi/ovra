@@ -50,7 +50,9 @@ it("pins the Coordinator, groups what waits, opens rows and walks them by keys",
 
   const coordinator = target.querySelector<HTMLElement>('[data-row="coordinator"]');
   expect(coordinator?.getAttribute("aria-current")).toBe("page");
-  expect(coordinator?.querySelector(".status.fresh")?.textContent).toBe("2 new replies");
+  // New replies are a dot, said in the tooltip; none on the open Coordinator, whose page reads them.
+  expect(coordinator?.querySelector(".status")).toBeNull();
+  expect(coordinator?.querySelector(".new")).toBeNull();
   // The hint is the key that works here (in a browser tab the browser keeps Ctrl+N), in the tooltip only.
   expect(coordinator?.querySelector("kbd")).toBeNull();
   expect(coordinator?.title).toContain("Alt+N");
@@ -75,6 +77,9 @@ it("pins the Coordinator, groups what waits, opens rows and walks them by keys",
   expect(workspace.selected).toBe("s1");
   expect(target.querySelector('[data-row="s1"]')?.getAttribute("aria-current")).toBe("page");
   expect(coordinator?.getAttribute("aria-current")).toBeNull();
+  expect(coordinator?.querySelector(".new")).not.toBeNull();
+  expect(coordinator?.title).toContain(" · 2 new replies");
+  expect(coordinator?.querySelector(".visually-hidden")?.textContent).toBe(", 2 new replies");
   expect(target.querySelector<HTMLElement>('[data-row="s1"]')?.tabIndex).toBe(0);
 
   // While the keyboard is in the list an answered task stays in place, then moves when it leaves.
@@ -225,8 +230,18 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   expect(text("[data-row] .title")).toEqual(["Fix the login form", "Add share sheet", "Set up the tasks"]);
   // A block's rows run on without a gap after the warm ones: no heading there to close.
   expect(target.querySelector('[data-project="p2"] .gap')).toBeNull();
-  // Each head says the folder the project sits in; the window's project's Coordinator says what is new there.
-  expect(text(".head .sub")).toEqual(["Projects · 2 new replies", "apps"]);
+  // Each head says the folder the project sits in; new replies are a dot on the window's project's mark, in words in the tooltip.
+  expect(text(".head .sub")).toEqual(["Projects", "apps"]);
+  expect(target.querySelector('[data-row="coordinator:p1"] .new')).toBeNull();
+  workspace.openTask("s1");
+  await settle();
+  const head = target.querySelector<HTMLElement>('[data-row="coordinator:p1"]');
+  expect([head?.querySelector(".new") !== null, target.querySelector('[data-row="coordinator:p2"] .new')]).toEqual([
+    true,
+    null,
+  ]);
+  expect(head?.title).toContain("2 new replies");
+  expect(head?.querySelector(".visually-hidden")?.textContent).toBe(", 2 new replies");
   expect(target.querySelector('[data-row="coordinator"]')).toBeNull();
 
   // Folded: the head alone, with the glyph of what waits there.

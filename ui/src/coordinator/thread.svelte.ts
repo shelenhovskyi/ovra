@@ -1,6 +1,6 @@
 // The Coordinator conversation of each project (docs/specs/redesign-list.md,
 // track P), kept current from `coordinator.message`: one per transport, read
-// by the Coordinator page, the list's pinned row ("2 new replies") and a
+// by the Coordinator page, the list's Coordinator row (a dot for new replies) and a
 // task's "Your message" in More. The person's message goes out with
 // `coordinator.send` (or `orchestration.start` and `from_coordinator` for a
 // task that runs another way; the box in `dock.svelte.ts`); the core writes
@@ -13,14 +13,17 @@ import type { Workspace } from "../shell/workspace.svelte";
 
 type Log = { entries: CoordinatorEntry[]; unread: number; answering: number[]; decides: Decides; readAt?: number };
 
-/** The row's quiet line: `fresh` while replies wait unread, drawn in the accent. */
-export type RowStatus = { text: string; fresh: boolean };
+/**
+ * The row's quiet line, `fresh` (drawn in the accent) while a task waits for Start, and the
+ * replies the person has not read: a dot on the row's mark, its words in the tooltip only
+ * (owner, 2026-12-08: the dot is enough).
+ */
+export type RowStatus = { text: string; fresh: boolean; replies: number };
 
-/** The pinned row's line: replies the person has not seen first, then a task that waits for Start, then a kept draft; else none. */
+/** The row's line: a task that waits for Start, then a kept draft, else none; unread replies apart. */
 export function rowStatus(unread: number, draft: string, proposed = 0): RowStatus {
-  if (unread > 0) return { text: unread === 1 ? "1 new reply" : `${unread} new replies`, fresh: true };
-  if (proposed > 0) return { text: "Waits to start", fresh: true };
-  return { text: draft.trim() ? "Draft kept" : "", fresh: false };
+  if (proposed > 0) return { text: "Waits to start", fresh: true, replies: unread };
+  return { text: draft.trim() ? "Draft kept" : "", fresh: false, replies: unread };
 }
 
 /** Whether the person has news in `entry`, as the core counts unread lines (`Said::is_news`). */

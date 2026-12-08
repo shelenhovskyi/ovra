@@ -2,7 +2,7 @@
 // `Mod+N` anywhere (track P): over a task, a small "Tell the Coordinator"
 // box opens; the person stays where they are, the Coordinator answers or
 // starts a task, and its answer lands in the Coordinator conversation
-// ("1 new reply" on the row).
+// (a dot on its row).
 // On the Coordinator page `Mod+N` puts the focus in the page's own box.
 // Mounted once by the window, it also keeps the conversation loaded for the
 // row and the project's Claude accounts, and takes what a task hands over

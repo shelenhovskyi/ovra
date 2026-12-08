@@ -8,12 +8,12 @@ import { awayWords, waits } from "./waits";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 describe("the Coordinator conversation", () => {
-  it("words the row: unread replies first, then a kept draft", () => {
+  it("words the row: a kept draft; unread replies are a count for the dot, never words", () => {
     expect([rowStatus(0, ""), rowStatus(0, " x "), rowStatus(1, "x"), rowStatus(2, "")]).toEqual([
-      { text: "", fresh: false },
-      { text: "Draft kept", fresh: false },
-      { text: "1 new reply", fresh: true },
-      { text: "2 new replies", fresh: true },
+      { text: "", fresh: false, replies: 0 },
+      { text: "Draft kept", fresh: false, replies: 0 },
+      { text: "Draft kept", fresh: false, replies: 1 },
+      { text: "", fresh: false, replies: 2 },
     ]);
   });
 
@@ -26,8 +26,8 @@ describe("the Coordinator conversation", () => {
       { id: 5, at_ms: 4, kind: "not_started", reply_to: 3, message: "Not started: you said not now." },
     ];
     expect(openProposals(entries)).toEqual([{ reply_to: 1, text: "Fix the login" }]);
-    expect(rowStatus(0, "x", 1)).toEqual({ text: "Waits to start", fresh: true });
-    expect(rowStatus(1, "", 1).text).toBe("1 new reply");
+    expect(rowStatus(0, "x", 1)).toEqual({ text: "Waits to start", fresh: true, replies: 0 });
+    expect(rowStatus(1, "", 1)).toEqual({ text: "Waits to start", fresh: true, replies: 1 });
   });
 
   it("finds the person's line that started a task", () => {
@@ -46,11 +46,7 @@ describe("the Coordinator conversation", () => {
     const threads = new CoordinatorThreads(core);
     threads.watch("p1");
     await settle();
-    expect([threads.entries("p1").length, threads.unread("p1"), threads.status("p1").text]).toEqual([
-      2,
-      1,
-      "1 new reply",
-    ]);
+    expect([threads.entries("p1").length, threads.unread("p1"), threads.status("p1").replies]).toEqual([2, 1, 1]);
 
     await threads.read("p1");
     expect([threads.unread("p1"), core.sent("coordinator.read")]).toHaveLength(2);

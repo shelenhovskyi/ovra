@@ -7,10 +7,12 @@
 // Keys: Up and Down walk the rows, Home and End jump, Enter opens.
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy, isEnded } from "../agents/status";
+import { repliesWords } from "../agents/unread.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { coordinatorBox } from "../coordinator/dock.svelte";
 import PlanRing from "../coordinator/memory/PlanRing.svelte";
+import type { RowStatus } from "../coordinator/thread.svelte";
 import { type Card, cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
@@ -31,11 +33,11 @@ import KindPicker from "./KindPicker.svelte";
 import ProjectBlock from "./ProjectBlock.svelte";
 
 let {
-  coordinator = { text: "", fresh: false },
+  coordinator = { text: "", fresh: false, replies: 0 },
   rail = false,
 }: {
-  /** The Coordinator row's status line (`coordinator/thread.svelte.ts`); `fresh` marks new replies. */
-  coordinator?: { text: string; fresh: boolean };
+  /** The Coordinator row's status line and unread replies (`coordinator/thread.svelte.ts`). */
+  coordinator?: RowStatus;
   /**
    * Folded to a narrow column while a task's changes are open (ListShell):
    * each row is its glyph, its name read out and in its tooltip; group
@@ -81,6 +83,8 @@ const byProject = $derived.by(() => {
 const all = $derived([...byProject.values()].flat());
 const byId = $derived(new Map(all.map((c) => [c.id, c])));
 const selected = $derived(workspace.selected);
+/** The Coordinator's unread replies in words, for the tooltip and screen readers; none while its page is open. */
+const replies = $derived(selected === "coordinator" ? "" : repliesWords(coordinator.replies));
 const now = $derived(clock.now);
 
 /** The pointer is over the list, or the keyboard is in it: rows stay put. */
@@ -302,12 +306,12 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       data-row="coordinator"
       aria-current={selected === "coordinator" ? "page" : undefined}
       tabindex={stop === null ? 0 : -1}
-      title="The Coordinator: tell it what to do ({hint('Mod+N')} from anywhere)"
+      title="The Coordinator: tell it what to do ({hint('Mod+N')} from anywhere){replies ? ` · ${replies}` : ''}"
       onclick={() => workspace.openCoordinator()}
     >
-      <span class="badge"><Icon name="network" /></span>
+      <span class="badge"><Icon name="network" />{#if replies}<span class="new"></span>{/if}</span>
       <span class="text">
-        <span class="title">Coordinator</span>
+        <span class="title">Coordinator</span>{#if replies}<span class="visually-hidden">, {replies}</span>{/if}
         {#if coordinator.text}<span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>{/if}
       </span>
     </button>
@@ -330,7 +334,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         onheadmenu={(at) => headMenu(at, project)}
         coordinator={{
           open: selected === "coordinator" && workspace.project?.id === project.id,
-          ...(workspace.project?.id === project.id ? coordinator : { text: "", fresh: false }),
+          ...(workspace.project?.id === project.id ? coordinator : { text: "", fresh: false, replies: 0 }),
           title: `${project.name}'s Coordinator: tell it what to do`,
         }}
         oncoordinator={() => void openCoordinatorOf(project.id)}
@@ -399,6 +403,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     box-shadow: inset 0 0 0 1px var(--accent);
   }
   .badge {
+    position: relative;
     display: grid;
     flex: none;
     place-items: center;
@@ -407,6 +412,25 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     color: var(--accent);
     background: var(--accent-soft);
     border-radius: var(--r-pill);
+  }
+  /* Replies not read yet: the accent dot task rows wear (Row.svelte), on the badge's top right. */
+  .new {
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    width: 7px;
+    height: 7px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--s2);
+  }
+  .coordinator:hover .new {
+    box-shadow: 0 0 0 2px var(--s3);
+  }
+  @media (forced-colors: active) {
+    .new {
+      background: Highlight;
+    }
   }
   .text {
     display: flex;

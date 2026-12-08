@@ -57,8 +57,8 @@ the task shows up in the list, and the conversation says it started. A
 bigger task is split among **agents** that work at the same time, each in its
 own copy of the project. [How a task runs](task-modes.md) has the details.
 
-A task that answered while you were elsewhere has a dot on its icon in the
-list (the Coordinator's row says "1 new reply"). Opening it, a **New** line
+A task or Coordinator that answered while you were elsewhere has a dot on its
+icon in the list; its tooltip says how many replies. Opening it, a **New** line
 marks where the replies you have not read begin.
 
 ## 4. Answer what it asks
