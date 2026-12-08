@@ -78,7 +78,7 @@ let anchor = $state<HTMLDivElement>();
       data-testid="running-button"
       aria-expanded={opened}
       aria-haspopup="dialog"
-      onclick={() => (opened = !opened)}><span class="dot" aria-hidden="true"></span>{running.count}<span class="word">{" "}running</span></button
+      onclick={() => (opened = !opened)}><span class="dot" aria-hidden="true"></span><span>{running.count}<span class="word">{" "}running</span></span></button
     >
   {/if}
   {#if opened}

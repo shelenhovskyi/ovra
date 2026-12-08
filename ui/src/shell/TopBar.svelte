@@ -89,6 +89,8 @@ $effect(() => {
   });
   changed.observe(el, { childList: true, subtree: true, characterData: true });
   refit();
+  // A web font that arrives late widens the words without a resize.
+  void document.fonts?.ready.then(refit);
   return () => {
     sized.disconnect();
     changed.disconnect();
