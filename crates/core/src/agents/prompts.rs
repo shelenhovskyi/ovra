@@ -172,7 +172,7 @@ fn is_assignment(word: &str) -> bool {
 /// each with whether a pipe feeds it, as words with quotes taken off; or
 /// `None` for what this reader does not follow (substitutions, here
 /// documents, subshells, input from a file).
-fn parts(command: &str) -> Option<Vec<(bool, Vec<String>)>> {
+pub(super) fn parts(command: &str) -> Option<Vec<(bool, Vec<String>)>> {
     let mut parts = Vec::new();
     let mut words: Vec<String> = Vec::new();
     let mut word = String::new();

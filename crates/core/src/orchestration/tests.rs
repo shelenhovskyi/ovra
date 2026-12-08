@@ -412,6 +412,46 @@ async fn a_coordinator_is_refused_any_tool_but_reading_and_ovras_own() {
 }
 
 #[tokio::test]
+async fn a_part_opening_its_page_in_a_browser_is_turned_to_preview_a_session_without_ovra_s_tools_is_not()
+ {
+    let f = fx(say()).await;
+    set_pace(&f, "lite").await;
+    start_task(&f.core, 1).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f
+        .core
+        .spawn_agent(&boss, "slides", "make slides", false)
+        .await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    let host = |id: &SessionId| {
+        AgentHost::new(
+            id.clone(),
+            ProjectId("p1".into()),
+            f.core.inner_sessions(),
+            f.core.sink(),
+        )
+    };
+    let open = crate::fakes::tool("Bash", json!({"command": "open slides/variant-1.html"}));
+    assert!(matches!(
+        host(&worker.session).before_tool(None, &open).await,
+        crate::agents::BeforeTool::Deny(why) if why.contains("open_in_ui")
+    ));
+    // One agent alone has no Preview tool: its command goes on as asked.
+    let direct = json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "fix it"}});
+    let Response::Agents(crate::protocol::agents::AgentsResponse::Session(alone)) =
+        ok(&f.core, direct).await
+    else {
+        panic!("not started");
+    };
+    let alone = alone.id;
+    assert!(!matches!(
+        host(&alone).before_tool(None, &open).await,
+        crate::agents::BeforeTool::Deny(why) if why.contains("open_in_ui")
+    ));
+}
+
+#[tokio::test]
 async fn workers_start_in_their_own_worktrees_within_the_limit() {
     let f = fx(say()).await;
     set_pace(&f, "lite").await;

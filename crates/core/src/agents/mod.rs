@@ -24,6 +24,7 @@ pub(crate) mod long_runs;
 mod naming;
 mod net;
 mod no_fable;
+mod opens_page;
 mod permissions;
 mod pictures;
 mod plan;
@@ -1859,6 +1860,10 @@ impl AgentHost {
             .or_else(|| self.outside_coordinator(tool))
             .or_else(|| self.claimed_by_other(tool))
             .or_else(|| (!typed).then(|| prompts::waits_for_input(&tool.call))?)
+            .or_else(|| {
+                self.with_ovra_tools()
+                    .then(|| opens_page::opens_page(&tool.call))?
+            })
         {
             self.audit_tool(tool, false, DecidedBy::Role).await;
             return BeforeTool::Deny(why);
@@ -2647,6 +2652,16 @@ impl AgentHost {
             .ok()
             .flatten()?;
         crate::orchestration::claimed_write(&core, &self.session, &tool.call, &cwd)
+    }
+
+    /// Whether this session has Ovra's tools (a task's lead or part), so it
+    /// can show a page in the person's Preview (`open_in_ui`).
+    fn with_ovra_tools(&self) -> bool {
+        self.sessions
+            .find(&self.session, |s| {
+                s.launch().and_then(|l| l.tools).is_some()
+            })
+            .unwrap_or(false)
     }
 
     /// Why `tool` is refused, if this session is a task's coordinator and the
