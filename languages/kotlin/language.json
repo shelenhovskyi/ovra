@@ -1,0 +1,6 @@
+{
+  "name": "Kotlin",
+  "extensions": ["kt", "kts"],
+  "grammar": "kotlin/tree-sitter-kotlin.wasm",
+  "highlights": ["kotlin/highlights.scm"]
+}

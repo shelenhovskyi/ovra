@@ -57,3 +57,10 @@ with muted colours, under the MIT License:
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
   FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
   IN THE SOFTWARE.
+
+languages/*/highlights*.scm are copied from the tree-sitter grammars named in
+languages/README.md, and languages/swift/tree-sitter-swift.wasm and
+languages/kotlin/tree-sitter-kotlin.wasm are built from tree-sitter-swift
+(Copyright (c) 2021 alex-pinkus) and tree-sitter-kotlin (Copyright (c) 2019
+fwcd), all under the MIT License; each built grammar's license text is in
+LICENSE-grammar beside it.

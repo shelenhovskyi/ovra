@@ -1,0 +1,6 @@
+{
+  "name": "C++",
+  "extensions": ["cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "ipp", "inl"],
+  "grammar": "tree-sitter-cpp/tree-sitter-cpp.wasm",
+  "highlights": ["cpp/highlights.scm", "c/highlights.scm"]
+}

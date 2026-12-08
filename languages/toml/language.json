@@ -1,0 +1,7 @@
+{
+  "name": "TOML",
+  "extensions": ["toml"],
+  "filenames": ["Cargo.lock", "Pipfile"],
+  "grammar": "@tree-sitter-grammars/tree-sitter-toml/tree-sitter-toml.wasm",
+  "highlights": ["toml/highlights.scm"]
+}

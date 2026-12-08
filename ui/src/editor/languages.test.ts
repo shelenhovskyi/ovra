@@ -11,13 +11,26 @@ describe("languages", () => {
 
   test("every language package names a bundled grammar", () => {
     expect(languages.map((l) => l.id).sort()).toEqual([
+      "bash",
+      "c",
+      "cpp",
+      "csharp",
       "css",
+      "go",
+      "html",
+      "java",
       "javascript",
       "json",
+      "kotlin",
+      "php",
       "python",
+      "ruby",
       "rust",
+      "swift",
+      "toml",
       "tsx",
       "typescript",
+      "yaml",
     ]);
     for (const language of languages) expect(grammarUrls[language.grammar], language.id).toBeTypeOf("string");
   });
@@ -27,6 +40,10 @@ describe("languages", () => {
     ["ui/App.TSX", "tsx"],
     ["types.d.ts", "typescript"],
     ["config/.babelrc", "json"],
+    ["App/BuySubscriptionScreen.swift", "swift"],
+    ["include/a.h", "c"],
+    ["Gemfile", "ruby"],
+    ["ci.yml", "yaml"],
     ["README", null],
     [".gitignore", null],
     ["notes.txt", null],

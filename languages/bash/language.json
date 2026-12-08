@@ -1,0 +1,7 @@
+{
+  "name": "Shell",
+  "extensions": ["sh", "bash", "zsh", "command"],
+  "filenames": [".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile", "PKGBUILD"],
+  "grammar": "tree-sitter-bash/tree-sitter-bash.wasm",
+  "highlights": ["bash/highlights.scm"]
+}

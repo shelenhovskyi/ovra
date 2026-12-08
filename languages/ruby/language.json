@@ -1,0 +1,7 @@
+{
+  "name": "Ruby",
+  "extensions": ["rb", "rake", "gemspec", "ru"],
+  "filenames": ["Gemfile", "Rakefile", "Podfile", "Fastfile", "Brewfile"],
+  "grammar": "tree-sitter-ruby/tree-sitter-ruby.wasm",
+  "highlights": ["ruby/highlights.scm"]
+}

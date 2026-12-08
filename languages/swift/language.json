@@ -1,0 +1,6 @@
+{
+  "name": "Swift",
+  "extensions": ["swift"],
+  "grammar": "swift/tree-sitter-swift.wasm",
+  "highlights": ["swift/highlights.scm"]
+}

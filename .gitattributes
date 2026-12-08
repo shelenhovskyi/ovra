@@ -1,3 +1,6 @@
 # Text files keep LF on every OS: Windows checkouts would otherwise
 # turn them into CRLF, and include_str! texts and snapshots differ there.
 * text=auto eol=lf
+
+# Built tree-sitter grammars (languages/README.md).
+*.wasm binary

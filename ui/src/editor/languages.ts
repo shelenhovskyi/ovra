@@ -43,13 +43,28 @@ type CommentTokens = { line?: string; block?: { open: string; close: string } };
 const C_STYLE: CommentTokens = { line: "//", block: { open: "/*", close: "*/" } };
 
 /** By language id; JSON has no comments. */
+const HASH: CommentTokens = { line: "#" };
+
 const COMMENTS: Record<string, CommentTokens> = {
+  bash: HASH,
+  c: C_STYLE,
+  cpp: C_STYLE,
+  csharp: C_STYLE,
   css: { block: { open: "/*", close: "*/" } },
+  go: C_STYLE,
+  html: { block: { open: "<!--", close: "-->" } },
+  java: C_STYLE,
   javascript: C_STYLE,
-  python: { line: "#" },
+  kotlin: C_STYLE,
+  php: C_STYLE,
+  python: HASH,
+  ruby: HASH,
   rust: C_STYLE,
+  swift: C_STYLE,
+  toml: HASH,
   tsx: C_STYLE,
   typescript: C_STYLE,
+  yaml: HASH,
 };
 
 /** The comment markers of `language`, for Mod+/ (line comment) and block comments; null when it has none. */

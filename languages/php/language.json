@@ -1,0 +1,6 @@
+{
+  "name": "PHP",
+  "extensions": ["php", "phtml"],
+  "grammar": "tree-sitter-php/tree-sitter-php.wasm",
+  "highlights": ["php/highlights.scm"]
+}

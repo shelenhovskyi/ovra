@@ -1,0 +1,7 @@
+{
+  "name": "YAML",
+  "extensions": ["yaml", "yml"],
+  "filenames": [".clang-format"],
+  "grammar": "@tree-sitter-grammars/tree-sitter-yaml/tree-sitter-yaml.wasm",
+  "highlights": ["yaml/highlights.scm"]
+}

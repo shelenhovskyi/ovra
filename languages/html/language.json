@@ -1,0 +1,6 @@
+{
+  "name": "HTML",
+  "extensions": ["html", "htm", "xhtml"],
+  "grammar": "tree-sitter-html/tree-sitter-html.wasm",
+  "highlights": ["html/highlights.scm"]
+}

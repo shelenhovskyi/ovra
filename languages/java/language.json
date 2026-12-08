@@ -1,0 +1,6 @@
+{
+  "name": "Java",
+  "extensions": ["java"],
+  "grammar": "tree-sitter-java/tree-sitter-java.wasm",
+  "highlights": ["java/highlights.scm"]
+}

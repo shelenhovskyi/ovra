@@ -1,6 +1,7 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { Parser } from "web-tree-sitter";
 import { type Language, languageSource, languages } from "../languages";
@@ -14,7 +15,9 @@ const ready = Parser.init();
 async function source(id: string): Promise<LanguageSource> {
   const language = languages.find((l) => l.id === id) as Language;
   const loaded = await languageSource(language);
-  return { ...loaded, grammar: readFileSync(require.resolve(language.grammar)) };
+  // A grammar built here sits in its language folder; the others come from npm packages.
+  const kept = fileURLToPath(new URL(`../../../../languages/${language.grammar}`, import.meta.url));
+  return { ...loaded, grammar: readFileSync(existsSync(kept) ? kept : require.resolve(language.grammar)) };
 }
 
 function named(text: string, spans: Span[]): string[] {

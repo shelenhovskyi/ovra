@@ -33,4 +33,20 @@ The `highlights*.scm` files are copied from the `queries/` folder of each
 grammar's npm package (all MIT licensed): `tree-sitter-javascript` 0.25.0,
 `tree-sitter-typescript` 0.23.2, `tree-sitter-rust` 0.24.0,
 `tree-sitter-python` 0.25.0, `tree-sitter-json` 0.24.8, `tree-sitter-css`
-0.25.0.
+0.25.0, `tree-sitter-go` 0.25.0, `tree-sitter-c` 0.24.1, `tree-sitter-cpp`
+0.23.4, `tree-sitter-bash` 0.25.1, `tree-sitter-html` 0.23.2,
+`tree-sitter-java` 0.23.5, `tree-sitter-ruby` 0.23.1, `tree-sitter-c-sharp`
+0.24.0, `tree-sitter-php` 0.24.2, `@tree-sitter-grammars/tree-sitter-yaml`
+0.7.1, `@tree-sitter-grammars/tree-sitter-toml` 0.7.0, `tree-sitter-swift`
+0.7.1 and `tree-sitter-kotlin` 0.3.8.
+
+## Grammars built here
+
+`tree-sitter-swift` and `tree-sitter-kotlin` publish no `.wasm`, so theirs
+are built from the npm package's sources and kept in the language folder,
+with the grammar's license beside it (`LICENSE-grammar`, MIT). To build one
+again, unpack the package and run, in its folder:
+
+    npx tree-sitter-cli@0.26 build --wasm -o <language folder>/tree-sitter-<name>.wasm .
+
+Its `language.json` names it as `<id>/<file>` instead of an npm path.

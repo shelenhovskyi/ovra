@@ -1,0 +1,6 @@
+{
+  "name": "Go",
+  "extensions": ["go"],
+  "grammar": "tree-sitter-go/tree-sitter-go.wasm",
+  "highlights": ["go/highlights.scm"]
+}

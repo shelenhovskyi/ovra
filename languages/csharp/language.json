@@ -1,0 +1,6 @@
+{
+  "name": "C#",
+  "extensions": ["cs", "csx"],
+  "grammar": "tree-sitter-c-sharp/tree-sitter-c_sharp.wasm",
+  "highlights": ["csharp/highlights.scm"]
+}
