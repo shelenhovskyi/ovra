@@ -899,7 +899,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
 /// coordinator and workers play their own scripts.
 #[cfg(feature = "fake-agent")]
 fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
-    use ovra_core::fakes::{ScriptedAgent, Step};
+    use ovra_core::fakes::{ScriptedAgent, Signals, Step};
     if !args.fake_agent {
         return real_agents(args);
     }
@@ -1277,9 +1277,12 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             ]],
         );
     // Tasks that start with "Relay" start two parts: a quick one asks for
-    // review at once, a slow one works on a while; the lead's turn ends
-    // between them, so the task is not done until both are in.
+    // review at once, a slow one works on until the lead's turn that
+    // heard the quick one ended (and a moment more), so the task is not
+    // done until both are in.
+    let relay_signals = Signals::default();
     let relay = ScriptedAgent::new(Vec::new())
+        .shares_signals(&relay_signals)
         .for_role(
             ovra_core::services::ToolRole::Coordinator,
             vec![
@@ -1294,7 +1297,10 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
                     },
                     Step::Say("Two parts are on it."),
                 ],
-                vec![Step::Say("One part is in; I wait for the other.")],
+                vec![
+                    Step::Say("One part is in; I wait for the other."),
+                    Step::Signal("lead waits"),
+                ],
                 vec![Step::Say("Both parts are in.")],
             ],
         )
@@ -1312,10 +1318,16 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             ]],
         )
         .writes_files(|path, text| std::fs::write(path, text));
-    let relay_slow = ScriptedAgent::new(Vec::new()).for_role(
-        ovra_core::services::ToolRole::Worker,
-        vec![vec![Step::Wait(3_000), Step::Say("Checked the server.")]],
-    );
+    let relay_slow = ScriptedAgent::new(Vec::new())
+        .shares_signals(&relay_signals)
+        .for_role(
+            ovra_core::services::ToolRole::Worker,
+            vec![vec![
+                Step::Until("lead waits"),
+                Step::Wait(300),
+                Step::Say("Checked the server."),
+            ]],
+        );
     // Tasks that start with "Questions" ask the person two questions on the
     // board and keep working (docs/specs/deferred-questions.md).
     let questions = ScriptedAgent::new(Vec::new()).for_role(

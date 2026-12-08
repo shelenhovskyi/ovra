@@ -1456,6 +1456,11 @@ pub enum Step {
     Fail(&'static str),
     /// Goes on after this many milliseconds (of paused time in a test).
     Wait(u64),
+    /// Marks this name done in the agent's [`Signals`].
+    Signal(&'static str),
+    /// Goes on once a session sharing the agent's [`Signals`] ran
+    /// `Signal` with this name (at once if one did already).
+    Until(&'static str),
     /// Reports what runs in the background from now on: one command per
     /// entry, its text both id and description; empty when nothing does.
     /// `stop_background` takes one out; its output is `output of <id>`.
@@ -1474,6 +1479,7 @@ pub struct ScriptedAgent {
     /// Scripts for sessions with IDE tools of a role, instead of `turns`.
     roles: Vec<(ToolRole, Vec<Vec<Step>>)>,
     writer: Option<Arc<Writer>>,
+    signals: Signals,
     hooks: bool,
     /// Every spec it was started with.
     pub started: Mutex<Vec<AgentSpec>>,
@@ -1615,6 +1621,15 @@ impl ScriptedAgent {
         self
     }
 
+    /// `Signal` and `Until` steps of this agent's sessions meet those of
+    /// every agent given the same `signals`, so one session can wait for
+    /// another's step instead of for a guessed time.
+    #[must_use]
+    pub fn shares_signals(mut self, signals: &Signals) -> Self {
+        self.signals = signals.clone();
+        self
+    }
+
     /// `Use` steps pass through the `PreToolUse` hook first
     /// ([`AgentHost::before_tool`]) and settle after their result, as the
     /// real runtime does, so direct mode knows the agent changed a file.
@@ -1753,6 +1768,7 @@ impl AgentRuntime for ScriptedAgent {
             writer: self.writer.clone(),
             hooks: self.hooks,
             background: background.clone(),
+            signals: self.signals.clone(),
         };
         // A session in a terminal draws a prompt and echoes what is typed.
         let screen = spec.terminal.then(|| host.clone());
@@ -2149,6 +2165,53 @@ struct Tools {
     writer: Option<Arc<Writer>>,
     hooks: bool,
     background: Background,
+    signals: Signals,
+}
+
+/// Names that scripted sessions mark done ([`Step::Signal`]) and wait for
+/// ([`Step::Until`]); shared by the agents given the same one.
+#[derive(Debug, Clone, Default)]
+pub struct Signals(Arc<(Mutex<Vec<&'static str>>, tokio::sync::Notify)>);
+
+impl Signals {
+    fn signal(&self, name: &'static str) {
+        lock(&self.0.0).push(name);
+        self.0.1.notify_waiters();
+    }
+
+    async fn until(&self, name: &'static str) {
+        loop {
+            let notified = self.0.1.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if lock(&self.0.0).contains(&name) {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod signal_tests {
+    use super::Signals;
+
+    #[tokio::test]
+    async fn a_session_waits_for_a_named_step_and_not_for_another() {
+        let signals = Signals::default();
+        let waiting = tokio::spawn({
+            let signals = signals.clone();
+            async move { signals.until("lead waits").await }
+        });
+        tokio::task::yield_now().await;
+        signals.signal("other");
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+        signals.signal("lead waits");
+        assert!(waiting.await.is_ok());
+        // A name already signalled lets the next one through at once.
+        signals.until("lead waits").await;
+    }
 }
 
 /// What a scripted session runs in the background, shared by its script
@@ -2278,6 +2341,8 @@ async fn play(
                 return false;
             }
             Step::Wait(ms) => tokio::time::sleep(std::time::Duration::from_millis(ms)).await,
+            Step::Signal(name) => tools.signals.signal(name),
+            Step::Until(name) => tools.signals.until(name).await,
             Step::Background(ids) => tools.background.set(host, ids.to_vec()),
         }
     }

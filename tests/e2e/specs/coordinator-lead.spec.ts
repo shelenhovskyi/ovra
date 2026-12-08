@@ -42,7 +42,7 @@ test("a task goes on when its part's report is in, and the Coordinator reports i
 });
 
 // "Relay": the lead starts a quick part (writes a file once allowed, asks for review) and a slow
-// one that works on for three seconds; the lead's turn ends between them. The task is not done, so its dock keeps the field, and
+// one that works on until the lead heard the quick one; the lead's turn ends between them. The task is not done, so its dock keeps the field, and
 // "Ready to look at" waits until the slow part is in too.
 test("a task is not ready to look at while its lead waits for a part that still works", async ({ page }) => {
   await project(page);
@@ -68,7 +68,7 @@ test("a task is not ready to look at while its lead waits for a part that still 
   await clickWhenArmed(page, dock.getByRole("button", { name: "Allow once" }));
   await expect(transcript.getByText("One part is in; I wait for the other.")).toBeVisible();
   await expect(dock.getByRole("textbox")).toBeVisible();
-  await expect(transcript.getByText("Both parts are in.")).toBeVisible({ timeout: 6_000 });
+  await expect(transcript.getByText("Both parts are in.")).toBeVisible();
   await expect(page.getByTestId("ready-card")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { barSeen: string[] }).barSeen)).toEqual([]);
 });
