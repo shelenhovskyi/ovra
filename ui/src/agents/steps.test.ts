@@ -515,6 +515,18 @@ it("shows a press on a question's card once, as the answer to that question", ()
   expect(shown.some((e) => e.kind === "message" && e.message.kind === "user_text" && e.message.from === "person")).toBe(
     false,
   );
+  // An answer in the person's message with files: the message shows it, never the words that point at it.
+  const pointed = bursts(
+    entries([
+      {
+        kind: "user_text",
+        from: "person",
+        text: "My answer to your question b4: My answer, with the files it names, is in my message.",
+      },
+      { kind: "user_text", from: "person", text: "Commit only the fix" },
+    ]),
+  );
+  expect(pointed.map((e) => e.kind)).toEqual(["message"]);
 });
 
 it("says nothing in the past tense of a step that waits for its answer, and counts no lines for it", () => {

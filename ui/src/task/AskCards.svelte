@@ -60,9 +60,11 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
   const cards = list;
   let withFiles = false;
   await task.run(async () => {
-    // The board carries words only: an answer in words with files goes as the person's message, first.
-    withFiles = words && ((await answerFiles?.sendWithFiles(session.id, body)) ?? false);
+    // The board carries words only: an answer in words with files goes as the person's message, right
+    // after the board's answer that points at it, so the lead's report counts it as this card's answer.
+    withFiles = words && (answerFiles?.hasFiles() ?? false);
     await boards.answer(task.board as string, entry.id, withFiles ? ANSWER_IN_MESSAGE : body);
+    if (withFiles) await answerFiles?.sendWithFiles(session.id, body);
   });
   if (!task.error) {
     answer = "";
