@@ -6,6 +6,7 @@ import { coordinatorThread } from "../coordinator/thread.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { Workspace } from "../shell/workspace.svelte";
+import { resetTaskReplies } from "../task/open-task.svelte";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -14,6 +15,9 @@ afterEach(() => {
   if (app) unmount(app);
   app = null;
   document.body.replaceChildren();
+  // Reply drafts are kept per session id for the whole window: other files reuse the same ids.
+  localStorage.removeItem("ovra.task.drafts");
+  resetTaskReplies();
 });
 
 async function settle() {

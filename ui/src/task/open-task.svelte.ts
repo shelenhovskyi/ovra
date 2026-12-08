@@ -75,6 +75,11 @@ function taskReplies(): Drafts {
   return kept;
 }
 
+/** Tests: the window's reply drafts forgotten, as with cleared storage, so one file's typing never reaches another's box. */
+export function resetTaskReplies(): void {
+  kept = null;
+}
+
 /** Puts `words` in `session`'s reply box, unless the person already wrote something there. */
 export function draftReply(session: SessionId, words: string): void {
   const replies = taskReplies();
