@@ -29,6 +29,19 @@ const QUOTED: usize = 80;
 #[derive(Debug, Default)]
 pub(super) struct Waiting(Vec<(u64, String, String)>);
 
+impl Waiting {
+    /// Keeps `note` about message `seq` for the next message, in place of
+    /// an older one with the same `key`; the oldest goes past
+    /// [`MAX_WAITING`]. An edit (`edits.rs`) waits here too.
+    pub(super) fn wait(&mut self, seq: u64, key: &str, note: String) {
+        self.0.retain(|(s, k, _)| !(*s == seq && k == key));
+        if self.0.len() == MAX_WAITING {
+            self.0.remove(0);
+        }
+        self.0.push((seq, key.to_owned(), note));
+    }
+}
+
 /// Refuses what is not one short emoji: no letters, digits or spaces.
 pub(crate) fn check_emoji(emoji: &str) -> Result<()> {
     let bad = emoji.is_empty()

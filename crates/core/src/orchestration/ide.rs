@@ -601,6 +601,7 @@ fn is_text(message: &AgentMessage) -> bool {
         AgentMessage::ToolUse { .. }
         | AgentMessage::TurnEnd { .. }
         | AgentMessage::Reacted { .. }
+        | AgentMessage::Edited { .. }
         | AgentMessage::Started { .. } => false,
     }
 }

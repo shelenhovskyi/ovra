@@ -2414,6 +2414,7 @@ mod aside;
 mod background;
 mod debug;
 mod edit;
+mod edits;
 mod ext_tools;
 mod from_code;
 mod from_terminal;

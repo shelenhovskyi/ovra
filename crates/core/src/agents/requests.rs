@@ -488,6 +488,10 @@ pub(crate) async fn agents(
             super::reactions::person(ctx, session, seq, &emoji, on)?;
             Ok(OK)
         }
+        AgentsRequest::EditSent { session, seq, text } => {
+            super::edits::person(ctx, session, seq, &text)?;
+            Ok(OK)
+        }
         AgentsRequest::Interrupt { session } => {
             let (process, project, stopping) =
                 sessions.find(&session, |s| (s.process(), s.info().project, s.stopping()))?;

@@ -13,6 +13,7 @@ pub(crate) mod claude_deny;
 mod crossing;
 pub(crate) mod debug;
 pub(crate) mod edit;
+mod edits;
 mod from_code;
 mod from_terminal;
 pub(crate) mod grants;

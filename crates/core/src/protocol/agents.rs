@@ -767,6 +767,13 @@ pub enum AgentMessage {
         /// The agent's own words about it.
         message: String,
     },
+    /// The person changed the words of their own message `back` places
+    /// before this one (`docs/specs/edit-message.md`); the latest edit has
+    /// the last word. The agent got a note saying so.
+    Edited {
+        back: u32,
+        text: String,
+    },
     /// A reaction to the message `back` places before this one: the
     /// person's to the agent's text, or the agent's to a message it got
     /// (`docs/specs/reactions.md`). `off`: the reaction was taken back.
@@ -1622,6 +1629,17 @@ pub enum AgentsRequest {
         seq: u64,
         emoji: String,
         on: bool,
+    },
+    /// The person changes the words of their own message `seq` (as
+    /// `agents.message` numbers it) to `text`: an [`AgentMessage::Edited`]
+    /// joins the transcript and the agent gets a note about it
+    /// (`docs/specs/edit-message.md`). The same words change nothing.
+    /// Answers `ok`.
+    #[serde(rename = "agents.edit_sent")]
+    EditSent {
+        session: SessionId,
+        seq: u64,
+        text: String,
     },
     /// Ends the current turn; the session then waits for the next message.
     /// Pending permission requests are denied. Answers `ok`.

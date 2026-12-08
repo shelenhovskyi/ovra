@@ -129,7 +129,8 @@ fn clip(mut message: AgentMessage) -> AgentMessage {
         AgentMessage::UserText { text, .. }
         | AgentMessage::AssistantText { text, .. }
         | AgentMessage::Error { message: text }
-        | AgentMessage::PlanLimit { message: text, .. } => clip_text(text),
+        | AgentMessage::PlanLimit { message: text, .. }
+        | AgentMessage::Edited { text, .. } => clip_text(text),
         AgentMessage::ToolResult { output, .. } => clip_text(output),
         AgentMessage::ToolUse { .. }
         | AgentMessage::TurnEnd { .. }

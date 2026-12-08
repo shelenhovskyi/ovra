@@ -71,7 +71,10 @@ pub(crate) fn allows(request: &Request) -> bool {
             // Whether it may change access, to show it the way.
             | AgentsRequest::AccessSwitches
             | AgentsRequest::Limit => true,
-            AgentsRequest::Providers
+            // Editing a sent message is for the computer for now
+            // (`docs/specs/edit-message.md`).
+            AgentsRequest::EditSent { .. }
+            | AgentsRequest::Providers
             | AgentsRequest::Setup { .. }
             | AgentsRequest::SetPath { .. }
             | AgentsRequest::Accounts { .. }
