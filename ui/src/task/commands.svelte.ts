@@ -16,6 +16,12 @@ export function commandOf(reply: string): string | null {
   return text.startsWith("!") ? text.slice(1).trim() : null;
 }
 
+/** What a message field shows of a text: a command without its `!` (the field's mode says it), else the text. */
+export function fieldText(text: string): string {
+  const start = text.trimStart();
+  return start.startsWith("!") ? start.slice(1).trimStart() : text;
+}
+
 /** Where a run belongs, from the run itself. */
 export function atOf(run: RunsAt): RunsAt {
   return "session" in run ? { session: run.session } : { project: run.project };

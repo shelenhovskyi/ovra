@@ -98,7 +98,7 @@ test("the window never scrolls, the list holds still as the side opens and widen
   await expect(start).toBeDisabled();
   const [own, box] = await start.evaluate((b) => [
     getComputedStyle(b).backgroundColor,
-    getComputedStyle(b.closest(".box") ?? document.body).backgroundColor,
+    getComputedStyle(b.closest(".msg-field") ?? document.body).backgroundColor,
   ]);
   expect(own).not.toBe(box);
   expect(own).not.toMatch(/^rgba\(0, 0, 0, 0\)$|^transparent$/);

@@ -29,7 +29,7 @@ async function settle() {
   flushSync();
 }
 
-const chips = () => [...target.querySelectorAll<HTMLButtonElement>(".row button")];
+const chips = () => [...target.querySelectorAll<HTMLButtonElement>(".msg-under button")];
 const chip = (name: RegExp) => chips().find((b) => name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
 
 it("asks one question per chip, and a picked answer closes its menu and names itself on the chip", async () => {
@@ -45,8 +45,7 @@ it("asks one question per chip, and a picked answer closes its menu and names it
   expect(chips().map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
     "How it runs: Coordinator",
     "Agent sees what you have open",
-    "Run settings",
-    "Start",
+    "Run settings: Default model",
   ]);
   expect(chip(/^How it runs/)?.textContent?.trim()).toBe("");
 
@@ -166,7 +165,7 @@ it("offers Claude's commands: /model picks this task's model, and a command runs
   expect(core.sent("coordinator.send")).toEqual([]);
   expect(core.sent("orchestration.start")[0]?.params).toMatchObject({ prompt: "/init", model: "haiku" });
   // The typed model was for that task: the run settings are default again.
-  expect(chip(/^Run settings/)?.getAttribute("aria-label")).toBe("Run settings");
+  expect(chip(/^Run settings/)?.getAttribute("aria-label")).toBe("Run settings: Default model");
   expect(chip(/^How it runs/)?.getAttribute("aria-label")).toBe("How it runs: Coordinator");
 });
 
@@ -362,7 +361,7 @@ it("lets an agent Ovra's rules do not hold into the folder only once the project
   const rules: { tool: string; action: string }[] = [];
   await geminiInFolder(rules);
   expect(target.textContent).toContain("In your folder Gemini follows only its own asking, not Ovra's rules.");
-  expect(chips().find((b) => b.textContent === "Start")?.disabled).toBe(true);
+  expect(target.querySelector<HTMLButtonElement>('button[aria-label="Start"]')?.disabled).toBe(true);
   allowButton()?.click();
   await settle();
   expect(rules).toEqual([{ tool: "AgentsInFolder", action: "auto" }]);
@@ -376,5 +375,5 @@ it("says the project's deny rule keeps such an agent out, with nothing to press"
   ]);
   expect(target.textContent).toContain("The project's policy keeps Gemini out of your folder.");
   expect(allowButton()).toBeUndefined();
-  expect(chips().find((b) => b.textContent === "Start")?.disabled).toBe(true);
+  expect(target.querySelector<HTMLButtonElement>('button[aria-label="Start"]')?.disabled).toBe(true);
 });

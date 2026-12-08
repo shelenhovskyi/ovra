@@ -218,6 +218,8 @@ const more = $derived(
 );
 /** Access, Undo and Commit… wait in More: the header is the title and its state. */
 let accessOpen = $state(false);
+/** The reply box shows, and says the task's access under its field: the header says it no more. */
+let composed = $state(false);
 let accessLabel = $state("");
 /** Where the access choices open, under More; inside the page, so Undo finds its decision bar. */
 let anchor = $state<HTMLElement>();
@@ -344,7 +346,12 @@ function show(tab: SideTab): void {
         onshow={show}
       />
       <span class="anchor" bind:this={anchor}
-        ><AccessChip session={info} chip={false} bind:open={accessOpen} bind:label={accessLabel} /></span
+        ><AccessChip
+          session={info}
+          look={composed ? "none" : "differs"}
+          bind:open={accessOpen}
+          bind:label={accessLabel}
+        /></span
       >
     {/snippet}
     {#snippet meta()}
@@ -438,7 +445,7 @@ function show(tab: SideTab): void {
         <PreviewLine session={info} servers={null} pages={sitePages} />
       {/if}
       {#key info.id}<AfterLine session={info} />{/key}
-      <Footer bind:this={footerBox} {task} footer={waits} session={info} {agent} {review} {onlink} />
+      <Footer bind:this={footerBox} bind:composed {task} footer={waits} session={info} {agent} {review} {onlink} />
     {/snippet}
   </Centre>
 {/if}

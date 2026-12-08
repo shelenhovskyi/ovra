@@ -67,7 +67,7 @@ it("folds a burst of work into one line, says what runs now with Stop, and sends
 
   const field = document.querySelector<HTMLTextAreaElement>("#task-message");
   // `!` runs a command while the agent works too, so the field says so then as well.
-  expect(field?.placeholder).toBe("Message Claude, or ! to run a command");
+  expect(field?.placeholder).toBe("Type / for commands or ! for the shell");
   const send = document.querySelector<HTMLButtonElement>("[data-testid=task-composer] button[type=submit]");
   expect([send?.disabled, send?.getAttribute("aria-label")]).toEqual([true, "Send after this step"]);
   if (field) {

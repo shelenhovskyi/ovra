@@ -7,6 +7,7 @@
 // Enter sends, Shift+Enter is a new line. What a press does comes
 // from the open-task model.
 
+import AccessChip from "../access/AccessChip.svelte";
 import { asides as sideQuestions } from "../agents/asides.svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import type { Suggestion } from "../agents/context.svelte";
@@ -23,7 +24,7 @@ import type { SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { CommandHistory } from "./command-history";
-import { taskCommands } from "./commands.svelte";
+import { fieldText, taskCommands } from "./commands.svelte";
 import type { OpenTask } from "./open-task.svelte";
 
 let {
@@ -64,13 +65,24 @@ const pages = $derived(
     }),
   ),
 );
+const passport = $derived(latestPassport(task.messages ?? [])?.passport);
 /** The commands the session's Claude said it knows when it last started. */
-const known = $derived(latestPassport(task.messages ?? [])?.passport.commands ?? []);
-/** Says `!` wherever it makes a command, whether the agent works or waits: the same words in every panel of one kind. */
-// The agent's own name, said once here rather than over each of its messages.
-const placeholder = $derived(task.canCommand ? `Message ${agent}, or ! to run a command` : `Message ${agent}`);
+const known = $derived(passport?.commands ?? []);
+/** The model it said it started with, named under the field as it runs. */
+const running = $derived(passport?.model);
+/** Says `/` and `!` as Claude's own box does (owner, 2026-12-08); the agent's name is the field's label. */
+const placeholder = $derived(task.canCommand ? "Type / for commands or ! for the shell" : "Type / for commands");
 /** The reply runs as a command: no `/` or `@` menus, which would get in the way of shell text. */
 const command = $derived(task.command !== null);
+/**
+ * What the field shows: a command without its `!`, which the field takes as
+ * the switch into command mode (the "shell" pill says it), as in Claude's box.
+ * Read from the reply itself, so the field follows every change of it.
+ */
+const shown = (): string => (task.canCommand ? fieldText(task.reply) : task.reply);
+function typed(value: string): void {
+  task.reply = command ? `!${value}` : value;
+}
 /** Up and Down in a one-line command go through the commands run in this task. */
 const history = new CommandHistory(() => taskCommands(transport).history({ session: session.id }));
 
@@ -86,6 +98,12 @@ function refresh(): void {
 
 /** Enter sends; Shift+Enter is a new line, and Enter that ends an IME composition is not a send. */
 function onkeydown(event: KeyboardEvent): void {
+  // Backspace in an empty command leaves command mode, as it came: by its `!`.
+  if (command && event.code === "Backspace" && field?.value === "") {
+    event.preventDefault();
+    task.reply = "";
+    return;
+  }
   if (command) {
     const back = history.key(event, task.reply);
     if (back !== null) {
@@ -116,7 +134,7 @@ function onkeydown(event: KeyboardEvent): void {
   />
   <SideAnswers {asides} session={session.id} {onlink} />
   <form
-    class="box bare"
+    class="msg-field bare"
     class:command
     onsubmit={(event) => {
       event.preventDefault();
@@ -124,9 +142,38 @@ function onkeydown(event: KeyboardEvent): void {
     }}
   >
     <label for="task-message" class="visually-hidden">{command ? "Command to run in the task's folder" : `Message to ${agent}`}</label>
-    {#if task.quote && !command}<QuoteChip quote={task.quote} oncancel={() => (task.quote = null)} />{/if}
-    {#if command}<span class="mode" data-testid="command-chip"><Icon name="terminal" small />Command</span>{/if}
-    <textarea id="task-message" rows="1" {placeholder} spellcheck={!command} bind:this={field} bind:value={task.reply} oninput={refresh} onclick={refresh} {onkeydown}
+    {#if task.quote && !command}<span class="above"><QuoteChip quote={task.quote} oncancel={() => (task.quote = null)} /></span>{/if}
+    {#if chips.length > 0}
+      <ul class="above chips" aria-label="Picked elements, sent with the message">
+        {#each chips as { pick } (pick.pick_id)}
+          <li class="chip" title={pick.note || pick.selector}>
+            <span>{pickLabel(pick)}</span>
+            <button type="button" class="btn quiet sm" aria-label={`Remove ${pickLabel(pick)}`} onclick={() => picks.remove(session.id, pick.pick_id)}
+              ><Icon name="close" small /></button
+            >
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <button
+      type="button"
+      class="btn quiet icon msg-plus"
+      aria-label="Add context"
+      title="Add a file, selection, problem or terminal output (@)"
+      disabled={command}
+      onclick={() => context?.start()}><Icon name="plus" /></button
+    >
+    <textarea
+      id="task-message"
+      class="msg-text"
+      rows="1"
+      placeholder={command ? "Run a command in this task's folder" : placeholder}
+      spellcheck={!command}
+      bind:this={field}
+      bind:value={shown, typed}
+      oninput={refresh}
+      onclick={refresh}
+      {onkeydown}
     ></textarea>
     {#if !command}
     <SlashMenu
@@ -150,48 +197,25 @@ function onkeydown(event: KeyboardEvent): void {
       id="task-message-context"
     />
     {/if}
-    {#if chips.length > 0}
-      <ul class="chips" aria-label="Picked elements, sent with the message">
-        {#each chips as { pick } (pick.pick_id)}
-          <li class="chip" title={pick.note || pick.selector}>
-            <span>{pickLabel(pick)}</span>
-            <button type="button" class="btn quiet sm" aria-label={`Remove ${pickLabel(pick)}`} onclick={() => picks.remove(session.id, pick.pick_id)}
-              ><Icon name="close" small /></button
-            >
-          </li>
-        {/each}
-      </ul>
-    {/if}
-    <div class="row">
-      {#if task.queueLine && !command}<span class="line">{task.queueLine}</span>{/if}
-      {#if !command}
-        <SeesToggle session={session.id} />
-        <LevelChip {session} up />
-        <button
-          type="button"
-          class="btn quiet icon"
-          aria-label="Add context"
-          title="Add a file, selection, problem or terminal output (@)"
-          onclick={() => context?.start()}><Icon name="at" /></button
-        >
-      {/if}
-      <button
-        type="submit"
-        class="btn primary icon send"
-        class:run={command}
-        aria-label={task.sendLabel}
-        title={task.sendTitle ?? task.sendLabel}
-        disabled={!task.canSend}><Icon name={command ? "play" : "send"} /></button
-      >
-    </div>
+    {#if command}<span class="msg-pill" data-testid="command-chip" title="Runs as in your terminal">shell</span>{/if}
+    <button
+      type="submit"
+      class="btn primary icon msg-send"
+      aria-label={task.sendLabel}
+      title={task.sendTitle ?? task.sendLabel}
+      disabled={!task.canSend}><Icon name={command ? "play" : "send"} /></button
+    >
   </form>
-  {#if command}
-    <p class="hint" data-testid="command-hint" title="Up for earlier commands">
-      {task.commandRuns
-        ? "Another command of this task runs: stop it or wait for it."
-        : "Runs in this task's folder."}
-    </p>
-  {/if}
+  <div class="msg-under">
+    {#if command && task.commandRuns}
+      <p class="msg-note" data-testid="command-hint">Another command of this task runs: stop it or wait for it.</p>
+    {:else if task.queueLine && !command}
+      <p class="msg-note">{task.queueLine}</p>
+    {/if}
+    {#if !command}<SeesToggle session={session.id} />{/if}
+    <LevelChip {session} up running={running} />
+    <AccessChip {session} look="word" />
+  </div>
   {#if task.error}<p class="error" role="alert">{task.error}</p>{/if}
 </div>
 
@@ -199,93 +223,18 @@ function onkeydown(event: KeyboardEvent): void {
   .composer {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
-  }
-  .box {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--sp-2);
-    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
-    background: var(--s1);
-    border: 1px solid var(--ctl-edge);
-    border-radius: var(--r-xl);
-  }
-  .box:focus-within {
-    border-color: var(--accent);
-  }
-  /* A command reads as code, and the box says so before Enter, not after: its own colour, not the focus one. */
-  .box.command {
-    background: color-mix(in srgb, var(--warn-soft) 60%, var(--s1));
-    border-color: var(--warn);
-    box-shadow: 0 0 0 1px var(--warn);
-  }
-  .box.command textarea {
-    font-family: var(--mono);
-    font-size: 13px;
-  }
-  /* The kit's primary fill, in the command's colour: its rule outranks a class, so the colours it reads change. */
-  .send.run {
-    --accent: var(--warn);
-    --accent-ink: var(--page);
-  }
-  .mode {
-    display: inline-flex;
-    align-self: center;
-    align-items: center;
-    gap: var(--sp-1);
-    padding: 0 var(--sp-2);
-    height: var(--ctl-sm);
-    font: var(--t-caption);
-    color: var(--warn);
-    background: var(--warn-soft);
-    border-radius: var(--r-control);
-    white-space: nowrap;
-  }
-  .hint {
-    margin: 0;
-    padding-inline: var(--sp-4);
-    font: var(--t-small);
-    color: var(--text-2);
-  }
-  textarea {
-    flex: 1;
-    min-width: 0;
-    min-height: var(--ctl);
-    max-height: 40vh;
-    /* One line is as tall as the buttons: the box is no taller than its row. */
-    padding: var(--sp-1) 0;
-    font: var(--t-body);
-    color: var(--text);
-    background: none;
-    border: none;
-    resize: none;
-    field-sizing: content;
-  }
-  textarea:focus {
-    outline: none;
-  }
-  textarea::placeholder {
-    color: var(--text-2);
-  }
-  .row {
-    display: flex;
-    align-items: center;
     gap: var(--sp-1);
   }
-  .line {
-    font: var(--t-small);
-    color: var(--text-2);
+  /* A quote or picked elements: a row of their own above the text, inside the field. */
+  .above {
+    flex-basis: 100%;
+    padding: var(--sp-1) var(--sp-1) 0;
   }
   .chips {
-    flex-basis: 100%;
-    order: -1;
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-1);
     margin: 0;
-    padding: 0;
     list-style: none;
   }
   .chip {
@@ -294,20 +243,13 @@ function onkeydown(event: KeyboardEvent): void {
     gap: var(--sp-1);
     padding-left: var(--sp-2);
     font: var(--t-small);
-    background: var(--s3);
+    background: var(--s4);
     border-radius: var(--r-control);
   }
   .error {
     margin: 0;
+    padding-inline: var(--sp-2);
     font: var(--t-small);
     color: var(--danger);
-  }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 </style>

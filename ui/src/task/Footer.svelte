@@ -41,6 +41,7 @@ let {
   agent,
   review = null,
   onlink,
+  composed = $bindable(false),
 }: {
   task: OpenTask;
   footer: SheetFooter;
@@ -49,6 +50,8 @@ let {
   /** The task's review, for the decision bar. */
   review?: OpenReview | null;
   onlink?: (href: string) => void;
+  /** The reply box shows, and with it the task's access under the field. */
+  composed?: boolean;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -107,6 +110,9 @@ const withComposer = $derived(
   // An ended task that cannot go on takes no message: no field whose Send never works.
   WITH_COMPOSER.has(box.kind) && (!ENDED.has(session.status.state) || session.resumable),
 );
+$effect.pre(() => {
+  composed = withComposer;
+});
 
 // The result line holds the answered box's height for RESULT_MS, so nothing
 // that takes a press lands where Allow was; then the composer takes its place.

@@ -29,7 +29,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
 import { CommandHistory } from "../task/command-history";
-import { commandOf, taskCommands } from "../task/commands.svelte";
+import { commandOf, fieldText, taskCommands } from "../task/commands.svelte";
 import { errorText } from "../task/open-task.svelte";
 import { coordinatorBox } from "./dock.svelte";
 
@@ -181,6 +181,15 @@ function refresh(): void {
 const commands = taskCommands(transport);
 /** The text is a command for the project's folder: no `/` or `@` menus and no task chips. */
 const command = $derived(commandOf(composer.text));
+/**
+ * A command shows without its `!`: the field takes it as the switch into
+ * command mode, as in Claude's box. Read from the text itself, so the field
+ * follows every change of it.
+ */
+const shown = (): string => fieldText(composer.text);
+function typed(value: string): void {
+  composer.text = command !== null ? `!${value}` : value;
+}
 const at = $derived({ project: project.id });
 const commandRuns = $derived(commands.running(at));
 const history = new CommandHistory(() => commands.history({ project: project.id }));
@@ -212,6 +221,12 @@ async function start(): Promise<void> {
 }
 
 function keydown(event: KeyboardEvent): void {
+  // Backspace in an empty command leaves command mode, as it came: by its `!`.
+  if (command !== null && event.code === "Backspace" && field?.value === "") {
+    event.preventDefault();
+    composer.text = "";
+    return;
+  }
   if (command !== null) {
     const back = history.key(event, composer.text);
     if (back !== null) {
@@ -235,28 +250,36 @@ function keydown(event: KeyboardEvent): void {
 /** Puts the focus in the field, at the end of a draft. */
 export function focus(): void {
   field?.focus();
-  field?.setSelectionRange(composer.text.length, composer.text.length);
+  field?.setSelectionRange(shown().length, shown().length);
 }
 </script>
 
+<div class="new-box">
 <form
-  class="box bare"
+  class="msg-field bare"
   class:command={command !== null}
   onsubmit={(event) => {
     event.preventDefault();
     void start();
   }}
 >
-  {#if command !== null}
-    <p class="mode" data-testid="command-chip"><Icon name="terminal" small />Command</p>
-  {:else if composer.quote}<QuoteChip quote={composer.quote} oncancel={() => (composer.quote = null)} />{/if}
+  {#if command === null && composer.quote}<span class="above"><QuoteChip quote={composer.quote} oncancel={() => (composer.quote = null)} /></span>{/if}
+  <button
+    type="button"
+    class="btn quiet icon msg-plus"
+    aria-label="Add context"
+    title="Add a file or an issue (@)"
+    disabled={command !== null}
+    onclick={() => context?.start()}><Icon name="plus" /></button
+  >
   <textarea
     {id}
+    class="msg-text"
     aria-label={command !== null ? "Command to run in the project's folder" : "Tell the Coordinator what to do"}
-    placeholder="What should be done? Or ! to run a command"
+    placeholder={command !== null ? "Run a command in the project's folder" : "Type / for commands or ! for the shell"}
     spellcheck={command === null}
     bind:this={field}
-    bind:value={composer.text}
+    bind:value={shown, typed}
     oninput={refresh}
     onclick={refresh}
     onkeydown={keydown}
@@ -283,12 +306,26 @@ export function focus(): void {
   />
   {/if}
   {#if command !== null}
-    <p class="note" data-testid="command-hint" title="Up for earlier commands" class:alert={commandError !== null} role={commandError ? "alert" : undefined}>
-      {commandError ??
-        (commandRuns
-          ? "Another command runs here: stop it or wait for it."
-          : "Runs in the project's folder.")}
-    </p>
+    <span class="msg-pill" data-testid="command-chip" title="Runs as in your terminal">shell</span>
+    <button type="submit" class="btn primary icon msg-send" aria-label="Run" disabled={!command || commandRuns} title="Run (Enter)"
+      ><Icon name="play" /></button
+    >
+  {:else}
+    <button
+      type="submit"
+      class="btn primary icon msg-send"
+      aria-label="Start"
+      title="Start (Enter)"
+      disabled={!composer.canStart || folderAsk || folderDenied}><Icon name="send" /></button
+    >
+  {/if}
+</form>
+  {#if command !== null}
+    {#if commandError ?? commandRuns}
+      <p class="note" data-testid="command-hint" class:alert={commandError !== null} role={commandError ? "alert" : undefined}>
+        {commandError ?? "Another command runs here: stop it or wait for it."}
+      </p>
+    {/if}
   {:else if folderDenied}
     <p class="note">The project's policy keeps {agents.name(composer.agent)} out of your folder.</p>
   {:else if folderAsk}
@@ -328,19 +365,14 @@ export function focus(): void {
   {:else if composer.error}
     <p class="note" role="alert">{composer.error}</p>
   {/if}
-  <div class="row">
-    {#if command !== null}
-      <span class="grow"></span>
-      <button type="submit" class="btn primary run" disabled={!command || commandRuns} title="Run (Enter)"
-        ><Icon name="play" small />Run</button
-      >
-    {:else}
+  <div class="msg-under">
+    {#if command === null}
     <div class="chips" role="group" aria-label="How this task runs">
       {#if agents.startable.length > 1}
         <span class="anchor">
           <button
             type="button"
-            class="chip"
+            class="btn quiet sm msg-word chip"
             aria-haspopup="dialog"
             aria-expanded={menu === "agent"}
             aria-label="Agent: {agents.name(composer.agent)}"
@@ -373,7 +405,7 @@ export function focus(): void {
         <span class="anchor">
           <button
             type="button"
-            class="chip"
+            class="btn quiet sm msg-word chip"
             aria-haspopup="dialog"
             aria-expanded={menu === "how"}
             aria-label="How it runs: {way.label}"
@@ -407,7 +439,7 @@ export function focus(): void {
         <span class="anchor">
           <button
             type="button"
-            class="chip"
+            class="btn quiet sm msg-word chip"
             aria-haspopup="dialog"
             aria-expanded={menu === "tries"}
             aria-label="Attempts: {composer.tries}"
@@ -441,7 +473,7 @@ export function focus(): void {
         <span class="anchor">
           <button
             type="button"
-            class="chip"
+            class="btn quiet sm msg-word chip"
             class:on={composer.repos.length > 0}
             aria-haspopup="dialog"
             aria-expanded={menu === "repos"}
@@ -463,7 +495,7 @@ export function focus(): void {
       {#if composer.offersPlan}
         <button
           type="button"
-          class="chip"
+          class="btn quiet sm msg-word chip"
           class:on={composer.plan}
           aria-pressed={composer.plan}
           onclick={() => (composer.plan = !composer.plan)}>Plan first</button
@@ -472,75 +504,16 @@ export function focus(): void {
     </div>
     <SeesToggle />
     {#if composer.agent === "claude"}<RunSettings {composer} />{/if}
-    <button type="submit" class="btn primary" disabled={!composer.canStart || folderAsk || folderDenied}>Start</button>
     {/if}
   </div>
-</form>
+</div>
 
 <style>
-  .box {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    padding: var(--sp-3);
-    background: var(--s2);
-    border: 1px solid var(--ctl-edge);
-    border-radius: var(--r-lg);
-  }
-  .box:focus-within {
-    border-color: var(--accent);
-  }
-  /* A command reads as code, and the box says so before Enter, not after: its own colour, not the focus one. */
-  .box.command {
-    background: color-mix(in srgb, var(--warn-soft) 60%, var(--s2));
-    border-color: var(--warn);
-    box-shadow: 0 0 0 1px var(--warn);
-  }
-  .box.command textarea {
-    font-family: var(--mono);
-    font-size: 13px;
-  }
-  .mode {
-    display: inline-flex;
-    align-self: flex-start;
-    align-items: center;
-    gap: var(--sp-1);
-    margin: 0;
-    padding: 0 var(--sp-2);
-    height: var(--ctl-sm);
-    font: var(--t-caption);
-    color: var(--warn);
-    background: var(--warn-soft);
-    border-radius: var(--r-control);
-  }
   .note.alert {
     color: var(--danger);
   }
   .grow {
     flex: 1;
-  }
-  /* The kit's primary fill, in the command's colour: its rule outranks a class, so the colours it reads change. */
-  .btn.run {
-    --accent: var(--warn);
-    --accent-ink: var(--page);
-    gap: var(--sp-1);
-  }
-  textarea {
-    display: block;
-    width: 100%;
-    /* Whole lines: a height between lines shows a line cut in half at the edge. */
-    min-height: 3lh;
-    max-height: 40vh;
-    padding: 0;
-    color: var(--text);
-    font: var(--t-body);
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    outline: 0;
-    box-shadow: none;
-    resize: none;
-    field-sizing: content;
   }
   .note {
     display: flex;
@@ -554,47 +527,25 @@ export function focus(): void {
     flex: 1;
     min-width: 0;
   }
-  .row {
+  .new-box {
     display: flex;
-    align-items: flex-end;
-    gap: var(--btn-gap);
+    flex-direction: column;
+    gap: var(--sp-1);
   }
-  .row > .btn {
-    flex: none;
+  .above {
+    flex-basis: 100%;
+    padding: var(--sp-1) var(--sp-1) 0;
   }
-  /* The task's settings, one chip per question (Menus B): the chips are the summary. */
+  .note {
+    padding-inline: var(--sp-2);
+  }
+  /* The task's settings, one quiet word per question under the field: the words are the summary. */
   .chips {
     display: flex;
-    flex: 1;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--sp-1) var(--sp-2);
     min-width: 0;
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    height: var(--ctl-sm);
-    padding: 0 var(--sp-2) 0 var(--sp-3);
-    color: var(--text);
-    font: var(--t-caption);
-    white-space: nowrap;
-    background: var(--btn);
-    border: 0;
-    border-radius: var(--r-control);
-  }
-  .chip:hover {
-    background: var(--btn-h);
-  }
-  .chip[aria-pressed] {
-    padding-right: var(--sp-3);
-  }
-  .chip.on {
-    color: var(--accent);
-    background: var(--accent-soft);
-  }
-  .chip[aria-expanded="true"] {
-    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .anchor {
     position: relative;
@@ -602,8 +553,8 @@ export function focus(): void {
   }
   .up {
     position: absolute;
+    right: 0;
     bottom: calc(100% + var(--sp-2));
-    left: 0;
     z-index: 2;
     width: max-content;
     max-width: calc(var(--sp-16) * 5);
@@ -664,26 +615,5 @@ export function focus(): void {
   .grow {
     flex: 1;
     min-width: 0;
-  }
-  @media (forced-colors: active) {
-    .box {
-      border-color: CanvasText;
-    }
-    /* The accent border is flattened: an outline shows where the typing goes. */
-    .box:has(textarea:focus-visible) {
-      outline: 2px solid Highlight;
-      outline-offset: 1px;
-    }
-    .chip {
-      border: 1px solid ButtonText;
-    }
-    .chip.on {
-      color: HighlightText;
-      background: Highlight;
-      border-color: Highlight;
-    }
-    .chip[aria-expanded="true"] {
-      outline: 1px solid Highlight;
-    }
   }
 </style>

@@ -287,7 +287,7 @@ it("knows the open project's Claude account, and Use Work makes it every project
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
-  const note = () => target.querySelector(".box .note")?.textContent ?? "";
+  const note = () => target.querySelector(".new-box .note")?.textContent ?? "";
   const banner = () => target.querySelector("[data-testid=coordinator-account]")?.textContent ?? "";
   expect([note(), banner()]).toEqual(["", ""]);
 
@@ -297,7 +297,7 @@ it("knows the open project's Claude account, and Use Work makes it every project
   expect(core.sent("agents.accounts").map((c) => c.params.project)).toContain("p2");
   expect(note()).toContain("Home is signed out. Work is signed in.");
   expect(banner()).toContain("signed in as Work");
-  [...target.querySelectorAll<HTMLButtonElement>(".box .note button")]
+  [...target.querySelectorAll<HTMLButtonElement>(".new-box .note button")]
     .find((b) => b.textContent === "Use Work")
     ?.click();
   await settle();
@@ -1013,8 +1013,10 @@ it("runs ! in the Coordinator's box as a command in the project's folder, shows 
   // The box turns into a command line before Enter: its own chip, Run instead of Start, no task chips.
   const box = field.closest("form");
   expect(box?.classList.contains("command")).toBe(true);
-  expect(box?.querySelector("[data-testid=command-chip]")?.textContent?.trim()).toBe("Command");
-  expect(box?.querySelector("[type=submit]")?.textContent?.trim()).toBe("Run");
+  expect(box?.querySelector("[data-testid=command-chip]")?.textContent?.trim()).toBe("shell");
+  expect(box?.querySelector("[type=submit]")?.getAttribute("aria-label")).toBe("Run");
+  // The field drops the `!`: the mode says it.
+  expect(field.value).toBe("ls");
   expect(box?.querySelector('[aria-label="How this task runs"]')).toBeNull();
   field.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
   await settle();
@@ -1033,8 +1035,14 @@ it("runs ! in the Coordinator's box as a command in the project's folder, shows 
   field.dispatchEvent(new Event("input", { bubbles: true }));
   field.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowUp", bubbles: true }));
   await settle();
-  expect(field.value).toBe("!ls");
+  expect(field.value).toBe("ls");
 
+  // Emptied, Backspace leaves command mode, which came with the `!`.
+  field.value = "";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent("keydown", { code: "Backspace", bubbles: true }));
+  await settle();
+  expect(field.closest("form")?.classList.contains("command")).toBe(false);
   type(field, "What is in it?");
   await settle();
   expect(core.sent("coordinator.send")[0]?.params.text).toBe("What is in it?");

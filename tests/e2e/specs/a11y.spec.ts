@@ -56,7 +56,7 @@ test("the start screen, an open file and the palette pass axe in every look; for
   await field.focus();
   await page.keyboard.press("Shift+Tab");
   await field.press("a");
-  expect(await ring(".box:has(textarea:focus-visible)")).toBe(true);
+  expect(await ring(".msg-field:has(textarea:focus-visible)")).toBe(true);
   await page
     .getByRole("navigation", { name: "Tasks" })
     .getByRole("button", { name: /^Coordinator/ })

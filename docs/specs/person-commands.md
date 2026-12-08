@@ -15,10 +15,11 @@ with `@`. Checking "does the test pass now?" takes four steps.
 
 - In a task's reply box and in the Coordinator's box (its page and the
   Cmd+N box), `!` as the first character (after spaces) switches the box to
-  a command before Enter: an amber edge and tint of its own (not the focus
-  colour), a **Command** chip, monospace text, a hint line naming the folder,
-  and a Run button with a play icon instead of Send or Start; the `/` and `@`
-  menus and the task chips step aside. Backspace in an empty command goes
+  a command before Enter, as Claude's own box does (owner, 2026-12-08): the
+  field takes the `!` itself (it no longer shows), the text turns monospace,
+  a small **shell** pill shows by the send button, the placeholder names the
+  folder, and the send button runs it (a play icon, named Run); the `/` and
+  `@` menus and the task chips step aside. Backspace in an empty command goes
   back to a message. Enter runs it. In a one-line command, Up and Down go
   through the commands run there before, as a shell's history.
 - A task's commands run in its folder (its copy, or the project's for a

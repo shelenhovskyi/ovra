@@ -42,7 +42,9 @@ you look at. Type **@** to point at a file, **/** for commands and
 templates. The eye by the box lets the agent see what you have open: the
 side panel's tab, the file, the lines on screen and what you selected. It
 stays on until you press it again, and each message says only what changed.
-Start with **!** to run a shell command yourself, such as `! git status`:
+Start with **!** to run a shell command yourself, such as `! git status`
+(the box turns into a command line marked **shell**; Backspace in an empty
+one goes back to a message):
 it runs in the project's folder (in a task's box, in the task's folder),
 its output shows in the conversation, and the agent gets it with your next
 message. Up brings back earlier commands.
