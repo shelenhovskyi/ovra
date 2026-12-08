@@ -3,7 +3,10 @@
 // them, until the person folds them with the chevron on the task's row; folded,
 // only the one open stays (the task's glyph and Needs you say what waits). The fold is
 // the person's, per task, and never changes by itself (agent-fold.svelte.ts). The glyph alone says each one's state (the word is in the tooltip
-// and read to screen readers); the ones that finished fold into "N done".
+// and read to screen readers). Finished ones step back (owner, 2026-12-08,
+// variant D+): no glyph, small grey names, only the latest three, and
+// "+N more" shows the rest in place ("Show less" puts them back), so no second
+// "N done" fold stands over the project's own.
 // A branch row is quieter than a task row, so a press on it may do what the
 // person chose in the task's menu: open the agent beside its task (the
 // default) or in the centre. The one open beside is outlined, not filled.
@@ -37,39 +40,41 @@ let {
   onmenu?: (at: MenuAnchor, id: SessionId) => void;
 } = $props();
 
+/** Finished agents shown before "+N more". */
+const LATEST = 3;
 const doneOpen = $derived(agentFold.doneOpen(task));
 const branch = $derived(branchOf(parts, !agentFold.isFolded(task), waits, selected));
+const hidden = $derived(Math.max(branch.done.length - LATEST, 0));
+const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.slice(-LATEST));
 </script>
 
 {#if branch.live.length > 0 || branch.done.length > 0}
   <ul class="branch" aria-label="Agents" data-testid="agent-branch">
     {#each branch.live as part (part.id)}{@render row(part)}{/each}
-    {#if branch.done.length > 0}
+    {#each doneShown as part (part.id)}{@render row(part, true)}{/each}
+    {#if hidden > 0}
       <li>
         <button
           type="button"
-          class="agent fold"
+          class="agent more"
           data-row="agents-done:{task}"
           tabindex="-1"
           aria-expanded={doneOpen}
-          onclick={() => agentFold.toggleDone(task)}
-          ><span class="chevron" class:open={doneOpen} aria-hidden="true"><Icon name="chevron" small /></span><span
-            class="name">{branch.done.length} done</span
-          ></button
+          onclick={() => agentFold.toggleDone(task)}>{doneOpen ? "Show less" : `+${hidden} more`}</button
         >
       </li>
-      {#if doneOpen}{#each branch.done as part (part.id)}{@render row(part)}{/each}{/if}
     {/if}
   </ul>
 {/if}
 
-{#snippet row(part: { id: SessionId; name: string; word: Word })}
+{#snippet row(part: { id: SessionId; name: string; word: Word }, finished = false)}
   {@const glyph = WORD_GLYPH[part.word]}
   <li>
     <button
       type="button"
       class="agent"
       class:beside={beside === part.id}
+      class:finished
       data-row={part.id}
       data-testid="agent-row"
       tabindex="-1"
@@ -80,7 +85,7 @@ const branch = $derived(branchOf(parts, !agentFold.isFolded(task), waits, select
       onkeydown={(event) => {
         if (isMenuKey(event)) onmenu?.(event, part.id);
       }}
-      ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="name">{part.name}</span><span
+      >{#if !finished}<StatusGlyph kind={glyph.kind} still={glyph.still} />{/if}<span class="name">{part.name}</span><span
         class="visually-hidden">, {WORD[part.word]}</span
       >{#if beside === part.id}<span class="mark" aria-hidden="true"><Icon name="panel-right" small /></span>{/if}</button
     >
@@ -92,6 +97,8 @@ const branch = $derived(branchOf(parts, !agentFold.isFolded(task), waits, select
   .branch {
     --glyph: 14px;
     --stem: calc(var(--sp-3) + var(--glyph) / 2);
+    /* A finished agent's row, and "+N more". */
+    --short: calc(var(--ctl-sm) - var(--sp-1));
     position: relative;
     margin: 0 0 var(--sp-1) var(--stem);
     padding: 0 0 0 var(--sp-2);
@@ -160,24 +167,26 @@ const branch = $derived(branchOf(parts, !agentFold.isFolded(task), waits, select
     flex: none;
     color: var(--text-2);
   }
-  .fold {
-    color: var(--text-3);
+  /* Finished, and "+N more": no glyph, small grey names on shorter rows, lined up with the names above. */
+  .finished,
+  .more {
+    min-height: var(--short);
+    padding-inline-start: calc(var(--sp-2) * 2 + var(--glyph));
+    color: var(--text-2);
+    font: var(--t-caption);
+    font-weight: 400;
   }
-  .chevron {
-    display: flex;
-    width: var(--glyph);
-    justify-content: center;
-    transform: rotate(-90deg);
+  li:has(> .finished)::before,
+  li:has(> .more)::before {
+    top: calc(var(--short) / 2);
   }
-  .chevron.open {
-    transform: none;
+  .more {
+    width: auto;
+    color: var(--accent);
   }
   @media (prefers-reduced-motion: no-preference) {
     .agent {
       transition: background-color var(--dur-1);
-    }
-    .chevron {
-      transition: transform var(--dur-1);
     }
   }
   @media (forced-colors: active) {

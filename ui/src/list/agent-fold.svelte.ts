@@ -1,5 +1,5 @@
 // Which tasks' agents the person folded under their row, and which tasks show
-// their finished agents under the branch's "N done" (owner, 2026-12-08): the
+// all their finished agents under the branch's "+N more" (owner, 2026-12-08): the
 // person's choice per task, kept in the page's storage so switching projects
 // or reloading shows the same. Never folded by itself: a task's agents show
 // until the person folds them.

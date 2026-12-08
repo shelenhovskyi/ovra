@@ -19,7 +19,8 @@ task works. Ovra remembers your last choice for each project.
   only when it must. In the task list the agents hang under their task
   until you fold them with the chevron at the task row's end (the fold is
   kept per task); folded, the task's glyph still says when one waits. Their glyphs say how
-  each one is doing, and finished ones fold under "N done". A press opens
+  each one is doing; finished ones step back as small names, the latest three
+  with **+N more** for the rest. A press opens
   the agent beside its task, or in the middle if you pick **Open agents in
   the middle** in the task's menu. The side's **Agents** tab shows one
   agent: the one you opened, else the one that waits for you, else one at
