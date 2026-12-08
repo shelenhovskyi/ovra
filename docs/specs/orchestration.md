@@ -95,8 +95,10 @@ own words: anything in them someone else wrote is inside `<untrusted>`
 (file names that are not plain, see below). Tool results that carry a
 worker's words (`read_output`, `list_agents`, `request_review`) are
 escaped the same way, so a worker cannot pass its text to the coordinator
-as a note. The role prompts say which tags mean what and that a
-coordinator's words are never the person's approval.
+as a note. The role prompts say which tags mean what. A worker does
+what its coordinator tells it, where to work too, as the task's lead for
+the person; what still asks the person is the access level's, never the
+worker's own refusal (transcript review 2026-12-08).
 
 ## Review
 
