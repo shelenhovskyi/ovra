@@ -52,6 +52,7 @@ import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import type { IconName } from "../shell/icons";
 import CommandRuns from "../task/CommandRuns.svelte";
 import { taskCommands } from "../task/commands.svelte";
 import { peeking, peeks } from "../viewers/peek.svelte";
@@ -59,7 +60,7 @@ import Answered from "./Answered.svelte";
 import Box from "./Box.svelte";
 import Decided from "./Decided.svelte";
 import { coordinatorBox } from "./dock.svelte";
-import { coordinatorBlocks, digestText } from "./export";
+import { coordinatorBlocks } from "./export";
 import MemoryPage from "./memory/MemoryPage.svelte";
 import { coordinatorNotes, memoryPage } from "./memory/notes.svelte";
 import { coordinatorPlans } from "./memory/plan.svelte";
@@ -67,16 +68,7 @@ import { ofProject } from "./of-project";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
 import { type Answered as AnsweredRow, answeredByYou, type Decided as DecidedRow, decided } from "./questions";
-import {
-  itemWord,
-  keptWords,
-  outcomeLine,
-  reportView,
-  shownReports,
-  sinceItems,
-  sinceWords,
-  startedAbove,
-} from "./report";
+import { itemWord, outcomeLine, reportView, shownReports, sinceItems, startedAbove } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import SetupPage from "./setup/SetupPage.svelte";
 import { setupPage } from "./setup/team.svelte";
@@ -435,12 +427,11 @@ let away = $state<string | null>(null);
 let awayDone = $state<ReportItem[]>([]);
 /** The line the away summary follows: it stays where the person came back, in the conversation's order. */
 let awayAfter = $state<number | null>(null);
-/** "While you were away (40 minutes): 2 done, 1 failed." and the tasks it counts, from the reports since `since`. */
+/** How long the person was away and the tasks done or failed meanwhile, from the reports since `since`. */
 function cameBack(list: readonly CoordinatorEntry[], since: number, words: string): void {
   awayDone = sinceItems(list, since);
   awayAfter = list.at(-1)?.id ?? null;
-  const counted = sinceWords(awayDone);
-  away = counted ? `${words.replace(/\.$/, "")}: ${counted}.` : words;
+  away = words;
 }
 function visibility(): void {
   if (document.hidden) leftAt = Date.now();
@@ -466,21 +457,6 @@ $effect(() => {
     const words = awayWords(Date.now() - readAt);
     if (words && sinceItems(all, readAt).length > 0) cameBack(all, readAt, words);
   });
-});
-
-/** Reports the Coordinator told in its own words right after, before the person wrote again. */
-const spoken = $derived.by(() => {
-  const told = new Set<number>();
-  let open: number[] = [];
-  for (const e of entries) {
-    if (e.kind === "report") open.push(e.id);
-    else if (e.kind === "you") open = [];
-    else if (e.kind === "reply") {
-      for (const id of open) told.add(id);
-      open = [];
-    }
-  }
-  return told;
 });
 
 /** A next step pressed: sent to the Coordinator as the person's own message. */
@@ -809,7 +785,8 @@ export function focus(): void {
           <li class="said">
             <!-- The page is the Coordinator's: its greeting needs no name above it, but a screen reader hears who speaks. -->
             <p class="visually-hidden">Coordinator</p>
-            <p>Ask a question or give me a task.</p>
+            <!-- Only before the first line: after it the conversation has its own language, and Ovra's sentence would break it (owner, 2026-12-07). -->
+            {#if all.length === 0}<p data-testid="coordinator-greeting">Ask a question or give me a task.</p>{/if}
             {#if fresh.fresh && !earlier}
               <p class="fresh-row" data-testid="coordinator-fresh">
                 <button type="button" class="btn quiet sm" onclick={() => (earlier = true)}>Show earlier conversation</button>
@@ -828,7 +805,7 @@ export function focus(): void {
             {:else if entry.kind === "planned"}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-planned" in:rise>
                 <p class="said-text">
-                  Plan: {entry.text}
+                  {@render mark("rules", "Plan:")}{entry.text}
                   <button type="button" class="name" onclick={() => memoryPage.show("plan")}>Change</button>
                 </p>
               </li>
@@ -837,8 +814,8 @@ export function focus(): void {
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-check-in" in:rise>
                 <p class="who">Coordinator</p>
                 <p class="said-text">
-                  Still on “{titleOf(entry.session)}” after {entry.hours === 1 ? "an hour" : `${entry.hours} hours`}.
-                  Keep going?
+                  {@render mark("clock", "Still working:")}{@render name(entry.session)}
+                  {entry.hours} h
                   {#if status && !isEnded(status)}<button type="button" class="name" onclick={() => stopTask(entry.task)}
                       >Stop</button
                     >{/if}
@@ -850,7 +827,7 @@ export function focus(): void {
                 <p class="said-text">
                   <button type="button" class="name" onclick={() => workspace.openTask(entry.session)}
                     >{titleOf(entry.session)}</button
-                  >: {entry.step} ({entry.done} of {entry.of}).
+                  >: {entry.step} {entry.done}/{entry.of}
                 </p>
               </li>
             {:else if entry.kind === "settings"}
@@ -860,7 +837,7 @@ export function focus(): void {
                   {#each entry.changes as change (change.key)}<li>{settingWords(change)}</li>{/each}
                 </ul>
                 {#if applied.has(entry.id)}
-                  <p class="said-text">Applied.</p>
+                  <p class="said-text" data-testid="settings-applied">{@render mark("check", "Applied")}</p>
                 {:else}
                   <p>
                     <button type="button" class="btn sm" onclick={() => void applySettings(entry.id)}>Apply</button>
@@ -884,7 +861,10 @@ export function focus(): void {
             {:else if entry.kind === "digest"}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-digest" in:rise>
                 <p class="who">Coordinator</p>
-                <p class="said-text">{digestText(entry.settled, entry.waiting)}</p>
+                <p class="said-text">
+                  {@render mark("check", "Tasks settled:")}{entry.settled}
+                  {#if entry.waiting > 0}<span class="then">{@render mark("person", "Wait for you:")}{entry.waiting}</span>{/if}
+                </p>
               </li>
             {:else if entry.kind === "remembered"}
               {@const keptNote = keptNotes.find((n) => n.id === entry.note)}
@@ -899,7 +879,7 @@ export function focus(): void {
                   />
                 {:else}
                   <p class="said-text remembered" class:gone={known && !kept}>
-                    {lesson ? "Lesson" : "Remembered"}: “{entry.text}”
+                    {@render mark(lesson ? "sparkles" : "pin", lesson ? "Lesson:" : "Remembered:")}“{entry.text}”
                     {#if kept}<button type="button" class="name" onclick={() => void forget(entry.note)}
                         >{lesson ? "Discard" : "Forget"}</button
                       >{/if}
@@ -953,23 +933,26 @@ export function focus(): void {
               {@const session = entry.session}
               <li class="said" data-entry={entry.id} tabindex="-1">
                 <p class="who" data-copy-skip>Coordinator</p>
-                <p>Passed on to {@render name(session)}.</p>
+                <p>{@render mark("send", "Passed on to")}{@render name(session)}</p>
               </li>
             {:else if entry.kind === "answered"}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-answered" in:rise>
                 <p class="who" data-copy-skip>Coordinator</p>
                 {#each entry.answers ?? [] as sent, i (i)}
-                  <p>Answered {@render name(sent.session)}: "{sent.question}" {sent.answer}.</p>
+                  <p>{@render mark("reply", "Answered")}{@render name(sent.session)}: {sent.question} <b>{sent.answer}</b></p>
                 {/each}
                 {#each entry.left ?? [] as miss, i (i)}
-                  <p class="said-text">Left "{miss.question}" for you: {miss.answer}.</p>
+                  <p class="said-text">{@render mark("person", "Left for you:")}{miss.question} {miss.answer}</p>
                 {/each}
               </li>
             {:else if entry.kind === "decided"}
               {@const session = entry.session}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-decided" in:rise>
                 <p class="who" data-copy-skip>Coordinator</p>
-                <p>Answered {@render name(session)} by your rule: "{entry.question}" {entry.answer}.</p>
+                <p>
+                  {@render mark("rules", "Answered by your rule")}{@render name(session)}: {entry.question}
+                  <b>{entry.answer}</b>
+                </p>
                 <p class="said-text">
                   "{entry.rule}"
                   <button type="button" class="name" onclick={() => workspace.openTask(session)}>Change</button>
@@ -982,15 +965,20 @@ export function focus(): void {
                 <p class="who" data-copy-skip>Coordinator</p>
                 {#if went.length === 1 && went[0]}
                   {@const session = went[0]}
-                  <p>Continued {@render name(session)}.</p>
+                  <TaskLine
+                    title={titleOf(session)}
+                    word={wordNow(session)}
+                    before="Continued"
+                    onclick={() => workspace.openTask(session)}
+                  />
                 {:else if went.length > 1}
-                  <p class="lead">Continued {went.length} tasks:</p>
                   <ul class="lines">
                     {#each went as session (session)}
                       <li>
                         <TaskLine
                           title={titleOf(session)}
                           word={wordNow(session)}
+                          before="Continued"
                           onclick={() => workspace.openTask(session)}
                         />
                       </li>
@@ -998,28 +986,23 @@ export function focus(): void {
                   </ul>
                 {/if}
                 {#each left as miss (miss.session)}
-                  <p class="said-text">Could not continue "{titleOf(miss.session)}": {miss.reason}</p>
+                  <p class="said-text">
+                    {@render mark("warning", "Could not continue")}{@render name(miss.session)}: {miss.reason}
+                  </p>
                 {/each}
               </li>
             {:else if entry.kind === "proposed"}
-              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-proposed" in:rise>
-                <p class="who" data-copy-skip>Coordinator</p>
-                <p>This needs a task. Shall I start it?</p>
-              </li>
+              <!-- The tray on the box asks it, with Start and Not now. -->
             {:else if entry.kind === "report"}
               {@const items = reports.get(entry.id)}
               {#if items}
               {@const view = reportView(items, entry.working ?? [], titleOf)}
               {@const above = beside.get(entry.id)}
               {@const under = view.working.length === 0 && view.rows.every((r) => above?.has(r.item.session))}
-              <!-- The Coordinator's own words after it say it in the person's language: Ovra's fixed lines step back, the buttons stay. -->
-              {@const told = spoken.has(entry.id)}
               <li class="said" class:line={under} data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
                 <p class="who" data-copy-skip>Coordinator</p>
-                {#if view.rows.length > 1 && !under && !told}<p class="lead">{view.lead}</p>{/if}
                 <ul class="lines">
                   {#each view.rows as row (row.item.task)}
-                    {@const kept = keptWords(row.item.kept)}
                     {@const auto = keptForYou(row.item.task)}
                     <li>
                       {#if !above?.has(row.item.session)}<TaskLine
@@ -1030,15 +1013,14 @@ export function focus(): void {
                       {#if row.item.answer}<div class="said-text" data-testid="report-answer">
                           <AgentText text={row.item.answer} onlink={openLink} />
                         </div>{/if}
-                      {#if kept && !told}<p class="said-text" data-testid="report-kept">{kept}</p>{/if}
-                      {#if auto.length > 0 && (!told || auto.every((i) => i.can_undo_keep))}
+                      <!-- Kept by itself: its line's glyph says so, and Undo stays within reach. No sentence of Ovra's own. -->
+                      {#if auto.length > 0 && auto.every((i) => i.can_undo_keep)}
                         <p class="said-text" data-testid="report-decided">
-                          {#if !told}Decided: kept it, its check passed.{/if}
-                          {#if auto.every((i) => i.can_undo_keep)}<button
-                              type="button"
-                              class="name"
-                              onclick={() => void undoKept(auto)}>Undo</button
-                            >{/if}
+                          {@render mark("check", "Kept, its check passed")}<button
+                            type="button"
+                            class="name"
+                            onclick={() => void undoKept(auto)}>Undo</button
+                          >
                         </p>
                       {/if}
                     </li>
@@ -1063,17 +1045,17 @@ export function focus(): void {
               {/if}
             {:else if entry.message === NOT_NOW}
               {@const begun = entries.some((e) => e.kind === "started" && e.reply_to === entry.reply_to)}
-              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-not-now">
-                <p class="who" data-copy-skip>Coordinator</p>
-                <p>
-                  Not started.{#if !begun}
-                    <button type="button" class="btn quiet sm" onclick={() => void start(entry.reply_to)}>Start</button>{/if}
-                </p>
-              </li>
+              <!-- The person said not now: only the way back, until it is started after all. -->
+              {#if !begun}
+                <li class="said line" data-entry={entry.id} tabindex="-1" data-testid="coordinator-not-now">
+                  <p class="who" data-copy-skip>Coordinator</p>
+                  <p><button type="button" class="btn quiet sm" onclick={() => void start(entry.reply_to)}>Start</button></p>
+                </li>
+              {/if}
             {:else}
-              <li class="said" data-entry={entry.id} tabindex="-1">
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-not-started">
                 <p class="who" data-copy-skip>Coordinator</p>
-                <p>Could not start it: {entry.message}</p>
+                <p>{@render mark("error", "Could not start it:", true)}{entry.message}</p>
               </li>
             {/if}
             {@const ran = runs.filter((r) => r.after_seq === entry.id)}
@@ -1119,12 +1101,12 @@ export function focus(): void {
     }}>{titleOf(session)}</span
   >{/snippet}
 
-<!-- What waits for the person now: always the conversation's last message. -->
+<!-- What finished while the person was away, where they came back. -->
 {#snippet awayLine()}
-  <li class="said" data-testid="coordinator-away-line" in:rise>
-    <p class="who" data-copy-skip>Coordinator</p>
-    <p class="said-text">{away}</p>
-    {#if awayDone.length > 0}
+  {#if awayDone.length > 0}
+    <li class="said" data-testid="coordinator-away-line" in:rise>
+      <p class="who" data-copy-skip>Coordinator</p>
+      <p class="said-text">{@render mark("clock", "While you were away:")}{away}</p>
       <ul class="lines" data-testid="coordinator-away">
         {#each awayDone as item (item.session)}
           {@const line = outcomeLine(item.text)}
@@ -1138,9 +1120,15 @@ export function focus(): void {
           </li>
         {/each}
       </ul>
-    {/if}
-  </li>
+    </li>
+  {/if}
 {/snippet}
+
+<!-- A small mark in place of a sentence of Ovra's own: the icon shows what the line is, its tooltip and a
+     screen reader have the words (owner, 2026-12-07: fixed sentences break the conversation's language). -->
+{#snippet mark(icon: IconName, label: string, bad = false)}<span class="mark" class:bad title={label.replace(/:$/, "")}
+    ><Icon name={icon} small /></span
+  ><span class="visually-hidden">{`${label} `}</span>{/snippet}
 
 <!-- What the person or Ovra decided right after line `id`: quiet lines in the conversation's order. -->
 {#snippet quietAt(id: number)}
@@ -1409,8 +1397,17 @@ export function focus(): void {
   .talk > .line {
     margin-top: calc(var(--sp-1) - var(--sp-5));
   }
-  .lead + :global(.task-line) {
-    margin-top: var(--sp-1);
+  .mark {
+    display: inline-flex;
+    margin-right: var(--sp-2);
+    color: var(--text-3);
+    vertical-align: -2px;
+  }
+  .mark.bad {
+    color: var(--danger);
+  }
+  .then {
+    margin-left: var(--sp-3);
   }
   .name {
     padding: 0;

@@ -54,8 +54,8 @@ something to show.
 
 - When the person opens the Coordinator after a break since they last
   read it, the conversation says what came meanwhile in the line the
-  window already shows after a break ("While you were away (9 hours):
-  2 done, 1 stopped."), above what waits for them. Built by the UI from
+  window already shows after a break (a clock, "9 h", and the lines of the
+  tasks done or failed meanwhile), where the person came back. Built by the UI from
   the reports since then (no agent, no tokens); with a plan, the next
   stop is named too. One line rather than a second card: the screen says
   it once, and what waits is listed right under it.

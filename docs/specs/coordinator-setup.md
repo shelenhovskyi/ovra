@@ -196,7 +196,7 @@ Picking a level clears the person's own number, so the level applies.
 - **When Claude hits its limit**: Wait (today) or Switch to a template:
   new parts of waiting tasks start on it.
 - **Check in after**: Off, 1 h, 2 h, 4 h. A task running longer gets one
-  Coordinator line "Still on X after 2 hours. Keep going?" with Stop; the
+  Coordinator line (a clock, the task's name, "2 h") with Stop; the
   task does not stop by itself.
 - **Done means** (lines the lead must meet, given in its role text and to
   the checker) and **After Keep**: Nothing, Commit, Commit and push, Open a

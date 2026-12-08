@@ -171,13 +171,6 @@ export function sinceItems(entries: readonly CoordinatorEntry[], since: number):
     .sort((a, b) => ORDER.indexOf(groupOf(a.outcome)) - ORDER.indexOf(groupOf(b.outcome)));
 }
 
-/** `items` (from `sinceItems`) counted: "2 done, 1 failed"; null for none. */
-export function sinceWords(items: readonly ReportItem[]): string | null {
-  const tally: Record<Group, number> = { needs: 0, failed: 0, done: 0 };
-  for (const item of items) tally[groupOf(item.outcome)]++;
-  return items.length > 0 ? counts(tally) : null;
-}
-
 /** The row word of a report item, as the task list says it. */
 export function itemWord(item: ReportItem): Word {
   return outcomeWord(item.outcome);

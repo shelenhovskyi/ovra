@@ -99,7 +99,7 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string,
 }
 
 /** The digest line: how many tasks settled quietly, and how many of them wait. */
-export function digestText(settled: number, waiting: number): string {
+function digestText(settled: number, waiting: number): string {
   const tasks = settled === 1 ? "1 task settled" : `${settled} tasks settled`;
   const wait = waiting === 1 ? "1 waits for you" : `${waiting} wait for you`;
   return waiting === 0 ? `Since my last word, ${tasks}.` : `Since my last word, ${tasks}; ${wait}.`;

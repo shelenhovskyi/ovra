@@ -125,12 +125,13 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   });
   await settle();
   const resumed = target.querySelector('[data-testid="coordinator-resumed"]');
-  expect(resumed?.textContent?.replace(/\s+/g, " ")).toContain("Continued Add a health check endpoint.");
+  expect(resumed?.textContent?.replace(/\s+/g, " ")).toContain("Continued Add a health check endpoint");
   expect(resumed?.textContent).toContain(": every agent place in this project is taken");
   core.say("p1", { kind: "resumed", reply_to: 5, sessions: [started, "gone"] });
   await settle();
   const several = target.querySelectorAll('[data-testid="coordinator-resumed"]')[1];
-  expect(several?.textContent).toContain("Continued 2 tasks:");
+  // No sentence of Ovra's own over them: the lines say it.
+  expect(several?.textContent).not.toContain("tasks:");
   expect(several?.querySelectorAll('[data-testid="coordinator-task"]')).toHaveLength(2);
 
   // Answering tasks' questions in words: what it sent, and what waits for the person's own press.
@@ -144,8 +145,8 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   });
   await settle();
   const answered = target.querySelector('[data-testid="coordinator-answered"]')?.textContent?.replace(/\s+/g, " ");
-  expect(answered).toContain('Answered Add a health check endpoint: "Keep the old flag?" Drop.');
-  expect(answered).toContain('Left "Delete the data?" for you: only you answer this one, in its task.');
+  expect(answered).toContain("Answered Add a health check endpoint: Keep the old flag? Drop");
+  expect(answered).toContain("Left for you: Delete the data? only you answer this one, in its task");
 
   // A question the project's rules settle: the answer, the rule, and Change opens the task.
   core.say("p1", {
@@ -159,7 +160,7 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   await settle();
   const decided = target.querySelector('[data-testid="coordinator-decided"]');
   const words = decided?.textContent?.replace(/\s+/g, " ");
-  expect(words).toContain('Answered Add a health check endpoint by your rule: "Add serde (MIT)?" Yes.');
+  expect(words).toContain("Answered by your rule Add a health check endpoint: Add serde (MIT)? Yes");
   expect(words).toContain('"Add permissive dependencies without asking."');
   workspace.openCoordinator();
   [...(decided?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Change")?.click();
@@ -706,7 +707,7 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
   const proposal = () => target.querySelector("[data-testid=coordinator-proposal]");
   const button = (name: string) =>
     [...(proposal()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === name);
-  expect(proposal()?.textContent).toContain("Start “Add a health check endpoint”?");
+  expect(proposal()?.textContent).toContain("“Add a health check endpoint”");
   // No fixed sentence over it: the tray is what waits.
   expect(target.querySelector("[data-testid=coordinator-waits]")?.textContent).not.toContain("wait for you");
   button("Start")?.click();
@@ -724,7 +725,8 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
   expect(core.sent("coordinator.not_now")[0]?.params).toMatchObject({ project: "p1" });
   expect(proposal()).toBeNull();
   const line = target.querySelector("[data-testid=coordinator-not-now]");
-  expect(line?.textContent).toContain("Not started.");
+  // Only the way back: no sentence of Ovra's own.
+  expect(line?.textContent?.trim()).toBe("Coordinator Start");
   line?.querySelector("button")?.click();
   await settle();
   expect(core.sent("coordinator.start")).toHaveLength(2);
@@ -889,18 +891,13 @@ it("says when it kept a task's work itself, its check passed, with Undo", async 
   await settle();
   // Right under its Started line the report adds only what the task put into the project, not its title again.
   expect(target.querySelectorAll('[data-testid="coordinator-task"]')).toHaveLength(1);
-  expect(target.querySelector('[data-testid="report-kept"]')).not.toBeNull();
+  // Kept by itself: a mark whose words only a tooltip and a screen reader have, and Undo.
   const line = target.querySelector('[data-testid="report-decided"]');
-  expect(line?.textContent?.replace(/\s+/g, " ").trim()).toBe("Decided: kept it, its check passed. Undo");
+  expect(line?.textContent?.replace(/\s+/g, " ").trim()).toBe("Kept, its check passed Undo");
+  expect(line?.querySelector(".mark")?.getAttribute("title")).toBe("Kept, its check passed");
   line?.querySelector("button")?.click();
   await settle();
   expect(core.sent("review.undo_keep").map((c) => c.params)).toEqual([{ id: "r1" }]);
-
-  // The Coordinator's own words right after say it in the person's language: Ovra's lines step back, Undo stays.
-  core.say("p1", { kind: "reply", reply_to: 1, text: "Done: [a.rs](a.rs) is in the project now." });
-  await settle();
-  expect(target.querySelector('[data-testid="report-kept"]')).toBeNull();
-  expect(target.querySelector('[data-testid="coordinator-report"]')?.textContent).not.toContain("Decided:");
 });
 
 it("shows a question's whole answer under its task line when the task changed nothing", async () => {
@@ -967,7 +964,7 @@ it("says what came while the person was away from Ovra itself, from when they la
   await settle();
   // In the conversation where the person came back, not pinned with what waits.
   const line = target.querySelector("[data-testid=coordinator-away-line]");
-  expect(line?.textContent).toContain("While you were away (9 hours): 1 done.");
+  expect(line?.textContent).toContain("While you were away: 9 h");
   expect(line?.textContent).not.toContain("need");
   expect(target.querySelector("[data-testid=coordinator-waits]")?.textContent ?? "").not.toContain(
     "While you were away",
@@ -1056,7 +1053,7 @@ it("asks once about a task still working after the check-in hours, with Stop whi
   core.say("p1", { kind: "check_in", task: "t1", session: lead.id, hours: 2 });
   await settle();
   const line = target.querySelector("[data-testid=coordinator-check-in]");
-  expect(line?.textContent).toContain("Still on “Slow refactor” after 2 hours.");
+  expect(line?.textContent).toMatch(/Still working: Slow refactor\s+2 h/);
   line?.querySelector("button")?.click();
   await settle();
   expect(core.sent("orchestration.stop")[0]?.params).toEqual({ task: "t1" });
@@ -1088,7 +1085,7 @@ it("shows setup changes said in words as one card the person applies once", asyn
   await settle();
   expect(core.sent("coordinator.apply_settings")[0]?.params).toMatchObject({ project: "p1", id: card.id });
   expect(shown()?.querySelector("button")).toBeNull();
-  expect(shown()?.textContent).toContain("Applied.");
+  expect(shown()?.querySelector("[data-testid=settings-applied] .mark")?.getAttribute("title")).toBe("Applied");
 });
 
 it("says each finished step with the task's name, and the digest of what settled quietly", async () => {
@@ -1101,11 +1098,9 @@ it("says each finished step with the task's name, and the digest of what settled
   core.say("p1", { kind: "step", task: "t1", session: lead.id, step: "Add the button", done: 1, of: 3 });
   core.say("p1", { kind: "digest", settled: 3, waiting: 1 });
   await settle();
-  expect(target.querySelector("[data-testid=coordinator-step]")?.textContent).toContain(
-    "Export: Add the button (1 of 3).",
-  );
-  expect(target.querySelector("[data-testid=coordinator-digest]")?.textContent).toContain(
-    "Since my last word, 3 tasks settled; 1 waits for you.",
+  expect(target.querySelector("[data-testid=coordinator-step]")?.textContent).toContain("Export: Add the button 1/3");
+  expect(target.querySelector("[data-testid=coordinator-digest]")?.textContent?.replace(/\s+/g, " ")).toContain(
+    "Tasks settled: 3 Wait for you: 1",
   );
 });
 

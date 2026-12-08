@@ -102,7 +102,7 @@ describe("the Coordinator conversation", () => {
       ["a", "Wants approval"],
       ["b", "Check failed"],
     ]);
-    expect([awayWords(60_000), awayWords(40 * 60_000)]).toEqual([null, "While you were away (40 minutes)."]);
+    expect([awayWords(60_000), awayWords(40 * 60_000)]).toEqual([null, "40 min"]);
   });
 });
 

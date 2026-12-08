@@ -36,7 +36,7 @@ const level = $derived(policy.rules ? inForce(policy.newTasks, levelsCount(compu
 </script>
 
 <div class="proposal" data-testid="coordinator-proposal">
-  <p class="what"><span class="q">Start “{text}”?</span>{#if level}<span class="level"> {LEVEL_NAMES[level]}</span>{/if}</p>
+  <p class="what"><span class="q">“{text}”</span>{#if level}<span class="level"> {LEVEL_NAMES[level]}</span>{/if}</p>
   <span class="buttons">
     <!-- The main button rightmost, as on macOS. -->
     <button type="button" class="btn quiet sm" onclick={onnotnow}>Not now</button>

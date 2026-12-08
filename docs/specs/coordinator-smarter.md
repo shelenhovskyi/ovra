@@ -155,6 +155,28 @@ Several attempts get a read-only judge that recommends one in Reviews.
 The Coordinator's routing turn may run on a faster model than its
 planning turn (Pace levels). Both last.
 
+## No sentences of Ovra's own in the conversation
+
+Owner, 2026-12-07 and 2026-12-08: a fixed English sentence breaks a
+conversation held in another language; buttons and state words stay. On the
+Coordinator page each such line is now one of:
+
+- the row itself: a started, continued or still-working task is its task
+  line (a screen reader hears "Started", "Continued", "Still working:");
+- a small mark whose words only a tooltip and a screen reader have, before
+  text that is the agent's or the person's own: a plan change, a lesson or
+  note, an answer the Coordinator gave a task, an answer by a rule, a
+  question left for the person, a failed start, what Ovra kept itself (with
+  Undo), settings applied, the digest's two counts, a check-in (clock, the
+  task, "2 h", Stop), the away line (clock, "40 min" or "9 h", the tasks'
+  lines);
+- nothing: "This needs a task" (the tray asks it), the report's counts line
+  and "N files now in the project" (the task lines' glyphs and the
+  Coordinator's own follow-up say it), "Not started." (only Start stays).
+
+The greeting shows only before the conversation's first line. The Markdown
+export keeps its English lines: it is a file.
+
 ## Not in scope
 
 Widening the Coordinator's tools (Bash, web, the person's MCP servers) is

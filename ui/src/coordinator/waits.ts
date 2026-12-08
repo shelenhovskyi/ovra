@@ -53,10 +53,9 @@ export function waits(list: readonly Need[], inProject: (lead: Need["lead"]) => 
   return rows;
 }
 
-/** "While you were away (40 minutes)." after a break of ten minutes or more; null after a shorter one. */
+/** How long the person was away, "40 min" or "9 h", after a break of ten minutes or more; null after a shorter one. */
 export function awayWords(ms: number): string | null {
   if (ms < BREAK_MS) return null;
   const minutes = Math.round(ms / 60_000);
-  if (minutes < 120) return `While you were away (${minutes} minutes).`;
-  return `While you were away (${Math.round(minutes / 60)} hours).`;
+  return minutes < 120 ? `${minutes} min` : `${Math.round(minutes / 60)} h`;
 }
