@@ -80,6 +80,11 @@ Rules (owner, 2026-12-01: "not symmetric, extra space in many places"):
   edge, so the row's own padding is `--sp-3`.
 - Related controls stand `--gap-ctl` apart, groups `--gap-group`. A card's
   actions end on its `--pad-panel` line, never in a strip of their own.
+- A button that draws a fill or an outline (its hover fill too) keeps
+  `--sp-2` clear of a divider, the drawn edge of the box it sits in and the
+  next filled control; inside a field or capsule that holds it, `--sp-1`.
+  Give the room to the container's padding, never take it from the button's.
+  `just ux tests/e2e/ux/clearance.ts` sweeps every screen for it.
 - Dialogs and Settings panes take `--pad-dialog`.
 - Icons in one column share one axis: the rail's top and bottom buttons, a
   tree's folder and file icons, a menu's items.

@@ -457,8 +457,9 @@ async function dismissGot(): Promise<void> {
     gap: var(--sp-2);
     height: 100%;
     min-height: 0;
-    /* Text on the panel's --pad-panel line, under the header's title. */
-    padding: var(--sp-1) var(--pad-panel) var(--scroll-end);
+    /* Text on the panel's --pad-panel line, under the header's title; the first row's
+       buttons (Upload, Get) keep --sp-2 clear of the header's line. */
+    padding: var(--sp-2) var(--pad-panel) var(--scroll-end);
     background: var(--s1);
     box-sizing: border-box;
     overflow-x: hidden;

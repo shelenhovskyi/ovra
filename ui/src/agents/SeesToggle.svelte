@@ -26,7 +26,7 @@ const shown = $derived.by(() => {
 {:else}
   <button
     type="button"
-    class="btn quiet icon"
+    class="btn quiet icon sm"
     aria-pressed="false"
     aria-label="Agent sees what you have open"
     title="Let the agent see the open file, its lines on screen and what you select"

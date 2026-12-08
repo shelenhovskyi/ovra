@@ -93,8 +93,10 @@
   border-radius: var(--r-pill);
   white-space: nowrap;
 }
-/* Under the field: what the next message runs with, quiet words at the right; a note on the left. */
+/* Under the field: what the next message runs with, quiet words at the right; a note on the left.
+   Its words stand --sp-2 clear of the field's edge (with the box's --sp-1 gap), hover fill included. */
 .msg-under {
+  margin-top: var(--sp-1);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -37,7 +37,39 @@ const ISLANDS =
 
 type Started = { workers: { session: string }[] };
 
+type Page = Session["page"];
+
+/** Measures one open screen; `screen` names it for the findings. */
+export type OnScreen = (page: Page, screen: string) => Promise<Finding[]>;
+
+/** Overflow's checks of one screen. */
+const overflowChecks: OnScreen = async (page, screen) => {
+  const found: Finding[] = [];
+  for (const f of await measure(page, ISLANDS)) found.push({ screen, ...f });
+  for (const o of await page.evaluate(controlsOutOfBox, null))
+    found.push({ screen, check: "out-of-box", what: `${o.control} out of ${o.box} by ${o.by}px` });
+  for (const e of await page.evaluate(contentAtEdge, PADDED))
+    found.push({ screen, check: "at-edge", what: `${e.what} ${e.gap}px from ${e.island}` });
+  for (const e of await page.evaluate(shortScrollEnds))
+    found.push({ screen, check: "scroll-end", what: `${e.where}: ${e.room}px after ${e.last}, takes ${e.need}` });
+  return found;
+};
+
 export default async function overflow(session: Session): Promise<void> {
+  const { out, found } = await walkScreens(session, SIZES, overflowChecks);
+  report(session, out, found);
+}
+
+/**
+ * Opens every screen of the new window (menus, popovers, the task, the side's
+ * tabs, the approval box, every Settings page) at each size in dark and light,
+ * saves <out>/<size>-<theme>-<screen>.png and runs `check` on it.
+ */
+export async function walkScreens(
+  session: Session,
+  sizes: { width: number; height: number }[],
+  check: OnScreen,
+): Promise<{ out: string; found: Finding[] }> {
   // A project whose name is as long as real ones get: buttons that name it are long too.
   const root = join(mkdtempSync(join(tmpdir(), "ovra-ux-")), "customer-portal-billing-template");
   mkdirSync(root);
@@ -46,6 +78,11 @@ export default async function overflow(session: Session): Promise<void> {
   git("init", "-q", "-b", "main");
   git("add", ".");
   git("-c", "user.name=ux", "-c", "user.email=ux@example.invalid", "commit", "-q", "-m", "start");
+  // A remote one commit behind: the git panel shows its filled Upload button by the branch.
+  const remote = `${root}-remote.git`;
+  execFileSync("git", ["init", "-q", "--bare", remote]);
+  git("remote", "add", "origin", remote);
+  git("push", "-q", "-u", "origin", "main");
   // A new file with long lines: its diff scrolls sideways.
   const long = (i: number) =>
     `// Line ${i}: ${"how long the music video's making went, in seconds, by stage; ".repeat(3)}`;
@@ -54,6 +91,11 @@ export default async function overflow(session: Session): Promise<void> {
     `${Array.from({ length: 40 }, (_, i) => long(i)).join("\n")}\n`,
   );
   const project = ((await call(session.url, "projects.add", { root })) as { id: string }).id;
+  // The fake forge's remote stands where the project was at its first fetch: then one more commit.
+  await call(session.url, "git.fetch", { project });
+  writeFileSync(join(root, "NOTES.md"), "more notes\n");
+  git("add", "NOTES.md");
+  git("-c", "user.name=ux", "-c", "user.email=ux@example.invalid", "commit", "-q", "-m", "notes");
   // A task that keeps writing (its live line over the composer), and one that waits on a command.
   const stream = (await call(session.url, "orchestration.start", {
     project,
@@ -76,7 +118,7 @@ export default async function overflow(session: Session): Promise<void> {
   const found: Finding[] = [];
 
   for (const scheme of ["dark", "light"] as const) {
-    for (const size of SIZES) {
+    for (const size of sizes) {
       const context = await session.browser.newContext({ viewport: size, colorScheme: scheme });
       await context.addInitScript((id) => localStorage.setItem("ovra.project", id), project);
       const page = await context.newPage();
@@ -86,21 +128,7 @@ export default async function overflow(session: Session): Promise<void> {
         await page.waitForTimeout(300);
         await page.mouse.move(size.width - 2, size.height - 2);
         await page.screenshot({ path: join(out, `${tag}-${label}.png`) });
-        for (const f of await measure(page, ISLANDS)) found.push({ screen: `${tag}-${label}`, ...f });
-        for (const o of await page.evaluate(controlsOutOfBox, null))
-          found.push({
-            screen: `${tag}-${label}`,
-            check: "out-of-box",
-            what: `${o.control} out of ${o.box} by ${o.by}px`,
-          });
-        for (const e of await page.evaluate(contentAtEdge, PADDED))
-          found.push({ screen: `${tag}-${label}`, check: "at-edge", what: `${e.what} ${e.gap}px from ${e.island}` });
-        for (const e of await page.evaluate(shortScrollEnds))
-          found.push({
-            screen: `${tag}-${label}`,
-            check: "scroll-end",
-            what: `${e.where}: ${e.room}px after ${e.last}, takes ${e.need}`,
-          });
+        found.push(...(await check(page, `${tag}-${label}`)));
       };
       const press = async (label: string, open: () => Promise<void>, then?: () => Promise<void>) => {
         try {
@@ -153,7 +181,11 @@ export default async function overflow(session: Session): Promise<void> {
         // A task that writes: its live line, the composer, its menus and the side.
         await row("Stream the notes").click();
         const centre = page.getByTestId("centre-place");
-        await centre.getByTestId("task-live").waitFor({ timeout: 10000 });
+        // The scripted agent may still be thinking: its live line comes later, if at all.
+        await centre
+          .getByTestId("task-live")
+          .waitFor({ timeout: 10000 })
+          .catch(() => {});
         await screen("task-working");
         await press(
           "task-access",
@@ -243,5 +275,5 @@ export default async function overflow(session: Session): Promise<void> {
       await context.close();
     }
   }
-  report(session, out, found);
+  return { out, found };
 }

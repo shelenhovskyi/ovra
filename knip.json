@@ -20,6 +20,7 @@
         "specs/**/*.ts",
         "ux/run.ts",
         "ux/alignment.ts",
+        "ux/clearance.ts",
         "ux/harsh-list.ts",
         "ux/overflow.ts",
         "ux/scroll-ends.ts",
