@@ -501,6 +501,8 @@ const LITERAL: ReadonlySet<string> = new Set([
   "content",
   "Input",
 ]);
+/** An answer this short, on one line, was a press on its card (an option, Done): it shows as the picked chip. */
+const PICK_CHARS = 60;
 </script>
 
 {#snippet card(step: Step)}
@@ -716,17 +718,19 @@ const LITERAL: ReadonlySet<string> = new Set([
         {/if}
       </li>
     {:else if entry.kind === "answer"}
-      <!-- The person's answer to a question on the board: their own words, on the right, the question over them (owner, 2026-12-06). -->
-      <li class="user_text mine board-answer" class:undone={isUndone(turn)} data-testid="board-answer">
+      <!-- The person's answer to a question on the board: an answered card on the right, the question and the
+           picked answer marked, never a chat bubble like their typed words (owner, 2026-12-08). -->
+      {@const picked = !entry.text.includes("\n") && entry.text.length <= PICK_CHARS}
+      <li class="board-answer" class:undone={isUndone(turn)} data-testid="board-answer">
         <span class="visually-hidden">You answered</span>
         {#if entry.question}
-          <p class="asked">
-            <Icon name="reply" small /><span
-              >{entry.asker ? `${titled(entry.asker)}: ` : ""}{entry.question}</span
-            >
-          </p>
+          <p class="asked">{entry.asker ? `${titled(entry.asker)}: ` : ""}{entry.question}</p>
         {/if}
-        <p class="said">{entry.text}</p>
+        {#if picked}
+          <p class="said picked"><Icon name="check" small /><span>{entry.text}</span></p>
+        {:else}
+          <p class="said">{entry.text}</p>
+        {/if}
       </li>
     {:else}
       {@const message = entry.message}
@@ -1135,21 +1139,45 @@ const LITERAL: ReadonlySet<string> = new Set([
   .error {
     margin-top: var(--sp-2);
   }
-  /* The question an answer is for: quiet, over the person's words, as a reply's quote. */
-  .asked {
+  /* An answered question: a quiet card on the person's side, as the card it was answered on. */
+  .board-answer {
     display: flex;
-    gap: var(--sp-1);
-    align-items: baseline;
-    margin: 0 0 var(--sp-1);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    width: fit-content;
+    max-width: 85%;
+    margin-left: auto;
+    padding: var(--sp-3);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-md);
+    background: var(--s1);
+  }
+  .board-answer:not(:first-child) {
+    margin-top: var(--sp-3);
+  }
+  /* The question it answers, quiet. */
+  .asked {
+    margin: 0;
     font-size: var(--fs-ui-sm);
     color: var(--text-2);
   }
-  .asked > :global(svg) {
-    flex: none;
-    align-self: center;
-  }
   .board-answer .said {
     margin: 0;
+  }
+  /* The picked option, marked as chosen: a tinted chip with a check. */
+  .board-answer .picked {
+    display: inline-flex;
+    gap: var(--sp-1);
+    align-items: center;
+    padding: var(--sp-1) var(--sp-3);
+    border-radius: var(--r-control);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .board-answer .picked > :global(svg) {
+    flex: none;
   }
   .burst-notes {
     display: flex;

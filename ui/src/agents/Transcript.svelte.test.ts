@@ -783,9 +783,10 @@ it("shows the person's answer on the board as their own words under the question
   });
   flushSync();
   const answer = document.querySelector("[data-testid=board-answer]");
-  expect(answer?.classList.contains("mine")).toBe(true);
+  // An answered card, not a bubble like the person's typed words (owner, 2026-12-08).
+  expect(answer?.classList.contains("mine")).toBe(false);
   expect(answer?.querySelector(".asked")?.textContent?.trim()).toBe("Check the simulator: Test account or yours?");
-  expect(answer?.querySelector(".said")?.textContent).toBe("use mine");
+  expect(answer?.querySelector(".said.picked")?.textContent).toBe("use mine");
   const lines = [...document.querySelectorAll("[data-testid=burst] > summary .label")].map((l) => l.textContent);
   expect(lines).toEqual(["Used Read · Agent Check the simulator asked you"]);
 });
