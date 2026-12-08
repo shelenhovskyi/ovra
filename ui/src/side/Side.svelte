@@ -264,7 +264,7 @@ const tab = $derived<SideTab>(current?.tab ?? "changes");
 const talking = $derived(sidePick.part && parts.includes(sidePick.part) ? sidePick.part : null);
 /** The list: the parts that wait for the person first, then those at work; the finished ones fold. */
 const folded = $derived.by(() => {
-  const { live, done } = foldParts(parts, partWord, null);
+  const { live, done } = foldParts(parts, partWord);
   const waits = (p: SessionId) => needsOf(needs.list, p) !== null;
   return { live: [...live.filter(waits), ...live.filter((p) => !waits(p))], done };
 });

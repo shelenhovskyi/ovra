@@ -415,12 +415,11 @@ it("lists the commands of the part picked on Parts or Changes on the Terminal ta
 });
 
 it("puts a task's finished parts last", () => {
-  const words = { a: "no-changes", b: "working", c: "kept", d: "wants-approval" } as const;
+  const words = { a: "no-changes", b: "working", c: "kept", d: "wants-approval", e: "stopped", f: "failed" } as const;
   const wordOf = (id: string) => words[id as keyof typeof words];
-  const parts = ["a", "b", "c", "d"];
-  expect(foldParts(parts, wordOf, "d")).toEqual({ live: ["b", "d"], done: ["a", "c"] });
-  // The part being shown stays in front, even once it is finished.
-  expect(foldParts(parts, wordOf, "a")).toEqual({ live: ["a", "b", "d"], done: ["c"] });
+  const parts = ["a", "b", "c", "d", "e", "f"];
+  // A stopped part folds too, as on the task list; a failed one stays out.
+  expect(foldParts(parts, wordOf)).toEqual({ live: ["b", "d", "f"], done: ["a", "c", "e"] });
 });
 
 it("lists a task's parts on the Parts tab, the one that waits first, and opens one's conversation beside the task", () => {

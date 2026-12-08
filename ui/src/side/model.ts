@@ -5,6 +5,7 @@
 import type { Needs, Word } from "../kit/status";
 import { span } from "../kit/time";
 import type { ReviewItem, SessionId } from "../lib/protocol";
+import { DONE_WORDS } from "../list/groups";
 import { askLines } from "../needs/ask";
 import type { Need } from "../needs/queue";
 import { askLine, rowText } from "../needs/rows";
@@ -197,21 +198,18 @@ export function saveSide(side: Side): void {
   }
 }
 
-/** A part with one of these words is finished and needs nothing from the person. */
-const DONE: ReadonlySet<Word> = new Set<Word>(["kept", "discarded", "no-changes"]);
-
 /**
- * The Parts tab's chips: the parts still at work or waiting for the person, then one "N done" chip that
- * holds the finished ones and lists them after it when opened. The part being shown stays in front.
+ * The Parts tab's list: the parts still at work or waiting for the person, then one "N done" fold that
+ * holds the finished ones (the words the task list folds, `list/groups.ts` `DONE_WORDS`: a stopped
+ * part too) and lists them after it when opened. Opening one leaves it in the fold (owner, 2026-12-08).
  */
 export function foldParts(
   parts: readonly SessionId[],
   wordOf: (id: SessionId) => Word,
-  talking: SessionId | null,
 ): { live: SessionId[]; done: SessionId[] } {
   const live: SessionId[] = [];
   const done: SessionId[] = [];
-  for (const id of parts) (id !== talking && DONE.has(wordOf(id)) ? done : live).push(id);
+  for (const id of parts) (DONE_WORDS.has(wordOf(id)) ? done : live).push(id);
   return { live, done };
 }
 
