@@ -189,15 +189,17 @@ function started(): void {
     <!-- The session's own words: the pane promises no sandbox this computer lacks. -->
     <p class="warn note" role="note" data-testid="servers-unsandboxed">{NO_SANDBOX}.</p>
   {/if}
-  {#if project && (workers.length > 0 || workDir !== null)}
-    <!-- Only a choice once a worker has its own copy of the project. -->
-    <label class="where">
-      Defined in
+  {#if project && (workDir !== null || (workers.length > 0 && (list?.definitions.length ?? 0) > 0))}
+    <!-- Only a choice once the project defines servers and a task's part has its own copy to run them in. -->
+    <label class="where" title="Run the servers in the project folder, or in the copy a task's part works in">
+      Run in
       <select bind:value={workDir} data-testid="servers-work-dir">
         <option value={null}>Project folder</option>
-        {#each workers as worker (worker.id)}
-          <option value={worker.id}>{worker.name}</option>
-        {/each}
+        <optgroup label="Task copies">
+          {#each workers as worker (worker.id)}
+            <option value={worker.id}>{worker.name}</option>
+          {/each}
+        </optgroup>
       </select>
     </label>
   {/if}

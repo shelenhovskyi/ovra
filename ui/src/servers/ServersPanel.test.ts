@@ -67,6 +67,36 @@ const server = (over: Partial<ServerInfo> = {}): ServerInfo => ({
   ...over,
 });
 
+/** A core whose project has one task with one part, "docs", working in its own copy `w1`. */
+function withPart(core = new FakeServersCore()): FakeServersCore {
+  core.sessions = [
+    {
+      id: "w1",
+      project: "p1",
+      agent: "claude",
+      mode: "direct",
+      status: { state: "idle" },
+      title: "docs",
+      usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: null },
+      resumable: false,
+      billing: null,
+      sandbox: null,
+      sandbox_reported: false,
+      account: null,
+    },
+  ];
+  core.servers = [server({ work_dir: "w1" })];
+  const orchestration = core.call.bind(core);
+  core.call = (async (request) =>
+    request.method === "orchestration.list"
+      ? {
+          type: "orchestration.list",
+          data: [{ id: "t1", coordinator: "c1", workers: [{ session: "w1", name: "docs", branch: "b", kept: null }] }],
+        }
+      : orchestration(request)) as typeof core.call;
+  return core;
+}
+
 describe("Servers pane and dock tab", () => {
   it("starts a defined server, shows it in the dock and follows its status", async () => {
     const core = await open();
@@ -228,35 +258,22 @@ describe("Servers pane and dock tab", () => {
     expect($("[data-testid=server-def]")).toBeNull();
   });
 
+  it("offers the task copies to run servers in only once the project defines servers", async () => {
+    const core = withPart();
+    core.definitions = [];
+    await open(core);
+    const choice = () => $<HTMLSelectElement>("[data-testid=servers-settings] [data-testid=servers-work-dir]");
+    expect(choice()).toBeNull();
+    unmount(app ?? {});
+    app = null;
+    await open(withPart());
+    const groups = [...(choice()?.querySelectorAll("optgroup") ?? [])].map((g) => g.label);
+    expect(groups).toEqual(["Task copies"]);
+    expect([...(choice()?.options ?? [])].map((o) => o.textContent)).toEqual(["Project folder", "Agent docs"]);
+  });
+
   it("lists every folder's servers, or one folder's", async () => {
-    const core = new FakeServersCore();
-    core.sessions = [
-      {
-        id: "w1",
-        project: "p1",
-        agent: "claude",
-        mode: "direct",
-        status: { state: "idle" },
-        title: "docs",
-        usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: null },
-        resumable: false,
-        billing: null,
-        sandbox: null,
-        sandbox_reported: false,
-        account: null,
-      },
-    ];
-    core.servers = [server({ work_dir: "w1" })];
-    const orchestration = core.call.bind(core);
-    core.call = (async (request) =>
-      request.method === "orchestration.list"
-        ? {
-            type: "orchestration.list",
-            data: [
-              { id: "t1", coordinator: "c1", workers: [{ session: "w1", name: "docs", branch: "b", kept: null }] },
-            ],
-          }
-        : orchestration(request)) as typeof core.call;
+    const core = withPart();
     await open(core);
     // At first the tab shows every folder's servers, each saying where it runs.
     expect(core.calls).toContainEqual({ method: "servers.overview", params: { project: "p1" } });
