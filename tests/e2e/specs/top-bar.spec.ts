@@ -5,7 +5,9 @@ import { dirname, join } from "node:path";
 import { fakePhoneAccess } from "../phone-fake";
 import { expect, loadProject, test } from "../test";
 
-test("the top bar's controls never lie over each other, from a wide window down to the narrowest", async ({ page }) => {
+test("the top bar's controls never lie over each other, from a wide window down to the narrowest", {
+  tag: "@look",
+}, async ({ page }) => {
   // Everything the bar can show at once: a long project name, its branch, Needs you, N running and phone access on.
   const dir = join(mkdtempSync(join(tmpdir(), "ovra-top-bar-")), "a-project-with-a-rather-long-name");
   mkdirSync(dir);

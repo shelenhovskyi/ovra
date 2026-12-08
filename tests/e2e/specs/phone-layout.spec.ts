@@ -45,7 +45,9 @@ function measure(): Layout {
   return { wide, endRoom, titleGaps, titleInsets };
 }
 
-test("phone screens fit the screen, keep clear of the bars and space groups alike", async ({ page }) => {
+test("phone screens fit the screen, keep clear of the bars and space groups alike", { tag: "@look" }, async ({
+  page,
+}) => {
   await pairedPhone(page);
   // Each screen is measured once what it loads is on it.
   const screens: [string, (page: Page) => Locator][] = [

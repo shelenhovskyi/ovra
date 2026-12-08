@@ -46,7 +46,7 @@ async function fromEnd(page: Page, marker: string): Promise<number[]> {
 
 // The owner switched to another project's Coordinator and its conversation jumped and stopped short
 // of its end: the scroll and the "already drawn" count were the other project's.
-test("another project's Coordinator opens at its own end, and stays there", async ({ page }) => {
+test("another project's Coordinator opens at its own end, and stays there", { tag: "@extra" }, async ({ page }) => {
   const url = process.env.OVRA_URL ?? "";
   const dirs = ["alpha", "bravo"].map((name) => {
     const dir = mkdtempSync(join(tmpdir(), `ovra-scroll-${name}-`));

@@ -9,7 +9,9 @@ import { expect, loadProject, stopAgents, test } from "../test";
 // start and end on one line, a wide block keeps inside the column (plain text
 // wraps, code wraps on Show all), and a wide table wraps inside it. A code
 // block's Copy button copies it whole.
-test("a task's conversation keeps to the reading column; wide blocks wrap inside it", async ({ page }) => {
+test("a task's conversation keeps to the reading column; wide blocks wrap inside it", { tag: "@look" }, async ({
+  page,
+}) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-reading-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });

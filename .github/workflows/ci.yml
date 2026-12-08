@@ -62,6 +62,12 @@ jobs:
         run: python3 scripts/flaky_summary.py target/nextest/ci/junit.xml >> "$GITHUB_STEP_SUMMARY"
       - run: pnpm --filter @ovra/e2e exec playwright install --with-deps chromium
       - run: just e2e
+      # Timing-dependent specs (tagged @extra) are optional (owner,
+      # 2026-12-08): they report here but never fail the build.
+      - name: Optional e2e (@extra)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: pnpm --filter @ovra/e2e test --grep @extra
 
   perf:
     name: Speed gate (100k-file repo)

@@ -270,9 +270,9 @@ test("a working agent's text streams under a live line; a reply waits for its st
 
 // The owner's scroll broke while an agent wrote: each bit of text pulled the view back down under
 // their trackpad. A move up stops following at once; back at the end, it follows again.
-test("scrolling up while text streams in stays where the person put it, and follows again at the end", async ({
-  page,
-}) => {
+test("scrolling up while text streams in stays where the person put it, and follows again at the end", {
+  tag: "@extra",
+}, async ({ page }) => {
   await openProject(page, "ovra-tasks-follow-");
   // The fake agent writes a new line every 100 ms for prompts that start with "Follow".
   await startInFolder(page, "Follow the stream");
@@ -300,9 +300,9 @@ test("scrolling up while text streams in stays where the person put it, and foll
   await expect.poll(async () => (await measure()).gap).toBeLessThanOrEqual(2);
 });
 
-test("a conversation keeps its end in view through folds, answers that replace their streamed text and lines that grow, unless the person scrolled up, and opens at its New line", async ({
-  page,
-}) => {
+test("a conversation keeps its end in view through folds, answers that replace their streamed text and lines that grow, unless the person scrolled up, and opens at its New line", {
+  tag: "@extra",
+}, async ({ page }) => {
   await openProject(page, "ovra-tasks-reflow-");
   // The fake agent reads twice, then streams two answers, for prompts that start with "Reflow".
   await startInFolder(page, "Reflow the answer");
@@ -620,7 +620,9 @@ test("a reply to one item of an earlier answer quotes it, and the quote finds th
   await expect(item).toHaveClass(/quoted-flash/);
 });
 
-test("Reply buttons never cover words, in a task at any width and on the Coordinator page", async ({ page }) => {
+test("Reply buttons never cover words, in a task at any width and on the Coordinator page", { tag: "@look" }, async ({
+  page,
+}) => {
   await openProject(page, "ovra-tasks-gutter-", { git: true });
   const buttons = '[data-testid="reply-item"], [data-testid="message-bar"]';
   const conversation = page.getByRole("log", { name: "Conversation with the Coordinator" });
@@ -704,7 +706,7 @@ test("with the eye on, the agent gets the open file, its lines on screen and the
 // A report's Needs you with long options in a narrow window (owner, 2026-12-08):
 // each option wraps inside its card, and nothing in the conversation runs
 // past its edge or scrolls it sideways, which cut the text at its left.
-test("a Needs you card's long options wrap inside the card in a narrow window", async ({ page }) => {
+test("a Needs you card's long options wrap inside the card in a narrow window", { tag: "@look" }, async ({ page }) => {
   const said = "The tests run in the background; I will write the result when they finish.";
   const long = "the implicit module cache can be shared between copies, at the cost of one more rebuild";
   const report = [

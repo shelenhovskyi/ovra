@@ -26,9 +26,9 @@ async function expectNoScroll(page: Page): Promise<void> {
   expect((await page.getByTestId("top-bar").boundingBox())?.y).toBe(0);
 }
 
-test("the window never scrolls, the list holds still as the side opens and widens, and the side's tab and file survive a reload", async ({
-  page,
-}) => {
+test("the window never scrolls, the list holds still as the side opens and widens, and the side's tab and file survive a reload", {
+  tag: "@look",
+}, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   const dir = mkdtempSync(join(tmpdir(), "ovra-layout-"));
   for (let i = 0; i < 80; i++) writeFileSync(join(dir, `file-${String(i).padStart(3, "0")}.txt`), `${i}\n`);
@@ -132,9 +132,9 @@ test("the window never scrolls, the list holds still as the side opens and widen
   expect(await at(list)).toEqual(listAt);
 });
 
-test("in the smallest window the side takes the centre's place and a menu stays inside its island", async ({
-  page,
-}) => {
+test("in the smallest window the side takes the centre's place and a menu stays inside its island", {
+  tag: "@look",
+}, async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 400 });
   const dir = mkdtempSync(join(tmpdir(), "ovra-layout-small-"));
   writeFileSync(join(dir, "README.md"), "notes\n");
@@ -163,7 +163,9 @@ test("in the smallest window the side takes the centre's place and a menu stays 
   await expect(coordinator).toBeVisible();
 });
 
-test("in a narrow window (400% zoom) the task list is a drawer and the centre keeps the width", async ({ page }) => {
+test("in a narrow window (400% zoom) the task list is a drawer and the centre keeps the width", {
+  tag: "@look",
+}, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   const dir = mkdtempSync(join(tmpdir(), "ovra-layout-drawer-"));
   writeFileSync(join(dir, "README.md"), "notes\n");
@@ -191,7 +193,9 @@ test("in a narrow window (400% zoom) the task list is a drawer and the centre ke
   await expectNoScroll(page);
 });
 
-test("the line between the side's files and the open file is dragged, and stays after a reload", async ({ page }) => {
+test("the line between the side's files and the open file is dragged, and stays after a reload", {
+  tag: "@look",
+}, async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-layout-panes-"));
   writeFileSync(join(dir, "README.md"), "notes\n");
   await loadProject(page, dir);
