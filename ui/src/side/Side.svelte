@@ -1063,15 +1063,19 @@ $effect(() => {
   .rail:focus {
     outline: none;
   }
+  /* A group's heading reads as a label, not one more button (owner, 2026-12-08): small capitals,
+     spaced, quieter than the names under the icons, with room above it and a little under it. */
   .cap {
-    margin-top: var(--sp-1);
+    margin: var(--sp-2) 0 var(--sp-1);
     color: var(--text-2);
-    font: 500 0.625rem / 0.875rem var(--font);
+    font: 600 0.5625rem / 0.75rem var(--font);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
   .cap.line {
     width: 100%;
-    margin-top: var(--sp-2);
-    padding-top: var(--sp-2);
+    margin-top: var(--sp-3);
+    padding-top: var(--sp-3);
     text-align: center;
     border-top: 1px solid var(--separator);
   }
