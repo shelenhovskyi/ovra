@@ -195,6 +195,26 @@ function canOpen(path: string): boolean {
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/**
+ * An open burst shows this many of its last runs (or all of them, when one
+ * more would be the only one folded); the rest stay behind "N steps before".
+ */
+const LATEST = 4;
+
+/**
+ * A burst folded from its pinned line, far down its steps: its line comes
+ * back into view where the burst begins, not off the top of the scroll.
+ */
+function keepLineInView(event: Event): void {
+  const burst = event.currentTarget as HTMLDetailsElement;
+  // Following the end, a burst folds itself as its turn ends: the end stays in view, not the line.
+  if (burst.open || !box || follower?.following) return;
+  const line = burst.querySelector("summary");
+  if (!line) return;
+  const above = line.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  if (above < 0) box.scrollTop += above;
+}
+
 /** A picture the agent looked at, over the conversation (Quick Look): nothing to open beside, it is no project file. */
 function lookAt(seen: Seen & { kind: "shot" }, src: string): void {
   const comma = src.indexOf(",");
@@ -608,11 +628,12 @@ const PICK_CHARS = 60;
 {#snippet burst(entry: Burst, turn: number, current: boolean)}
   {@const meta = foldMeta(entry.steps)}
   {@const runs = stepRuns(entry.steps)}
-  {@const hide = current ? Math.max(0, runs.length - 1) : 0}
+  {@const hide = runs.length > LATEST + 1 ? runs.length - LATEST : 0}
   {@const before = stepsIn(runs.slice(0, hide))}
+  {@const beforeSeen = hide > 0 && shot ? seenIn(runs.slice(0, hide).flatMap((r) => (r.kind === "step" ? [r.step] : r.steps))).filter((i): i is Seen & { kind: "shot" } => i.kind === "shot") : []}
   {@const seen = seenIn(entry.steps).filter((item) => item.kind === "video" || shot)}
   <li class="steps" class:undone={isUndone(turn)}>
-    <details class="group burst" data-testid="burst" open={current}>
+    <details class="group burst" data-testid="burst" open={current} ontoggle={keepLineInView}>
       <summary
         ><span class="turn" aria-hidden="true"><Icon name="chevron-right" small /></span><span class="label"
           >{burstLine(entry, answeredNo, titled)}</span
@@ -620,9 +641,16 @@ const PICK_CHARS = 60;
       >
       <div class="cards">
         {#if hide > 0}
-          <!-- While it works, only its latest step shows; what came before stays a fold away. -->
+          <!-- Open, a burst shows its latest steps; what came before stays a fold away, its pictures in small (owner, 2026-12-08). -->
           <details class="group earlier-steps" data-testid="earlier-steps">
-            <summary>{before === 1 ? "1 step before" : `${before} steps before`}</summary>
+            <summary
+              >{before === 1 ? "1 step before" : `${before} steps before`}{#if beforeSeen.length > 0}<span class="mini" aria-hidden="true"
+                  >{#each beforeSeen.slice(-3) as item (item.id)}{#if shot}{#await shot(item.id) then src}<img
+                          {src}
+                          alt=""
+                        />{:catch}{/await}{/if}{/each}{#if beforeSeen.length > 3}<span data-find-skip>+{beforeSeen.length - 3}</span>{/if}</span
+                >{/if}</summary
+            >
             <div class="cards">{#each runs.slice(0, hide) as run, n (n)}{@render runItem(run)}{/each}</div>
           </details>
         {/if}
@@ -1052,6 +1080,8 @@ const PICK_CHARS = 60;
     /* Room under the last line as the Coordinator's (Centre.svelte), inside the box that
        scrolls: the text passes through it right up to the reply box. */
     padding: var(--sp-1) var(--sp-4) var(--sp-6);
+    /* A pinned burst line never covers what focus or a find moves to. */
+    scroll-padding-top: var(--ctl);
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
@@ -1274,6 +1304,52 @@ const PICK_CHARS = 60;
   }
   .burst > summary:hover {
     background: var(--s2);
+  }
+  /* An open burst sits on a panel of its own, its line pinned at the top while its steps scroll by (owner, variant C).
+     Its tint lies between --s1 and --s3 in both themes, so --text-2 on it keeps 4.5:1; control corners, as the owner's variant. */
+  .burst {
+    --burst-bg: color-mix(in oklab, var(--s1), var(--text) 5%);
+  }
+  .burst[open] {
+    margin-inline: calc(-1 * var(--sp-2));
+    padding: 0 var(--sp-2) var(--sp-2);
+    background: var(--burst-bg);
+    border-radius: var(--r-control);
+  }
+  .burst[open] > summary {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin-inline: calc(-1 * var(--sp-2));
+    padding-inline: var(--sp-2);
+    background: var(--burst-bg);
+    border-radius: var(--r-control);
+  }
+  .burst[open] > summary:hover {
+    background: var(--s4);
+  }
+  .burst[open] > summary .label {
+    flex: 1;
+  }
+  /* Said by the line, not part of its words (copy, find): a screen reader hears the line is expanded. */
+  .burst[open] > summary::after {
+    content: "Fold" / "";
+    flex: none;
+    padding-left: var(--sp-3);
+    font-size: var(--fs-ui-sm);
+  }
+  .mini {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    margin-left: var(--sp-2);
+  }
+  .mini img {
+    display: block;
+    width: auto;
+    height: 1rem;
+    max-width: 2rem;
+    border-radius: var(--r-xs);
   }
   /* Three tones of work (owner, 2026-12-08: "the text runs together"): the agent's words in --text,
      a burst's line in --text-2 at weight 500, its steps smaller and set in; the live line is --text (LiveActivity). */

@@ -627,10 +627,20 @@ it("folds the same simulator step done again and again into one line, the steps 
   expect(run?.querySelectorAll(".step")).toHaveLength(3);
 });
 
-it("counts the steps, not the lines, before the one that runs now", () => {
+it("shows an open burst's latest steps, and counts the steps before them with their pictures in small", async () => {
   const ran = (id: string, command: string): AgentMessage[] => [
     { kind: "tool_use", id, name: "Bash", input: { command }, call: claudeCall("Bash", { command }) },
     { kind: "tool_result", tool_use_id: id, output: "ok", is_error: false },
+  ];
+  const read = (id: string, n: number): AgentMessage[] => [
+    {
+      kind: "tool_use",
+      id,
+      name: "Read",
+      input: { file_path: `/tmp/s${n}.png` },
+      call: claudeCall("Read", { file_path: `/tmp/s${n}.png` }),
+    },
+    { kind: "tool_result", tool_use_id: id, output: `{"shot":${n}}`, is_error: false },
   ];
   app = mount(Transcript, {
     target: document.body,
@@ -640,6 +650,11 @@ it("counts the steps, not the lines, before the one that runs now", () => {
         ...ran("a", "ls"),
         ...ran("b", "pwd"),
         ...ran("c", "date"),
+        ...read("r1", 1),
+        ...read("r2", 2),
+        ...read("r3", 3),
+        ...read("r4", 4),
+        ...ran("e", "make lint"),
         {
           kind: "tool_use",
           id: "d",
@@ -650,11 +665,93 @@ it("counts the steps, not the lines, before the one that runs now", () => {
       ],
       bursts: true,
       status: { state: "working" },
+      shot: (id: number) => Promise.resolve(`data:image/png;base64,${id}`),
     },
   });
   flushSync();
-  expect(document.querySelector("[data-testid=earlier-steps] > summary")?.textContent).toBe("3 steps before");
-  expect(document.querySelector("[data-testid=same-run] > summary")?.textContent).toBe("Ran 3 commands");
+  // Seven lines: the first three (3 commands as one, two reads) are 5 steps.
+  const before = document.querySelector("[data-testid=earlier-steps] > summary");
+  expect(before?.textContent).toBe("5 steps before");
+  expect(document.querySelector("[data-testid=earlier-steps] [data-testid=same-run] > summary")?.textContent).toBe(
+    "Ran 3 commands",
+  );
+  await vi.waitFor(() => expect(before?.querySelectorAll(".mini img")).toHaveLength(2));
+  const shown = [...document.querySelectorAll("[data-testid=burst] > .cards > .step > summary")];
+  expect(shown.map((s) => s.textContent?.trim().split(/\s+/)[0])).toEqual(["Read", "Read", "Ran", "Run"]);
+});
+
+it("shows every run of an open burst when one more would be the only one folded, and folds two of six", () => {
+  const runs = (count: number): AgentMessage[] =>
+    Array.from({ length: count }, (_, n): AgentMessage[] => {
+      const name = ["Bash", "Read", "Grep"][n % 3] ?? "Bash";
+      const input =
+        name === "Bash" ? { command: `make ${n}` } : name === "Read" ? { file_path: `f${n}` } : { pattern: `p${n}` };
+      return [
+        { kind: "tool_use", id: `t${n}`, name, input, call: claudeCall(name, input) },
+        { kind: "tool_result", tool_use_id: `t${n}`, output: "ok", is_error: false },
+      ];
+    }).flat();
+  const opened = (count: number) => {
+    app = mount(Transcript, {
+      target: document.body,
+      props: { messages: [...runs(count), { kind: "assistant_text", text: "Done." }], bursts: true },
+    });
+    flushSync();
+    const burst = document.querySelector<HTMLDetailsElement>("[data-testid=burst]");
+    if (!burst) throw new Error("no burst");
+    // A finished burst opened by hand shows its latest runs too.
+    burst.open = true;
+    flushSync();
+    return burst;
+  };
+  const five = opened(5);
+  expect(five.querySelector("[data-testid=earlier-steps]")).toBeNull();
+  expect(five.querySelectorAll(":scope > .cards > .step")).toHaveLength(5);
+  if (app) unmount(app);
+  const six = opened(6);
+  expect(six.querySelector("[data-testid=earlier-steps] > summary")?.textContent).toBe("2 steps before");
+  expect(six.querySelectorAll(":scope > .cards > .step")).toHaveLength(4);
+});
+
+it("brings a burst's line back into view when it is folded from far down its steps, but not while following the end", () => {
+  const steps: AgentMessage[] = [{ kind: "user_text", text: "Go", from: "person" }];
+  for (let n = 0; n < 8; n++) {
+    const input = { command: `make ${n}` };
+    steps.push(
+      { kind: "tool_use", id: `t${n}`, name: "Bash", input, call: claudeCall("Bash", input) },
+      { kind: "tool_result", tool_use_id: `t${n}`, output: "ok", is_error: false },
+    );
+  }
+  app = mount(Transcript, {
+    target: document.body,
+    props: { messages: [...steps, { kind: "assistant_text", text: "Done." }], bursts: true },
+  });
+  flushSync();
+  const log = document.querySelector<HTMLElement>("[role=log]");
+  const burst = document.querySelector<HTMLDetailsElement>("[data-testid=burst]");
+  const line = burst?.querySelector("summary");
+  if (!log || !burst || !line) throw new Error("no burst");
+  Object.defineProperty(log, "scrollHeight", { value: 3000 });
+  Object.defineProperty(log, "clientHeight", { value: 400 });
+  log.getBoundingClientRect = () => DOMRect.fromRect({ y: 100, height: 400 });
+  line.getBoundingClientRect = () => DOMRect.fromRect({ y: -500, height: 30 });
+  const fold = () => {
+    burst.open = false;
+    burst.dispatchEvent(new Event("toggle"));
+    flushSync();
+  };
+  // Following the end, a fold (the turn ended) leaves the end in view.
+  log.scrollTop = 2600;
+  log.dispatchEvent(new Event("scroll"));
+  fold();
+  expect(log.scrollTop).toBe(2600);
+  // Read up, far down the steps: the folded line comes back to the top of the log.
+  burst.open = true;
+  log.scrollTop = 1200;
+  log.dispatchEvent(new Event("scroll"));
+  flushSync();
+  fold();
+  expect(log.scrollTop).toBe(600);
 });
 
 it("keeps what the agent looked at in sight on a folded burst's line, and opens a picture over the conversation", async () => {
