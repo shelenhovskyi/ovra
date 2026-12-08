@@ -308,20 +308,36 @@ pub(crate) fn session_args(
         .collect()
 }
 
+/// The built-in tools of a task's lead that acts: what Claude Code has in
+/// the person's own sessions, but its question tool (the lead asks with
+/// Ovra's `ask`) and its subagents (parts are Ovra's, seen and reviewed).
+pub(crate) const LEAD_ACTING_TOOLS: &str =
+    "Read,Grep,Glob,Write,Edit,NotebookEdit,Bash,WebSearch,WebFetch,Skill,TodoWrite,ToolSearch";
+
 /// `args` with `--permission-mode auto` for a session at Auto (ADR 0032):
 /// Claude's own classifier then decides what Ovra's hook leaves open. Only
-/// a task's agent that runs as the person; research and coordinator
-/// sessions keep `default`, as their tool lists already hold them.
+/// a task's agent that runs as the person; research sessions keep
+/// `default`, as their tool list already holds them. A task's lead there
+/// acts itself, as the project's Coordinator does at Auto
+/// (`docs/specs/coordinator-acts.md`): it gets [`LEAD_ACTING_TOOLS`], so
+/// short steps need no part of their own.
 pub(crate) fn with_mode(mut args: Vec<OsString>, spec: &AgentSpec) -> Vec<OsString> {
     let auto = spec.auto_mode
         && spec.outside_sandbox
-        && spec.mode != ovra_core::protocol::agents::SessionMode::Research
-        && spec.tools != Some(ToolRole::Coordinator);
-    if auto
-        && let Some(at) = args.iter().position(|a| a == "--permission-mode")
+        && spec.mode != ovra_core::protocol::agents::SessionMode::Research;
+    if !auto {
+        return args;
+    }
+    if let Some(at) = args.iter().position(|a| a == "--permission-mode")
         && let Some(mode) = args.get_mut(at + 1)
     {
         *mode = "auto".into();
+    }
+    if spec.tools == Some(ToolRole::Coordinator)
+        && let Some(at) = args.iter().position(|a| a == "--tools")
+        && let Some(list) = args.get_mut(at + 1)
+    {
+        *list = LEAD_ACTING_TOOLS.into();
     }
     args
 }
@@ -919,7 +935,13 @@ pub(crate) mod tests {
             ..spec()
         };
         assert_eq!(mode(&auto).as_deref(), Some("auto"));
-        // Not without running as the person, nor for coordinators and research.
+        // A lead too: it acts itself there.
+        let lead = AgentSpec {
+            tools: Some(ToolRole::Coordinator),
+            ..auto.clone()
+        };
+        assert_eq!(mode(&lead).as_deref(), Some("auto"));
+        // Not without running as the person, nor for research.
         for other in [
             AgentSpec {
                 outside_sandbox: false,
@@ -930,16 +952,55 @@ pub(crate) mod tests {
                 ..auto.clone()
             },
             AgentSpec {
-                tools: Some(ToolRole::Coordinator),
-                ..auto.clone()
-            },
-            AgentSpec {
                 mode: SessionMode::Research,
                 ..auto.clone()
             },
         ] {
             assert_eq!(mode(&other).as_deref(), Some("default"));
         }
+    }
+
+    #[test]
+    fn a_lead_at_auto_gets_hands_and_elsewhere_only_reads() {
+        let tools = |spec: &AgentSpec| {
+            let args = with_mode(
+                args(
+                    &Conversation::New("id".into()),
+                    false,
+                    spec.tools,
+                    false,
+                    true,
+                    Level::default(),
+                ),
+                spec,
+            );
+            let at = args.iter().position(|a| a == "--tools");
+            at.and_then(|at| args.get(at + 1))
+                .map(|t| t.to_string_lossy().into_owned())
+        };
+        let lead = AgentSpec {
+            tools: Some(ToolRole::Coordinator),
+            outside_sandbox: true,
+            auto_mode: true,
+            ..spec()
+        };
+        assert_eq!(tools(&lead).as_deref(), Some(LEAD_ACTING_TOOLS));
+        assert!(!LEAD_ACTING_TOOLS.contains("AskUserQuestion"));
+        assert!(!LEAD_ACTING_TOOLS.split(',').any(|t| t == "Agent"));
+        let reads = AgentSpec {
+            auto_mode: false,
+            ..lead.clone()
+        };
+        assert_eq!(
+            tools(&reads).as_deref(),
+            Some("Read,Grep,Glob,ToolSearch,Skill")
+        );
+        // A worker keeps all of Claude Code's tools: no list of its own.
+        let worker = AgentSpec {
+            tools: Some(ToolRole::Worker),
+            ..lead
+        };
+        assert_eq!(tools(&worker), None);
     }
 
     pub(crate) fn spec() -> AgentSpec {

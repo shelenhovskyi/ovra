@@ -40,6 +40,25 @@ mean". In a folder without git the task also failed to start.
    its tools, and the project's servers, the person's own servers and the
    project's plugins load for it as for its workers.
 
+3. **A task's lead acts at Auto too** (owner 2026-12-08: a part only to
+   commit eight files and install a build cost a whole new agent's
+   instructions and context). Where its task runs in Claude's auto mode
+   (`agents::requests::runs_as`), the lead gets `Read,Grep,Glob,Write,
+   Edit,NotebookEdit,Bash,WebSearch,WebFetch,Skill,TodoWrite,ToolSearch`
+   (`launch::LEAD_ACTING_TOOLS`: no `AskUserQuestion`, it asks with
+   Ovra's `ask`; no `Agent`, parts stay Ovra's), runs in
+   `--permission-mode auto` with the person's environment without keys,
+   and Ovra's hook decides each call as for a worker at Auto. Its role
+   tells it to do short or sequential steps itself (a command, a build,
+   an install, a commit, a small edit) and to start parts only for big or
+   parallel work or changes the person should review. What it changes
+   lands in the main checkout at once, unreviewed, like the Coordinator's
+   own work; it takes no direct-writer lock. Once the person sets the task
+   below Auto, the core refuses it everything but reading at once
+   (`AgentHost::outside_coordinator`): a lead is never started again for
+   a new level, as its stop would end its parts. Raised to Auto while it
+   runs, it gets its hands at its next start.
+
 ## Not changed
 
 - Ovra's own hook does not run in the Coordinator's turn (there is no

@@ -60,8 +60,9 @@ impl Relaunch {
 }
 
 /// After `session`'s task was set to `level`: its next message starts it
-/// again when its launch would differ. A task's coordinator never is: it
-/// runs no commands, and its stop would end its parts. An ended session
+/// again when its launch would differ. A task's coordinator never is: its
+/// stop would end its parts; one that acts stops acting at once below Auto
+/// (`AgentHost::outside_coordinator`). An ended session
 /// starts anew on its next resume anyway.
 pub(super) fn after_level(host: &AgentHost, level: AccessLevel) {
     let core = host.sessions.core();
@@ -78,7 +79,6 @@ pub(super) fn after_level(host: &AgentHost, level: AccessLevel) {
             info.agent,
             info.terminal,
             info.mode,
-            launch.tools,
             Some(level),
         );
         s.relaunch().waits = now != was;

@@ -579,3 +579,71 @@ async fn a_call_claudes_check_stopped_is_put_to_the_person_once() {
             .is_err()
     );
 }
+
+/// The `n`th session the fake agent started.
+fn started(f: &Fx, n: usize) -> crate::services::AgentSpec {
+    f.agent
+        .started
+        .lock()
+        .map(|s| s[n].clone())
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Whether `lead` is refused `command` as a coordinator that only reads.
+async fn only_reads(lead: &crate::agents::AgentHost, command: &str) -> bool {
+    let bash = crate::fakes::tool("Bash", json!({ "command": command }));
+    matches!(
+        lead.before_tool(None, &bash).await,
+        crate::agents::BeforeTool::Deny(why) if why.starts_with("A coordinator only reads")
+    )
+}
+
+#[tokio::test]
+async fn a_lead_at_auto_runs_short_steps_itself_and_below_auto_only_reads() {
+    let f = fx(say()).await;
+    let rules = json!({"method": "policy.set", "params": {"project": "p1", "policy": {
+        "rules": [{"tool": "Bash", "match": "rm -rf", "action": "deny"}]}}});
+    ok(&f.core, rules).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "commit and install it", "access": "auto"}});
+    ok(&f.core, start).await;
+    let spec = started(&f, 0);
+    assert_eq!(spec.tools, Some(ToolRole::Coordinator));
+    assert_eq!((spec.outside_sandbox, spec.auto_mode), (true, true));
+    let lead = crate::agents::AgentHost::new(
+        sid("s1"),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    );
+    // Until Claude says it runs in auto mode, the lead only reads.
+    assert!(only_reads(&lead, "git status").await);
+    lead.auto_mode(true);
+    assert!(!only_reads(&lead, "git status").await);
+    // Its calls still go to the person's rules.
+    let remove = crate::fakes::tool("Bash", json!({"command": "rm -rf build"}));
+    assert!(matches!(
+        lead.before_tool(None, &remove).await,
+        crate::agents::BeforeTool::Deny(why) if !why.starts_with("A coordinator only reads")
+    ));
+    // The person lowers the task: its hands go at once, with no restart.
+    let set = json!({"method": "agents.set_access", "params": {
+        "session": "s1", "level": "ask_first"}});
+    ok(&f.core, set).await;
+    assert!(only_reads(&lead, "git status").await);
+
+    // A task below Auto: its lead reads and hands the work to parts.
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "other work", "access": "ask_first"}});
+    ok(&f.core, start).await;
+    let spec = started(&f, 1);
+    assert!(!spec.auto_mode);
+    let other = crate::agents::AgentHost::new(
+        sid("s2"),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    );
+    other.auto_mode(true);
+    assert!(only_reads(&other, "git status").await);
+}

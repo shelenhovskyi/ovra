@@ -2443,8 +2443,9 @@ const WEB_FETCH: &str = "WebFetch";
 const WEB_TOOLS: [&str; 2] = [WEB_SEARCH, WEB_FETCH];
 /// What a coordinator may call besides Ovra's own tools: the runtime's
 /// `--tools` for it (`agent-runtime`, `launch.rs`). `ToolSearch` loads the
-/// schemas of Ovra tools it already has (`docs/specs/tool-groups.md`).
-const COORDINATOR_TOOLS: [&str; 4] = ["Read", "Grep", "Glob", "ToolSearch"];
+/// schemas of Ovra tools it already has (`docs/specs/tool-groups.md`);
+/// `Skill` runs the person's skills (`docs/specs/coordinator-acts.md`).
+const COORDINATOR_TOOLS: [&str; 5] = ["Read", "Grep", "Glob", "ToolSearch", "Skill"];
 /// What an ACP agent may ask to do in a research session, by kind (its
 /// calls are named `acp:<kind>`): read, search and think, never run, edit,
 /// fetch or call an MCP server's tool (`acp:other`), with or without
@@ -2495,6 +2496,11 @@ impl AgentHost {
     /// gives a coordinator only those (`--tools`); this holds even if an
     /// agent asks for more, since a coordinator runs in the main checkout
     /// with no baseline, so nothing it changed would come up for review.
+    /// A lead that runs in Claude's auto mode (its task at Auto, as the
+    /// person) acts itself, as the project's Coordinator does there
+    /// (`docs/specs/coordinator-acts.md`): its calls go on to the policy.
+    /// Its task's level set below Auto takes that away at once: a lead is
+    /// not started again for a new level, as its stop would end its parts.
     fn outside_coordinator(&self, request: &ToolRequest) -> Option<String> {
         let tool = request.name.as_str();
         if tool.starts_with(crate::orchestration::IDE_TOOL_PREFIX)
@@ -2502,15 +2508,24 @@ impl AgentHost {
         {
             return None;
         }
+        let unsandboxed = self
+            .sessions
+            .core()
+            .is_some_and(|core| requests::no_working_sandbox(&core));
         let Ok(coordinator) = self.sessions.find(&self.session, |s| {
-            s.launch().and_then(|l| l.tools) == Some(ToolRole::Coordinator)
+            let acts = s.auto_mode()
+                && s.info()
+                    .access
+                    .is_some_and(|l| crate::policy::access::reads_as_auto(l, unsandboxed));
+            s.launch().and_then(|l| l.tools) == Some(ToolRole::Coordinator) && !acts
         }) else {
             // Fails closed: a session that is gone runs nothing.
             return Some("The session has ended.".to_owned());
         };
         coordinator.then(|| {
             "A coordinator only reads the project and hands the work to its parts; ask a part to \
-             do this."
+             do this. It runs commands itself only where its task is at Auto and Claude runs in \
+             auto mode."
                 .to_owned()
         })
     }

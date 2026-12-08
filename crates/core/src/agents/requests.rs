@@ -616,7 +616,7 @@ fn writes_main(ctx: &Ctx<'_>, session: &SessionId) -> Result<()> {
             "going back to an earlier turn is for direct sessions; a worker's changes wait \
              for review in its own worktree"
         }
-        (_, Some(ToolRole::Coordinator)) => "a coordinator does not change files",
+        (_, Some(ToolRole::Coordinator)) => "a task's lead keeps no earlier turns to go back to",
         _ => return Ok(()),
     };
     Err(ProtocolError::new(ErrorCode::BadRequest, refused))
@@ -1522,15 +1522,13 @@ pub(super) struct RunsAs {
 /// (ADR 0032): only Claude, whose every call the core decides, never a
 /// terminal session (its hook knows only the policy) or a research
 /// session, and on a remote machine only up to its cap
-/// (`Core::level_cap`). Auto mode only for a task's
-/// agent: a coordinator and a research session keep `default`, as their
-/// tool lists already hold them (`launch::with_mode`).
+/// (`Core::level_cap`). In auto mode a task's lead acts itself too
+/// (`docs/specs/coordinator-acts.md`).
 pub(super) fn runs_as(
     core: Option<&crate::Core>,
     agent: AgentKind,
     terminal: bool,
     mode: SessionMode,
-    tools: Option<ToolRole>,
     access: Option<AccessLevel>,
 ) -> RunsAs {
     let no_sandbox = core.is_some_and(no_working_sandbox);
@@ -1542,7 +1540,7 @@ pub(super) fn runs_as(
         && (as_auto || access.is_some_and(AccessLevel::outside_sandbox));
     RunsAs {
         outside_sandbox,
-        auto_mode: outside_sandbox && as_auto && tools != Some(ToolRole::Coordinator),
+        auto_mode: outside_sandbox && as_auto,
     }
 }
 
@@ -1856,14 +1854,7 @@ async fn run(
     let RunsAs {
         outside_sandbox,
         auto_mode,
-    } = runs_as(
-        core.as_ref(),
-        agent,
-        target.terminal,
-        mode,
-        launch.tools,
-        access,
-    );
+    } = runs_as(core.as_ref(), agent, target.terminal, mode, access);
     // Full access where a sandbox works: each command runs inside it, so
     // its text need not be read (`docs/specs/task-boundary.md`). Bypass
     // keeps nothing.
@@ -1881,7 +1872,8 @@ async fn run(
             })
         });
     // Not for a research session, which only reads, nor a coordinator,
-    // which only directs workers.
+    // which directs workers: one that acts itself at Auto gets the
+    // person's environment without keys, as the project's Coordinator does.
     let tasks = mode != SessionMode::Research && launch.tools != Some(ToolRole::Coordinator);
     let (person_env, key_names) =
         person_env(ctx, core.as_ref(), &project, agent, unsandboxed && tasks).await;

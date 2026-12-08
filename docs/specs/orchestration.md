@@ -43,8 +43,9 @@ but a reply to their idle session (`agents.send`) is not.
 The runtime appends a role prompt to Claude Code's system prompt
 (`--append-system-prompt`): `agents/roles/coordinator.md` for a coordinator,
 `agents/roles/worker.md` for a worker. A coordinator also gets
-`--tools Read,Grep,Glob`: it reads the project and directs workers, but
-cannot write files or run commands. In the UI, "Split among agents" + Start in the agents
+`--tools Read,Grep,Glob,ToolSearch,Skill`: it reads the project and directs
+workers. Where its task runs in Claude's auto mode it also writes and runs
+commands in the main checkout, for short steps (`coordinator-acts.md`). In the UI, "Split among agents" + Start in the agents
 panel starts a coordinator (`orchestration.start`); "In this folder" starts a single
 direct session.
 
