@@ -30,13 +30,19 @@
 .msg-field:focus-within {
   border-color: var(--msg-edge-focus);
 }
+/* Every line above the buttons (a quote, chips, the text) takes the field's whole width. */
+.msg-field > :not(.msg-plus, .msg-pill, .msg-send) {
+  flex-basis: 100%;
+}
+.msg-field > :is(.msg-plus, .msg-pill, .msg-send) {
+  order: 1;
+}
 .msg-text {
-  flex: 1;
+  flex: 1 1 100%;
   min-width: 0;
-  min-height: var(--ctl);
   max-height: 40vh;
-  /* One line is as tall as the buttons beside it. */
-  padding: calc((var(--ctl) - 1.5rem) / 2) var(--sp-1);
+  /* The text keeps the field's inset on both sides; the buttons' row gives the room under it. */
+  padding: var(--sp-1) var(--sp-2);
   font: var(--t-body);
   color: var(--text);
   background: none;
@@ -67,6 +73,7 @@
   color: var(--text-3);
 }
 :is(.btn, #kit).msg-send {
+  margin-inline-start: auto;
   border-radius: var(--r-pill);
 }
 /* Disabled keeps a visible disc, a step off the field's own fill (the kit's grey is the dark field's). */

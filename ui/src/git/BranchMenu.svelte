@@ -176,7 +176,7 @@ function onfilterkeydown(event: KeyboardEvent): void {
         type="text"
         placeholder="Find a branch"
         data-filter
-        spellcheck="false"
+        spellcheck="false" autocorrect="off"
         autocomplete="off"
         bind:value={filter}
         onkeydown={onfilterkeydown}
@@ -218,7 +218,7 @@ function onfilterkeydown(event: KeyboardEvent): void {
         New branch name
         <input
           type="text"
-          spellcheck="false"
+          spellcheck="false" autocorrect="off"
           autocomplete="off"
           aria-invalid={!!problem}
           aria-describedby={problem ? `${id}-name-problem` : undefined}

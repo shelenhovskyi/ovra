@@ -5,6 +5,7 @@ import {
   MARK,
   notedItems,
   partsOf,
+  pillText,
   removeToken,
   shortLabel,
   tokenAt,
@@ -36,11 +37,14 @@ describe("pills in the message's text", () => {
 
   it("puts a pill at the caret with a space on either side, and finds it again", () => {
     const put = insertToken("look atand fix", 7, "Screenshot 10.33");
-    expect(put.text).toBe(`look at ${MARK}Screenshot 10.33 and fix`);
-    expect(put.caret).toBe(`look at ${MARK}Screenshot 10.33 `.length);
+    expect(put.text).toBe(`look at ${MARK}\u2060Screenshot\u00a010.33 and fix`);
+    expect(put.caret).toBe(`look at ${pillText("Screenshot 10.33")} `.length);
     expect(tokensIn(put.text, ["Screenshot 10.33"])).toEqual([
-      { start: 8, end: 8 + 1 + "Screenshot 10.33".length, label: "Screenshot 10.33" },
+      { start: 8, end: 8 + pillText("Screenshot 10.33").length, label: "Screenshot 10.33" },
     ]);
+    // Sent without the joiner, and as older text has it, with plain spaces.
+    expect(tokensIn(trimText(put.text), ["Screenshot 10.33"]).map((t) => t.label)).toEqual(["Screenshot 10.33"]);
+    expect(trimText(put.text)).toBe(`look at ${MARK}Screenshot\u00a010.33 and fix`);
     // The same words typed by hand are no pill.
     expect(tokensIn("look at Screenshot 10.33", ["Screenshot 10.33"])).toEqual([]);
   });
@@ -48,10 +52,12 @@ describe("pills in the message's text", () => {
   it("keeps two spaces between pills side by side, so they stand apart", () => {
     const one = insertToken("", 0, "a.png");
     const two = insertToken(one.text, one.caret, "b.png", tokensIn(one.text, ["a.png"]));
-    expect(two.text).toBe(`${MARK}a.png  ${MARK}b.png `);
+    expect(two.text).toBe(`${pillText("a.png")}  ${pillText("b.png")} `);
     expect(two.caret).toBe(two.text.length);
     // Put before a pill, it leaves two spaces after it.
-    expect(insertToken(two.text, 0, "c.png").text).toBe(`${MARK}c.png  ${MARK}a.png  ${MARK}b.png `);
+    expect(insertToken(two.text, 0, "c.png").text).toBe(
+      `${pillText("c.png")}  ${pillText("a.png")}  ${pillText("b.png")} `,
+    );
   });
 
   it("takes the longer of two names that start alike", () => {
@@ -92,4 +98,17 @@ it("tells pills by their marks alone where the items are not known", async () =>
   const { guessTokens } = await import("./inline");
   const text = `see ${MARK}Screenshot 10.33 2 and ${MARK}attach.ts now`;
   expect(guessTokens(text).map((t) => t.label)).toEqual(["Screenshot 10.33 2", "attach.ts"]);
+});
+
+it("guesses whole names with no-break spaces, as the box now sends them", async () => {
+  const { guessTokens } = await import("./inline");
+  const text = trimText(`take ${pillText("testflight_feedback (13).zip")}  ${pillText("Screenshot 10.33")} too`);
+  expect(guessTokens(text).map((t) => t.label)).toEqual(["testflight_feedback (13).zip", "Screenshot 10.33"]);
+  expect(partsOf(text, guessTokens(text)).map((p) => ("text" in p ? p.text : "pill"))).toEqual([
+    "take ",
+    "pill",
+    "  ",
+    "pill",
+    " too",
+  ]);
 });

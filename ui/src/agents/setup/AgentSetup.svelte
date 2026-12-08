@@ -292,7 +292,7 @@ function openDocs(): void {
       <input
         id="claude-path"
         bind:value={path}
-        spellcheck="false"
+        spellcheck="false" autocorrect="off"
         autocomplete="off"
         aria-invalid={pathError !== null}
         aria-describedby={pathError ? "claude-path-error" : undefined}

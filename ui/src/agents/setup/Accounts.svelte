@@ -248,7 +248,7 @@ function startRename(state: AccountState): void {
       <input
         id="account-folder"
         bind:value={folder}
-        spellcheck="false"
+        spellcheck="false" autocorrect="off"
         autocomplete="off"
         placeholder="/Users/you/.claude-work"
         aria-describedby="account-folder-hint"

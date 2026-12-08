@@ -215,12 +215,12 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
         </label>
         <label class="field">
           <span>SSH destination</span>
-          <input bind:value={destination} required class="mono" placeholder="dev@build.example" spellcheck="false" />
+          <input bind:value={destination} required class="mono" placeholder="dev@build.example" spellcheck="false" autocorrect="off" />
         </label>
         <p class="hint">As you type it after <span class="mono">ssh</span> in a terminal: a host from your SSH config or user@host.</p>
         <label class="field">
           <span>Ovra on the machine</span>
-          <input bind:value={daemon} class="mono" placeholder="ovra-daemon" spellcheck="false" />
+          <input bind:value={daemon} class="mono" placeholder="ovra-daemon" spellcheck="false" autocorrect="off" />
         </label>
         <div class="row end">
           <button class="btn quiet" type="button" onclick={reset}>Cancel</button>

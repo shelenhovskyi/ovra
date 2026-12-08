@@ -169,11 +169,11 @@ function onkeydown(event: KeyboardEvent): void {
     <div class="row">
       <label class="field">
         Base branch
-        <input type="text" class="mono" bind:value={base} onchange={baseChanged} spellcheck="false" />
+        <input type="text" class="mono" bind:value={base} onchange={baseChanged} spellcheck="false" autocorrect="off" />
       </label>
       <label class="field">
         New branch
-        <input type="text" class="mono" bind:value={branch} spellcheck="false" />
+        <input type="text" class="mono" bind:value={branch} spellcheck="false" autocorrect="off" />
       </label>
     </div>
 

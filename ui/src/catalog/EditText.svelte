@@ -109,7 +109,7 @@ function onKeydown(event: KeyboardEvent): void {
       bind:value={text}
       oninput={(event) => typed(event.currentTarget.value)}
       onkeydown={onKeydown}
-      spellcheck="false"
+      spellcheck="false" autocorrect="off"
       autofocus
       data-testid="catalog-edit-text"
     ></textarea>

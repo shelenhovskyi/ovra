@@ -183,6 +183,7 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
                 class="field"
                 rows="1"
                 placeholder="Answer in your words"
+                autocorrect="off"
                 bind:this={answerField}
                 bind:value={answer}
                 oninput={() => answerFiles?.refresh()}

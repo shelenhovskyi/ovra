@@ -283,6 +283,7 @@ export function focus(): void {
     aria-label={command !== null ? "Command to run in the project's folder" : "Tell the Coordinator what to do"}
     placeholder={command !== null ? "Run a command in the project's folder" : "Type / for commands or ! for the shell"}
     spellcheck={command === null}
+    autocorrect="off"
     bind:this={field}
     bind:value={shown, typed}
     oninput={refresh}

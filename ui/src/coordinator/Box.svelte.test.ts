@@ -243,8 +243,11 @@ it("puts a pasted screenshot into the sentence as a pill, and Backspace takes th
   Object.defineProperty(paste, "clipboardData", { value: { files: [shot], getData: () => "" } });
   field.dispatchEvent(paste);
   for (let i = 0; i < 4; i++) await settle();
-  expect(field.value).toBe("Look at  Screenshot 10.33 ");
-  expect(target.querySelector("[data-testid=context-pills] .pill")?.textContent).toBe(" Screenshot 10.33");
+  // One unbreakable run: a joiner after the mark and a no-break space in the name.
+  expect(field.value).toBe("Look at \u2003\u2060Screenshot\u00a010.33 ");
+  expect(target.querySelector("[data-testid=context-pills] .pill")?.textContent).toBe(
+    "\u2003\u2060Screenshot\u00a010.33",
+  );
   // The pill is in the text: no chip under the field says it again.
   expect(target.querySelector("[data-testid=context-chip]")).toBeNull();
 

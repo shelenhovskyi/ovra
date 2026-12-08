@@ -9,12 +9,34 @@
 export const MARK = " ";
 
 /**
+ * Keeps a pill on one line in the box (owner, 2026-12-08: names broke after
+ * their icon): a word joiner after the MARK, and no-break spaces inside the
+ * name. The joiner stays in the box only (`trimText` drops it); the
+ * no-break spaces are sent, so the sent message keeps whole names too.
+ */
+export const JOIN = "\u2060";
+
+/** `label` as the box writes it: one unbreakable run after its MARK. */
+export function pillText(label: string): string {
+  return `${MARK}${JOIN}${label.replaceAll(" ", "\u00a0")}`;
+}
+
+/**
  * `text` without the white space around it, but a pill at its very start
  * keeps its MARK: `trim()` takes the em space too, and the first pill would
  * be sent as plain words.
  */
 export function trimText(text: string): string {
-  return text.replace(/^[^\S\u2003]+/, "").trimEnd();
+  return text
+    .replaceAll(JOIN, "")
+    .replace(/^[^\S\u2003]+/, "")
+    .trimEnd();
+}
+
+/** A pill's name after its MARK: as the box writes it, as it is sent (no joiner), or as older text has it. */
+function formsOf(label: string): string[] {
+  const run = pillText(label).slice(MARK.length);
+  return [run, run.slice(JOIN.length), label];
 }
 
 /** A pill in the text: where it starts (at its MARK) and ends, and its name. */
@@ -42,10 +64,12 @@ export function tokensIn(text: string, labels: readonly string[]): Token[] {
   const sorted = [...new Set(labels)].filter(Boolean).sort((a, b) => b.length - a.length);
   const found: Token[] = [];
   for (let at = text.indexOf(MARK); at >= 0; at = text.indexOf(MARK, at + 1)) {
-    const label = sorted.find((l) => text.startsWith(l, at + MARK.length));
-    if (label) {
-      found.push({ start: at, end: at + MARK.length + label.length, label });
-      at += label.length;
+    const hit = sorted
+      .map((label) => ({ label, form: formsOf(label).find((f) => text.startsWith(f, at + MARK.length)) }))
+      .find((h) => h.form !== undefined);
+    if (hit?.form !== undefined) {
+      found.push({ start: at, end: at + MARK.length + hit.form.length, label: hit.label });
+      at += hit.form.length;
     }
   }
   return found;
@@ -59,10 +83,10 @@ export function tokensIn(text: string, labels: readonly string[]): Token[] {
 export function guessTokens(text: string): Token[] {
   const found: Token[] = [];
   for (const m of text.matchAll(
-    /\u2003((?:Screenshot|Screen Shot|Screen Recording) \d{1,2}\.\d{2}(?: \d+(?=\s|$))?|[^\s\u2003]+)/g,
+    /\u2003\u2060?((?:Screenshot|Screen Shot|Screen Recording)[ \u00a0]\d{1,2}\.\d{2}(?:[ \u00a0]\d+(?=\s|$))?|(?:[^\s\u2003\u2060]|\u00a0)+)/g,
   )) {
-    const label = m[1] ?? "";
-    found.push({ start: m.index, end: m.index + MARK.length + label.length, label });
+    const label = (m[1] ?? "").replaceAll("\u00a0", " ");
+    found.push({ start: m.index, end: m.index + m[0].length, label });
   }
   return found;
 }
@@ -98,8 +122,8 @@ export function insertToken(
   const lead = pillBefore ? (before.endsWith(" ") ? " " : "  ") : before === "" || /\s$/.test(before) ? "" : " ";
   const rest = after.startsWith(" ") ? after.slice(1) : after;
   const trail = rest.startsWith(MARK) ? "  " : " ";
-  const pill = `${lead}${MARK}${label}${trail}`;
-  return { text: before + pill + rest, caret: caret + lead.length + MARK.length + label.length + 1 };
+  const pill = `${lead}${pillText(label)}${trail}`;
+  return { text: before + pill + rest, caret: caret + lead.length + pillText(label).length + 1 };
 }
 
 /** The pill a Backspace at `caret` (or a Delete, `forward`) takes out whole: one it ends at or is inside. */

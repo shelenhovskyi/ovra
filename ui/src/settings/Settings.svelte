@@ -309,7 +309,7 @@ function onListKeydown(event: KeyboardEvent): void {
       aria-label="Search settings"
       aria-controls="settings-panes"
       autocomplete="off"
-      spellcheck="false"
+      spellcheck="false" autocorrect="off"
       onkeydown={onSearchKeydown}
       {@attach focusSearch}
       data-testid="settings-search"
@@ -440,7 +440,7 @@ function onListKeydown(event: KeyboardEvent): void {
             placeholder="Filter"
             aria-label="Filter shortcuts"
             autocomplete="off"
-            spellcheck="false"
+            spellcheck="false" autocorrect="off"
             onkeydown={onFilterKeydown}
             data-testid="keys-filter"
           />

@@ -71,7 +71,7 @@ async function save(): Promise<void> {
     <input
       id="save-markdown-path"
       class="field"
-      spellcheck="false"
+      spellcheck="false" autocorrect="off"
       autocomplete="off"
       autofocus
       bind:value={path}

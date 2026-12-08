@@ -279,7 +279,7 @@ async function remove(name: string): Promise<void> {
               placeholder="Paste it here"
               autocomplete="off"
               autocapitalize="off"
-              spellcheck="false"
+              spellcheck="false" autocorrect="off"
               data-1p-ignore
               data-lpignore="true"
               data-testid="key-value"
@@ -293,16 +293,16 @@ async function remove(name: string): Promise<void> {
             <div class="fields">
               <label>Name <input bind:value={adding.secret.name} placeholder="deploy" autocomplete="off" data-testid="key-name" /></label>
               <label
-                >Host <input bind:value={adding.secret.host} placeholder="api.example.com" autocomplete="off" spellcheck="false" data-testid="key-host" /></label
+                >Host <input bind:value={adding.secret.host} placeholder="api.example.com" autocomplete="off" spellcheck="false" autocorrect="off" data-testid="key-host" /></label
               >
-              <label>Header <input bind:value={adding.secret.header} autocomplete="off" spellcheck="false" /></label>
-              <label>Prefix <input bind:value={adding.secret.prefix} autocomplete="off" spellcheck="false" /></label>
+              <label>Header <input bind:value={adding.secret.header} autocomplete="off" spellcheck="false" autocorrect="off" /></label>
+              <label>Prefix <input bind:value={adding.secret.prefix} autocomplete="off" spellcheck="false" autocorrect="off" /></label>
               <label
                 >Variable <input
                   bind:value={adding.secret.variable}
                   placeholder="DEPLOY_TOKEN"
                   autocomplete="off"
-                  spellcheck="false"
+                  spellcheck="false" autocorrect="off"
                   data-testid="key-variable"
                 /></label
               >

@@ -273,7 +273,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
         }}
       >
         <label for="browser-address">Address</label>
-        <input id="browser-address" type="text" spellcheck="false" autocomplete="off" bind:value={address} />
+        <input id="browser-address" type="text" spellcheck="false" autocorrect="off" autocomplete="off" bind:value={address} />
         <button class="btn" type="submit" disabled={!address.trim() || isEnded(session.status)}>Open in new tab</button>
       </form>
       {#if pages.length > 0}

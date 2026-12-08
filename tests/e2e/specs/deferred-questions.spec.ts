@@ -95,7 +95,7 @@ test("a screenshot goes with a message to the Coordinator and with an answer, as
   await box.fill("Questions about ");
   await box.press("End");
   await pasteScreenshot(page);
-  await expect(box).toHaveValue("Questions about  Screenshot 10.33 ");
+  await expect(box).toHaveValue("Questions about \u2003\u2060Screenshot\u00a010.33 ");
   await page.keyboard.press("ControlOrMeta+Enter");
   // The person's line keeps the pill, with the picture.
   const sent = coordinator.getByTestId("sent-pill");
@@ -110,16 +110,16 @@ test("a screenshot goes with a message to the Coordinator and with an answer, as
   await field.fill("Like ");
   await field.press("End");
   await pasteScreenshot(page);
-  await expect(field).toHaveValue(/^Like  Screenshot 10\.33/);
+  await expect(field).toHaveValue(/^Like \u2003\u2060Screenshot\u00a010\.33/);
   await expect(questions.getByTestId("context-pills").locator(".pill img")).toHaveCount(1);
   // The field's own ground would hide the pill: the layer under it takes the ground.
   await expect(field).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   // Dropped anywhere on the conversation, a file lands in the box; on the answer field, in the answer.
   expect(await dropScreenshot(coordinator.getByTestId("centre-body"))).toBe(true);
-  await expect(box).toHaveValue(/Screenshot 12\.31/);
+  await expect(box).toHaveValue(/Screenshot\u00a012\.31/);
   await expect(field).not.toHaveValue(/12\.31/);
   expect(await dropScreenshot(field)).toBe(false);
-  await expect(field).toHaveValue(/Screenshot 12\.31/);
+  await expect(field).toHaveValue(/Screenshot\u00a012\.31/);
   await questions.getByRole("button", { name: "Send 2 answers" }).click();
   await expect(questions).toHaveCount(0);
 });

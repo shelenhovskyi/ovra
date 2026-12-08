@@ -100,7 +100,8 @@ const parts = $derived(
     vertical-align: -0.15em;
     line-height: 1.4;
     white-space: nowrap;
-    background: var(--s4);
+    /* A tint of the text's own colour stands out on every bubble and theme, as in the box. */
+    background: color-mix(in srgb, var(--text) 14%, transparent);
     border-radius: 5px;
   }
   img {

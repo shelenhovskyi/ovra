@@ -169,6 +169,7 @@ function onkeydown(event: KeyboardEvent): void {
       rows="1"
       placeholder={command ? "Run a command in this task's folder" : placeholder}
       spellcheck={!command}
+      autocorrect="off"
       bind:this={field}
       bind:value={shown, typed}
       oninput={refresh}

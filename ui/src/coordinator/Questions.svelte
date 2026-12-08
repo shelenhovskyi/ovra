@@ -223,6 +223,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
                   class="field"
                   rows="1"
                   placeholder={options.length > 0 || row.choices.settings?.length ? "Or answer in your words" : "Answer in your words"}
+                  autocorrect="off"
                   bind:this={openField}
                   bind:value={openWords}
                   use:focusWhenAlone={options.length === 0 && !row.choices.settings?.length}

@@ -148,7 +148,7 @@ function reveal(): void {
       onclick={up}><Icon name="chevron" /></button
     >
     <label class="visually-hidden" for="folder-browser-path">Folder path</label>
-    <input id="folder-browser-path" bind:this={field} bind:value={typed} spellcheck="false" autocomplete="off" />
+    <input id="folder-browser-path" bind:this={field} bind:value={typed} spellcheck="false" autocorrect="off" autocomplete="off" />
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if listing}

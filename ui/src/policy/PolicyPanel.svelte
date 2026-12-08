@@ -269,7 +269,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
               list="policy-tools"
               placeholder="Choose or type a tool"
               autocomplete="off"
-              spellcheck="false"
+              spellcheck="false" autocorrect="off"
               aria-invalid={invalid === "tool" ? "true" : undefined}
               aria-describedby={toolHelp}
               oninput={onToolInput}
@@ -292,7 +292,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
               placeholder={matchOff ? "Covers every call" : "For example npm test or docs/**"}
               disabled={matchOff}
               autocomplete="off"
-              spellcheck="false"
+              spellcheck="false" autocorrect="off"
               aria-invalid={invalid === "match" ? "true" : undefined}
               aria-describedby={invalid === "match" && formError ? "policy-error" : "policy-match-hint"}
               onfocus={() => (matchFocused = true)}

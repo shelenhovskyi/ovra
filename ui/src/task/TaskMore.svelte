@@ -315,7 +315,7 @@ function menu(): void {
         >
           <label for="task-next-field">What next, building on these changes?</label>
           <!-- svelte-ignore a11y_autofocus -->
-          <textarea id="task-next-field" class="field" rows="3" autofocus bind:value={next}></textarea>
+          <textarea id="task-next-field" class="field" rows="3" autofocus autocorrect="off" bind:value={next}></textarea>
           <p class="hint">On top starts now from this task's changes; keep this one first. After Keep waits for it.</p>
           <span class="buttons">
             <button

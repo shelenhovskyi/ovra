@@ -132,22 +132,22 @@ async function create(): Promise<void> {
       {#each HOOK_MOMENTS as m (m.id)}<option value={m.id}>{m.label}</option>{/each}
     </select>
     <label for="new-command">Command</label>
-    <input id="new-command" bind:value={command} placeholder="just fmt" spellcheck="false" data-testid="new-command" />
+    <input id="new-command" bind:value={command} placeholder="just fmt" spellcheck="false" autocorrect="off" data-testid="new-command" />
     <p class="warn" data-testid="new-risk">{hookRisk(picked, files.scope)}</p>
   {:else if kind === "mcp_server"}
     <label for="new-name">Name</label>
-    <input id="new-name" bind:value={name} spellcheck="false" data-testid="new-name" />
+    <input id="new-name" bind:value={name} spellcheck="false" autocorrect="off" data-testid="new-name" />
     <label for="new-command">Command or address</label>
     <input
       id="new-command"
       bind:value={command}
       placeholder="npx -y @example/server or https://…"
-      spellcheck="false"
+      spellcheck="false" autocorrect="off"
       data-testid="new-command"
     />
   {:else}
     <label for="new-name">Name</label>
-    <input id="new-name" bind:value={name} spellcheck="false" data-testid="new-name" />
+    <input id="new-name" bind:value={name} spellcheck="false" autocorrect="off" data-testid="new-name" />
     <label for="new-description">{kind === "command" ? "What it does" : "When to use it"}</label>
     <input id="new-description" bind:value={description} data-testid="new-description" />
   {/if}

@@ -43,7 +43,18 @@ import {
 } from "./context.svelte";
 import { type GitHubList, githubKey, githubRows, loadGitHub, offersGitHub } from "./github-context";
 import { hints } from "./hints.svelte";
-import { baseOf, freeLabel, insertToken, MARK, partsOf, removeToken, type Token, tokenAt, tokensIn } from "./inline";
+import {
+  baseOf,
+  freeLabel,
+  insertToken,
+  MARK,
+  partsOf,
+  pillText,
+  removeToken,
+  type Token,
+  tokenAt,
+  tokensIn,
+} from "./inline";
 
 let {
   field,
@@ -407,7 +418,8 @@ $effect(() => {
     } else {
       slot.append(glyph(chip?.what.kind === "folder" ? "directory" : "file"));
     }
-    pill.append(slot, part.token.label);
+    // The run as the field has it (joiner, no-break spaces), so both wrap alike.
+    pill.append(slot, value.slice(part.token.start + MARK.length, part.token.end));
     nodes.push(pill);
   }
   // A last line break shows as a line only with something after it, as in the field.
@@ -802,7 +814,7 @@ function choose(option: Row): void {
         chips.map((chip) => chip.label),
       )
     : option.label;
-  const name = picked ? `${MARK}${label} ` : /^\s/.test(rest) ? option.label : `${option.label} `;
+  const name = picked ? `${pillText(label)} ` : /^\s/.test(rest) ? option.label : `${option.label} `;
   value = value.slice(0, typed.start) + name + (picked && rest.startsWith(" ") ? rest.slice(1) : rest);
   at = null;
   error = null;

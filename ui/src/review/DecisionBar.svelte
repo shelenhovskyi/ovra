@@ -394,6 +394,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
         bind:value={draft}
         rows="3"
         aria-label="What should the agent change?"
+        autocorrect="off"
         placeholder="What should the agent change? Shift+Enter for a new line"
         onkeydown={onDraftKeydown}
       ></textarea>

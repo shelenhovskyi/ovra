@@ -316,7 +316,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
       placeholder="Search in files"
       aria-label="Search text"
       aria-describedby={visible.length > 0 ? "search-keys" : undefined}
-      spellcheck="false"
+      spellcheck="false" autocorrect="off"
       autocomplete="off"
       bind:this={input}
       bind:value={model.pattern}
@@ -368,7 +368,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
         type="text"
         placeholder="Replace"
         aria-label="Replace with"
-        spellcheck="false"
+        spellcheck="false" autocorrect="off"
         autocomplete="off"
         bind:this={replaceInput}
         bind:value={replacement}
@@ -392,11 +392,11 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
   {#if showFilters}
     <label>
       <span>Files to include</span>
-      <input type="text" placeholder="*.ts, src" spellcheck="false" bind:value={model.include} oninput={changed} />
+      <input type="text" placeholder="*.ts, src" spellcheck="false" autocorrect="off" bind:value={model.include} oninput={changed} />
     </label>
     <label>
       <span>Files to exclude</span>
-      <input type="text" placeholder="*.test.ts, docs" spellcheck="false" bind:value={model.exclude} oninput={changed} />
+      <input type="text" placeholder="*.test.ts, docs" spellcheck="false" autocorrect="off" bind:value={model.exclude} oninput={changed} />
     </label>
   {/if}
   <p class="summary" class:error={model.status.kind === "error"} role="status" data-testid="search-summary">{summary}</p>

@@ -222,7 +222,7 @@ function move(e: KeyboardEvent): void {
           bind:value={newName}
           oninput={edited}
           placeholder="my-app"
-          spellcheck="false"
+          spellcheck="false" autocorrect="off"
           autocomplete="off"
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? "new-project-error" : "new-project-where"}
@@ -237,7 +237,7 @@ function move(e: KeyboardEvent): void {
         </p>
       {:else}
         <label for="new-project-parent" class="muted hint" id="new-project-where">In folder</label>
-        <input id="new-project-parent" bind:value={parent} spellcheck="false" autocomplete="off" />
+        <input id="new-project-parent" bind:value={parent} spellcheck="false" autocorrect="off" autocomplete="off" />
       {/if}
       {#if error}
         <p id="new-project-error" class="error" role="alert">{error}</p>
@@ -264,7 +264,7 @@ function move(e: KeyboardEvent): void {
         oninput={urlEdited}
         readonly={opener.cloning !== null}
         placeholder="https://github.com/owner/repo"
-        spellcheck="false"
+        spellcheck="false" autocorrect="off"
         autocomplete="off"
         aria-invalid={error ? "true" : undefined}
         aria-describedby={error ? "clone-error" : "clone-hint"}
@@ -279,7 +279,7 @@ function move(e: KeyboardEvent): void {
           edited();
         }}
         readonly={opener.cloning !== null}
-        spellcheck="false"
+        spellcheck="false" autocorrect="off"
         autocomplete="off"
       />
       {#if opener.native}
@@ -291,7 +291,7 @@ function move(e: KeyboardEvent): void {
         </p>
       {:else}
         <label for="clone-parent" class="muted hint">In folder</label>
-        <input id="clone-parent" class="wide" bind:value={parent} readonly={opener.cloning !== null} spellcheck="false" autocomplete="off" />
+        <input id="clone-parent" class="wide" bind:value={parent} readonly={opener.cloning !== null} spellcheck="false" autocorrect="off" autocomplete="off" />
       {/if}
       {#if opener.cloning}
         {@const counted = opener.cloning.stage !== "connecting"}
@@ -360,7 +360,7 @@ function move(e: KeyboardEvent): void {
           bind:this={input}
           bind:value={root}
           oninput={edited}
-          spellcheck="false"
+          spellcheck="false" autocorrect="off"
           autocomplete="off"
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? "project-root-error" : "project-root-hint"}

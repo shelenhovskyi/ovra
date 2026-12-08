@@ -55,7 +55,7 @@ function onkeydown(e: KeyboardEvent): void {
     aria-label={label}
     aria-invalid={problem !== null}
     aria-describedby={problem ? id : undefined}
-    spellcheck="false"
+    spellcheck="false" autocorrect="off"
     autocomplete="off"
     oninput={() => oncheck(value)}
     {onkeydown}

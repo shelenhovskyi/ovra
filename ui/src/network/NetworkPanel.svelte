@@ -170,7 +170,7 @@ function removeHost(entry: AllowedHost): void {
               bind:value={newHost}
               placeholder="registry.npmjs.org or host:8443"
               autocomplete="off"
-              spellcheck="false"
+              spellcheck="false" autocorrect="off"
               data-testid="add-host"
             />
           </label>

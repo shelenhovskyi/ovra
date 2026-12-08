@@ -113,7 +113,7 @@ async function setLevel(folder: string, select: HTMLSelectElement): Promise<void
         aria-describedby="safety-folders-hint"
         aria-invalid={error ? "true" : undefined}
         autocomplete="off"
-        spellcheck="false"
+        spellcheck="false" autocorrect="off"
         data-testid="safety-folder-path"
       />
       <select bind:value={level} aria-label="Access" data-testid="safety-folder-new-level">

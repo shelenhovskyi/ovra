@@ -62,7 +62,7 @@ function saveNumber(field: ExtSetting, input: HTMLInputElement): void {
       <input
         id={at}
         type="text"
-        spellcheck="false"
+        spellcheck="false" autocorrect="off"
         value={field.value ?? ""}
         onchange={(e) => void save(field, e.currentTarget.value, e.currentTarget)}
       />

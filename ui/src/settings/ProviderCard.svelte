@@ -67,7 +67,7 @@ async function again(): Promise<void> {
       <input
         id={`provider-${id}-path`}
         bind:value={path}
-        spellcheck="false"
+        spellcheck="false" autocorrect="off"
         autocomplete="off"
         placeholder="Empty: find it automatically"
         aria-invalid={pathError !== null}

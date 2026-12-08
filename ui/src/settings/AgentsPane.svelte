@@ -105,7 +105,7 @@ async function savePath(value: string | null): Promise<void> {
         <input
           id="claude-pane-path"
           bind:value={path}
-          spellcheck="false"
+          spellcheck="false" autocorrect="off"
           autocomplete="off"
           placeholder="Empty: find it automatically"
           aria-invalid={pathError !== null}

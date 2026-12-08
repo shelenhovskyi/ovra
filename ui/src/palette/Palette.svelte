@@ -246,7 +246,7 @@ function onfocusout(event: FocusEvent): void {
       aria-activedescendant={items.length ? `palette-item-${selected}` : undefined}
       aria-label={from.placeholder}
       placeholder={from.placeholder}
-      spellcheck="false"
+      spellcheck="false" autocorrect="off"
       autocomplete="off"
     />
     <ul id="palette-list" role="listbox" aria-label={from.name} bind:this={list}>

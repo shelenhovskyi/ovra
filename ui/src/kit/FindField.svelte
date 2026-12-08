@@ -56,7 +56,7 @@ function onkeydown(event: KeyboardEvent): void {
     type="text"
     placeholder="Find"
     aria-label={label}
-    spellcheck="false"
+    spellcheck="false" autocorrect="off"
     autocomplete="off"
     bind:this={input}
     {value}

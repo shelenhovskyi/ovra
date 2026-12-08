@@ -479,7 +479,7 @@ test("a file and an issue added with @ go with the task, and always allow adds a
   await expect(menu.getByRole("option", { name: /README\.md/ }).first()).toBeVisible();
   await page.keyboard.press("Enter");
   // The file goes into the sentence as a pill: its name after an em space, drawn under the field.
-  await expect(field).toHaveValue("Sandboxed: run the tests for \u2003README.md ");
+  await expect(field).toHaveValue("Sandboxed: run the tests for \u2003\u2060README.md ");
   await expect(page.getByTestId("context-pills").locator(".pill")).toHaveText(/README\.md/);
   // Its icon and name keep room inside the pill's ground.
   expect(await page.evaluate(crampedPills)).toEqual([]);

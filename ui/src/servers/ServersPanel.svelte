@@ -156,7 +156,7 @@ function started(): void {
           placeholder={`For example ${input.hint}`}
           inputmode={input.field === "port" ? "numeric" : undefined}
           autocomplete="off"
-          spellcheck="false"
+          spellcheck="false" autocorrect="off"
           aria-invalid={formError?.field === input.field ? "true" : undefined}
           aria-describedby={formError?.field === input.field ? "servers-add-error" : "servers-add-note"}
         />
