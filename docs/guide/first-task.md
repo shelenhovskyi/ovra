@@ -39,7 +39,10 @@ colleague:
 Press Cmd+Enter (Ctrl+Enter). From anywhere in the app, Cmd+N (Ctrl+N)
 opens a small box to tell the Coordinator something without leaving what
 you look at. Type **@** to point at a file, **/** for commands and
-templates. The eye by the box lets the agent see what you have open: the
+templates. Paste a long message from someone else (a Slack or Teams
+message, a few lines or more) and it goes in as one quote pill, named by
+who wrote it; the agent reads it as their words, not as your instructions.
+Hover the pill to read it, press it to change it or make it your own text. The eye by the box lets the agent see what you have open: the
 side panel's tab, the file, the lines on screen and what you selected. It
 stays on until you press it again, and each message says only what changed.
 Start with **!** to run a shell command yourself, such as `! git status`

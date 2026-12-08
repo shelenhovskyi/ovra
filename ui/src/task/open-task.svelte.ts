@@ -13,6 +13,7 @@ import { trimText } from "../agents/inline";
 import { itemPrompt } from "../agents/items";
 import { type Providers, providers } from "../agents/providers.svelte";
 import { clipQuote, splitQuote, withQuote } from "../agents/quote";
+import { quotes } from "../agents/quotes.svelte";
 import { REPORT_DIR, reportFile, reportOf, reportPath } from "../agents/report";
 import { answerScaffold, needsQuestions, readyItems } from "../agents/sections";
 import { viewItems } from "../agents/sees.svelte";
@@ -254,7 +255,7 @@ export class OpenTask {
   send(): Promise<void> {
     const current = this.current;
     const id = current?.id;
-    const body = trimText(this.reply);
+    const body = id ? quotes.expand(id, trimText(this.reply)) : "";
     if (!current || !id || !body) return Promise.resolve();
     if (this.sideQuestion) {
       const question = asideQuestion(body) ?? "";
@@ -380,7 +381,7 @@ export class OpenTask {
   /** An ended session goes on with the reply as its next message. */
   resume(): Promise<void> {
     const id = this.current?.id;
-    const body = trimText(this.reply);
+    const body = id ? quotes.expand(id, trimText(this.reply)) : "";
     if (!id || !body) return Promise.resolve();
     return this.run(async () => {
       const text = this.#quoted(body);

@@ -39,6 +39,11 @@ function formsOf(label: string): string[] {
   return [run, run.slice(JOIN.length), label];
 }
 
+/** Every way `label`'s pill may stand in a text, from its MARK on. */
+export function pillForms(label: string): string[] {
+  return formsOf(label).map((form) => MARK + form);
+}
+
 /** A pill in the text: where it starts (at its MARK) and ends, and its name. */
 export type Token = { start: number; end: number; label: string };
 

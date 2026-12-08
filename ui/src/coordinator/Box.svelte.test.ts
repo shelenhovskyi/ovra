@@ -226,6 +226,42 @@ it("sends Settings' ceiling with a task, and a model picked for it instead", asy
   expect(picked).not.toHaveProperty("levels");
 });
 
+it("puts long words pasted from a chat into the sentence as one quote pill, sent as a quote", async () => {
+  localStorage.removeItem("ovra.quotes");
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const field = target.querySelector<HTMLTextAreaElement>("#coordinator-dock");
+  if (!field) throw new Error("no field");
+  field.focus();
+  field.value = "Handle this ";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.setSelectionRange(12, 12);
+  const words = "Tetiana Buian  [2:07 PM]\nThe tablet screen is off.\nBuild 25";
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", {
+    value: {
+      files: [],
+      items: [],
+      types: ["text/plain"],
+      getData: (kind: string) => (kind === "text/plain" ? words : ""),
+    },
+  });
+  field.dispatchEvent(paste);
+  await settle();
+  expect(paste.defaultPrevented).toBe(true);
+  expect(field.value).toBe("Handle this \u2003\u2060Tetiana\u00a0Buian\u00a0·\u00a03\u00a0lines ");
+  expect(target.querySelector("[data-testid=context-pills] .pill.quote")).not.toBeNull();
+
+  field.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+  await settle();
+  expect(core.sent("coordinator.send")[0]?.params).toMatchObject({
+    text: `Handle this\n<quote from="Tetiana Buian">\n${words}\n</quote>`,
+  });
+});
+
 it("puts a pasted screenshot into the sentence as a pill, and Backspace takes the pill and its file out", async () => {
   const core = new FakeAgentCore();
   const workspace = new Workspace();

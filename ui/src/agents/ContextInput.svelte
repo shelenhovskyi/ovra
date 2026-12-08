@@ -4,6 +4,7 @@
 // own handler and `refresh` on input, and this component keeps the typed
 // `@query`, the popup above the field and the chips under it.
 
+import { untrack } from "svelte";
 import { flip } from "svelte/animate";
 import { duration } from "../kit/motion";
 import { filesOut } from "../lib/files-out.svelte";
@@ -55,6 +56,8 @@ import {
   tokenAt,
   tokensIn,
 } from "./inline";
+import QuoteEdit from "./QuoteEdit.svelte";
+import { isQuoteSized, type Quote, quoteAuthor, quoteLabel, quotes } from "./quotes.svelte";
 
 let {
   field,
@@ -81,7 +84,11 @@ const { transport, workspace } = useOvra();
 const drafts = contextDrafts(transport);
 const chips = $derived(drafts.of(target));
 /** The names of the chips that are pills in the text. */
-const inlineLabels = $derived(chips.filter((chip) => chip.inline).map((chip) => chip.label));
+const waiting = $derived(quotes.of(target));
+const inlineLabels = $derived([
+  ...chips.filter((chip) => chip.inline).map((chip) => chip.label),
+  ...waiting.map((quote) => quote.label),
+]);
 /** The pills in the text now. */
 const tokens = $derived(tokensIn(value, inlineLabels));
 /** Chips shown under the field: those not in the text, and pills that wait for Send anyway. */
@@ -383,7 +390,7 @@ const COPIED = [
 ];
 
 /** The icon of a pill's kind, as `Icon.svelte` draws it; its ink is what the pill's insets measure. */
-function glyph(name: "file" | "directory"): SVGSVGElement {
+function glyph(name: "file" | "directory" | "quote"): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.innerHTML = ICONS[name];
@@ -416,7 +423,9 @@ $effect(() => {
       img.alt = "";
       slot.append(img);
     } else {
-      slot.append(glyph(chip?.what.kind === "folder" ? "directory" : "file"));
+      const quoted = !chip && waiting.some((q) => q.label === part.token.label);
+      slot.append(glyph(quoted ? "quote" : chip?.what.kind === "folder" ? "directory" : "file"));
+      if (quoted) pill.classList.add("quote");
     }
     // The run as the field has it (joiner, no-break spaces), so both wrap alike.
     pill.append(slot, value.slice(part.token.start + MARK.length, part.token.end));
@@ -435,9 +444,14 @@ $effect(() => {
 });
 
 /** The pill under the pointer, shown large above the field. */
-let peek = $state<{ label: string; title: string; thumb: string | undefined; left: number; bottom: number } | null>(
-  null,
-);
+let peek = $state<{
+  label: string;
+  title: string;
+  thumb: string | undefined;
+  words?: string;
+  left: number;
+  bottom: number;
+} | null>(null);
 
 // The field lies over the pills, so the pointer's place says which one it is on.
 $effect(() => {
@@ -452,6 +466,20 @@ $effect(() => {
       ),
     );
     const chip = hit ? chips.find((c) => c.inline && c.label === hit.dataset.label) : undefined;
+    const quote = hit && !chip ? waiting.find((q) => q.label === hit.dataset.label) : undefined;
+    if (hit && quote) {
+      if (peek?.label === quote.label) return;
+      const rect = hit.getBoundingClientRect();
+      peek = {
+        label: quote.label,
+        title: quote.from ?? "Pasted text",
+        thumb: undefined,
+        words: quote.text.trim(),
+        left: rect.left,
+        bottom: window.innerHeight - rect.top + 6,
+      };
+      return;
+    }
     if (!hit || !chip) {
       if (peek) peek = null;
       return;
@@ -470,11 +498,27 @@ $effect(() => {
   const leave = () => {
     peek = null;
   };
+  // A press on a quote's pill opens its words.
+  const press = (event: MouseEvent) => {
+    const hit = [...layer.querySelectorAll<HTMLElement>(".pill.quote")].find((pill) =>
+      [...pill.getClientRects()].some(
+        (r) =>
+          event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom,
+      ),
+    );
+    const quote = hit ? waiting.find((q) => q.label === hit.dataset.label) : undefined;
+    if (!hit || !quote) return;
+    const rect = hit.getBoundingClientRect();
+    peek = null;
+    editing = { quote, left: rect.left, bottom: window.innerHeight - rect.top + 6 };
+  };
   box.addEventListener("pointermove", move);
   box.addEventListener("pointerleave", leave);
+  box.addEventListener("click", press);
   return () => {
     box.removeEventListener("pointermove", move);
     box.removeEventListener("pointerleave", leave);
+    box.removeEventListener("click", press);
   };
 });
 
@@ -513,9 +557,15 @@ $effect(() => {
       return;
     }
     const files = pastedFiles(event.clipboardData);
-    if (files.length === 0) return;
+    if (files.length > 0) {
+      event.preventDefault();
+      void addFiles(files);
+      return;
+    }
+    const words = event.clipboardData?.getData("text/plain") ?? "";
+    if (!isQuoteSized(words)) return;
     event.preventDefault();
-    void addFiles(files);
+    addQuote(words);
   };
   input.addEventListener("paste", paste);
   return () => {
@@ -771,7 +821,66 @@ function dropToken(token: Token): void {
   queueMicrotask(() => field?.setSelectionRange(next.caret, next.caret));
   const chip = chips.find((c) => c.inline && c.label === token.label);
   if (chip) removeChip(chip.key, chip.label);
+  else if (waiting.some((q) => q.label === token.label)) {
+    quotes.set(
+      target,
+      waiting.filter((q) => q.label !== token.label),
+    );
+    said = `Removed ${token.label}`;
+  }
 }
+
+/** Long words pasted from another app go in at the caret as one quote pill, over any selection. */
+function addQuote(words: string): void {
+  const box = field;
+  let caret = insertionPoint();
+  if (box && document.activeElement === box && box.selectionEnd > box.selectionStart) {
+    value = value.slice(0, box.selectionStart) + value.slice(box.selectionEnd);
+    caret = box.selectionStart;
+  }
+  const from = quoteAuthor(words);
+  const text = words.replace(/\r\n?/g, "\n").trim();
+  const label = quoteLabel({ from, text }, inlineLabels);
+  quotes.set(target, [...waiting, { label, from, text }]);
+  putToken(caret, label);
+  said = `Added ${label}`;
+}
+
+/** The quote whose words are open for a change, under its pill. */
+let editing = $state<{ quote: Quote; left: number; bottom: number } | null>(null);
+
+/** Keeps `next` for `old`: a new name or line count renames its pill in the text. */
+function changeQuote(old: Quote, next: { from: string | null; text: string }): void {
+  const others = inlineLabels.filter((l) => l !== old.label);
+  const label = quoteLabel(next, others);
+  const token = tokens.find((t) => t.label === old.label);
+  if (token && label !== old.label) {
+    value = value.slice(0, token.start) + pillText(label) + value.slice(token.end);
+  }
+  quotes.set(
+    target,
+    waiting.map((q) => (q.label === old.label ? { label, ...next } : q)),
+  );
+  editing = null;
+  field?.focus();
+}
+
+/** Puts a quote's words back into the text as plain words, in place of its pill. */
+function unquote(old: Quote): void {
+  const token = tokens.find((t) => t.label === old.label);
+  if (token) value = value.slice(0, token.start) + old.text + value.slice(token.end);
+  quotes.set(
+    target,
+    waiting.filter((q) => q.label !== old.label),
+  );
+  editing = null;
+  field?.focus();
+}
+
+// A sent (emptied) box lets its quotes go.
+$effect(() => {
+  if (value === "" && untrack(() => waiting.length) > 0) quotes.set(target, []);
+});
 
 function removeChip(key: string, label: string): void {
   const chip = chips.find((c) => c.key === key);
@@ -896,7 +1005,22 @@ function choose(option: Row): void {
   >
     {#if peek.thumb}<img src={peek.thumb} alt="" />{/if}
     <span>{peek.title}</span>
+    {#if peek.words}<span class="words">{peek.words}</span>{/if}
   </div>
+{/if}
+{#if editing}
+  {@const shown = editing}
+  <QuoteEdit
+    quote={shown.quote}
+    left={shown.left}
+    bottom={shown.bottom}
+    onsave={(next) => changeQuote(shown.quote, next)}
+    onunquote={() => unquote(shown.quote)}
+    onclose={() => {
+      editing = null;
+      field?.focus();
+    }}
+  />
 {/if}
 {#if fileOver}
   <p class="ctx-drop" data-testid="context-drop">Drop to add to the message</p>
@@ -1050,6 +1174,10 @@ function choose(option: Row): void {
     top: 50%;
     transform: translateY(-50%);
   }
+  /* Someone else's words: the accent tells a quote from a file at a glance. */
+  :global(.ctx-mirror .pill.quote .slot svg) {
+    stroke: var(--accent);
+  }
   :global(.ctx-mirror .slot img) {
     left: 0.15em;
     width: 0.6em;
@@ -1082,6 +1210,16 @@ function choose(option: Row): void {
     box-shadow: var(--card-shadow);
     pointer-events: none;
     overflow-wrap: anywhere;
+  }
+  /* A quote's words, as many lines as fit a glance. */
+  .ctx-peek .words {
+    display: -webkit-box;
+    -webkit-line-clamp: 8;
+    line-clamp: 8;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    color: var(--text);
+    white-space: pre-wrap;
   }
   .ctx-peek.image {
     width: 260px;

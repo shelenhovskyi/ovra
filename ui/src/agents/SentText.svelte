@@ -6,8 +6,9 @@
 // the passage where it was.
 import Icon from "../shell/Icon.svelte";
 import { anyThumbnail, labelThumbnail } from "./attach";
-import { baseOf, freeLabel, guessTokens, notedItems, partsOf, shortLabel } from "./inline";
+import { baseOf, freeLabel, guessTokens, notedItems, partsOf, shortLabel, type Token } from "./inline";
 import { splitQuote } from "./quote";
+import { type Quote, quoteLabel, quoteParts } from "./quotes.svelte";
 
 /**
  * `note`: the context note sent with it; without one, the pills are told by their marks alone.
@@ -32,14 +33,24 @@ const items = $derived.by(() => {
     return { ...item, label };
   });
 });
+/** Words with their file pills, and someone else's words passed on (quotes.svelte.ts) as their own pills. */
 const parts = $derived(
-  note === undefined
-    ? partsOf(text, guessTokens(text))
-    : partsOf(
-        text,
-        items.map((item) => item.label),
-      ),
+  quoteParts(text).flatMap((run, n, runs): ({ text: string } | { token: Token } | { quote: Quote })[] => {
+    if ("quote" in run) return [{ quote: { ...run.quote, label: quoteLabel(run.quote, []) } }];
+    // A quote goes to the agent on lines of its own; its pill stands in the sentence again.
+    let words = run.text;
+    if (runs[n + 1] && "quote" in (runs[n + 1] ?? {})) words = words.replace(/\n$/, " ");
+    if (runs[n - 1] && "quote" in (runs[n - 1] ?? {})) words = words.replace(/^\n/, " ");
+    return note === undefined
+      ? partsOf(words, guessTokens(words))
+      : partsOf(
+          words,
+          items.map((item) => item.label),
+        );
+  }),
 );
+/** The quotes opened by a press, by their place in the message. */
+let opened = $state<number[]>([]);
 </script>
 
 {#if split.quote !== null}{@const quote = split.quote}{#if onquote}<button
@@ -51,7 +62,15 @@ const parts = $derived(
       onclick={(event) => onquote(quote, event.currentTarget)}>{quote}</button
     >{:else}<span class="quote" data-testid="sent-quote">{quote}</span>{/if}{/if}<p data-copy-pre>
   {#each parts as part, n (n)}
-    {#if "text" in part}{part.text}{:else}
+    {#if "quote" in part}<button
+        type="button"
+        class="pill quoted"
+        aria-expanded={opened.includes(n)}
+        data-testid="sent-quote-pill"
+        onclick={() => (opened = opened.includes(n) ? opened.filter((o) => o !== n) : [...opened, n])}
+        ><Icon name="quote" />{part.quote.label}</button
+      >{#if opened.includes(n)}<span class="words" data-testid="sent-quote-words">{part.quote.text}</span>{/if}
+    {:else if "text" in part}{part.text}{:else}
       {@const item = items.find((i) => i.label === part.token.label)}
       {@const thumb = item ? (item.image ? anyThumbnail(item.path) : undefined) : labelThumbnail(part.token.label)}
       <span class="pill" title={item?.path} data-testid="sent-pill"
@@ -103,6 +122,23 @@ const parts = $derived(
     /* A tint of the text's own colour stands out on every bubble and theme, as in the box. */
     background: color-mix(in srgb, var(--text) 14%, transparent);
     border-radius: 5px;
+  }
+  /* Someone else's words: a pill like a file's that opens them under it. */
+  button.quoted {
+    font: inherit;
+    color: inherit;
+    border: none;
+    cursor: pointer;
+  }
+  button.quoted :global(svg) {
+    color: var(--accent);
+  }
+  .words {
+    display: block;
+    margin: var(--sp-1) 0;
+    padding-left: var(--sp-2);
+    color: var(--text-2);
+    border-left: 2px solid var(--text-3);
   }
   img {
     width: 1.1em;

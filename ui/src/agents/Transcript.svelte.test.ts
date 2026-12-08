@@ -765,6 +765,31 @@ it("shows the files the person put in a message as pills, by the context note af
   expect(pill?.closest("p")?.textContent).toBe("Look at Screenshot 10.33 and fix");
 });
 
+it("shows someone else's words in a sent message as a quote pill that opens them", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        {
+          kind: "user_text",
+          text: 'Handle this\n<quote from="Tetiana Buian">\nThe tablet screen is off.\nBuild 25\n</quote>\nplease',
+          from: "person",
+        },
+      ],
+    },
+  });
+  flushSync();
+  const pill = document.querySelector<HTMLButtonElement>("[data-testid=sent-quote-pill]");
+  expect(pill?.textContent).toBe("Tetiana Buian · 2 lines");
+  expect(document.querySelector("[data-testid=sent-quote-words]")).toBeNull();
+  pill?.click();
+  flushSync();
+  expect(document.querySelector("[data-testid=sent-quote-words]")?.textContent).toBe(
+    "The tablet screen is off.\nBuild 25",
+  );
+  expect(pill?.getAttribute("aria-expanded")).toBe("true");
+});
+
 it("names a part in tool lines by its title", () => {
   app = mount(Transcript, {
     target: document.body,

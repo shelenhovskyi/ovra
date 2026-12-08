@@ -7,6 +7,7 @@ import type { ContextDrafts } from "../agents/context.svelte";
 import { trimText } from "../agents/inline";
 import type { AgentPrefs } from "../agents/prefs.svelte";
 import { clipQuote, withQuote } from "../agents/quote";
+import { quotes } from "../agents/quotes.svelte";
 import { viewItems } from "../agents/sees.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import type { Accounts } from "../agents/setup/claude-accounts.svelte";
@@ -268,7 +269,7 @@ export class Composer {
     if (!project || !this.canStart) return null;
     // `/model opus` typed without the menu still only picks the model: Ovra starts Claude with it.
     if (this.agent === "claude" && !this.typedModel()) return null;
-    const body = trimText(this.text);
+    const body = quotes.expand(this.target, trimText(this.text));
     if (body.trim() === "") return null;
     if (this.drafts.unconfirmed(this.target).length > 0) {
       this.error = "Choose Send anyway or remove the marked item first.";
