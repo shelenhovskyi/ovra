@@ -1123,6 +1123,31 @@ it("takes the person's own words after an answer as its first waiting card's ans
   ]);
 });
 
+// Owner 2026-12-08: "Ovra: the person pressed Done." under the card's quote repeated the card's own chip.
+it("shows answers given on a report's cards on the cards only, never again as the person's message", () => {
+  const messages: AgentMessage[] = [
+    { kind: "assistant_text", text: "Checked.\n\n## Needs you\n- todo: Sign in on the simulator.\n- Ship today?" },
+    {
+      kind: "user_text",
+      text: "> Sign in on the simulator.\n\nOvra: the person pressed Done.\n\n> Ship today?\n\nYes",
+      from: "person",
+    },
+    { kind: "assistant_text", text: "Signed in, shipping." },
+    { kind: "user_text", text: "> Signed in, shipping.\n\nWhich build?", from: "person" },
+  ];
+  app = mount(Transcript, { target: document.body, props: { messages, onsendanswers: vi.fn() } });
+  flushSync();
+  const chips = [...document.querySelectorAll("[data-testid=needs-answered]")];
+  expect(chips.map((c) => c.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+    "1 Sign in on the simulator. Done",
+    "2 Ship today? Yes",
+  ]);
+  // Only the reply to a passage stays the person's message.
+  const mine = [...document.querySelectorAll("li.mine")];
+  expect(mine).toHaveLength(1);
+  expect(mine[0]?.textContent).toContain("Which build?");
+});
+
 it("lets only the latest answer's Needs you wait; an earlier one folds read only", () => {
   const ask = (q: string) => `Measured.\n\n## Needs you\n- ${q}\n  - Yes (recommended)\n  - No`;
   const messages: AgentMessage[] = [

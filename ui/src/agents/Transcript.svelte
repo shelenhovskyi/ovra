@@ -31,6 +31,7 @@ import ReactButton from "./ReactButton.svelte";
 import Reactions from "./Reactions.svelte";
 import ReplyPoint from "./ReplyPoint.svelte";
 import SentText from "./SentText.svelte";
+import { cardAnswersOnly } from "./sections";
 import { type Seen, seenIn, shotName } from "./seen";
 import { SpokenQueue } from "./spoken-queue.svelte";
 import { isBusy } from "./status";
@@ -254,9 +255,11 @@ let previous: ReturnType<typeof entries> = [];
  * Entries that did not change stay the same objects (`keepSame`).
  */
 const shown = $derived.by(() => {
+  // Answers given on a report's Needs you cards show on those cards, not again as the person's message.
+  const onCards = cardAnswersOnly(messages);
   const next = entries(
     // The passport shows under the task's Details, when the person turned it on.
-    withoutEchoes(messages).filter((m) => m.kind !== "started" && m.kind !== "turn_end"),
+    withoutEchoes(messages).filter((m) => m.kind !== "started" && m.kind !== "turn_end" && !onCards.has(m)),
   );
   previous = keepSame(previous, next);
   return bursts ? joinBursts(previous) : previous;

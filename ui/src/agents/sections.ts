@@ -4,7 +4,9 @@
 // shows each section as a heading and one line that opens to the rest, with
 // Needs you open; any other answer stays plain Markdown.
 
+import type { AgentMessage } from "../lib/protocol";
 import { type ListItem, listItems, plain } from "./items";
+import { quotedAnswers, quotes } from "./quote";
 
 /** Sections whose name marks an answer as such a report. */
 /** A Needs you section that says nothing waits. */
@@ -347,4 +349,30 @@ export function leadsWithResult(text: string): boolean {
     .split(/\n[ \t]*\n/);
   if (blocks.length < 2 || /^\s*(?:[#>|]|```|~~~|[-*+][ \t]|\d{1,3}[.)][ \t])/.test(blocks[0] ?? "")) return false;
   return blocks.length >= 3 || /^ {0,3}#{1,6}\s/m.test(blocks.slice(1).join("\n"));
+}
+
+/**
+ * The person's messages in `messages` that only carry answers given on a report's Needs you cards
+ * (each card's quote with its answer under it, `NeedsCards`), every one a press or a short line to a
+ * card of the agent's answer just before: that card shows the answer already, so the message shows nothing more
+ * (owner, 2026-12-08). The agent still gets it whole.
+ */
+export function cardAnswersOnly(messages: readonly AgentMessage[]): Set<AgentMessage> {
+  const out = new Set<AgentMessage>();
+  let items: NeedsItem[] = [];
+  for (const m of messages) {
+    if (m.kind === "assistant_text" && !m.parent) {
+      const needs = reportSections(m.text)?.sections.find((s) => s.needs);
+      items = needs ? needsItems(needs.text) : [];
+      continue;
+    }
+    if (m.kind !== "user_text" || m.from !== "person" || items.length === 0) continue;
+    if (!m.text.trimStart().startsWith("> ")) continue;
+    const pairs = quotedAnswers(m.text);
+    // A press or a short answer only: longer words of the person's stay their message, the chip cuts them.
+    const short = (answer: string) => answer !== "" && !answer.includes("\n") && answer.length <= 80;
+    if (pairs.length > 0 && pairs.every((p) => short(p.answer) && items.some((item) => quotes(p.quote, item.text))))
+      out.add(m);
+  }
+  return out;
 }
