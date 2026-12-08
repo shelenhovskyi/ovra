@@ -98,3 +98,23 @@ it("shows a file outside the project read through the core, with Open and Reveal
   unmount(app);
   target.remove();
 });
+
+it("follows a link in a Markdown file outside the project from that file's folder", async () => {
+  const calls: { method: string; params: { path: string } }[] = [];
+  const call = async (r: { method: string; params: { path: string } }) => {
+    calls.push(r);
+    const text = r.params.path.endsWith("a.md") ? "[next](b.md)" : "B";
+    return { type: "fs.file", data: { path: r.params.path, size: 1, mtime_ms: 0, body: { kind: "text", text } } };
+  };
+  const transport = { call, onEvent: () => () => {} } as unknown as Transport;
+  const target = document.body.appendChild(document.createElement("div"));
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), quick: true } });
+  peekOutside(transport, "/tmp/s/a.md", null);
+  const look = target.querySelector("[data-testid=quick-look]");
+  await vi.waitFor(() => expect(look?.querySelector("a")).not.toBeNull());
+  look?.querySelector("a")?.click();
+  await vi.waitFor(() => expect(calls.at(-1)).toEqual({ method: "fs.read_outside", params: { path: "/tmp/s/b.md" } }));
+  peeking.close();
+  unmount(app);
+  target.remove();
+});

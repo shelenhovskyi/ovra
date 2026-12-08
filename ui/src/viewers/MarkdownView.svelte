@@ -24,7 +24,8 @@ let root = $state<HTMLElement | null>(null);
 $effect(() => {
   void html;
   const project = workspace.project?.id;
-  if (!root || !project) return;
+  // Pictures of a document outside the project are not read (no project to read them from).
+  if (!root || !project || path.startsWith("/")) return;
   for (const img of root.querySelectorAll<HTMLImageElement>("img[data-src]")) {
     const link = resolveLink(path, img.dataset.src ?? "");
     img.removeAttribute("data-src");
@@ -57,6 +58,11 @@ function onclick(event: MouseEvent) {
 }
 
 async function openFile(target: string) {
+  // A document outside the project (an absolute path): `open` reads the target and says if it is gone.
+  if (path.startsWith("/")) {
+    open(target);
+    return;
+  }
   const project = workspace.project?.id;
   if (!project) return;
   if (await exists(transport, project, target)) open(target);
