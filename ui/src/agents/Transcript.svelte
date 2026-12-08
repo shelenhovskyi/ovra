@@ -14,6 +14,7 @@ import { plainError } from "../kit/plain-error";
 import { aheadText } from "../kit/time";
 import type { AgentMessage, AgentStatus, MessageFrom, Reaction, Stuck, ToolCall } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
+import { peeking } from "../viewers/peek.svelte";
 import AgentText from "./AgentText.svelte";
 import { briefOf } from "./brief";
 import CopyMessage from "./CopyMessage.svelte";
@@ -28,6 +29,7 @@ import ReactButton from "./ReactButton.svelte";
 import Reactions from "./Reactions.svelte";
 import ReplyPoint from "./ReplyPoint.svelte";
 import SentText from "./SentText.svelte";
+import { type Seen, seenIn } from "./seen";
 import { SpokenQueue } from "./spoken-queue.svelte";
 import { isBusy } from "./status";
 import {
@@ -191,6 +193,22 @@ function canOpen(path: string): boolean {
 }
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** A picture the agent looked at, over the conversation (Quick Look): nothing to open beside, it is no project file. */
+function lookAt(seen: Seen & { kind: "shot" }, src: string): void {
+  const comma = src.indexOf(",");
+  const base64 = src.slice(comma + 1);
+  peeking.show({
+    path: seen.name,
+    line: null,
+    read: async () => ({
+      path: seen.name,
+      size: Math.floor((base64.length * 3) / 4),
+      mtime_ms: 0,
+      body: { kind: "binary", mime: src.slice(5, src.indexOf(";")) || "image/png", base64 },
+    }),
+  });
+}
 
 /** The entries last shown: their rows need no update when a message comes. */
 let previous: ReturnType<typeof entries> = [];
@@ -576,6 +594,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   {@const runs = stepRuns(entry.steps)}
   {@const hide = current ? Math.max(0, runs.length - 1) : 0}
   {@const before = stepsIn(runs.slice(0, hide))}
+  {@const seen = shot || onlink ? seenIn(entry.steps) : []}
   <li class="steps" class:undone={isUndone(turn)}>
     <details class="group burst" data-testid="burst" open={current}>
       <summary
@@ -598,6 +617,31 @@ const LITERAL: ReadonlySet<string> = new Set([
         {/if}
       </div>
     </details>
+    {#if seen.length > 0}
+      <!-- What it looked at stays in sight with the burst folded: the steps show each one under itself when open. -->
+      <ul class="seen" aria-label="What {agent} looked at" data-testid="burst-seen">
+        {#each seen as item (item.kind === "shot" ? `s${item.id}` : `v${item.path}`)}
+          <li>
+            {#if item.kind === "shot" && shot}
+              {#await shot(item.id) then src}
+                <button type="button" class="thumb" title={item.name} aria-label="Look at {item.name}" onclick={() => lookAt(item, src)}
+                  ><img {src} alt="" /></button
+                >
+              {:catch}{/await}
+            {:else if item.kind === "video"}
+              {@const name = baseName(item.path)}
+              {#if onlink && canOpen(item.path)}
+                <button type="button" class="thumb video" title={item.path} aria-label="Open video {name}" onclick={() => onlink(item.path)}
+                  ><Icon name="play" small /><span>{name}</span></button
+                >
+              {:else}
+                <span class="thumb video" title={item.path}><Icon name="play" small /><span>{name}</span></span>
+              {/if}
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
   </li>
 {/snippet}
 
@@ -1179,6 +1223,58 @@ const LITERAL: ReadonlySet<string> = new Set([
   }
   .burst[open] > summary .turn {
     transform: rotate(90deg);
+  }
+  /* Thumbnails keep each picture's shape within a box of thumb-h by twice that. */
+  .seen {
+    --thumb-h: 4rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--sp-2);
+    margin: var(--sp-1) 0 var(--sp-2) var(--sp-5);
+    padding: 0;
+    list-style: none;
+  }
+  .burst[open] + .seen {
+    display: none;
+  }
+  .thumb {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: 0;
+    color: var(--text-2);
+    font: inherit;
+    font-size: var(--fs-ui-sm);
+    background: var(--s2);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-control);
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .thumb img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: calc(var(--thumb-h) * 2);
+    max-height: var(--thumb-h);
+  }
+  .thumb.video {
+    height: var(--thumb-h);
+    padding: 0 var(--sp-2);
+    max-width: 14rem;
+  }
+  .thumb.video span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  span.thumb {
+    cursor: default;
+  }
+  .thumb:hover {
+    color: var(--text);
+    border-color: var(--text-3);
   }
   .burst > .cards {
     margin: var(--sp-1) 0 var(--sp-2) var(--sp-2);

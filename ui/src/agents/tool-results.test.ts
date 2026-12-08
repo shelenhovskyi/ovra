@@ -42,4 +42,10 @@ describe("shotIds", () => {
     ).toEqual([9]);
     expect(shotIds("mcp__ovra__browser_open", '{"shot":3}')).toEqual([]);
   });
+
+  it("reads a picture the core kept from any other tool's answer, as its own line only", () => {
+    expect(shotIds("Read", '{"shot":12}')).toEqual([12]);
+    expect(shotIds("mcp__other__look", 'text\n{"shot":4}\n[image]')).toEqual([4]);
+    expect(shotIds("Bash", '{"shot":3,"x":1}\n {"shot":5}\n{"shot":0}')).toEqual([]);
+  });
 });

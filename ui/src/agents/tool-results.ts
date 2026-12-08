@@ -58,10 +58,23 @@ const SHOTS: ReadonlySet<string> = new Set(
   ["browser_screenshot", "browser_sizes", "browser_diff", "simulator_screenshot", "show_image"].map((t) => PREFIX + t),
 );
 
-/** The ids of the screenshots Ovra kept for the person, from the answer of a screenshot tool or `show_image`. */
+/** How the core puts a picture a tool answered with in its output (`RESULT_IMAGE` in the core): one line. */
+const KEPT_LINE = /^\{"shot":(\d+)\}$/;
+
+/**
+ * The ids of the screenshots Ovra kept for the person: from the answer of a
+ * screenshot tool or `show_image`, and from any tool's answer that held a
+ * picture (a `Read` of a PNG), which the core leaves as a `{"shot":N}` line.
+ * Ovra's other tools answer no pictures.
+ */
 export function shotIds(tool: string, output: string): number[] {
-  if (!SHOTS.has(tool)) return [];
+  if (!SHOTS.has(tool) && tool.startsWith(PREFIX)) return [];
+  const own = SHOTS.has(tool);
   return output.split("\n").flatMap((line) => {
+    if (!own) {
+      const id = KEPT_LINE.exec(line)?.[1];
+      return id !== undefined && Number.isSafeInteger(Number(id)) && Number(id) > 0 ? [Number(id)] : [];
+    }
     const id = line.startsWith("{") ? parsed(line)?.shot : undefined;
     return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? [id] : [];
   });

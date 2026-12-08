@@ -148,7 +148,7 @@ function openLinked(path: string): void {
   {#if peek}
     <header>
       <h2 id="quick-look-title"><span class="name">{name}</span>{#if folder}<span class="folder">{folder}</span>{/if}</h2>
-      {#if !missing}<button type="button" class="btn sm" onclick={() => peeking.openBeside()}>Open beside</button>{/if}
+      {#if !missing && peek.beside}<button type="button" class="btn sm" onclick={() => peeking.openBeside()}>Open beside</button>{/if}
       <button type="button" class="btn quiet sm icon" aria-label="Close" title="Close (Space)" onclick={() => dialog?.close()}
         ><Icon name="close" small /></button
       >

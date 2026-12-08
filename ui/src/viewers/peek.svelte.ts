@@ -16,8 +16,8 @@ export type Peek = {
   line: number | null;
   /** Reads the file as it is now: the project's own, or the task's copy's. */
   read: () => Promise<FileContent>;
-  /** Opens the file in the side, as the link does while the side is open. */
-  beside: () => void;
+  /** Opens the file in the side, as the link does while the side is open; none for a picture with no file to open (what an agent looked at). */
+  beside?: () => void;
 };
 
 class Peeking {
@@ -35,7 +35,7 @@ class Peeking {
   openBeside(): void {
     const peek = this.shown;
     this.shown = null;
-    peek?.beside();
+    peek?.beside?.();
   }
 }
 

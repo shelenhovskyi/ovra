@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { claudeCall } from "../approvals/claude-calls";
 import type { AgentMessage, AgentStatus } from "../lib/protocol";
+import { peeking } from "../viewers/peek.svelte";
 import { agentPrefs } from "./prefs.svelte";
 import Transcript from "./Transcript.svelte";
 
@@ -654,6 +655,45 @@ it("counts the steps, not the lines, before the one that runs now", () => {
   flushSync();
   expect(document.querySelector("[data-testid=earlier-steps] > summary")?.textContent).toBe("3 steps before");
   expect(document.querySelector("[data-testid=same-run] > summary")?.textContent).toBe("Ran 3 commands");
+});
+
+it("keeps what the agent looked at in sight on a folded burst's line, and opens a picture over the conversation", async () => {
+  const shot = vi.fn((id: number) => Promise.resolve(`data:image/jpeg;base64,${id}AA`));
+  const onlink = vi.fn();
+  const read = (id: string, file_path: string, n: number): AgentMessage[] => [
+    { kind: "tool_use", id, name: "Read", input: { file_path }, call: claudeCall("Read", { file_path }) },
+    { kind: "tool_result", tool_use_id: id, output: `{"shot":${n}}`, is_error: false },
+  ];
+  const command = "ffmpeg -i clips/demo.mov -vf fps=1 /tmp/f%02d.png";
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "tool_use", id: "c", name: "Bash", input: { command }, call: claudeCall("Bash", { command }) },
+        { kind: "tool_result", tool_use_id: "c", output: "", is_error: false },
+        ...read("r1", "/tmp/f01.png", 1),
+        ...read("r2", "/tmp/f02.png", 2),
+        { kind: "assistant_text", text: "The menu jumps." },
+      ],
+      bursts: true,
+      shot,
+      onlink,
+    },
+  });
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelectorAll("[data-testid=burst-seen] img")).toHaveLength(2));
+  const seen = document.querySelector("[data-testid=burst-seen]");
+  // Outside the folded burst, beside its line.
+  expect(seen?.closest("details")).toBeNull();
+  const video = seen?.querySelector<HTMLButtonElement>("[aria-label='Open video demo.mov']");
+  video?.click();
+  expect(onlink).toHaveBeenCalledWith("clips/demo.mov");
+  seen?.querySelector<HTMLButtonElement>("[aria-label='Look at f02.png']")?.click();
+  const peek = peeking.shown;
+  peeking.close();
+  expect(peek?.path).toBe("f02.png");
+  expect(peek?.beside).toBeUndefined();
+  expect((await peek?.read())?.body).toEqual({ kind: "binary", mime: "image/jpeg", base64: "2AA" });
 });
 
 it("shows every screenshot of browser_sizes under its one step", async () => {
