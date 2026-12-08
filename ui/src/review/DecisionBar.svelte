@@ -57,8 +57,8 @@ let {
   sessions?: AgentSessions;
   /** Shows the changes; by default the task sheet's Review tab, or the side's Changes. */
   onshow?: () => void;
-  /** Ask for changes writes somewhere else (a split task's own message box, to the Coordinator). */
-  onask?: () => void;
+  /** Ask for changes writes somewhere else (a split task's own message box, to the Coordinator), with any words put in the box from elsewhere. */
+  onask?: (words: string) => void;
   /** Keep or Discard went through: the place around the bar shows `text` once the bar is gone. */
   ondecided?: (text: string) => void;
   /**
@@ -265,7 +265,11 @@ async function bringIn(): Promise<void> {
 }
 
 async function ask(): Promise<void> {
-  if (onask) return onask();
+  if (onask) {
+    const words = draft;
+    draft = "";
+    return onask(words);
+  }
   asking = true;
   await tick();
   box?.focus();

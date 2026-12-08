@@ -41,6 +41,7 @@ import Notifications from "../notify/Notifications.svelte";
 import Outside from "../outside/Outside.svelte";
 import Palette from "../palette/Palette.svelte";
 import DecisionBar from "../review/DecisionBar.svelte";
+import LookModal from "../review/LookModal.svelte";
 import { openReview } from "../review/open-review.svelte";
 import { splitParts } from "../review/parts";
 import { registerSettingsCommands } from "../settings/commands";
@@ -689,6 +690,7 @@ $effect(() => {
   </div>
   <!-- A file from a conversation while the side is closed, over the window (viewers/peek.svelte.ts). -->
   <QuickLook />
+  <LookModal />
   <!-- The project's one Code: kept while the side is closed; the side's Files tab shows it in place. -->
   {#if workspace.project}
     <div class="code-home" hidden bind:this={codeHost.home}>
