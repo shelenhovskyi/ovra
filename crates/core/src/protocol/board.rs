@@ -72,6 +72,10 @@ pub enum EntryBody {
     },
 }
 
+/// What separates the picked options in the person's answer to a question
+/// that takes several.
+pub const PICKED_SEPARATOR: &str = "; ";
+
 /// A question's answers to pick from (2 to 4, each one short line), the
 /// one the asker recommends and why, what each option leads to, what the
 /// asker does meanwhile and what waits on the answer
@@ -83,6 +87,10 @@ pub struct Choices {
     /// An index into `options`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recommended: Option<usize>,
+    /// The person may pick several of `options`: their answer lists the
+    /// picked ones, separated by [`PICKED_SEPARATOR`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub multiple: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// One line per option, in the same order: what picking it leads to.
@@ -290,6 +298,7 @@ mod tests {
             choices: Box::new(Choices {
                 options: vec!["Keep".into(), "Drop".into()],
                 recommended: Some(1),
+                multiple: true,
                 reason: Some("Nobody uses it".into()),
                 consequences: vec!["Old configs keep working".into(), "Less to test".into()],
                 meanwhile: Some("Writing docs".into()),
@@ -315,6 +324,7 @@ mod tests {
             "Drop"
           ],
           "recommended": 1,
+          "multiple": true,
           "reason": "Nobody uses it",
           "consequences": [
             "Old configs keep working",

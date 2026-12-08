@@ -554,6 +554,10 @@
           "maximum": 3,
           "description": "Index of the option you recommend."
         },
+        "multiple": {
+          "type": "boolean",
+          "description": "With options: the person may pick several; the answer lists them separated by \"; \"."
+        },
         "reason": {
           "type": "string",
           "minLength": 1,

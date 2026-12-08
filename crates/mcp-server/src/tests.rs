@@ -706,7 +706,7 @@ async fn workers_use_the_board_through_the_tools() {
     .await;
     assert!(error && refused.contains("for itself"), "{refused}");
     // A question to the person offers answers to tap, one recommended.
-    let ask = json!({"to": "person", "question": "Keep the flag?", "options": ["Keep", "Drop"], "recommended": 1, "reason": "Nobody uses it"});
+    let ask = json!({"to": "person", "question": "Keep the flag?", "options": ["Keep", "Drop"], "recommended": 1, "reason": "Nobody uses it", "multiple": true});
     let (asked, error) = tool(&core, me.clone(), "ask", ask).await;
     assert!(!error, "{asked}");
     let (read, _) = tool(&core, me.clone(), "read_board", json!({"since": 2})).await;
@@ -716,6 +716,8 @@ async fn workers_use_the_board_through_the_tools() {
         (body["recommended"].clone(), body["reason"].clone()),
         (json!(1), json!("Nobody uses it"))
     );
+    // Options that combine: the person may pick several.
+    assert_eq!(body["multiple"], json!(true));
     // It may say what each option leads to, what goes on meanwhile and that only the person answers.
     let ask = json!({"to": "person", "question": "Dark too?", "options": ["Light only", "Both"],
         "consequences": ["Ready now", "40 min more"], "meanwhile": "Captions", "waits_on": "Upload", "must_answer": true});

@@ -24,7 +24,7 @@ use crate::protocol::agents::{
 use crate::protocol::audit::{AuditEvent, BoardEntryKind, DecidedBy};
 use crate::protocol::board::{
     Author, BoardEntry, BoardEvent, BoardRequest, BoardResponse, Choices, EntryBody, EntryId,
-    Recipient, SettingsChange,
+    PICKED_SEPARATOR, Recipient, SettingsChange,
 };
 use crate::protocol::coordinator::Decides;
 use crate::protocol::orchestration::TaskId;
@@ -1841,6 +1841,7 @@ fn check_choices(choices: &Choices) -> Result<()> {
     let Choices {
         options,
         recommended,
+        multiple,
         reason,
         consequences,
         meanwhile,
@@ -1891,6 +1892,8 @@ fn check_choices(choices: &Choices) -> Result<()> {
     if options.is_empty() {
         return if !consequences.is_empty() {
             Err(bad("consequences need options"))
+        } else if *multiple {
+            Err(bad("multiple needs options"))
         } else if recommended.is_some() || reason.is_some() {
             Err(bad("a recommendation needs options"))
         } else {
@@ -1911,6 +1914,13 @@ fn check_choices(choices: &Choices) -> Result<()> {
         .any(|(i, o)| options[..i].contains(o))
     {
         return Err(bad("the options are all different"));
+    }
+    // The person's answer lists the picked options with this between them.
+    if *multiple && options.iter().any(|o| o.contains(PICKED_SEPARATOR.trim())) {
+        return Err(bad(format!(
+            "an option of a question that takes several has no \"{}\"",
+            PICKED_SEPARATOR.trim()
+        )));
     }
     if reason.is_some() && recommended.is_none() {
         return Err(bad("a reason goes with a recommendation"));
@@ -1950,6 +1960,12 @@ fn with_choices(text: &str, choices: &Choices) -> String {
             let _ = write!(out, ", or \"{fallback}\"");
         }
         out.push('.');
+    }
+    if choices.multiple {
+        let _ = write!(
+            out,
+            "\nThe person may pick several; their answer lists the picked options, separated by \"{PICKED_SEPARATOR}\"."
+        );
     }
     for (i, option) in choices.options.iter().enumerate() {
         let mark = if choices.recommended == Some(i) {
@@ -2691,6 +2707,13 @@ fn asked_item(head: &str, rest: &[&str]) -> Asked {
         .get(..5)
         .is_some_and(|mark| mark.eq_ignore_ascii_case("todo:"));
     let head = if todo { head[5..].trim_start() } else { head };
+    // A decision whose options combine (agents/roles/answers.md): its first line ends "(pick any)".
+    let several = !todo && ends_with_mark(head, PICK_ANY);
+    let head = if several {
+        without_mark(head, PICK_ANY)
+    } else {
+        head
+    };
     let subs: Vec<&str> = rest.iter().filter_map(|l| list_item(l)).collect();
     let recommended = |s: &str| {
         let s = s.trim_end().trim_end_matches('.');
@@ -2698,7 +2721,8 @@ fn asked_item(head: &str, rest: &[&str]) -> Asked {
             && s.is_char_boundary(s.len() - 13)
             && s[s.len() - 13..].eq_ignore_ascii_case("(recommended)")
     };
-    let options = !todo && (2..=4).contains(&subs.len()) && subs.iter().any(|s| recommended(s));
+    let options =
+        !todo && (2..=4).contains(&subs.len()) && (several || subs.iter().any(|s| recommended(s)));
     let kept: Vec<&str> = rest
         .iter()
         .filter(|l| !(options && list_item(l).is_some()))
@@ -2710,6 +2734,7 @@ fn asked_item(head: &str, rest: &[&str]) -> Asked {
         choices.done = Some(TODO_DONE.to_owned());
         choices.fallback = Some(TODO_HAND_BACK.to_owned());
     } else if options {
+        choices.multiple = several;
         choices.recommended = subs.iter().position(|s| recommended(s));
         choices.options = subs
             .iter()
@@ -2722,6 +2747,23 @@ fn asked_item(head: &str, rest: &[&str]) -> Asked {
             .collect();
     }
     Asked { text, choices }
+}
+
+/// The mark that ends the first line of a Needs you decision whose options combine.
+const PICK_ANY: &str = "(pick any)";
+
+/// Whether `line` ends with `mark`, case ignored, before a closing stop.
+fn ends_with_mark(line: &str, mark: &str) -> bool {
+    let s = line.trim_end().trim_end_matches('.');
+    s.len() >= mark.len()
+        && s.is_char_boundary(s.len() - mark.len())
+        && s[s.len() - mark.len()..].eq_ignore_ascii_case(mark)
+}
+
+/// `line` without the `mark` it ends with ([`ends_with_mark`]).
+fn without_mark<'a>(line: &'a str, mark: &str) -> &'a str {
+    let s = line.trim_end().trim_end_matches('.');
+    s[..s.len() - mark.len()].trim_end()
 }
 
 /// A Markdown list item's text without its number or bullet.
@@ -2881,6 +2923,37 @@ mod tests {
         let open = &asked[2];
         assert_eq!(open.text, "Which name?\n- One\n- Two");
         assert_eq!(open.choices, Choices::default());
+    }
+
+    #[test]
+    fn a_decision_marked_pick_any_takes_several_options() {
+        let report = "Measured.\n\n## Needs you\n\
+            - What goes in a change of its own? (pick any)\n  \
+              - A shared packages folder (recommended)\n  \
+              - A shared module cache\n  \
+              - Firebase 13\n";
+        let asked = needs_items(report);
+        let decision = &asked[0];
+        assert_eq!(decision.text, "What goes in a change of its own?");
+        assert!(decision.choices.multiple);
+        assert_eq!(decision.choices.recommended, Some(0));
+        assert_eq!(decision.choices.options.len(), 3);
+        // Several options need no recommendation to be options.
+        let bare = needs_items("## Needs you\n- Which? (pick any)\n  - One\n  - Two\n");
+        assert_eq!(bare[0].choices.options, ["One", "Two"]);
+        assert!(with_choices(&bare[0].text, &bare[0].choices).contains("may pick several"));
+        // An option of such a question cannot hold what separates the picked ones.
+        let joined = Choices {
+            options: vec!["a; b".into(), "c".into()],
+            multiple: true,
+            ..Choices::default()
+        };
+        assert!(check_choices(&joined).is_err());
+        let alone = Choices {
+            multiple: true,
+            ..Choices::default()
+        };
+        assert!(check_choices(&alone).is_err());
     }
 
     #[test]

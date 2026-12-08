@@ -35,6 +35,8 @@ struct Ask {
     #[serde(default)]
     options: Vec<String>,
     recommended: Option<usize>,
+    #[serde(default)]
+    multiple: bool,
     reason: Option<String>,
     #[serde(default)]
     consequences: Vec<String>,
@@ -112,6 +114,7 @@ pub(crate) fn call(
             let choices = Choices {
                 options: a.options,
                 recommended: a.recommended,
+                multiple: a.multiple,
                 reason: a.reason,
                 consequences: a.consequences,
                 meanwhile: a.meanwhile,

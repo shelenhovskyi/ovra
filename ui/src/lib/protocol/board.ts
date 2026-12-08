@@ -9,6 +9,9 @@ import type { AccessLevel, PolicyRule } from "./policy";
 import type { ProjectId } from "./projects";
 import type { ServerDef } from "./servers";
 
+/** What separates the picked options in an answer to a question that takes several (core `PICKED_SEPARATOR`). */
+export const PICKED_SEPARATOR = "; ";
+
 /** `b1`, `b2`, ... in the order entries were written, per task. */
 export type EntryId = string;
 
@@ -25,6 +28,8 @@ export type Recipient = { kind: "person" } | { kind: "coordinator" } | { kind: "
 export type Choices = {
   options?: string[];
   recommended?: number;
+  /** The person may pick several options: the answer lists them, separated by `PICKED_SEPARATOR`. */
+  multiple?: boolean;
   reason?: string;
   /** One line per option, in the same order. */
   consequences?: string[];

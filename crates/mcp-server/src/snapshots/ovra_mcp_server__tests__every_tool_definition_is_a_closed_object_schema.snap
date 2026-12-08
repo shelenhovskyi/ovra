@@ -690,6 +690,10 @@ expression: tools
           "minLength": 1,
           "type": "string"
         },
+        "multiple": {
+          "description": "With options: the person may pick several; the answer lists them separated by \"; \".",
+          "type": "boolean"
+        },
         "must_answer": {
           "description": "Only with to: person. True when the choice changes the goal or cannot be undone: only the person answers it, never a rule that takes the recommendation.",
           "type": "boolean"
