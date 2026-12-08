@@ -102,6 +102,14 @@ pub(crate) fn args(profile_dir: &Path, network: &ProfileNetwork) -> Vec<OsString
         "--disable-background-networking",
         "--disable-component-update",
         "--disable-default-apps",
+        // Chromium's own calls home (Safe Browsing, sign-in, hints,
+        // translate, reporting) only reach the netproxy as refusals in the
+        // person's activity log.
+        "--disable-client-side-phishing-detection",
+        "--disable-domain-reliability",
+        "--disable-component-extensions-with-background-pages",
+        "--no-pings",
+        "--disable-features=OptimizationHints,Translate,MediaRouter,AutofillServerCommunication,CertificateTransparencyComponentUpdater,SafeBrowsing,ChromeSignin",
         "--disable-dev-shm-usage",
         "--password-store=basic",
         "--disable-quic",

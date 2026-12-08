@@ -13,7 +13,7 @@ use std::time::Duration;
 use ovra_core::protocol::levels::Level;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{AgentSpec, Conversed, Partial, Result, Sandbox};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdout};
 
 use crate::{detect, launch};
@@ -43,7 +43,7 @@ pub(crate) fn acts(spec: &AgentSpec) -> bool {
         && spec.mode == ovra_core::protocol::agents::SessionMode::Direct
 }
 
-/// How much of the answer's output Ovra reads.
+/// How much of a `json` answer's output Ovra reads.
 const MAX_OUTPUT: u64 = 1 << 20;
 
 /// The arguments for a side question on conversation `id`. Like a
@@ -224,30 +224,7 @@ async fn stream(
         let (mut child, stdout, stderr) = spawn(executable, sandbox, spec, args, env).await?;
         let mut err = String::new();
         let mut stderr = stderr.take(MAX_OUTPUT);
-        let read = async {
-            let mut lines = BufReader::new(stdout.take(MAX_OUTPUT)).lines();
-            let (mut text, mut result, mut read) = (String::new(), None, 0u64);
-            while let Some(line) = lines
-                .next_line()
-                .await
-                .map_err(|e| failed(format!("could not read claude's answer: {e}")))?
-            {
-                read += line.len() as u64 + 1;
-                match streamed(&line) {
-                    Streamed::Text(more) => {
-                        text.push_str(&more);
-                        partial(&text);
-                    }
-                    Streamed::NewMessage => text.clear(),
-                    Streamed::Result => result = Some(line),
-                    Streamed::Other => {}
-                }
-            }
-            if read >= MAX_OUTPUT {
-                return Err(failed("the agent's answer was too long"));
-            }
-            Ok(result)
-        };
+        let read = read_stream(BufReader::new(stdout), &partial);
         let (result, _) = tokio::join!(read, stderr.read_to_string(&mut err));
         let result = result?;
         let exit = child
@@ -259,6 +236,69 @@ async fn stream(
     tokio::time::timeout(limit, run)
         .await
         .map_err(|_| failed("the agent took too long to answer"))?
+}
+
+/// The longest `stream-json` line Ovra reads whole. A longer one is a
+/// tool's output (a file read, a command's log), never text or the result:
+/// its rest is skipped.
+const MAX_LINE: u64 = 4 << 20;
+
+/// Reads a turn's `stream-json` to its end, telling `partial` the text of
+/// the message being written: the result line. The whole stream has no
+/// cap: a turn that acts may read and run much more than a megabyte, and
+/// only one line is held at a time.
+async fn read_stream<R: AsyncBufRead + Unpin>(
+    mut reader: R,
+    partial: &Partial,
+) -> Result<Option<String>> {
+    let (mut text, mut result, mut line) = (String::new(), None, Vec::new());
+    loop {
+        line.clear();
+        let read = (&mut reader)
+            .take(MAX_LINE)
+            .read_until(b'\n', &mut line)
+            .await
+            .map_err(|e| failed(format!("could not read claude's answer: {e}")))?;
+        if read == 0 {
+            return Ok(result);
+        }
+        if line.last() == Some(&b'\n') {
+            line.pop();
+        } else if read as u64 == MAX_LINE {
+            skip_line(&mut reader)
+                .await
+                .map_err(|e| failed(format!("could not read claude's answer: {e}")))?;
+            continue;
+        }
+        let Ok(line) = std::str::from_utf8(&line) else {
+            continue;
+        };
+        match streamed(line) {
+            Streamed::Text(more) => {
+                text.push_str(&more);
+                partial(&text);
+            }
+            Streamed::NewMessage => text.clear(),
+            Streamed::Result => result = Some(line.to_owned()),
+            Streamed::Other => {}
+        }
+    }
+}
+
+/// Skips the rest of a line too long to read.
+async fn skip_line<R: AsyncBufRead + Unpin>(reader: &mut R) -> std::io::Result<()> {
+    loop {
+        let buf = reader.fill_buf().await?;
+        if buf.is_empty() {
+            return Ok(());
+        }
+        if let Some(end) = buf.iter().position(|&b| b == b'\n') {
+            reader.consume(end + 1);
+            return Ok(());
+        }
+        let len = buf.len();
+        reader.consume(len);
+    }
 }
 
 /// Variables a turn adds to its session's (`crate::claude_ai`).
@@ -589,5 +629,23 @@ mod tests {
             streamed(r#"{"type":"assistant","message":{"content":[]}}"#),
             Streamed::Other
         );
+    }
+
+    #[tokio::test]
+    async fn a_streamed_turn_reads_past_a_megabyte_of_tool_output() {
+        let tool = format!(
+            "{{\"type\":\"user\",\"content\":\"{}\"}}\n",
+            "x".repeat(600 << 10)
+        );
+        let huge = format!("{}\n", "y".repeat((MAX_LINE + 10) as usize));
+        let delta = r#"{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Done."}}}"#;
+        let result = r#"{"type":"result","subtype":"success","is_error":false,"result":"Done."}"#;
+        let stream = format!("{tool}{tool}{huge}{delta}\n{result}\n");
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let into = seen.clone();
+        let partial: Partial = Box::new(move |t: &str| *into.lock().expect("lock") = t.to_owned());
+        let read = read_stream(stream.as_bytes(), &partial).await;
+        assert_eq!(read.ok().flatten().as_deref(), Some(result));
+        assert_eq!(*seen.lock().expect("lock"), "Done.");
     }
 }
