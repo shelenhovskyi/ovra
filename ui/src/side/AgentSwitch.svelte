@@ -2,7 +2,7 @@
 // Which of a split task's agents a side tab shows, in the side's own header (owner picked A, 2026-12-07):
 // the agent's name with a chevron, and beside it how many others work now. Either opens one menu of the
 // task's agents, each with its state in words and how many files it changed; "All agents" comes first where
-// the tab can show them all. It replaced "‹ name ▾ 2 of 8 ›" under the header and the list's "‹ All parts".
+// the tab can show them all. It replaced "‹ name ▾ 2 of 8 ›" under the header; on Agents, "‹ All agents" before it goes back to the list (2026-12-08).
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";

@@ -279,7 +279,15 @@ function allParts(): void {
   }, 0);
 }
 /** The Agents button's one mark: a warm dot when an agent waits for the person, a red one when one failed, else how many work. */
-const mark = $derived(railMark(parts.map((p) => ({ word: partWord(p), needs: needsOf(needs.list, p) }))));
+const markOf = (of: readonly SessionId[]) =>
+  railMark(of.map((p) => ({ word: partWord(p), needs: needsOf(needs.list, p) })));
+const mark = $derived(markOf(parts));
+/** The mark of the agents other than the one open: on "All agents" over its conversation (owner picked A, 2026-12-08). */
+const othersMark = $derived.by(() => {
+  // How many others work the name's "N more working" says already: here only what waits or failed.
+  const mark = talking ? markOf(parts.filter((p) => p !== talking)) : null;
+  return mark?.kind === "working" ? null : mark;
+});
 /** The clock the list's second lines count by: each minute, while the list shows. */
 let clock = $state(Date.now());
 $effect(() => {
@@ -462,6 +470,11 @@ $effect(() => {
  */
 let closedByRail = false;
 function pick(item: RailItem): void {
+  // Agents pressed over one agent's conversation goes back to the list; a press over the list closes the side.
+  if (item.id === "parts" && side.open && current?.id === item.id && talking) {
+    allParts();
+    return;
+  }
   closedByRail = side.open && current?.id === item.id;
   if (closedByRail) set({ open: false, width: "side" });
   else if (item.id === "changes" && !side.open) set({ ...changesSide(), scope: "task" });
@@ -671,12 +684,12 @@ $effect(() => {
     data-testid="side-tab-{each.id}"
     bind:this={tabButtons[each.id]}
     onkeydown={(event) => tabKey(event, index)}
-    title={on ? `${each.label}: hide` : each.label}
+    title={on && !(each.id === "parts" && talking) ? `${each.label}: hide` : each.label}
     onclick={() => pick(each)}
     ><Icon name={each.icon} /><span class="word">{each.label}</span
     >{#if each.id === "parts" && mark}{#if mark.kind === "working"}<span class="count" aria-hidden="true" data-testid="agents-working"
           >{mark.count}</span
-        >{:else}<span class="warm-dot" class:failed={mark.kind === "failed"}></span>{/if}<span class="visually-hidden"
+        >{:else}<span class="warm-dot" class:failed={mark.kind === "failed"} aria-hidden="true"></span>{/if}<span class="visually-hidden"
         >, {railMarkText(mark)}</span
       >{/if}</button
   >
@@ -766,9 +779,21 @@ $effect(() => {
 <!-- Which agent the tab shows, in the header (owner picked A, 2026-12-07): its name and how many others work now. -->
 {#snippet agentSwitch()}
   {#if switchOn === "parts"}
+    {#if talking}<button
+        type="button"
+        class="btn sm quiet all-agents"
+        class:lead={side.width === "side"}
+        data-testid="parts-back"
+        onclick={allParts}
+        ><Icon name="chevron-left" small />All agents{#if othersMark}<span
+            class="warm-dot"
+            class:failed={othersMark.kind === "failed"}
+            aria-hidden="true"></span
+          ><span class="visually-hidden">, {railMarkText(othersMark)}</span>{/if}</button
+      >{/if}
     <AgentSwitch
       label="Agents"
-      lead
+      lead={!talking}
       agents={parts}
       shown={talking}
       all="All agents"
@@ -1106,6 +1131,15 @@ $effect(() => {
     position: absolute;
     top: 4px;
     right: 15px;
+  }
+  /* Back to the list over one agent's conversation, with the others' mark; the open agent's name follows. */
+  .all-agents {
+    flex: none;
+    gap: var(--sp-1);
+    color: var(--text-2);
+  }
+  .all-agents.lead {
+    margin-inline-start: calc(-1 * var(--btn-pad));
   }
   .warm-dot.failed {
     background: var(--danger);

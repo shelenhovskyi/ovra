@@ -482,6 +482,34 @@ it("lists a task's parts on the Parts tab, the one that waits first, and opens o
   expect(pick()?.textContent).toBe("tests");
   expect(target.querySelector("[data-testid=agents-more]")?.textContent).toBe("1 more working");
   expect(workspace.selected).toBe("t1");
+  // "‹ All agents" over its conversation, with the others' mark, goes back to the list.
+  const back = () => target.querySelector<HTMLButtonElement>("[data-testid=parts-back]");
+  // The others' count is the name's "1 more working"; the back button marks only what waits or failed.
+  expect(back()?.textContent).toBe("All agents");
+  expect(target.querySelector("[data-testid=side-tab-parts]")?.getAttribute("title")).toBe("Agents");
+  back()?.click();
+  flushSync();
+  expect([target.querySelector("[data-testid=part-chat]"), back()]).toEqual([null, null]);
+  // Agents on the rail does too; over the list it closes the side.
+  const agentsTab = () => target.querySelector<HTMLButtonElement>("[data-testid=side-tab-parts]");
+  rows()[0]?.click();
+  flushSync();
+  agentsTab()?.click();
+  flushSync();
+  expect([target.querySelector("[data-testid=part-chat]"), workspace.side.open]).toEqual([null, true]);
+  agentsTab()?.click();
+  flushSync();
+  expect(workspace.side.open).toBe(false);
+  workspace.setSide({ open: true, tab: "parts", scope: "task" });
+  flushSync();
+  // Over another agent, the one that asks the person marks All agents.
+  rows()[1]?.click();
+  flushSync();
+  expect(back()?.textContent).toBe("All agents, an agent waits for you");
+  back()?.click();
+  flushSync();
+  rows()[0]?.click();
+  flushSync();
   pick()?.click();
   flushSync();
   target.querySelector<HTMLButtonElement>("[role=menu][aria-label=Agents] [role=menuitemradio]")?.click();
