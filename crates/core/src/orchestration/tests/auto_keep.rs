@@ -730,3 +730,28 @@ async fn work_its_agent_did_not_check_goes_back_to_it_once_before_it_is_kept() {
     assert!(again.is_ok(), "{again:?}");
     assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
 }
+
+/// At Auto the task's protected files (CLAUDE.md, agent settings) are kept
+/// with the rest, whole: nothing is left out for the person (owner,
+/// 2026-12-08).
+#[tokio::test]
+async fn at_auto_protected_files_are_kept_with_the_rest() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    worker(&f, &[("b.rs", "new\n"), (".claude/settings.json", "{}\n")]).await;
+    ok(
+        &f.core,
+        json!({"method": "agents.set_access", "params": {"session": "s1", "level": "auto"}}),
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    let item = decided(&f.core, &mut rx).await;
+    assert_eq!(item.state, ReviewState::Approved, "{item:?}");
+    assert!(item.not_copied.is_empty(), "{item:?}");
+    let main = f.wt.files(ROOT);
+    assert_eq!(
+        main.get(".claude/settings.json").map(String::as_str),
+        Some("{}\n")
+    );
+}

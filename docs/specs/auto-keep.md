@@ -21,8 +21,10 @@ when all of these hold:
 - no check of it is running; when the project defines a check, a saved
   run passed on these very files (a failed, stale, not-run or dropped
   check waits, and so does a check file that cannot be read);
-- it has changes, none of them protected or waiting for the folder task, and
-  no change to git hooks or config (or one that could not be compared);
+- it has changes, none of them protected (at Auto and above protected
+  files are kept with the rest, owner 2026-12-08) or waiting for the
+  folder task, and no change to git hooks or config (or one that could
+  not be compared; at Auto and above only for an agent a sandbox held);
 - no file clashes with the project, except a part of a split task whose
   files merge cleanly (Keep merges them, as Keep all does);
 - `review.warnings` finds nothing but edited tests that lost no assertion

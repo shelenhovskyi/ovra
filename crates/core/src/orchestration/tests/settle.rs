@@ -251,26 +251,53 @@ async fn words_from_the_phone_settle_nothing() {
 
 #[tokio::test]
 async fn what_the_person_must_settle_stays_theirs() {
-    // Kept, a file the project changed too, in the same lines; protected
-    // files, whatever the lead does.
-    let cases = [
-        ("a.rs", "two\n", Settle::Keep),
-        (".claude/settings.json", "{}\n", Settle::Discard),
-    ];
-    let mut lines = Vec::new();
-    for (path, text, how) in cases {
-        let f = fx(say()).await;
-        let copy = ready(&f).await;
-        f.wt.put(&copy, path, text);
-        f.wt.put(ROOT, "a.rs", "mine\n");
-        lead_hears(&f, "settle w", MessageFrom::Person).await;
-        lines.push(refused(settle(&f, "s2", how).await));
-        assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
-    }
-    insta::assert_snapshot!(lines.join("\n"), @r"
-    Forbidden: w: files it changed changed in the project too; the person settles that in Review
-    Forbidden: w: it changes protected files; the person decides on those in Review
-    ");
+    // Kept, a file the project changed too, in the same lines.
+    let f = fx(say()).await;
+    let copy = ready(&f).await;
+    f.wt.put(&copy, "a.rs", "two\n");
+    f.wt.put(ROOT, "a.rs", "mine\n");
+    lead_hears(&f, "settle w", MessageFrom::Person).await;
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Forbidden: w: files it changed changed in the project too; the person settles that in Review");
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+}
+
+/// The person's words are their yes to protected files too (owner,
+/// 2026-12-08): the lead keeps them with the rest, whole.
+#[tokio::test]
+async fn the_persons_words_keep_protected_files_too() {
+    let f = fx(say()).await;
+    let copy = ready(&f).await;
+    f.wt.put(&copy, "CLAUDE.md", "rules\n");
+    lead_hears(&f, "do it for me", MessageFrom::Person).await;
+    let items = settle(&f, "s2", Settle::Keep)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(items[0].state, ReviewState::Approved);
+    assert!(items[0].not_copied.is_empty());
+    let main = f.wt.files(ROOT);
+    assert_eq!(main.get("CLAUDE.md").map(String::as_str), Some("rules\n"));
+}
+
+/// At Auto the lead reviews its parts' work itself: no words of the
+/// person's are needed, protected files and all.
+#[tokio::test]
+async fn at_auto_the_lead_keeps_its_parts_work_without_the_persons_words() {
+    let f = fx(say()).await;
+    let copy = ready(&f).await;
+    f.wt.put(&copy, "AGENTS.md", "rules\n");
+    ok(
+        &f.core,
+        json!({"method": "agents.set_access", "params": {"session": "s1", "level": "auto"}}),
+    )
+    .await;
+    let items = settle(&f, "s2", Settle::Keep)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(items[0].state, ReviewState::Approved);
+    assert_eq!(
+        f.wt.files(ROOT).get("AGENTS.md").map(String::as_str),
+        Some("rules\n")
+    );
 }
 
 #[tokio::test]

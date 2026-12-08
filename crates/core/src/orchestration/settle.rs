@@ -110,6 +110,8 @@ pub(crate) fn person_wrote(core: &Core, session: &SessionId, text: &str, written
 struct Ready {
     id: crate::protocol::review::ReviewId,
     fingerprint: Option<String>,
+    /// It changes protected files, which the Keep then includes.
+    protected: bool,
 }
 
 impl Core {
@@ -131,7 +133,15 @@ impl Core {
                 "name the parts whose work to settle (agent_ids)",
             ));
         }
-        let heard = words(self, &caller.session, settle)?;
+        // At Auto and above the lead reviews its parts' work itself, as
+        // the person asked (2026-12-08): no words of theirs are needed.
+        let alone = crate::agents::decides_at(self, &caller.session)
+            >= Some(crate::protocol::policy::AccessLevel::Auto);
+        let heard = match words(self, &caller.session, settle) {
+            Ok(heard) => Some(heard),
+            Err(_) if alone => None,
+            Err(e) => return Err(e),
+        };
         // Every check first, with nothing changed: a refused call, or one
         // that lost the words to another, leaves each part's copy as it was.
         let mut ready = Vec::new();
@@ -155,7 +165,7 @@ impl Core {
                         && e.requested
                 })
                 .ok_or_else(|| refuse("it has no work waiting for review"))?;
-            if entry.ready_tick >= heard.tick {
+            if !alone && heard.as_ref().is_some_and(|h| entry.ready_tick >= h.tick) {
                 return Err(refuse(
                     "its work was ready only after the person's latest words; ask them about it",
                 ));
@@ -166,13 +176,25 @@ impl Core {
                     worker.name
                 )));
             }
-            let look = settles(self, &entry, settle).await?.map_err(refuse)?;
+            let look = settles(self, &entry, settle, alone)
+                .await?
+                .map_err(refuse)?;
             ready.push((worker.name.clone(), entry.id, look));
         }
         let ids: Vec<_> = ready.iter().map(|(_, id, _)| id.clone()).collect();
-        take_words(self, &caller.session, heard.tick, settle, &ids)?;
+        // The words settle these items once; on its own the lead uses none.
+        let taken = heard.as_ref().filter(|_| !alone).map(|h| h.tick);
+        if let Some(tick) = taken {
+            take_words(self, &caller.session, tick, settle, &ids)?;
+        }
+        let give_back = |core: &Core| {
+            if let Some(tick) = taken {
+                give_back(core, &caller.session, tick, settle, &ids);
+            }
+        };
         let mut kept = Vec::new();
         for (name, id, look) in ready {
+            let protected = look.protected;
             let merged = merged(self, &id, look)
                 .await
                 .and_then(|m| m.map_err(|why| forbidden(format!("{name}: {why}"))));
@@ -181,21 +203,32 @@ impl Core {
                 Err(e) => {
                     // Parts merged before it only took the project's own
                     // changes, which merged cleanly, as Ovra's keep does.
-                    give_back(self, &caller.session, heard.tick, settle, &ids);
+                    give_back(self);
                     return Err(e);
                 }
             };
-            kept.push(Ready { id, fingerprint });
+            kept.push(Ready {
+                id,
+                fingerprint,
+                protected,
+            });
         }
         let mut items = Vec::new();
-        for Ready { id, fingerprint } in kept {
-            let words = Some(heard.text.clone());
+        for Ready {
+            id,
+            fingerprint,
+            protected,
+        } in kept
+        {
+            let words = heard.as_ref().map(|h| h.text.clone());
             let done = match settle {
+                // The person's words, or the level they gave the task, are
+                // their yes to its protected files too (2026-12-08).
                 Settle::Keep => {
                     let choice = review::Keep {
                         commit: None,
                         fingerprint,
-                        include_protected: false,
+                        include_protected: protected,
                         auto: false,
                         words,
                     };
@@ -207,7 +240,7 @@ impl Core {
                 Ok((item, _, _)) => items.push(item),
                 Err(e) if items.is_empty() => {
                     // Nothing was settled: the words still stand.
-                    give_back(self, &caller.session, heard.tick, settle, &ids);
+                    give_back(self);
                     return Err(e);
                 }
                 Err(e) => {
@@ -292,6 +325,8 @@ const CLASH: &str =
 struct Look {
     /// The fingerprint a Keep checks.
     fingerprint: Option<String>,
+    /// It changes protected files.
+    protected: bool,
     /// The project's changes to its files merge cleanly into the part's
     /// copy first.
     merge: bool,
@@ -307,28 +342,29 @@ async fn settles(
     core: &Core,
     entry: &review::Entry,
     settle: Settle,
+    alone: bool,
 ) -> Result<std::result::Result<Look, &'static str>> {
     let (files, fingerprint, tree) = review::listed(core, entry, None).await?;
     if !files.iter().any(|f| f.by != ChangedBy::Outside) {
         return Ok(Err("it has no changes of its own"));
     }
     let mut item = review::item(core, entry).await?;
-    if files
-        .iter()
-        .chain(&item.files)
-        .any(|f| f.protected || f.blocked)
-    {
+    // Blocked files never land; protected ones do on the person's yes.
+    if files.iter().chain(&item.files).any(|f| f.blocked) {
         return Ok(Err(
-            "it changes protected files; the person decides on those in Review",
+            "it changes files Ovra never copies into the project; the person decides in Review",
         ));
     }
-    if !item.git_changes.is_empty() || item.git_unchecked {
+    let protected = files.iter().chain(&item.files).any(|f| f.protected);
+    let git = !item.git_changes.is_empty() || item.git_unchecked;
+    if git && !(alone && review::as_the_person(core, entry)) {
         return Ok(Err(
             "it changes git hooks or config; the person decides on those in Review",
         ));
     }
     let look = Look {
         fingerprint,
+        protected,
         merge: false,
     };
     // Discarding brings nothing into the project: no check, warning or
@@ -348,7 +384,10 @@ async fn settles(
     // The check before Keep, when the project sets one, found nothing in
     // these very files (ADR 0033).
     let passed = passed && super::checker::passed(core, entry, look.fingerprint.as_ref());
-    if !passed || super::warnings::holding(&super::warnings::of(core, entry).await?).is_some() {
+    // On its own the lead read the check and warnings itself.
+    if !alone
+        && (!passed || super::warnings::holding(&super::warnings::of(core, entry).await?).is_some())
+    {
         return Ok(Err(
             "it has warnings or a check that has not passed; the person decides in Review",
         ));

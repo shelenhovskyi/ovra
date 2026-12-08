@@ -476,7 +476,7 @@ async fn list(core: &Core, project: &ProjectId) -> Result<Vec<ReviewItem>> {
 /// kept that agent from them, and the repository's config is the
 /// person's and every task's. A task of nothing but those would wait in
 /// Needs you for no one.
-fn as_the_person(core: &Core, entry: &Entry) -> bool {
+pub(super) fn as_the_person(core: &Core, entry: &Entry) -> bool {
     // Its runs as reported: one a sandbox held (before the person raised
     // its level) keeps what it planted on show.
     let unsandboxed = core

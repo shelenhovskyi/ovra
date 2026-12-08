@@ -49,3 +49,14 @@ unchanged and marked as theirs (`MessageFrom::Person`), as theirs.
 - The lead picks which parts the words name. A wrong pick is undone like
   the person's own (Undo for a keep; a discarded part's diff goes back to
   it with the next comment), and the activity log shows the words it acted on.
+
+## Amendment 2026-12-08 (owner)
+
+- The person's words are their yes to the part's protected files too
+  (CLAUDE.md, AGENTS.md, agent settings): the lead's Keep takes them in
+  whole, at any level. Blocked files still never land; git hooks or
+  config still wait for the person below Auto.
+- At Auto and above the lead reviews its parts' work itself: it keeps or
+  discards without the person's words, past the check and test warnings
+  it read; a clash that does not merge still waits. Ovra's own keep takes
+  protected files in at Auto and above.

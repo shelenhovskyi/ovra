@@ -9,11 +9,14 @@
 //! question to the person on the task's board, several attempts at one
 //! prompt, a task across repositories, an item the person took in hand.
 //! Work its agent says it did not check goes back to it once first.
+//! At Auto and above protected files are kept with the rest (owner,
+//! 2026-12-08).
 
 use super::{State, behind, board, check, review};
 use crate::Core;
 use crate::protocol::agents::{MessageFrom, SessionId, SessionMode};
 use crate::protocol::coordinator::Decides;
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::review::{ChangedBy, Held, ReviewId, ReviewState};
 
 /// What an agent hears when its summary says it did not check its work.
@@ -137,17 +140,26 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
     if !files.iter().any(|f| f.by != ChangedBy::Outside) {
         return Ok(None);
     }
-    if files.iter().any(|f| f.protected || f.blocked) {
+    // At Auto and above the person gave the task their own reach: its
+    // protected files (CLAUDE.md, AGENTS.md, agent settings) are kept with
+    // the rest, as Claude itself would write them (owner, 2026-12-08), and
+    // so are git files an agent no sandbox held changed. Blocked files
+    // never land.
+    let as_person = crate::agents::decides_at(core, &entry.session) >= Some(AccessLevel::Auto);
+    let holds = |f: &crate::protocol::review::FileChange| f.blocked || (f.protected && !as_person);
+    if files.iter().any(holds) {
         return Ok(Some(Held::Protected));
     }
     // The item marks a hooks folder inside the tree as protected too.
     let mut item = review::item(core, entry).await?;
-    if !item.git_changes.is_empty() || item.git_unchecked {
+    let git = !item.git_changes.is_empty() || item.git_unchecked;
+    if git && !review::as_the_person(core, entry) {
         return Ok(Some(Held::Git));
     }
-    if item.files.iter().any(|f| f.protected || f.blocked) {
+    if item.files.iter().any(holds) {
         return Ok(Some(Held::Protected));
     }
+    let include_protected = as_person && files.iter().chain(&item.files).any(|f| f.protected);
     // The check before Keep, when the project sets one, found nothing in
     // these very files (ADR 0033); one that runs or waits looks again
     // when it ends.
@@ -210,7 +222,7 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
     let choice = review::Keep {
         commit: None,
         fingerprint,
-        include_protected: false,
+        include_protected,
         auto: true,
         words: None,
     };
