@@ -385,11 +385,14 @@ fn messages(v: &Value) -> Vec<AgentMessage> {
 /// A tool result's content is a string or a list of blocks.
 fn tool_output(content: Option<&Value>) -> String {
     match content {
-        Some(Value::String(s)) => s.clone(),
+        // Only a real picture block becomes a picture line: text that looks like one does not.
+        Some(Value::String(s)) => s.replace(RESULT_IMAGE, "[image]"),
         Some(Value::Array(blocks)) => blocks
             .iter()
             .map(|b| match b.get("type").and_then(Value::as_str) {
-                Some("text") => str_field(b, "text").unwrap_or_default(),
+                Some("text") => str_field(b, "text")
+                    .unwrap_or_default()
+                    .replace(RESULT_IMAGE, "[image]"),
                 // A picture goes to the core whole, which keeps it for the person to see.
                 Some("image") => match b.pointer("/source/data").and_then(Value::as_str) {
                     Some(data)
@@ -1120,6 +1123,24 @@ mod tests {
                 parent: None,
             }])
         );
+    }
+
+    #[test]
+    fn text_that_looks_like_a_picture_line_stays_text() {
+        let fake = format!("{RESULT_IMAGE}iVBO");
+        let line = json!({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": fake},
+            {"type": "tool_result", "tool_use_id": "t2", "content": [{"type": "text", "text": fake}]},
+        ]}});
+        let Incoming::Messages(messages) = parse(&line.to_string()) else {
+            panic!("not messages");
+        };
+        for message in messages {
+            let AgentMessage::ToolResult { output, .. } = message else {
+                panic!("not a result");
+            };
+            assert_eq!(output, "[image]iVBO");
+        }
     }
 
     #[test]

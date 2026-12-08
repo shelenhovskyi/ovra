@@ -22,6 +22,10 @@ it("lists the pictures the agent looked at and the videos it named, in order, th
     { kind: "video", path: "out/demo.mp4" },
     { kind: "shot", id: 4, name: "Simulator screenshot" },
   ]);
+  // The same picture named by two steps shows once.
+  expect(
+    seenIn([done("Bash", { command: "x" }, '{"shot":7}'), done("Bash", { command: "y" }, '{"shot":7}')]),
+  ).toHaveLength(1);
   const many = Array.from({ length: MAX_SEEN + 2 }, (_, n) =>
     done("Read", { file_path: `/t/${n}.png` }, `{"shot":${n + 1}}`),
   );

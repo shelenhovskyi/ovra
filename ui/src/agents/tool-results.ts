@@ -70,7 +70,8 @@ const KEPT_LINE = /^\{"shot":(\d+)\}$/;
 export function shotIds(tool: string, output: string): number[] {
   if (!SHOTS.has(tool) && tool.startsWith(PREFIX)) return [];
   const own = SHOTS.has(tool);
-  return output.split("\n").flatMap((line) => {
+  // Each once: a command can print the same line twice.
+  const ids = output.split("\n").flatMap((line) => {
     if (!own) {
       const id = KEPT_LINE.exec(line)?.[1];
       return id !== undefined && Number.isSafeInteger(Number(id)) && Number(id) > 0 ? [Number(id)] : [];
@@ -78,4 +79,5 @@ export function shotIds(tool: string, output: string): number[] {
     const id = line.startsWith("{") ? parsed(line)?.shot : undefined;
     return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? [id] : [];
   });
+  return [...new Set(ids)];
 }

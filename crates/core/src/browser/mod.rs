@@ -161,6 +161,17 @@ impl BrowserState {
             .keep_named(session, String::new(), title, png)
     }
 
+    /// Keeps a picture `session`'s agent looked at (agents/pictures.rs);
+    /// its id, or `None` for one too large.
+    pub(crate) fn keep_looked(
+        &self,
+        session: &SessionId,
+        title: String,
+        picture: &[u8],
+    ) -> Option<u64> {
+        self.lock().shots.keep_looked(session, title, picture)
+    }
+
     /// Sets `page`'s screencast to what it needs now: on while the person
     /// watches it or it records.
     fn recast(&self, session: &SessionId, page: &PageId) -> Result<()> {

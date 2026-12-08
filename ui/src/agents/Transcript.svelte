@@ -555,7 +555,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   {#if shot}
     <!-- The core keeps the last few; an older one shows nothing. -->
     {#each kept as id (id)}
-      {#await shot(id) then src}<img class="shot" {src} alt="Screenshot {agent} took" data-testid="step-shot" />{:catch}{/await}
+      {#await shot(id) then src}<img class="shot" {src} alt={step.use?.name.startsWith("mcp__ovra__") ? `Screenshot ${agent} took` : `Picture ${agent} looked at`} data-testid="step-shot" />{:catch}{/await}
     {/each}
   {/if}
 {/snippet}
@@ -594,7 +594,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   {@const runs = stepRuns(entry.steps)}
   {@const hide = current ? Math.max(0, runs.length - 1) : 0}
   {@const before = stepsIn(runs.slice(0, hide))}
-  {@const seen = shot || onlink ? seenIn(entry.steps) : []}
+  {@const seen = seenIn(entry.steps).filter((item) => item.kind === "video" || shot)}
   <li class="steps" class:undone={isUndone(turn)}>
     <details class="group burst" data-testid="burst" open={current}>
       <summary
@@ -621,15 +621,18 @@ const LITERAL: ReadonlySet<string> = new Set([
       <!-- What it looked at stays in sight with the burst folded: the steps show each one under itself when open. -->
       <ul class="seen" aria-label="What {agent} looked at" data-testid="burst-seen">
         {#each seen as item (item.kind === "shot" ? `s${item.id}` : `v${item.path}`)}
-          <li>
-            {#if item.kind === "shot" && shot}
-              {#await shot(item.id) then src}
+          {#if item.kind === "shot" && shot}
+            <!-- One the core no longer keeps (after a restart) leaves no empty place. -->
+            {#await shot(item.id) then src}
+              <li>
                 <button type="button" class="thumb" title={item.name} aria-label="Look at {item.name}" onclick={() => lookAt(item, src)}
                   ><img {src} alt="" /></button
                 >
-              {:catch}{/await}
-            {:else if item.kind === "video"}
-              {@const name = baseName(item.path)}
+              </li>
+            {:catch}{/await}
+          {:else if item.kind === "video"}
+            {@const name = baseName(item.path)}
+            <li>
               {#if onlink && canOpen(item.path)}
                 <button type="button" class="thumb video" title={item.path} aria-label="Open video {name}" onclick={() => onlink(item.path)}
                   ><Icon name="play" small /><span>{name}</span></button
@@ -637,8 +640,8 @@ const LITERAL: ReadonlySet<string> = new Set([
               {:else}
                 <span class="thumb video" title={item.path}><Icon name="play" small /><span>{name}</span></span>
               {/if}
-            {/if}
-          </li>
+            </li>
+          {/if}
         {/each}
       </ul>
     {/if}
@@ -1235,7 +1238,8 @@ const LITERAL: ReadonlySet<string> = new Set([
     padding: 0;
     list-style: none;
   }
-  .burst[open] + .seen {
+  .burst[open] + .seen,
+  .seen:not(:has(li)) {
     display: none;
   }
   .thumb {

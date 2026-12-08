@@ -12,10 +12,10 @@ async fn a_picture_the_agent_read_is_kept_and_named_by_its_shot() {
     ok(&core, start("x")).await;
     until(&mut rx, AgentStatus::Idle).await;
     let host = host(&core);
-    // "iVBO" is the start of a PNG in base64; "%%" is no base64 at all.
+    // A PNG's first bytes; then no base64 at all; then bytes that are no picture.
     host.message(AgentMessage::ToolResult {
         tool_use_id: "t1".into(),
-        output: format!("before\n{RESULT_IMAGE}iVBO\n{RESULT_IMAGE}%%"),
+        output: format!("before\n{RESULT_IMAGE}iVBORw0KGgo=\n{RESULT_IMAGE}%%\n{RESULT_IMAGE}aGk="),
         is_error: false,
         parent: None,
     });
@@ -33,7 +33,10 @@ async fn a_picture_the_agent_read_is_kept_and_named_by_its_shot() {
         .and_then(|l| serde_json::from_str::<serde_json::Value>(l).ok())
         .and_then(|v| v["shot"].as_u64())
         .unwrap_or_else(|| panic!("no shot in {output:?}"));
-    assert_eq!(output, format!("before\n{{\"shot\":{id}}}\n[image]"));
+    assert_eq!(
+        output,
+        format!("before\n{{\"shot\":{id}}}\n[image]\n[image]")
+    );
     let shot = ok(
         &core,
         json!({"method": "browser.shot", "params": {"session": "s1", "id": id}}),
@@ -41,6 +44,16 @@ async fn a_picture_the_agent_read_is_kept_and_named_by_its_shot() {
     .await;
     assert_eq!(
         serde_json::to_value(shot).unwrap_or_default()["data"]["png"],
-        "iVBO"
+        "iVBORw0KGgo="
+    );
+    // Reviews lists the screenshots it took, not what it looked at.
+    let listed = ok(
+        &core,
+        json!({"method": "browser.shots", "params": {"session": "s1"}}),
+    )
+    .await;
+    assert_eq!(
+        serde_json::to_value(listed).unwrap_or_default()["data"],
+        json!([])
     );
 }

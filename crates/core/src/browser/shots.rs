@@ -14,9 +14,12 @@ use crate::protocol::browser::{PageInfo, ShotInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
 
 /// The last this many of a session's screenshots: one `browser_sizes`
-/// takes three of them, and a burst of reads of screenshots (each kept as
-/// one, so the person sees them in the conversation) takes many.
-const PER_SESSION: usize = 16;
+/// takes three of them.
+const PER_SESSION: usize = 4;
+/// The last this many pictures a session's agent looked at (a `Read` of a
+/// PNG, frames of a video), kept apart so they never push out its
+/// screenshots: they show in its conversation, not in Reviews.
+const LOOKED_PER_SESSION: usize = 16;
 /// A larger screenshot (a long full page) is not kept.
 const MAX_SHOT: usize = 8 << 20;
 /// All sessions' screenshots together.
@@ -35,6 +38,8 @@ struct Shot {
     session: SessionId,
     info: ShotInfo,
     png: Vec<u8>,
+    /// A picture the agent looked at, not one it took ([`Shots::keep_looked`]).
+    looked: bool,
 }
 
 impl Shots {
@@ -52,6 +57,28 @@ impl Shots {
         title: String,
         png: &[u8],
     ) -> Option<u64> {
+        self.keep_kind(session, url, title, png, false)
+    }
+
+    /// Keeps a picture the session's agent looked at: served by its id as
+    /// a screenshot is, never listed with them, with a limit of its own.
+    pub(super) fn keep_looked(
+        &mut self,
+        session: &SessionId,
+        title: String,
+        png: &[u8],
+    ) -> Option<u64> {
+        self.keep_kind(session, String::new(), title, png, true)
+    }
+
+    fn keep_kind(
+        &mut self,
+        session: &SessionId,
+        url: String,
+        title: String,
+        png: &[u8],
+        looked: bool,
+    ) -> Option<u64> {
         if png.is_empty() || png.len() > MAX_SHOT {
             return None;
         }
@@ -66,9 +93,16 @@ impl Shots {
             session: session.clone(),
             info,
             png: png.to_vec(),
+            looked,
         });
-        if self.kept.iter().filter(|s| s.session == *session).count() > PER_SESSION {
-            let oldest = self.kept.iter().position(|s| s.session == *session);
+        let alike = |s: &Shot| s.session == *session && s.looked == looked;
+        let limit = if looked {
+            LOOKED_PER_SESSION
+        } else {
+            PER_SESSION
+        };
+        if self.kept.iter().filter(|s| alike(s)).count() > limit {
+            let oldest = self.kept.iter().position(alike);
             self.remove(oldest);
         }
         while self.bytes > MAX_ALL {
@@ -83,11 +117,11 @@ impl Shots {
         }
     }
 
-    /// The session's screenshots, oldest first.
+    /// The session's screenshots, oldest first; not the pictures it looked at.
     pub(super) fn of(&self, session: &SessionId) -> Vec<ShotInfo> {
         self.kept
             .iter()
-            .filter(|s| s.session == *session)
+            .filter(|s| s.session == *session && !s.looked)
             .map(|s| s.info.clone())
             .collect()
     }
@@ -129,17 +163,31 @@ mod tests {
     }
 
     #[test]
+    fn pictures_the_agent_looked_at_neither_list_nor_push_out_its_screenshots() {
+        let mut shots = Shots::default();
+        let s1 = SessionId("s1".into());
+        shots.keep(&s1, page(1), b"png");
+        let looked: Vec<_> = (0..LOOKED_PER_SESSION + 1)
+            .filter_map(|_| shots.keep_looked(&s1, "Looked".into(), b"pic"))
+            .collect();
+        let titles: Vec<_> = shots.of(&s1).into_iter().map(|s| s.title).collect();
+        assert_eq!(titles, ["Page 1"]);
+        // The oldest looked-at picture went; the newest is served by its id.
+        assert!(shots.png(&s1, looked[0]).is_err());
+        assert!(shots.png(&s1, looked[LOOKED_PER_SESSION]).is_ok());
+    }
+
+    #[test]
     fn a_session_keeps_its_last_few_and_a_big_one_is_skipped() {
         let mut shots = Shots::default();
         let (s1, s2) = (SessionId("s1".into()), SessionId("s2".into()));
-        for n in 0..PER_SESSION + 2 {
-            shots.keep(&s1, page(n as u32), b"png");
+        for n in 0..6 {
+            shots.keep(&s1, page(n), b"png");
         }
         shots.keep(&s2, page(9), b"other");
         shots.keep(&s1, page(7), &vec![0; MAX_SHOT + 1]);
         let titles: Vec<_> = shots.of(&s1).into_iter().map(|s| s.title).collect();
-        let last: Vec<_> = (2..PER_SESSION + 2).map(|n| format!("Page {n}")).collect();
-        assert_eq!(titles, last);
+        assert_eq!(titles, ["Page 2", "Page 3", "Page 4", "Page 5"]);
         let theirs = shots.of(&s2);
         assert_eq!(theirs.len(), 1);
         assert_eq!(

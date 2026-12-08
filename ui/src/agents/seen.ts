@@ -34,10 +34,14 @@ export function seenIn(steps: Step[]): Seen[] {
   const known = new Set<string>();
   for (const step of steps) {
     if (!step.use || !step.result || step.result.is_error) continue;
-    for (const id of shotIds(step.use.name, step.result.output)) out.push({ kind: "shot", id, name: shotName(step) });
+    for (const id of shotIds(step.use.name, step.result.output)) {
+      if (known.has(`shot ${id}`)) continue;
+      known.add(`shot ${id}`);
+      out.push({ kind: "shot", id, name: shotName(step) });
+    }
     for (const path of videos(step)) {
-      if (known.has(path)) continue;
-      known.add(path);
+      if (known.has(`video ${path}`)) continue;
+      known.add(`video ${path}`);
       out.push({ kind: "video", path });
     }
   }

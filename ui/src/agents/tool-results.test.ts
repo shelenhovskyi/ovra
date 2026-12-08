@@ -47,5 +47,7 @@ describe("shotIds", () => {
     expect(shotIds("Read", '{"shot":12}')).toEqual([12]);
     expect(shotIds("mcp__other__look", 'text\n{"shot":4}\n[image]')).toEqual([4]);
     expect(shotIds("Bash", '{"shot":3,"x":1}\n {"shot":5}\n{"shot":0}')).toEqual([]);
+    // Each once, however often a command printed it.
+    expect(shotIds("Bash", '{"shot":3}\n{"shot":3}')).toEqual([3]);
   });
 });
