@@ -12,10 +12,10 @@ import { type FollowEnd, followEnd } from "../kit/follow-end";
 import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
 import { aheadText } from "../kit/time";
-import type { AgentMessage, AgentStatus, MessageFrom, Reaction, Stuck, ToolCall } from "../lib/protocol";
+import type { AgentMessage, AgentStatus, FilePart, MessageFrom, Reaction, Stuck, ToolCall } from "../lib/protocol";
 import { askLines } from "../needs/ask";
 import Icon from "../shell/Icon.svelte";
-import { peeking } from "../viewers/peek.svelte";
+import { type Peek, peeking } from "../viewers/peek.svelte";
 import AgentText from "./AgentText.svelte";
 import { briefOf } from "./brief";
 import { turnsOf } from "./checkpoints";
@@ -32,7 +32,7 @@ import ReplyPoint from "./ReplyPoint.svelte";
 import SentAt from "./SentAt.svelte";
 import SentText from "./SentText.svelte";
 import { cardAnswersOnly } from "./sections";
-import { type Seen, seenIn, shotName } from "./seen";
+import { allSeen, type Seen, seenIn, seenKey, shotName } from "./seen";
 import { SpokenQueue } from "./spoken-queue.svelte";
 import { isBusy } from "./status";
 import {
@@ -83,6 +83,8 @@ import { ideResult, shotIds, spawnedAgent } from "./tool-results";
  * `bursts`: every run of steps between two messages folds into one line (the task sheet).
  * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
  * `shot`: a screenshot the agent took, by its id, as a `data:` URL; given, each one shows under its step.
+ * `video`: how a video the agent made is read to play it, by its path as the step names it; none where it
+ *   cannot be read. Pictures and videos open over the conversation and page with ← and → through all of them.
  * `agentLine`: an agent this session started (`spawn_agent`), by its session id, drawn hung under the steps that
  *   started it, as the Coordinator hangs its tasks under its lines (owner, 2026-12-08); left out, none shows.
  * `onreply`: the person replies to a passage of what the agent said (quote.ts): Reply on each
@@ -114,6 +116,7 @@ let {
   bursts = false,
   live = true,
   shot,
+  video,
   onreply,
   asks = [],
   asked = () => null,
@@ -150,6 +153,7 @@ let {
   bursts?: boolean;
   live?: boolean;
   shot?: (id: number) => Promise<string>;
+  video?: (path: string) => ((offset: number) => Promise<FilePart>) | null;
   onreply?: (quote: string, fuller: string | null) => void;
   /** What the agent asked on Ovra's own cards, which its answers' Needs you does not repeat. */
   asks?: readonly string[];
@@ -230,20 +234,41 @@ function keepLineInView(event: Event): void {
   if (above < 0) box.scrollTop += above;
 }
 
-/** A picture the agent looked at, over the conversation (Quick Look): nothing to open beside, it is no project file. */
-function lookAt(seen: Seen & { kind: "shot" }, src: string): void {
-  const comma = src.indexOf(",");
-  const base64 = src.slice(comma + 1);
-  peeking.show({
-    path: seen.name,
+/** Whether a video the agent named can play over the conversation. */
+const plays = (path: string) => video !== undefined && canOpen(path) && video(path) !== null;
+
+/** A picture or video the agent looked at, as the look shows it: nothing to open beside, it is no project file. */
+function peekOf(item: Seen): Peek {
+  if (item.kind === "video") {
+    const parts = video?.(item.path) ?? null;
+    return {
+      path: item.path,
+      line: null,
+      read: () => Promise.reject(new Error("a video plays from its parts")),
+      ...(parts ? { video: parts } : {}),
+    };
+  }
+  return {
+    path: item.name,
     line: null,
-    read: async () => ({
-      path: seen.name,
-      size: Math.floor((base64.length * 3) / 4),
-      mtime_ms: 0,
-      body: { kind: "binary", mime: src.slice(5, src.indexOf(";")) || "image/png", base64 },
-    }),
-  });
+    read: async () => {
+      const src = await (shot?.(item.id) ?? Promise.reject(new Error("no pictures here")));
+      const base64 = src.slice(src.indexOf(",") + 1);
+      return {
+        path: item.name,
+        size: Math.floor((base64.length * 3) / 4),
+        mtime_ms: 0,
+        body: { kind: "binary", mime: src.slice(5, src.indexOf(";")) || "image/png", base64 },
+      };
+    },
+  };
+}
+
+/** Opens what the agent looked at over the conversation (Quick Look), at `item`, with ← and → to the rest. */
+function lookAt(item: Seen): void {
+  const at = media.findIndex((m) => seenKey(m) === seenKey(item));
+  if (at < 0) peeking.show(peekOf(item));
+  else peeking.showAll(media.map(peekOf), at);
 }
 
 /** The entries last shown: their rows need no update when a message comes. */
@@ -264,6 +289,13 @@ const shown = $derived.by(() => {
   previous = keepSame(previous, next);
   return bursts ? joinBursts(previous) : previous;
 });
+
+/** Every picture and video the agent looked at in this conversation, in order, each once: what ← and → page through. */
+const media = $derived(
+  allSeen(shown.flatMap((e) => (e.kind === "burst" || e.kind === "steps" ? e.steps : []))).filter((item) =>
+    item.kind === "shot" ? shot !== undefined : plays(item.path),
+  ),
+);
 
 /**
  * A long conversation opens with its last entries drawn; older ones come as
@@ -675,7 +707,7 @@ const PICK_CHARS = 60;
     {#each kept as id (id)}
       {@const name = shotName(step)}
       <!-- A thumbnail among steps, a bounded picture alone; the whole picture opens over the conversation. -->
-      {#await shot(id) then src}<button type="button" class="shot" title={name} onclick={() => lookAt({ kind: "shot", id, name }, src)}
+      {#await shot(id) then src}<button type="button" class="shot" title={name} onclick={() => lookAt({ kind: "shot", id, name })}
           ><img
             {src}
             alt={step.use?.name.startsWith("mcp__ovra__") ? `Screenshot ${agent} took` : `Picture ${agent} looked at`}
@@ -759,7 +791,7 @@ const PICK_CHARS = 60;
             <!-- One the core no longer keeps (after a restart) leaves no empty place. -->
             {#await shot(item.id) then src}
               <li>
-                <button type="button" class="thumb" title={item.name} aria-label="Look at {item.name}" onclick={() => lookAt(item, src)}
+                <button type="button" class="thumb" title={item.name} aria-label="Look at {item.name}" onclick={() => lookAt(item)}
                   ><img {src} alt="" /></button
                 >
               </li>
@@ -767,12 +799,12 @@ const PICK_CHARS = 60;
           {:else if item.kind === "video"}
             {@const name = baseName(item.path)}
             <li>
-              {#if onlink && canOpen(item.path)}
-                <button type="button" class="thumb video" title={item.path} aria-label="Open video {name}" onclick={() => onlink(item.path)}
-                  ><Icon name="play" small /><span>{name}</span></button
+              {#if plays(item.path)}
+                <button type="button" class="thumb video" title={item.path} aria-label="Play video {name}" onclick={() => lookAt(item)}
+                  ><Icon name="play" /><span class="caption">{name}</span></button
                 >
               {:else}
-                <span class="thumb video" title={item.path}><Icon name="play" small /><span>{name}</span></span>
+                <span class="thumb video" title={item.path}><Icon name="play" /><span class="caption">{name}</span></span>
               {/if}
             </li>
           {/if}
@@ -1383,9 +1415,12 @@ const PICK_CHARS = 60;
     max-width: min(100%, 30rem);
     max-height: 20rem;
   }
+  /* Under its step, a picture is a tile as on the burst's line. */
   .cards .shot img {
-    max-width: 16rem;
-    max-height: 7.5rem;
+    width: 6.5rem;
+    height: 4.5rem;
+    object-fit: cover;
+    object-position: top;
   }
   .step > summary .label {
     overflow: hidden;
@@ -1467,12 +1502,13 @@ const PICK_CHARS = 60;
   .burst[open] > summary .turn {
     transform: rotate(90deg);
   }
-  /* Thumbnails keep each picture's shape within a box of thumb-h by twice that. */
+  /* One even grid of tiles (owner, 2026-12-08: no stray wide or tiny ones): each picture
+     fills its tile from the top, a video is its play mark and its name. */
   .seen {
-    --thumb-h: 4rem;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
+    --thumb-h: 4.5rem;
+    --thumb-w: 6.5rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, var(--thumb-w));
     gap: var(--sp-2);
     margin: var(--sp-1) 0 var(--sp-2) var(--sp-5);
     padding: 0;
@@ -1484,8 +1520,13 @@ const PICK_CHARS = 60;
   }
   .thumb {
     display: flex;
+    flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: var(--sp-1);
+    box-sizing: border-box;
+    width: var(--thumb-w);
+    height: var(--thumb-h);
     padding: 0;
     color: var(--text-2);
     font: inherit;
@@ -1498,17 +1539,16 @@ const PICK_CHARS = 60;
   }
   .thumb img {
     display: block;
-    width: auto;
-    height: auto;
-    max-width: calc(var(--thumb-h) * 2);
-    max-height: var(--thumb-h);
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
   }
   .thumb.video {
-    height: var(--thumb-h);
     padding: 0 var(--sp-2);
-    max-width: 14rem;
   }
-  .thumb.video span {
+  .thumb .caption {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

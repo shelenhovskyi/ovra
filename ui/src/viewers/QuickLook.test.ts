@@ -118,3 +118,38 @@ it("follows a link in a Markdown file outside the project from that file's folde
   unmount(app);
   target.remove();
 });
+
+it("pages with ← and → and its arrows, says where it is, and plays a video read in parts", async () => {
+  const transport = { call: () => new Promise(() => {}), onEvent: () => () => {} } as unknown as Transport;
+  const target = document.body.appendChild(document.createElement("div"));
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), quick: true } });
+  const body = { kind: "binary", mime: "image/png", base64: "iVBORw0KGgo=" } as const;
+  const picture = (path: string) => ({ path, line: null, read: async () => ({ path, size: 8, mtime_ms: 0, body }) });
+  const offsets: number[] = [];
+  const video = async (offset: number) => {
+    offsets.push(offset);
+    return { size: 4, mime: "video/mp4", base64: offset < 4 ? "AAA=" : "" };
+  };
+  const clip = { path: "out/n1.mp4", line: null, read: () => Promise.reject(new Error("unused")), video };
+  peeking.showAll([picture("a.png"), clip, picture("b.png")], 0);
+  flushSync();
+  const look = target.querySelector<HTMLDialogElement>("[data-testid=quick-look]");
+  const count = () => look?.querySelector("[data-testid=quick-look-count]")?.textContent;
+  expect(count()).toBe("1 of 3");
+  expect(look?.querySelector<HTMLButtonElement>("[aria-label=Previous]")?.disabled).toBe(true);
+  look?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowRight", bubbles: true }));
+  flushSync();
+  expect(count()).toBe("2 of 3");
+  await vi.waitFor(() => expect(look?.querySelector("video")?.getAttribute("src")).toMatch(/^blob:/), { timeout: 300 });
+  // Two parts: 2 bytes, then the last 2.
+  expect(offsets).toEqual([0, 2]);
+  look?.querySelector<HTMLButtonElement>("[aria-label=Next]")?.click();
+  flushSync();
+  expect([count(), peeking.shown?.path]).toEqual(["3 of 3", "b.png"]);
+  look?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowLeft", bubbles: true }));
+  flushSync();
+  expect(peeking.shown?.path).toBe("out/n1.mp4");
+  peeking.close();
+  unmount(app);
+  target.remove();
+});

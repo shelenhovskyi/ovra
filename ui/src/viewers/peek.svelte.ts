@@ -4,8 +4,10 @@
 // open; Space or Esc closes it, "Open beside" opens it in the side as a link
 // does while the side is open. With the side open, links open beside as
 // before.
+// Pictures and videos an agent looked at page with ← and → (owner,
+// 2026-12-08): the look holds the whole conversation's list, in order.
 
-import type { FileContent } from "../lib/protocol";
+import type { FileContent, FilePart } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Workspace } from "../shell/workspace.svelte";
 
@@ -17,6 +19,8 @@ export type Peek = {
   line: number | null;
   /** Reads the file as it is now: the project's own, or the task's copy's. */
   read: () => Promise<FileContent>;
+  /** A video, played in the look: its parts, read in turn from byte `offset` on (`fs.read_part`); `read` goes unused. */
+  video?: (offset: number) => Promise<FilePart>;
   /** Opens the file in the side, as the link does while the side is open; none for a picture with no file to open (what an agent looked at). */
   beside?: () => void;
   /** A file outside the project (`path` is absolute): opens in its own app, or shows in the file manager. */
@@ -24,20 +28,40 @@ export type Peek = {
 };
 
 class Peeking {
-  shown = $state.raw<Peek | null>(null);
+  /** What the look pages through: one file, or what an agent looked at, in order. */
+  list = $state.raw<Peek[]>([]);
+  /** The one shown, in `list`. */
+  at = $state(0);
 
+  get shown(): Peek | null {
+    return this.list[this.at] ?? null;
+  }
+
+  /** Shows `peek`; with `list`, ← and → page through it from `at`. */
   show(peek: Peek): void {
-    this.shown = peek;
+    this.list = [peek];
+    this.at = 0;
+  }
+
+  showAll(list: Peek[], at: number): void {
+    this.list = list;
+    this.at = Math.max(0, Math.min(at, list.length - 1));
+  }
+
+  /** The one before (-1) or after (1), stopping at either end. */
+  move(by: -1 | 1): void {
+    this.at = Math.max(0, Math.min(this.at + by, this.list.length - 1));
   }
 
   close(): void {
-    this.shown = null;
+    this.list = [];
+    this.at = 0;
   }
 
   /** Opens the shown file in the side and closes the look. */
   openBeside(): void {
     const peek = this.shown;
-    this.shown = null;
+    this.close();
     peek?.beside?.();
   }
 }

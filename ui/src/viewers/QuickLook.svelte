@@ -2,6 +2,8 @@
 // A file over the conversation (viewers/peek.svelte.ts): read-only, raised
 // above the window like Quick Look. Space or Esc closes it, a click beside it
 // too; "Open beside" moves it into the side. Focus goes back where it was.
+// With several (what an agent looked at), ← and → or the arrows in its header
+// page through them, "2 of 9" says where; a video plays in it.
 import { tick } from "svelte";
 import { showCode } from "../code/show";
 import { highlightLines, type Segment } from "../editor/highlight/static";
@@ -19,6 +21,7 @@ import MarkdownView from "./MarkdownView.svelte";
 import PatchView from "./PatchView.svelte";
 import { type Peek, peeking, peekOutside } from "./peek.svelte";
 import TextLine from "./TextLine.svelte";
+import VideoView from "./VideoView.svelte";
 
 const { transport, workspace } = useOvra();
 
@@ -38,7 +41,7 @@ $effect(() => {
   const now = peek;
   loaded = null;
   notice = "";
-  if (!now) return;
+  if (!now || now.video) return;
   let live = true;
   now
     .read()
@@ -91,7 +94,7 @@ $effect(() => {
 
 // Once the file is drawn, the keyboard scrolls it: focus on its text, on the linked line if there is one.
 $effect(() => {
-  if (!loaded || !peek) return;
+  if (!peek || (!loaded && !peek.video)) return;
   const line = peek.line;
   void tick().then(() => {
     if (lines) {
@@ -108,11 +111,22 @@ function onclose(): void {
   if (back?.isConnected) back.focus();
 }
 
-/** Space closes, as in Quick Look, unless a control has the focus and takes Space itself. */
+/**
+ * Space closes, as in Quick Look, unless a control has the focus and takes
+ * Space itself; ← and → go to the one before or after, as in Quick Look.
+ */
 function onkeydown(event: KeyboardEvent): void {
-  if (event.code !== "Space" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
   const at = event.target as HTMLElement | null;
-  if (at?.closest("button, a[href], input, textarea, select, summary, [contenteditable]")) return;
+  if ((event.code === "ArrowLeft" || event.code === "ArrowRight") && peeking.list.length > 1) {
+    // A video's own controls seek with the arrows; a text field moves its caret.
+    if (at?.closest("input, textarea, select, video, [contenteditable]")) return;
+    event.preventDefault();
+    peeking.move(event.code === "ArrowLeft" ? -1 : 1);
+    return;
+  }
+  if (event.code !== "Space") return;
+  if (at?.closest("button, a[href], input, textarea, select, summary, video, [contenteditable]")) return;
   event.preventDefault();
   dialog?.close();
 }
@@ -164,6 +178,25 @@ function openLinked(path: string): void {
   {#if peek}
     <header>
       <h2 id="quick-look-title"><span class="name">{name}</span>{#if folder}<span class="folder">{folder}</span>{/if}</h2>
+      {#if peeking.list.length > 1}
+        <span class="count" data-testid="quick-look-count">{peeking.at + 1} of {peeking.list.length}</span>
+        <button
+          type="button"
+          class="btn icon quiet sm"
+          aria-label="Previous"
+          title="Previous (←)"
+          disabled={peeking.at === 0}
+          onclick={() => peeking.move(-1)}><Icon name="chevron-left" small /></button
+        >
+        <button
+          type="button"
+          class="btn icon quiet sm"
+          aria-label="Next"
+          title="Next (→)"
+          disabled={peeking.at >= peeking.list.length - 1}
+          onclick={() => peeking.move(1)}><Icon name="chevron-right" small /></button
+        >
+      {/if}
       {#if !missing && peek.beside}<button type="button" class="btn sm" onclick={() => peeking.openBeside()}>Open beside</button>{/if}
       {#if peek.outside && loaded && "view" in loaded}
         {@const outside = peek.outside}
@@ -177,7 +210,9 @@ function openLinked(path: string): void {
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="content" bind:this={content} tabindex="0" role="document" aria-label="{name}, read-only">
-      {#if !loaded}
+      {#if peek.video}
+        <VideoView path={peek.path} read={peek.video} />
+      {:else if !loaded}
         <p class="note">Loading {peek.path}…</p>
       {:else if "error" in loaded}
         <p class="note" class:error={!missing} data-testid="quick-look-error">{loaded.error}</p>
@@ -264,6 +299,12 @@ function openLinked(path: string): void {
     text-overflow: ellipsis;
     font-weight: 400;
     color: var(--text-2);
+  }
+  .count {
+    color: var(--text-2);
+    font-size: var(--fs-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .notice {
     margin: 0;

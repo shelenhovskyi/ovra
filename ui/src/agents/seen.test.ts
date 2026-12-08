@@ -33,3 +33,20 @@ it("lists the pictures the agent looked at and the videos it named, in order, th
     Array.from({ length: MAX_SEEN }, (_, n) => n + 3),
   );
 });
+
+it("names a video by the file the command wrote, never by its shell text, and drops one it never printed", () => {
+  const seen = seenIn([
+    done(
+      "Bash",
+      { command: 'for n in 1 2; do ffmpeg -i f.png "out/n${n}.mp4"; done; ls out' },
+      "out/n1.mp4\nout/n2.mp4\nxn9.mp4",
+    ),
+    done("Bash", { command: "ffmpeg -i f.png $v.mp4" }, "done"),
+    done("Bash", { command: "ffmpeg -i f.png /tmp/r/n${n}-${r}.mp4" }, "wrote n3-1.mp4"),
+  ]);
+  expect(seen).toEqual([
+    { kind: "video", path: "out/n1.mp4" },
+    { kind: "video", path: "out/n2.mp4" },
+    { kind: "video", path: "/tmp/r/n3-1.mp4" },
+  ]);
+});

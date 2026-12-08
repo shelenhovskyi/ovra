@@ -771,7 +771,8 @@ it("brings a burst's line back into view when it is folded from far down its ste
 
 it("keeps what the agent looked at in sight on a folded burst's line, and opens a picture over the conversation", async () => {
   const shot = vi.fn((id: number) => Promise.resolve(`data:image/jpeg;base64,${id}AA`));
-  const onlink = vi.fn();
+  const parts = vi.fn(async () => ({ size: 0, mime: "video/quicktime", base64: "" }));
+  const video = vi.fn((path: string) => (path === "clips/demo.mov" ? parts : null));
   const read = (id: string, file_path: string, n: number): AgentMessage[] => [
     { kind: "tool_use", id, name: "Read", input: { file_path }, call: claudeCall("Read", { file_path }) },
     { kind: "tool_result", tool_use_id: id, output: `{"shot":${n}}`, is_error: false },
@@ -789,7 +790,7 @@ it("keeps what the agent looked at in sight on a folded burst's line, and opens 
       ],
       bursts: true,
       shot,
-      onlink,
+      video,
     },
   });
   flushSync();
@@ -797,11 +798,13 @@ it("keeps what the agent looked at in sight on a folded burst's line, and opens 
   const seen = document.querySelector("[data-testid=burst-seen]");
   // Outside the folded burst, beside its line.
   expect(seen?.closest("details")).toBeNull();
-  const video = seen?.querySelector<HTMLButtonElement>("[aria-label='Open video demo.mov']");
-  video?.click();
-  expect(onlink).toHaveBeenCalledWith("clips/demo.mov");
+  // A video plays over the conversation too, read in parts; ← and → page through all of them in order.
+  seen?.querySelector<HTMLButtonElement>("[aria-label='Play video demo.mov']")?.click();
+  expect([peeking.list.map((p) => p.path), peeking.at]).toEqual([["clips/demo.mov", "f01.png", "f02.png"], 0]);
+  expect(peeking.shown?.video).toBe(parts);
   seen?.querySelector<HTMLButtonElement>("[aria-label='Look at f02.png']")?.click();
   const peek = peeking.shown;
+  expect(peeking.at).toBe(2);
   peeking.close();
   expect(peek?.path).toBe("f02.png");
   expect(peek?.beside).toBeUndefined();

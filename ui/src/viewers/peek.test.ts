@@ -21,3 +21,19 @@ it("looks at a file over the conversation only while the side is closed, and Ope
   expect(peeking.shown).toBeNull();
   expect(beside).toEqual(["b.ts"]);
 });
+
+it("pages through a list with ← and →, stopping at either end", () => {
+  const read = () => Promise.reject(new Error("unused"));
+  const list = ["a.png", "b.png", "c.mp4"].map((path) => ({ path, line: null, read }));
+  peeking.showAll(list, 1);
+  expect(peeking.shown?.path).toBe("b.png");
+  peeking.move(1);
+  peeking.move(1);
+  expect(peeking.shown?.path).toBe("c.mp4");
+  peeking.move(-1);
+  peeking.move(-1);
+  peeking.move(-1);
+  expect([peeking.shown?.path, peeking.at]).toEqual(["a.png", 0]);
+  peeking.close();
+  expect(peeking.shown).toBeNull();
+});

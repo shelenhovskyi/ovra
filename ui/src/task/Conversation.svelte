@@ -18,6 +18,7 @@ import { isBusy } from "../agents/status";
 import { thinkingFirst } from "../agents/steps";
 import Transcript from "../agents/Transcript.svelte";
 import { unreadReplies } from "../agents/unread.svelte";
+import { videoParts } from "../agents/video-parts";
 import TaskLine from "../coordinator/TaskLine.svelte";
 import { isApple } from "../keys/shortcut";
 import Pulse from "../kit/Pulse.svelte";
@@ -201,6 +202,7 @@ const ready = $derived(
     live={false}
     {newFrom}
     {shot}
+    video={(path) => videoParts(transport, workspace.project, root, path)}
     onreply={(quote, fuller) => void task.replyTo(quote, fuller)}
     asks={task.asks}
     asked={(id) => task.askedWords(id)}

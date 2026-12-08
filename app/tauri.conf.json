@@ -24,7 +24,7 @@
     ],
     "macOSPrivateApi": true,
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; frame-src http://localhost:*; base-uri 'none'; frame-ancestors 'none'",
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset:; media-src blob:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; frame-src http://localhost:*; base-uri 'none'; frame-ancestors 'none'",
       "freezePrototype": true
     }
   },
