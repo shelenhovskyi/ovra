@@ -14,6 +14,7 @@ import { focusLost } from "../kit/focus-lost";
 import type { SessionInfo } from "../lib/protocol";
 import { openReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
+import BackgroundLine from "../task/BackgroundLine.svelte";
 import Conversation from "../task/Conversation.svelte";
 import Footer from "../task/Footer.svelte";
 import LiveLine from "../task/LiveLine.svelte";
@@ -77,6 +78,8 @@ $effect(() => {
       onstuckstop={() => void task.interrupt(session.id)}
       onhint={() => void footerBox?.focus()}
     />
+    <!-- What it left running, as under a task: a ring that turns with nobody on a turn says what it waits for. -->
+    <BackgroundLine {session} />
     <Footer bind:this={footerBox} {task} footer={waits} {session} {agent} {review} />
   </div>
 </div>

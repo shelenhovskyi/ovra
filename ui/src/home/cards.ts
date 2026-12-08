@@ -13,12 +13,14 @@ import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import { itemSummary } from "../inbox/describe";
 import {
+  backgroundSince,
   inBackground,
   type Needs,
   taskInBackground,
   taskStatus,
   WORD,
   type Word,
+  waitingFor,
   word,
   wordStatus,
 } from "../kit/status";
@@ -233,6 +235,10 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
   } else if (shown === "tries-again" && planWait !== null) {
     line = "The service was busy, so its last turn stopped. It tries again by itself.";
     since = planWait;
+  } else if (shown === "background" && waitingFor(all) !== null) {
+    // Nobody is on a turn: the line says what the ring waits for, not a step that ended.
+    line = `Waiting for ${waitingFor(all)}`;
+    since = backgroundSince(head) ?? head.status_since_ms ?? null;
   } else if (column === "working") {
     // The core's activity, said as the live line says it; nothing reported yet is the busy line.
     const now =

@@ -36,8 +36,8 @@ import { registerCommand } from "../keys/commands";
 import { focusWhenDrawn } from "../kit/drawn";
 import { appear, type Box, reveal } from "../kit/motion";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
-import { inBackground, WORD, WORD_GLYPH, type Word, word, wordStatus } from "../kit/status";
-import type { SessionId } from "../lib/protocol";
+import { inBackground, WORD, WORD_GLYPH, type Word, waitingFor, word, wordStatus } from "../kit/status";
+import type { SessionId, SessionInfo } from "../lib/protocol";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { handleOpenInPreview } from "../menu/file-items";
@@ -384,7 +384,15 @@ function partName(id: SessionId): string {
 function partHover(id: SessionId): string {
   const role = sessions.roles.get(id);
   const idNote = role?.kind === "worker" && sessions.partTitle(id) !== role.name ? ` (${role.name})` : "";
-  return `${sessions.name(id)}${idNote}`;
+  const info = sessions.byId.get(id);
+  const waits = info ? backgroundWords(info) : null;
+  return `${sessions.name(id)}${idNote}${waits ? ` · ${waits}` : ""}`;
+}
+
+/** What an agent's turning ring waits for while nobody is on a turn: `Waiting for "Build the app"`. */
+function backgroundWords(info: SessionInfo): string | null {
+  const what = inBackground(info) ? waitingFor([info]) : null;
+  return what ? `Waiting for ${what}` : null;
 }
 
 function set(patch: Partial<Side>): void {

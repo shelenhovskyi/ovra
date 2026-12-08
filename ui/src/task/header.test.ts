@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
 import { review } from "../inbox/fake-review";
+import { waitingFor } from "../kit/status";
 import type { AgentStatus } from "../lib/protocol";
 import type { PermissionRequest } from "../lib/protocol/permissions";
-import { answerSource, type HeaderInput, headerState, waitingFor } from "./header";
+import { answerSource, type HeaderInput, headerState } from "./header";
 
 const MIN = 60_000;
 const NOW = 100 * MIN;
@@ -91,7 +92,7 @@ it("names what a working task waits for once its lead's turn ended, and nothing 
     "Update Firebase 13",
   );
   expect(waitingFor([lead, part("A", { state: "working" }), part("B", { state: "starting" })])).toBe("A and 1 more");
-  expect(waitingFor([{ ...lead, background: [job("b1", "command")] }])).toBe("Job b1");
+  expect(waitingFor([{ ...lead, background: [job("b1", "command")] }])).toBe('"Job b1"');
   // A watch alone is nothing to wait for; a lead at work says its own word.
   expect(waitingFor([lead])).toBeNull();
   expect(waitingFor([{ ...lead, status: { state: "working" } }, part("A", { state: "working" })])).toBeNull();

@@ -302,6 +302,15 @@ it("a working card says what its agent does now, and a schedule's run is named b
   expect([c?.title, c?.line]).toEqual(["Scheduled · Nightly deps", "Editing src/a.rs"]);
 });
 
+it("a card whose agent's turn ended says what its ring waits for, and a watch alone ends the work", () => {
+  const job = { id: "ovra-run-3", description: "Build the after export", kind: "command" as const, started_ms: 7 };
+  const watch = { id: "w1", description: "Export done", kind: "watch" as const, started_ms: 5 };
+  const [c] = cards(facts({ sessions: [session("a", { state: "idle" }, { background: [watch, job] })] }));
+  expect([c?.word, c?.line, c?.since]).toEqual(["background", 'Waiting for "Build the after export"', 7]);
+  const [w] = cards(facts({ sessions: [session("a", { state: "idle" }, { background: [watch] })] }));
+  expect(w?.column).toBe("finished");
+});
+
 it("a task whose plan hit its usage limit works on: Waits for your plan, until when", () => {
   const resets = new Date(2026, 11, 2, 18, 40).getTime();
   const s = session("a", { state: "idle" }, { plan_wait_ms: resets });

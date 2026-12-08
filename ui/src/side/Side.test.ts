@@ -422,6 +422,38 @@ it("puts a task's finished parts last", () => {
   expect(foldParts(parts, wordOf)).toEqual({ live: ["b", "d", "f"], done: ["a", "c", "e"] });
 });
 
+it("says what an agent's turning ring waits for once its turn ended, over its reply box and on hover", () => {
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const sessions = agentSessions(transport);
+  sessions.byId.set("t1", { id: "t1", project: "p1", title: "Port the waves", status: { state: "idle" } } as never);
+  const job = { id: "ovra-run-2", description: "Build the after export", kind: "command", started_ms: Date.now() };
+  sessions.byId.set("w1", {
+    id: "w1",
+    project: "p1",
+    title: "Smooth the waves",
+    status: { state: "idle" },
+    background: [job],
+  } as never);
+  sessions.roles.set("w1", { kind: "worker", name: "waves", coordinator: "t1", task: "k1" } as never);
+  sessions.roles.set("t1", { kind: "coordinator", task: "k1" } as never);
+  const workspace = new Workspace();
+  workspace.openTask("t1");
+  workspace.setSide({ open: true, tab: "parts", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  expect(target.querySelector("[data-testid=part-chat] [data-testid=task-background]")?.textContent).toContain(
+    "Build the after export",
+  );
+  expect(target.querySelector("[data-testid=agent-switch] [data-testid=part-pick]")?.getAttribute("title")).toContain(
+    'Waiting for "Build the after export"',
+  );
+});
+
 it("shows one agent on the Agents tab: the one picked, else the one that waits first; no list, no All agents", () => {
   const transport: Transport = {
     call: (() => new Promise(() => {})) as unknown as Transport["call"],

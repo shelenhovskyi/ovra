@@ -126,6 +126,37 @@ export function inBackground(info: Pick<SessionInfo, "status" | "background">): 
   return info.status.state === "idle" && worksInBackground(info);
 }
 
+/**
+ * What a task waits for while its lead (`all[0]`) is not at work on a turn: the parts still at
+ * work, by name, else what the lead left running in the background, in quotes. Null while the
+ * lead works, or when nothing runs. A watch (the agent's Monitor) is no work and is not named.
+ * Said as "Waiting for <this>" wherever a ring turns with nobody on a turn (owner, 2026-12-08).
+ */
+export function waitingFor(all: readonly Pick<SessionInfo, "status" | "background" | "title">[]): string | null {
+  const [lead, ...parts] = all;
+  if (!lead || BUSY.includes(lead.status.state) || lead.status.state === "queued") return null;
+  const atWork = (s: Pick<SessionInfo, "status" | "background">) =>
+    BUSY.includes(s.status.state) || s.status.state === "queued" || inBackground(s);
+  const names = parts.filter(atWork).map((s) => s.title.trim() || "an agent");
+  const jobs =
+    names.length > 0
+      ? names
+      : lead.status.state === "idle"
+        ? (lead.background ?? [])
+            .filter((j) => j.kind !== "watch")
+            .map((j) => `"${j.description.trim() || "background work"}"`)
+        : [];
+  const [first] = jobs;
+  if (first === undefined) return null;
+  return jobs.length === 1 ? first : `${first} and ${jobs.length - 1} more`;
+}
+
+/** When the oldest work it left in the background started (watches aside), or null. */
+export function backgroundSince(info: Pick<SessionInfo, "background">): number | null {
+  const times = (info.background ?? []).filter((j) => j.kind !== "watch").map((j) => j.started_ms);
+  return times.length > 0 ? Math.min(...times) : null;
+}
+
 /** Work it left in the background runs: a watch (the agent's Monitor) only waits, so it does not count. */
 export function worksInBackground(info: Pick<SessionInfo, "background">): boolean {
   return (info.background ?? []).some((job) => job.kind !== "watch");

@@ -5,7 +5,7 @@
 // on by itself once the work ends, so the task stays Working until then. A
 // watch (its Monitor) only waits to wake it: an eye, not a clock, and the task
 // does not count as working for it.
-import { elapsed } from "../kit/time";
+import { elapsed, span } from "../kit/time";
 import type { BackgroundJob, SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -56,6 +56,50 @@ $effect(() => {
   };
 });
 
+/** Each command's last line of output, read every few seconds: what it is at without a press. */
+let last = $state<Record<string, string>>({});
+const read = $derived(
+  jobs
+    .filter((j) => j.kind !== "agent")
+    .slice(0, 3)
+    .map((j) => j.id),
+);
+$effect(() => {
+  const ids = read;
+  if (ids.length === 0) return;
+  let gone = false;
+  const poll = async () => {
+    const lines: Record<string, string> = {};
+    for (const id of ids) {
+      try {
+        const reply = await transport.call({
+          method: "agents.background_output",
+          params: { session: session.id, job: id },
+        });
+        const line = reply.data.output.trimEnd().split("\n").pop()?.trim();
+        if (line) lines[id] = line;
+      } catch {
+        // It ended meanwhile: the list drops it.
+      }
+    }
+    if (!gone) last = lines;
+  };
+  void poll();
+  const timer = setInterval(() => void poll(), 5000);
+  return () => {
+    gone = true;
+    clearInterval(timer);
+  };
+});
+
+/** The row's hover: what the agent waits for, as its turning ring says it. */
+function waits(job: BackgroundJob): string {
+  const time = span(Math.max(0, now - job.started_ms));
+  return job.kind === "watch"
+    ? `Watching "${job.description}" · ${time}: it only wakes the agent`
+    : `Waiting for "${job.description}" · ${time}`;
+}
+
 function toggle(job: BackgroundJob): void {
   output = null;
   open = open === job.id ? null : job.id;
@@ -74,7 +118,7 @@ async function stop(job: BackgroundJob): Promise<void> {
 </script>
 
 {#each jobs as job (job.id)}
-  <div class="job" data-testid="task-background">
+  <div class="job" data-testid="task-background" title={waits(job)}>
     <Icon name={job.kind === "watch" ? "eye" : "clock"} small />
     {#if job.kind !== "agent"}
       <button
@@ -88,6 +132,7 @@ async function stop(job: BackgroundJob): Promise<void> {
       <span class="what">{job.description || "Background agent"}</span>
     {/if}
     <span class="time">· {elapsed(Math.max(0, now - job.started_ms))}</span>
+    {#if last[job.id] && open !== job.id}<span class="last" data-testid="task-background-last">{last[job.id]}</span>{/if}
     <button
       type="button"
       class="btn sm stop"
@@ -131,7 +176,17 @@ async function stop(job: BackgroundJob): Promise<void> {
     flex: none;
     font-variant-numeric: tabular-nums;
   }
+  .last {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    font: var(--t-caption);
+    font-family: var(--mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .stop {
+    flex: none;
     margin-left: auto;
   }
   .output {

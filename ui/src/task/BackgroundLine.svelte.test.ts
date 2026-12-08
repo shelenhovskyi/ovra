@@ -34,6 +34,11 @@ it("shows each background command with its time, its output on a press, and stop
   expect(rows()).toHaveLength(1);
   expect(rows()[0]?.textContent).toContain("Run both test targets");
   expect(rows()[0]?.textContent).toContain("4m 00s");
+  // What it is at, without a press, and what the agent waits for on hover.
+  await vi.advanceTimersByTimeAsync(0);
+  await tick();
+  expect(rows()[0]?.querySelector("[data-testid=task-background-last]")?.textContent).toBe("output of b1");
+  expect(rows()[0]?.getAttribute("title")).toBe('Waiting for "Run both test targets" · 4 min');
 
   rows()[0]?.querySelector<HTMLButtonElement>("button.what")?.click();
   flushSync();
