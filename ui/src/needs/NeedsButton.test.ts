@@ -66,10 +66,10 @@ it("counts what waits, answers an approval in its one-line row, which then leave
   button?.click();
   await settle(ARM_MS);
   const rows = () => [...target.querySelectorAll<HTMLElement>("[data-testid=needs-row]")];
-  // One line each: the task's name and what it asks, with Deny and Allow right there.
+  // The task's name first, what it asks or its state under it, with Deny and Allow right there.
   expect(rows().map((r) => words(r))).toEqual([
     "Fix the typo Run npm test Deny Allow",
-    "Ready for review Upgrade sqlx 1 changed file",
+    "Upgrade sqlx Ready for review 1 changed file",
   ]);
 
   await settle(1000);

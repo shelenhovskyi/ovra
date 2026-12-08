@@ -45,7 +45,7 @@ const listed = $derived(folds ? open : line);
 {/snippet}
 
 {#if (folds && line) || listed}
-<div class="steps" data-testid="task-steps">
+<div class="steps" class:opened={listed && folds && !line} data-testid="task-steps">
   {#if folds && line}
     <button
       type="button"
@@ -94,6 +94,21 @@ const listed = $derived(folds ? open : line);
     font: var(--t-small);
     color: var(--text-2);
     background: var(--s1);
+  }
+  /* Opened from the task's header, the list is a surface of its own above the conversation
+     (owner, 2026-12-08): its own ground, edge and shadow, as the Needs you list, so it reads
+     as opened and nothing of the conversation shows through; z-index lifts the shadow over it. */
+  .opened {
+    position: relative;
+    z-index: 1;
+    padding-bottom: var(--sp-3);
+  }
+  .opened ol {
+    padding: var(--sp-2) var(--sp-3);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-md);
+    background: var(--s2);
+    box-shadow: var(--card-shadow);
   }
   ol {
     display: flex;

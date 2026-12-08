@@ -1,8 +1,9 @@
 <script lang="ts">
 // What the task's footer says while its parts ask for approval (owner,
-// 2026-12-04): each request is answered right here, Deny or Allow once, in
-// one line with the part's name and what it asks; Details opens the part's
-// full card on the side's Parts tab. Only the first row's Allow is the
+// 2026-12-04): each request is answered right here, Deny or Allow once, the
+// part's name on its first line and what it asks on the second (owner,
+// 2026-12-08), so neither cuts the other, the buttons right of both; Details
+// opens the part's full card on the side's Parts tab. Only the first row's Allow is the
 // primary, so the eye lands on one (Paper round, item 3). Past SHOWN requests the rest are a
 // count and Open Parts. Always allow and Deny with a reason stay on the
 // full card.
@@ -84,10 +85,12 @@ async function answer(request: PermissionRequest, allow: boolean): Promise<void>
     {@const risk = riskOf(request)}
     <span class="ask" data-testid="parts-ask-row">
       <span class="what" title={what.whole || undefined}
-        ><span class="name"><Cut text={name(request.session)} /></span>{" "}<span class="line"><Cut text={what.line} /></span
-        >{#if away}<span class="risk"><Cut text={away} /></span>{/if}{#if risk}<span class="risk" data-testid="parts-ask-risk"
-            >{risk}</span
-          >{/if}</span
+        ><span class="name"><Cut text={name(request.session)} /></span>{" "}<span class="sub"
+          ><span class="line"><Cut text={what.line} /></span>{#if away}<span class="risk"><Cut text={away} /></span>{/if}{#if risk}<span
+              class="risk"
+              data-testid="parts-ask-risk">{risk}</span
+            >{/if}</span
+        ></span
       >
       <span class="answers">
         <button type="button" class="btn quiet sm" onclick={() => onopen(request.session)}>Details</button>
@@ -131,18 +134,22 @@ async function answer(request: PermissionRequest, allow: boolean): Promise<void>
     gap: var(--btn-gap);
     min-width: 0;
   }
+  /* Who asks on the first line, what it asks under it. */
   .what {
     display: flex;
     flex: 1;
-    gap: var(--sp-2);
-    align-items: baseline;
+    flex-direction: column;
     min-width: 0;
     white-space: nowrap;
   }
   .name {
-    flex: 0 1 auto;
     min-width: 0;
-    max-width: 40%;
+  }
+  .sub {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: baseline;
+    min-width: 0;
   }
   .line,
   .failed {
@@ -150,8 +157,8 @@ async function answer(request: PermissionRequest, allow: boolean): Promise<void>
     font: var(--t-small);
     color: var(--text-2);
   }
-  .what .line {
-    flex: 1 1 0;
+  .sub .line {
+    flex: 0 1 auto;
     min-width: 0;
   }
   /* Warm only where it is a risk, as in the Needs you list. */

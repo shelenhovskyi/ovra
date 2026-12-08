@@ -201,8 +201,11 @@ function name(need: Need): string {
         <div class="row">
           <button type="button" class="open" onclick={() => onproposed(each.project)}>
             <span class="lead"><StatusGlyph kind="needs-you" /></span>
-            <span class="what"><span class="name"><Cut text={each.text || "A new task"} /></span></span>
-            <span class="word">Waits to start</span>
+            <span class="what two"
+              ><span class="top"><span class="name"><Cut text={each.text || "A new task"} /></span></span>{" "}<span class="sub"
+                ><span class="word">Waits to start</span></span
+              ></span
+            >
           </button>
         </div>
       </li>
@@ -248,13 +251,17 @@ function name(need: Need): string {
               onclick={() => onopen(need)}
             >
               {@render badge(need, text.word)}
-              <!-- Approvals listed below say what waits; the word is for a row that lists none. -->
-              {#if asked.length === 0}<span class="word">{WORD[text.word]}</span>{/if}
-              <span class="what"
-                ><span class="name"><Cut text={rest.length === 1 && asked.length === 0 ? name(need) : title(need.lead)} /></span
-                >{#if rest.length > 0}{" "}<span class="line"
-                    ><Cut text={rest.length === 1 && asked.length === 0 ? text.line : manyLine(rest)} /></span
-                  >{/if}{#if all.length === 1 && need.kind === "approval"}{@render marks(need)}{/if}{#if since}<span class="since">{since}</span>{/if}</span
+              <!-- The task's name on the first line, its state, what waits and since when under it (owner, 2026-12-08):
+                   neither cuts the other. Approvals listed below say what waits; the word is for a row that lists none. -->
+              <span class="what two"
+                ><span class="top"
+                  ><span class="name"><Cut text={rest.length === 1 && asked.length === 0 ? name(need) : title(need.lead)} /></span
+                  >{#if all.length === 1 && need.kind === "approval"}{@render marks(need)}{/if}</span
+                >{#if asked.length === 0 || rest.length > 0 || since}{" "}<span class="sub"
+                    >{#if asked.length === 0}<span class="word">{WORD[text.word]}</span>{/if}{#if rest.length > 0}{" "}<span class="line"
+                        ><Cut text={rest.length === 1 && asked.length === 0 ? text.line : manyLine(rest)} /></span
+                      >{/if}{#if since}<span class="since">{since}</span>{/if}</span
+                  >{/if}</span
               >
             </button>
           </div>
@@ -384,7 +391,8 @@ function name(need: Need): string {
     align-items: stretch;
     gap: 0;
   }
-  .top {
+  .top,
+  .sub {
     display: flex;
     gap: var(--sp-2);
     align-items: baseline;
