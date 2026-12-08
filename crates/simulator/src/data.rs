@@ -303,6 +303,9 @@ mod tests {
         );
     }
 
+    // simctl runs only on a Mac and prints `/` paths, which a Windows temp
+    // folder is not.
+    #[cfg(unix)]
     #[test]
     fn only_the_devices_own_app_data_folder_is_taken() {
         let root = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));

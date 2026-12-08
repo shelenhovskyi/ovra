@@ -59,12 +59,15 @@ pub(crate) fn read_part(
 ) -> Result<(Vec<u8>, u64)> {
     use std::io::{Read as _, Seek as _, SeekFrom};
     let (_, real) = resolve::existing(root, path)?;
-    let mut file = fs::File::open(&real).map_err(|e| io_error(path, &e))?;
-    let meta = file.metadata().map_err(|e| io_error(path, &e))?;
-    if meta.is_dir() {
+    // Asked before opening: Windows refuses to open a folder as a file.
+    if fs::metadata(&real)
+        .map_err(|e| io_error(path, &e))?
+        .is_dir()
+    {
         return Err(not_a_file(path));
     }
-    let size = meta.len();
+    let mut file = fs::File::open(&real).map_err(|e| io_error(path, &e))?;
+    let size = file.metadata().map_err(|e| io_error(path, &e))?.len();
     file.seek(SeekFrom::Start(offset.min(size)))
         .map_err(|e| io_error(path, &e))?;
     let mut bytes = Vec::new();
