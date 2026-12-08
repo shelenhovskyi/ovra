@@ -27,7 +27,12 @@ task works. Ovra remembers your last choice for each project.
   work; its name in the tab's header switches to another. The tab's button
   counts the agents at work, or shows a warm dot when one waits for you
   (red when a failure is yours to look at). The task's conversation hangs each agent it
-  starts under the line that started it.
+  starts under the line that started it. The side's other buttons mark
+  quietly what is going on behind them: a small grey dot at the window's
+  edge while something runs there (an agent's command, a dev server, a
+  command in your terminal, a simulator), a blue dot at the corner of
+  **Changes** for changes you have not opened yet, and a warm one on
+  **Git** while a merge or rebase waits to be finished.
 - **One agent** when you want exactly one agent on the task, or another
   agent than Claude (Gemini CLI, Codex).
 - **In my folder** for small changes you want to watch. Only one task at
