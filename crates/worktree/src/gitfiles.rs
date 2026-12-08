@@ -70,7 +70,7 @@ pub(crate) fn git_files(dir: &Path) -> Result<GitFiles> {
         .run()?;
     let mut files = BTreeMap::new();
     let config = dirs.common.join("config");
-    if let Some(version) = config_version(&config) {
+    if let Some(version) = config_version(&dirs.top, &config) {
         files.insert(name(&dirs, &config), version);
     }
     let mut add = |path: &Path| {
@@ -192,56 +192,61 @@ fn submodules(modules: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The repository's own config, read without what git writes for branches
-/// as they are pushed, tracked and removed: each branch's `remote` and
-/// `merge` (`git push -u`, and their section going with the branch, as
-/// Ovra's own `ovra/t1/agent` do when it cleans up). Neither runs
-/// anything. Then [`GitFiles::EARLIER`] and the plain version an earlier
-/// build saved for it.
-fn config_version(path: &Path) -> Option<String> {
+/// The repository's own config as git reads it, without what git writes
+/// for branches as they are pushed, tracked and removed: each branch's
+/// `merge`, and its `remote` where that names a remote (`git push -u`; the
+/// section goes with the branch, as Ovra's own `ovra/t1/agent` do when it
+/// cleans up). Neither runs anything; a `remote` that is a path or URL
+/// would (that repository's hooks on a push) and counts. Git reads the
+/// file, so keys on a header line or continued lines are read as git
+/// does. Then [`GitFiles::EARLIER`] and the plain version an earlier
+/// build saved for it; just the plain one where git cannot read it.
+fn config_version(top: &Path, path: &Path) -> Option<String> {
     let plain = version(path)?;
     if !plain.starts_with("file ") {
         return Some(plain);
     }
-    let text = fs::read_to_string(path).ok()?;
-    let mut read = String::new();
-    let mut section = String::new();
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if let Some(head) = trimmed.strip_prefix('[') {
-            section = head.trim_end_matches(']').trim().to_lowercase();
-            if !section.starts_with("branch") {
-                read.push_str(trimmed);
-                read.push('\n');
-            }
+    let Ok(listed) = Git::new(top, "config")
+        .arg("--file")
+        .arg(path)
+        .args(["--no-includes", "--list", "-z"])
+        .run()
+    else {
+        return Some(plain);
+    };
+    let mut read = Vec::new();
+    for entry in listed.split(|b| *b == 0).filter(|e| !e.is_empty()) {
+        let text = String::from_utf8_lossy(entry);
+        let (key, value) = text.split_once('\n').unwrap_or((&text, ""));
+        if branch_tracking(key, value) {
             continue;
         }
-        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
-            continue;
-        }
-        if section.starts_with("branch") {
-            let key = trimmed
-                .split('=')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_lowercase();
-            if key == "remote" || key == "merge" {
-                continue;
-            }
-            // Kept: each line with its branch, so a key moving to another
-            // branch is a change.
-            read.push_str(&section);
-            read.push('\t');
-        }
-        read.push_str(trimmed);
-        read.push('\n');
+        read.extend_from_slice(entry);
+        read.push(0);
     }
     Some(format!(
         "config {}{}{plain}",
-        hash(read.as_bytes()),
+        hash(&read),
         GitFiles::EARLIER
     ))
+}
+
+/// Whether `key` (as git lists it, the section and name in lower case) is
+/// a branch's `merge`, or its `remote` naming a remote: `.` (this
+/// repository) or a name without `/` (git's own rule for a remote's name).
+fn branch_tracking(key: &str, value: &str) -> bool {
+    let Some(rest) = key.strip_prefix("branch.") else {
+        return false;
+    };
+    if rest.ends_with(".merge") {
+        return true;
+    }
+    rest.ends_with(".remote")
+        && (value == "."
+            || (!value.is_empty()
+                && value != ".."
+                && !value.contains(['/', '\\', ':'])
+                && !value.starts_with('-')))
 }
 
 /// Whether `a` and `b` are one file.

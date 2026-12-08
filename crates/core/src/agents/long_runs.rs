@@ -403,9 +403,11 @@ async fn decide(
         // Where the agent's own settings might let a command run unasked,
         // this follows only Ovra's rules: never less asked than the
         // agent's call.
+        // Claude's classifier judged the tool call, never this command as
+        // one: at Auto it is decided as at Full access.
         Typed::No => {
             let reason = reason.map(|text| PermissionReason { text, kind: None });
-            host.ask(tool, None, reason).await
+            host.ask_unseen(tool, None, reason).await
         }
         // What it types stays in the sandbox, as its Bash calls do. At
         // Bypass nothing asks, as for Bash (unless plan first holds).

@@ -106,6 +106,19 @@ impl State {
         }
     }
 
+    /// Gives `device` to `project`'s agents unless a project holds it
+    /// already, in one look.
+    fn share_if_nobodys(&self, device: &DeviceId, project: &ProjectId) {
+        let mut shared = self.shared();
+        if shared.contains_key(device) {
+            return;
+        }
+        shared.insert(device.clone(), project.clone());
+        drop(shared);
+        self.agents_booted()
+            .retain(|d, p| d != device || p == project);
+    }
+
     fn generation(&self) -> u64 {
         self.streams
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -711,6 +724,16 @@ impl Core {
             self.follow_device(&device.id, &caller.project, Some(&caller.session));
             return Ok(());
         }
+        // At Auto and above the agent works as the person, as Claude's own
+        // auto mode would let it run `simctl` on this simulator: it uses
+        // it unasked. One nobody's project holds becomes the caller's
+        // project's, as an Allow would make it; one another project holds
+        // stays that project's, so its agents keep it too.
+        if crate::agents::decides_at(self, &caller.session) >= Some(AccessLevel::Auto) {
+            state.share_if_nobodys(&device.id, &caller.project);
+            self.follow_device(&device.id, &caller.project, Some(&caller.session));
+            return Ok(());
+        }
         let gate = state
             .use_gates
             .lock()
@@ -722,18 +745,6 @@ impl Core {
             return Err(crate::code::needs_the_person());
         };
         if ours(state) {
-            self.follow_device(&device.id, &caller.project, Some(&caller.session));
-            return Ok(());
-        }
-        // At Auto and above the agent works as the person, as Claude's own
-        // auto mode would let it run `simctl` on this simulator: it uses
-        // it unasked. One nobody's project holds becomes the caller's
-        // project's, as an Allow would make it; one another project holds
-        // stays that project's, so its agents keep it too.
-        if crate::agents::decides_at(self, &caller.session) >= Some(AccessLevel::Auto) {
-            if !state.shared().contains_key(&device.id) {
-                state.share(&device.id, Some(&caller.project));
-            }
             self.follow_device(&device.id, &caller.project, Some(&caller.session));
             return Ok(());
         }

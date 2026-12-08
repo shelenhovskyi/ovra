@@ -1384,6 +1384,19 @@ impl AgentHost {
         tool: &ToolRequest,
         in_hook: bool,
     ) -> Result<(Decided, Option<crate::policy::full::Asks>), ()> {
+        self.policy_and_why_seen(tool, in_hook, true)
+    }
+
+    /// [`Self::policy_and_why`]; `seen`: Claude's classifier judged this
+    /// very call (its own tool call), so at Auto it decides it. A command
+    /// Ovra runs for the agent (`run_long`) it never sees as one: it is
+    /// decided as at Full access, the "Always asks" list included.
+    fn policy_and_why_seen(
+        &self,
+        tool: &ToolRequest,
+        in_hook: bool,
+        seen: bool,
+    ) -> Result<(Decided, Option<crate::policy::full::Asks>), ()> {
         let core = self.sessions.core().ok_or(())?;
         let (cwd, sandbox, mode, access, auto_mode) = self
             .sessions
@@ -1504,7 +1517,7 @@ impl AgentHost {
         // Auto (ADR 0032): Claude's classifier decides what no rule of the
         // person does, once the runtime said it runs in auto mode; until
         // then, and for agents without it, Auto decides as Full access.
-        let classifier = access == Some(AccessLevel::Auto) && auto_mode;
+        let classifier = seen && access == Some(AccessLevel::Auto) && auto_mode;
         let contained = in_hook
             && full_like
             && tool.call.kind == ToolKind::Execute
@@ -2180,6 +2193,28 @@ impl AgentHost {
         title: Option<String>,
         reason: Option<PermissionReason>,
     ) -> PermissionAnswer {
+        self.ask_seen(tool, title, reason, true).await
+    }
+
+    /// [`Self::ask`] for a command Ovra runs for the agent (`run_long`):
+    /// Claude's classifier never judged it as a command, so at Auto it is
+    /// decided as at Full access instead of put to the person.
+    pub(crate) async fn ask_unseen(
+        &self,
+        tool: ToolRequest,
+        title: Option<String>,
+        reason: Option<PermissionReason>,
+    ) -> PermissionAnswer {
+        self.ask_seen(tool, title, reason, false).await
+    }
+
+    async fn ask_seen(
+        &self,
+        tool: ToolRequest,
+        title: Option<String>,
+        reason: Option<PermissionReason>,
+        seen: bool,
+    ) -> PermissionAnswer {
         if let Some(why) = self
             .outside_research(&tool)
             .or_else(|| self.outside_coordinator(&tool))
@@ -2207,7 +2242,7 @@ impl AgentHost {
                 None => PermissionAnswer::deny("Ovra is shutting down"),
             };
         }
-        let (mut decided, full_asks) = match self.policy_and_why(&tool, false) {
+        let (mut decided, full_asks) = match self.policy_and_why_seen(&tool, false, seen) {
             // The CLI asks about a call its classifier should decide only
             // when it would not run it: the person decides (ADR 0032).
             Ok((Some((PolicyAction::Auto, rule)), _))
@@ -2663,9 +2698,9 @@ impl Drop for Waiting<'_> {
 #[cfg(test)]
 mod tests;
 
-/// The level `session`'s calls are decided at now: its task's level, or
-/// its project's without one, read as [`decided_level`] reads it. `None`
-/// for a session that is gone.
+/// The level `session`'s calls are decided at now: its task's level read
+/// as [`decided_level`] reads it (as `AgentHost::policy_and_why` does), or
+/// its project's own without one. `None` for a session that is gone.
 pub(crate) fn decides_at(core: &crate::Core, session: &SessionId) -> Option<AccessLevel> {
     let (access, project, auto_mode) = core
         .sessions()
@@ -2674,11 +2709,10 @@ pub(crate) fn decides_at(core: &crate::Core, session: &SessionId) -> Option<Acce
             (info.access, info.project, s.auto_mode())
         })
         .ok()?;
-    let access = access.or_else(|| {
+    decided_level(access, auto_mode, requests::no_working_sandbox(core)).or_else(|| {
         let policy = core.project_store().policy(&project).ok()?;
         Some(crate::policy::access::level(&policy))
-    });
-    decided_level(access, auto_mode, requests::no_working_sandbox(core))
+    })
 }
 
 /// The level a session's calls are decided at: `access`, but Auto for a

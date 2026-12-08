@@ -952,3 +952,45 @@ async fn a_tasks_log_shows_only_its_own_lines_and_the_project_page_the_projects(
         ["error: db down"]
     );
 }
+
+/// At Auto, in Claude's auto mode, its classifier judged the `run_long`
+/// call, never its command as one: the command is decided as at Full
+/// access, not put to the person; the "Always asks" list still asks.
+#[tokio::test]
+async fn at_auto_a_long_run_runs_as_full_access_would() {
+    let fx = fx_keys(false, Some("auto"), vec![vec![]], None, false).await;
+    host(&fx.core).auto_mode(true);
+    let mut rx = fx.core.subscribe();
+    let build = "UD=$(cat /tmp/t44-sim-udid); mkdir -p /tmp/t44-build && xcodebuild -derivedDataPath /tmp/t44-build build";
+    let answer = fx
+        .core
+        .run_long(&caller(), build, "Build into scratch dirs")
+        .await;
+    assert!(answer.is_ok_and(|a| a.contains("ovra-run-1")));
+    let asked = std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|e| matches!(e, Event::Permissions(PermissionsEvent::Requested(_))))
+        .count();
+    assert_eq!(asked, 0);
+    // A push still asks the person.
+    let call = {
+        let core = fx.core.clone();
+        tokio::spawn(async move {
+            core.run_long(&caller(), "git push origin main", "Push")
+                .await
+        })
+    };
+    let asked = loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            break r;
+        }
+    };
+    assert_eq!(asked.input["command"], "git push origin main");
+    ok(
+        &fx.core,
+        json!({"method": "permissions.answer", "params": {"id": asked.id.0, "decision": "deny"}}),
+    )
+    .await;
+    assert!(call.await.unwrap_or_else(|e| panic!("{e}")).is_err());
+}

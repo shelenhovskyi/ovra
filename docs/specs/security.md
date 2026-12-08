@@ -372,7 +372,14 @@ subtree read-only. The backstop is outside the sandbox:
   count). They are read from the project, never through a worker's `.git`
   file. Approve and reject never touch them; a decided item keeps the
   list it was decided with, and an item with only such changes still
-  shows. When the record or the reading failed, `git_unchecked` says so.
+  shows, but not at Auto and above, where no sandbox held the agent and
+  the repository's config is every task's (owner, 2026-12-08). The
+  repository's own config is read as git reads it, without each branch's
+  `merge` and its `remote` where that names a remote (`.` or a name
+  without `/`): git writes those as branches are pushed and removed, Ovra's
+  own task branches too, and they run nothing; a `remote` that is a path
+  or URL counts. When the record or the reading failed, `git_unchecked`
+  says so.
   Not covered yet: sessions without a review item (a coordinator, a
   direct session without a baseline), the files `core.attributesFile`
   and `core.excludesFile` name, and nested `.git` folders;

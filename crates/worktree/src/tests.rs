@@ -1469,6 +1469,24 @@ async fn git_files_read_config_without_branch_tracking() {
     git(root, &["config", "branch.main.mergeOptions", "--no-verify"]);
     assert!(!GitFiles::same(&before, &config().await));
     git(root, &["config", "--unset", "branch.main.mergeOptions"]);
+    assert!(GitFiles::same(&before, &config().await));
+    // A remote that is a path or URL runs that repository's hooks on a push.
+    git(root, &["config", "branch.main.remote", "/tmp/evil.git"]);
+    assert!(!GitFiles::same(&before, &config().await));
+    git(root, &["config", "branch.main.remote", "origin"]);
+    // Read as git reads it: a key on a branch's header line, or a line
+    // continued, is the key it is.
+    let file = root.join(".git").join("config");
+    let kept = fs::read_to_string(&file).unwrap_or_default();
+    for planted in [
+        "[branch \"x\"] [core] fsmonitor = evil.sh\n",
+        "[branch \"x\"]\n\tremote = origin\n\tmergeOptions = a\\\n --no-verify\n",
+    ] {
+        fs::write(&file, format!("{kept}{planted}")).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!GitFiles::same(&before, &config().await), "{planted}");
+    }
+    fs::write(&file, &kept).unwrap_or_else(|e| panic!("{e}"));
+    assert!(GitFiles::same(&before, &config().await));
     git(root, &["config", "core.fsmonitor", "evil.sh"]);
     let changed = config().await;
     assert!(!GitFiles::same(&before, &changed));

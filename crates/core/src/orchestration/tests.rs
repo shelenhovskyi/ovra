@@ -843,6 +843,21 @@ async fn a_worker_that_changed_nothing_has_no_review_though_it_asked() {
 }
 
 #[tokio::test]
+async fn a_direct_session_that_changed_nothing_has_no_review_though_it_asked() {
+    let f = DirectFx::start().await;
+    let me = caller("s3", ToolRole::Worker);
+    let asked = f.core.request_review(&me, None, "read the code").await;
+    assert!(asked.is_ok(), "{asked:?}");
+    assert!(
+        reviews(&f.core)
+            .await
+            .iter()
+            .all(|i| i.mode != SessionMode::Direct),
+        "nothing waits for the person"
+    );
+}
+
+#[tokio::test]
 async fn approving_a_worker_applies_its_files_to_the_main_checkout() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();

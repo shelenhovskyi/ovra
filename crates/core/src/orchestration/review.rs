@@ -424,8 +424,9 @@ async fn list(core: &Core, project: &ProjectId) -> Result<Vec<ReviewItem>> {
         let item = item(core, &entry).await?;
         // An agent that changed nothing has nothing to review, though it
         // asked: its summary stays in its conversation.
-        let empty =
-            item.files.is_empty() && (item.git_changes.is_empty() || as_the_person(core, &entry));
+        let empty = item.files.is_empty()
+            && ((item.git_changes.is_empty() && !item.git_unchecked)
+                || as_the_person(core, &entry));
         let shown = (entry.requested && !empty) || entry.state != ReviewState::Open;
         // A planted hook alone is a change to show, of an agent a sandbox
         // held.
