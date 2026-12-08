@@ -43,6 +43,7 @@ import {
   type Target,
   WARNINGS,
 } from "./context.svelte";
+import FileGroupList from "./FileGroupList.svelte";
 import { type GitHubList, githubKey, githubRows, loadGitHub, offersGitHub } from "./github-context";
 import { hints } from "./hints.svelte";
 import {
@@ -58,7 +59,17 @@ import {
   tokensIn,
 } from "./inline";
 import QuoteEdit from "./QuoteEdit.svelte";
-import { isQuoteSized, type Quote, quoteAuthor, quoteLabel, quotes } from "./quotes.svelte";
+import {
+  type FileGroup,
+  fileGroups,
+  GROUP_MIN,
+  groupLabel,
+  isQuoteSized,
+  type Quote,
+  quoteAuthor,
+  quoteLabel,
+  quotes,
+} from "./quotes.svelte";
 
 let {
   field,
@@ -86,9 +97,11 @@ const drafts = contextDrafts(transport);
 const chips = $derived(drafts.of(target));
 /** The names of the chips that are pills in the text. */
 const waiting = $derived(quotes.of(target));
+const groups = $derived(fileGroups.of(target));
 const inlineLabels = $derived([
   ...chips.filter((chip) => chip.inline).map((chip) => chip.label),
   ...waiting.map((quote) => quote.label),
+  ...groups.map((group) => group.label),
 ]);
 /** The pills in the text now. */
 const tokens = $derived(tokensIn(value, inlineLabels));
@@ -391,7 +404,7 @@ const COPIED = [
 ];
 
 /** The icon of a pill's kind, as `Icon.svelte` draws it; its ink is what the pill's insets measure. */
-function glyph(name: "file" | "directory" | "quote"): SVGSVGElement {
+function glyph(name: "file" | "directory" | "quote" | "file-stack"): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.innerHTML = ICONS[name];
@@ -425,8 +438,12 @@ $effect(() => {
       slot.append(img);
     } else {
       const quoted = !chip && waiting.some((q) => q.label === part.token.label);
-      slot.append(glyph(quoted ? "quote" : chip?.what.kind === "folder" ? "directory" : "file"));
+      const grouped = !chip && groups.some((g) => g.label === part.token.label);
+      slot.append(
+        glyph(quoted ? "quote" : grouped ? "file-stack" : chip?.what.kind === "folder" ? "directory" : "file"),
+      );
       if (quoted) pill.classList.add("quote");
+      if (grouped) pill.classList.add("group");
     }
     // The run as the field has it (joiner, no-break spaces), so both wrap alike.
     pill.append(slot, value.slice(part.token.start + MARK.length, part.token.end));
@@ -468,6 +485,22 @@ $effect(() => {
     );
     const chip = hit ? chips.find((c) => c.inline && c.label === hit.dataset.label) : undefined;
     const quote = hit && !chip ? waiting.find((q) => q.label === hit.dataset.label) : undefined;
+    const group = hit && !chip ? groups.find((g) => g.label === hit.dataset.label) : undefined;
+    if (hit && group) {
+      if (peek?.label === group.label) return;
+      const rect = hit.getBoundingClientRect();
+      peek = {
+        label: group.label,
+        title: group.label,
+        thumb: undefined,
+        words: membersOf(group)
+          .map((c) => baseOf(c.title))
+          .join("\n"),
+        left: rect.left,
+        bottom: window.innerHeight - rect.top + 6,
+      };
+      return;
+    }
     if (hit && quote) {
       if (peek?.label === quote.label) return;
       const rect = hit.getBoundingClientRect();
@@ -501,17 +534,19 @@ $effect(() => {
   };
   // A press on a quote's pill opens its words.
   const press = (event: MouseEvent) => {
-    const hit = [...layer.querySelectorAll<HTMLElement>(".pill.quote")].find((pill) =>
+    const hit = [...layer.querySelectorAll<HTMLElement>(".pill.quote, .pill.group")].find((pill) =>
       [...pill.getClientRects()].some(
         (r) =>
           event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom,
       ),
     );
-    const quote = hit ? waiting.find((q) => q.label === hit.dataset.label) : undefined;
-    if (!hit || !quote) return;
+    if (!hit) return;
     const rect = hit.getBoundingClientRect();
+    const quote = waiting.find((q) => q.label === hit.dataset.label);
+    const group = groups.find((g) => g.label === hit.dataset.label);
     peek = null;
-    editing = { quote, left: rect.left, bottom: window.innerHeight - rect.top + 6 };
+    if (quote) editing = { quote, left: rect.left, bottom: window.innerHeight - rect.top + 6 };
+    else if (group) listing = { label: group.label, left: rect.left, bottom: window.innerHeight - rect.top + 6 };
   };
   box.addEventListener("pointermove", move);
   box.addEventListener("pointerleave", leave);
@@ -689,12 +724,21 @@ async function addPaths(get: () => Promise<string[]>): Promise<void> {
   let caret = insertionPoint();
   try {
     const paths = await get();
+    const added = [];
     for (const path of paths) {
       const chip = await drafts.add(project, target, await itemFor(transport, project, path), true);
       if (chip) {
-        caret = putToken(caret, chip.label);
+        added.push(chip);
         if (chip.what.kind === "image") nameThumbnail(project, chip.what.path, chip.label);
       }
+    }
+    if (added.length >= GROUP_MIN) {
+      // Many at once stand in the sentence as one pill (quotes.svelte.ts).
+      const label = groupLabel(added.length, inlineLabels);
+      fileGroups.set(target, [...groups, { label, keys: added.map((c) => c.key) }]);
+      caret = putToken(caret, label);
+    } else {
+      for (const chip of added) caret = putToken(caret, chip.label);
     }
     if (paths.length > 0) said = `Added ${paths.map((p) => p.slice(p.lastIndexOf("/") + 1)).join(", ")}`;
   } catch (err) {
@@ -721,8 +765,12 @@ export function sendWithFiles(session: string, text: string): Promise<boolean> {
 /** Reads the `@query` at the caret; the parent calls it on input and caret moves. */
 export function refresh(): void {
   // A pill whose name was typed over or cut out takes its chip with it.
+  const kept = groups.filter((g) => tokens.some((token) => token.label === g.label));
+  if (kept.length !== groups.length) fileGroups.set(target, kept);
+  const held = new Set(kept.flatMap((g) => g.keys));
   for (const chip of chips) {
-    if (chip.inline && !tokens.some((token) => token.label === chip.label)) drafts.remove(target, chip.key);
+    if (chip.inline && !held.has(chip.key) && !tokens.some((token) => token.label === chip.label))
+      drafts.remove(target, chip.key);
   }
   const box = field;
   const found = box ? atQuery(value, box.selectionStart ?? value.length) : null;
@@ -821,8 +869,16 @@ function dropToken(token: Token): void {
   value = next.text;
   queueMicrotask(() => field?.setSelectionRange(next.caret, next.caret));
   const chip = chips.find((c) => c.inline && c.label === token.label);
+  const group = groups.find((g) => g.label === token.label);
   if (chip) removeChip(chip.key, chip.label);
-  else if (waiting.some((q) => q.label === token.label)) {
+  else if (group) {
+    for (const key of group.keys) drafts.remove(target, key);
+    fileGroups.set(
+      target,
+      groups.filter((g) => g.label !== group.label),
+    );
+    said = `Removed ${group.label}`;
+  } else if (waiting.some((q) => q.label === token.label)) {
     quotes.set(
       target,
       waiting.filter((q) => q.label !== token.label),
@@ -845,6 +901,41 @@ function addQuote(words: string): void {
   quotes.set(target, [...waiting, { label, from, text }]);
   putToken(caret, label);
   said = `Added ${label}`;
+}
+
+/** The chips of `group` still in the box. */
+function membersOf(group: FileGroup): typeof chips {
+  return chips.filter((c) => group.keys.includes(c.key));
+}
+
+/** The group pill whose files are listed, under it. */
+let listing = $state<{ label: string; left: number; bottom: number } | null>(null);
+const groupOpen = $derived(listing ? groups.find((g) => g.label === listing?.label) : undefined);
+
+/** Takes one file out of `group`; its pill says the new count. */
+function dropFromGroup(group: FileGroup, key: string): void {
+  drafts.remove(target, key);
+  const keys = group.keys.filter((k) => k !== key);
+  const token = tokens.find((t) => t.label === group.label);
+  if (keys.length === 0) {
+    if (token) value = removeToken(value, token).text;
+    fileGroups.set(
+      target,
+      groups.filter((g) => g.label !== group.label),
+    );
+    listing = null;
+    return;
+  }
+  const label = groupLabel(
+    keys.length,
+    inlineLabels.filter((l) => l !== group.label),
+  );
+  if (token && label !== group.label) value = value.slice(0, token.start) + pillText(label) + value.slice(token.end);
+  fileGroups.set(
+    target,
+    groups.map((g) => (g.label === group.label ? { label, keys } : g)),
+  );
+  if (listing) listing = { ...listing, label };
 }
 
 /** The quote whose words are open for a change, under its pill. */
@@ -878,9 +969,11 @@ function unquote(old: Quote): void {
   field?.focus();
 }
 
-// A sent (emptied) box lets its quotes go.
+// A sent (emptied) box lets its quotes and file groups go.
 $effect(() => {
-  if (value === "" && untrack(() => waiting.length) > 0) quotes.set(target, []);
+  if (value !== "") return;
+  if (untrack(() => waiting.length) > 0) quotes.set(target, []);
+  if (untrack(() => groups.length) > 0) fileGroups.set(target, []);
 });
 
 function removeChip(key: string, label: string): void {
@@ -1009,6 +1102,20 @@ function choose(option: Row): void {
     <span>{peek.title}</span>
     {#if peek.words}<span class="words">{peek.words}</span>{/if}
   </div>
+{/if}
+{#if listing && groupOpen}
+  {@const group = groupOpen}
+  <FileGroupList
+    label={group.label}
+    files={membersOf(group).map((c) => ({ key: c.key, name: baseOf(c.title) }))}
+    left={listing.left}
+    bottom={listing.bottom}
+    onremove={(key) => dropFromGroup(group, key)}
+    onclose={() => {
+      listing = null;
+      field?.focus();
+    }}
+  />
 {/if}
 {#if editing}
   {@const shown = editing}

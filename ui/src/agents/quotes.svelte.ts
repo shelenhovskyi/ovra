@@ -61,35 +61,41 @@ export function quoteParts(text: string): ({ text: string } | { quote: Omit<Quot
   return parts;
 }
 
-const KEY = "ovra.quotes";
-
-function load(): Record<string, Quote[]> {
+function load<T>(key: string): Record<string, T[]> {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return typeof value === "object" && value !== null ? (value as Record<string, Quote[]>) : {};
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "{}");
+    return typeof value === "object" && value !== null ? (value as Record<string, T[]>) : {};
   } catch {
     return {};
   }
 }
 
-/** The quotes waiting in each box, kept across a restart with the box's words. */
-class Quotes {
-  #by = $state<Record<string, Quote[]>>(load());
+/** What waits in each box beside its words, kept across a restart with the box's draft. */
+class Boxed<T> {
+  #key: string;
+  #by: Record<string, T[]>;
 
-  of(target: string): Quote[] {
+  constructor(key: string) {
+    this.#key = key;
+    this.#by = $state(load<T>(key));
+  }
+
+  of(target: string): T[] {
     return this.#by[target] ?? [];
   }
 
-  set(target: string, quotes: Quote[]): void {
-    if (quotes.length === 0) delete this.#by[target];
-    else this.#by[target] = quotes;
+  set(target: string, items: T[]): void {
+    if (items.length === 0) delete this.#by[target];
+    else this.#by[target] = items;
     try {
-      localStorage.setItem(KEY, JSON.stringify(this.#by));
+      localStorage.setItem(this.#key, JSON.stringify(this.#by));
     } catch {
-      // Private mode or full: the quotes last as long as the window.
+      // Private mode or full: they last as long as the window.
     }
   }
+}
 
+class Quotes extends Boxed<Quote> {
   /**
    * `text` as the agent gets it: each quote pill (its MARK, joiner and name,
    * as `pillText` wrote it) becomes its quote block on lines of its own.
@@ -108,4 +114,26 @@ class Quotes {
   }
 }
 
-export const quotes = new Quotes();
+export const quotes = new Quotes("ovra.quotes");
+
+/**
+ * Four or more files that came in at once (one drop or paste) stand in the
+ * sentence as one pill, "6 files" (owner, 2026-12-08); the files stay the
+ * box's chips, sent as usual. `keys` are the chips' keys.
+ */
+export type FileGroup = { label: string; keys: string[] };
+
+/** From this many files at once, one pill. */
+export const GROUP_MIN = 4;
+
+/** "6 files", "1 file". */
+export function groupLabel(count: number, taken: readonly string[]): string {
+  return freeLabel(`${count} ${count === 1 ? "file" : "files"}`, taken);
+}
+
+/** True for a name `groupLabel` gives, as a sent message's pill is told apart. */
+export function isGroupLabel(label: string): boolean {
+  return /^\d+ files?( \d+)?$/.test(label);
+}
+
+export const fileGroups = new Boxed<FileGroup>("ovra.file-groups");

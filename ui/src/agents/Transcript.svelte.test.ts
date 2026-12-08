@@ -888,6 +888,31 @@ it("shows someone else's words in a sent message as a quote pill that opens them
   expect(pill?.getAttribute("aria-expanded")).toBe("true");
 });
 
+it("shows many files sent at once as one pill that lists them", () => {
+  const files = [1, 2, 3, 4].map((n) => `File: \`.ovra-attachments/feedback (${n}).zip\``).join("\n");
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "user_text", text: "Take \u20034\u00a0files please", from: "person" },
+        {
+          kind: "user_text",
+          text: `The person added this context to the message. Read them.\n\n${files}`,
+          from: "ovra",
+        },
+      ],
+    },
+  });
+  flushSync();
+  const pill = document.querySelector<HTMLButtonElement>("[data-testid=sent-group-pill]");
+  expect(pill?.textContent).toBe("4 files");
+  pill?.click();
+  flushSync();
+  expect(document.querySelector("[data-testid=sent-group-files]")?.textContent).toBe(
+    "feedback (1).zip\nfeedback (2).zip\nfeedback (3).zip\nfeedback (4).zip",
+  );
+});
+
 it("names a part in tool lines by its title", () => {
   app = mount(Transcript, {
     target: document.body,

@@ -8,7 +8,7 @@ import Icon from "../shell/Icon.svelte";
 import { anyThumbnail, labelThumbnail } from "./attach";
 import { baseOf, freeLabel, guessTokens, notedItems, partsOf, shortLabel, type Token } from "./inline";
 import { splitQuote } from "./quote";
-import { type Quote, quoteLabel, quoteParts } from "./quotes.svelte";
+import { isGroupLabel, type Quote, quoteLabel, quoteParts } from "./quotes.svelte";
 
 /**
  * `note`: the context note sent with it; without one, the pills are told by their marks alone.
@@ -43,11 +43,18 @@ const parts = $derived(
     if (runs[n - 1] && "quote" in (runs[n - 1] ?? {})) words = words.replace(/^\n/, " ");
     return note === undefined
       ? partsOf(words, guessTokens(words))
-      : partsOf(
-          words,
-          items.map((item) => item.label),
-        );
+      : partsOf(words, [...items.map((item) => item.label), ...groupsIn(words)]);
   }),
+);
+/** The "6 files" pills in `words` (quotes.svelte.ts): many files that came in at once. */
+function groupsIn(words: string): string[] {
+  return [...words.matchAll(/\u2003(\d+[ \u00a0]files?(?:[ \u00a0]\d+)?)/g)].map((m) =>
+    (m[1] ?? "").replaceAll("\u00a0", " "),
+  );
+}
+/** The note's files that have no pill of their own: a group pill's files. */
+const unnamed = $derived(
+  items.filter((item) => !parts.some((part) => "token" in part && part.token.label === item.label)),
 );
 /** The quotes opened by a press, by their place in the message. */
 let opened = $state<number[]>([]);
@@ -70,7 +77,18 @@ let opened = $state<number[]>([]);
         onclick={() => (opened = opened.includes(n) ? opened.filter((o) => o !== n) : [...opened, n])}
         ><Icon name="quote" />{part.quote.label}</button
       >{#if opened.includes(n)}<span class="words" data-testid="sent-quote-words">{part.quote.text}</span>{/if}
-    {:else if "text" in part}{part.text}{:else}
+    {:else if "text" in part}{part.text}{:else if isGroupLabel(part.token.label) && !items.some((i) => i.label === part.token.label)}<button
+        type="button"
+        class="pill"
+        aria-expanded={opened.includes(n)}
+        disabled={unnamed.length === 0}
+        data-testid="sent-group-pill"
+        onclick={() => (opened = opened.includes(n) ? opened.filter((o) => o !== n) : [...opened, n])}
+        ><Icon name="file-stack" />{part.token.label}</button
+      >{#if opened.includes(n)}<span class="words" data-testid="sent-group-files"
+          >{unnamed.map((item) => baseOf(item.path)).join("\n")}</span
+        >{/if}
+    {:else}
       {@const item = items.find((i) => i.label === part.token.label)}
       {@const thumb = item ? (item.image ? anyThumbnail(item.path) : undefined) : labelThumbnail(part.token.label)}
       <span class="pill" title={item?.path} data-testid="sent-pill"
@@ -124,11 +142,14 @@ let opened = $state<number[]>([]);
     border-radius: 5px;
   }
   /* Someone else's words: a pill like a file's that opens them under it. */
-  button.quoted {
+  button.pill {
     font: inherit;
     color: inherit;
     border: none;
     cursor: pointer;
+  }
+  button.pill:disabled {
+    cursor: default;
   }
   button.quoted :global(svg) {
     color: var(--accent);

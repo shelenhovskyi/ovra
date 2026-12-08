@@ -262,6 +262,34 @@ it("puts long words pasted from a chat into the sentence as one quote pill, sent
   });
 });
 
+it("puts four or more files pasted at once into the sentence as one pill, and Backspace takes them all", async () => {
+  localStorage.removeItem("ovra.file-groups");
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const field = target.querySelector<HTMLTextAreaElement>("#coordinator-dock");
+  if (!field) throw new Error("no field");
+  field.focus();
+  const zips = [1, 2, 3, 4, 5].map((n) => new File(["zip"], `feedback (${n}).zip`, { type: "application/zip" }));
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { files: zips, getData: () => "" } });
+  field.dispatchEvent(paste);
+  for (let i = 0; i < 6; i++) await settle();
+  expect(field.value).toBe("\u2003\u20605\u00a0files ");
+  expect(target.querySelector("[data-testid=context-pills] .pill.group")?.textContent).toBe("\u2003\u20605\u00a0files");
+  expect(target.querySelector("[data-testid=context-chip]")).toBeNull();
+
+  field.setSelectionRange(field.value.length - 1, field.value.length - 1);
+  field.dispatchEvent(
+    new KeyboardEvent("keydown", { code: "Backspace", key: "Backspace", bubbles: true, cancelable: true }),
+  );
+  await settle();
+  expect(field.value).toBe("");
+  expect(target.querySelector("[data-testid=context-pills] .pill")).toBeNull();
+});
+
 it("puts a pasted screenshot into the sentence as a pill, and Backspace takes the pill and its file out", async () => {
   const core = new FakeAgentCore();
   const workspace = new Workspace();
