@@ -139,12 +139,6 @@ fn set(core: &Core, set: SetLimits) -> Result<Limits> {
     }
     if let Some(level) = set.level {
         crate::orchestration::set_computer(core, level)?;
-        crate::agents::change_settings(core.project_store(), |s| {
-            s.builds_at_once = None;
-            s.devices_at_once = None;
-            s.idle_device_off_min = None;
-            Ok(())
-        })?;
     }
     if let Some(agents) = set.agents {
         crate::orchestration::set_limit(core, agents)?;

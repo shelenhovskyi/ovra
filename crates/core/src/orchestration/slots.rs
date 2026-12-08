@@ -12,6 +12,7 @@ use super::{State, prepare, tasks};
 use crate::Core;
 use crate::agents;
 use crate::protocol::agents::{AgentCapacity, AgentLimit, AgentStatus, AgentsEvent, SessionMode};
+use crate::protocol::computer::ComputerEvent;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::team::Computer;
 use crate::protocol::{ErrorCode, ProtocolError};
@@ -98,8 +99,9 @@ pub(crate) fn computer(core: &Core) -> Computer {
         .unwrap_or_default()
 }
 
-/// `team.set_computer`: saves the level, which replaces a number of the
-/// person's own ("Custom"); a higher cap starts queued workers.
+/// `team.set_computer` and `computer.set`'s level: saves the level, which
+/// replaces every number of the person's own ("Custom"); a higher cap
+/// starts queued workers.
 pub(crate) fn set_computer(core: &Core, computer: Computer) -> Result<(), ProtocolError> {
     let store = core.project_store();
     {
@@ -108,12 +110,17 @@ pub(crate) fn set_computer(core: &Core, computer: Computer) -> Result<(), Protoc
         crate::agents::change_settings(store, |s| {
             s.computer = computer;
             s.max_working = None;
+            s.builds_at_once = None;
+            s.devices_at_once = None;
+            s.idle_device_off_min = None;
             Ok(())
         })?;
         // Read again from the settings at the next use.
         guard.limit = None;
     }
     core.emit(AgentsEvent::LimitChanged(view(core)));
+    // Settings > Computer shows the level and the agents' number too.
+    core.emit(ComputerEvent::Changed(crate::computer::limits(core)));
     for project in store.list().unwrap_or_default() {
         start_queued(core, &project.id);
     }
@@ -144,6 +151,7 @@ pub(crate) fn set_limit(core: &Core, limit: u32) -> Result<AgentLimit, ProtocolE
     }
     let view = view(core);
     core.emit(AgentsEvent::LimitChanged(view));
+    core.emit(ComputerEvent::Changed(crate::computer::limits(core)));
     // Done either way; a project list that fails only leaves workers
     // waiting until the next place frees.
     for project in store.list().unwrap_or_default() {

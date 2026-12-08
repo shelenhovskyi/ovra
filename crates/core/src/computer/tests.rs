@@ -141,3 +141,46 @@ async fn numbers_out_of_range_are_refused() {
         assert_eq!(set(&core, bad).await, Err(ErrorCode::BadRequest));
     }
 }
+
+#[tokio::test]
+async fn a_level_or_agents_number_picked_elsewhere_reaches_the_computer_pane() {
+    use crate::protocol::Event;
+    use crate::protocol::agents::AgentsRequest;
+    use crate::protocol::computer::ComputerEvent;
+    use crate::protocol::team::TeamRequest;
+    let core = core();
+    set(
+        &core,
+        SetLimits {
+            builds: Some(4),
+            ..SetLimits::default()
+        },
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    let mut rx = core.subscribe();
+    // The Coordinator's setup page picks a level: the person's own numbers go, as in Settings.
+    core.handle(Request::Team(TeamRequest::SetComputer {
+        computer: Computer::Light,
+    }))
+    .await
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    let limits = ask(&core, ComputerRequest::Get)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        (limits.level, limits.custom, limits.builds.limit),
+        (Computer::Light, false, 1)
+    );
+    // Settings > Agents or an agent's request sets the agents' number.
+    core.handle(Request::Agents(AgentsRequest::SetLimit { limit: 5 }))
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let mut seen = Vec::new();
+    while let Ok(event) = rx.try_recv() {
+        if let Event::Computer(ComputerEvent::Changed(limits)) = event {
+            seen.push((limits.level, limits.agents.limit));
+        }
+    }
+    assert_eq!(seen, [(Computer::Light, 2), (Computer::Light, 5)]);
+}
