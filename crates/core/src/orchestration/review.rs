@@ -175,6 +175,32 @@ fn undoable_reject(entry: &Entry) -> bool {
         && entry.unreject.as_ref().is_some_and(Unreject::fresh)
 }
 
+/// `entry` keeps its worker's folder for the person: partly approved, a
+/// replace that can be undone, or a push whose pull request did not open.
+fn held_for_person(entry: &Entry) -> bool {
+    entry.state == ReviewState::PartlyApproved
+        || entry.taken.is_some()
+        || (entry
+            .pending_push
+            .as_ref()
+            .is_some_and(|p| p.waits_for_pr())
+            && entry.pull_request.is_none())
+}
+
+/// `session`'s latest item in `project` if nobody decided on it yet and no
+/// item of the session keeps its folder for the person.
+pub(super) fn undecided(core: &Core, session: &SessionId, project: &ProjectId) -> Option<Entry> {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    let mut mine = state
+        .reviews
+        .iter()
+        .filter(|r| &r.session == session && &r.project == project);
+    let latest = mine.clone().next_back()?;
+    let open = latest.state == ReviewState::Open && latest.pending_push.is_none();
+    (open && !mine.any(held_for_person)).then(|| latest.clone())
+}
+
 /// Open, or published and so still the worker's live work.
 pub(super) fn live(state: ReviewState) -> bool {
     matches!(state, ReviewState::Open | ReviewState::Published)
@@ -834,13 +860,7 @@ pub(super) async fn settled(
         // task ended an undo puts the person's files back without it.
         // So does a push whose pull request did not open: Create pull
         // request goes on from it.
-        let partial = mine().any(|r| {
-            r.state == ReviewState::PartlyApproved
-                || r.taken.is_some()
-                || (r.pending_push.as_ref().is_some_and(|p| p.waits_for_pr())
-                    && r.pull_request.is_none())
-        });
-        (partial, mine().next_back().cloned())
+        (mine().any(held_for_person), mine().next_back().cloned())
     };
     let latest = latest.filter(|_| !partial)?;
     // Discarded work that can still be brought back keeps its copy.
@@ -1001,8 +1021,8 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
     } else if super::tasks::cleaned(core, &entry.session)
         || super::prepare::unmade(core, &entry.session)
     {
-        // Removed only once nothing in it changed (`clean_up`), or not made
-        // yet: it waits for disk space or for another task's keep.
+        // Removed only once nothing in it changed or every change was in
+        // the project's folder (`clean_up`), or not made yet: it waits for disk space or for another task's keep.
         (Vec::new(), None, None)
     } else {
         shown(core, entry).await?

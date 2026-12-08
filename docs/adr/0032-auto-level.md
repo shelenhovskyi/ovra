@@ -108,17 +108,24 @@ auto mode does alone", checked against its documentation
   write to its protected paths to its classifier
   (`policy::full::ovras_to_ask`). Ovra still asks about its own rules and
   data (its data folder, `.ovra/`, `.worktreeinclude`), other tasks'
-  copies and folders the person made stricter. Agents without auto mode
-  keep the "Always asks" list.
+  copies and folders the person made stricter, whatever the file is
+  called. Agents without auto mode keep the "Always asks" list. On a
+  remote machine the same holds for that machine's files.
 - **Pushes.** At Auto a push goes to any branch of the repository but one
   named as a deploy target or the item's pull request
   (`docs/specs/agent-push.md`); a protected file goes out with the rest at
-  Auto and Bypass.
+  Auto and Bypass. Auto here means Claude in its auto mode: another agent
+  at Auto asks as before.
 - **Merges.** A merge the agent resolved, or one that brings a protected
-  file, asks only below Auto (`docs/specs/task-git.md`).
+  file, asks only below Auto (`docs/specs/task-git.md`), for any agent: it
+  could run the same `git merge` itself.
 - **Task copies.** Agents remove finished copies with `clean_up_copies`
   instead of asking the person: the person's Clean up, and also a stopped
   copy whose every change is already in the project's folder, file for
-  file (owner's choice on a card, 2026-12-08).
+  file (owner's choice on a card, 2026-12-08). Only at Auto and Bypass,
+  only work nobody decided on (a keep that can be undone, a partly approved
+  item or a waiting push keeps its copy), and never a copy without changes.
+- **Long runs.** A command Ovra runs for the agent keeps the "Always asks"
+  list: Claude's classifier never judged it as a command.
 
 The person's deny and ask rules decide first at every level, as before.

@@ -250,10 +250,8 @@ pub(crate) fn ovras_to_ask(
     work_dir: &Path,
     why: &Asks,
 ) -> bool {
-    match why {
-        Asks::Key | Asks::ShellStartup => return false,
-        Asks::Settings => {}
-        _ => return true,
+    if !matches!(why, Asks::Key | Asks::ShellStartup | Asks::Settings) {
+        return true;
     }
     let changes = matches!(
         call.kind,
@@ -261,6 +259,9 @@ pub(crate) fn ovras_to_ask(
     );
     let removes = matches!(call.kind, ToolKind::Delete | ToolKind::Move);
     let data = [guard.data_dir, guard.project_copies];
+    // A key file names the reason first: Ovra's data, another task's copy
+    // and the person's folder rules are looked for in every path all the
+    // same.
     call.paths.iter().any(|p| {
         let path = Named {
             text: p,
@@ -276,17 +277,23 @@ pub(crate) fn ovras_to_ask(
         let inside = in_folder(work_dir, Path::new(bare));
         let own = changes
             && inside.as_deref().is_some_and(|rel| {
-                let first = super::fold(rel.split('/').next().unwrap_or_default());
+                let first = rel.split('/').next().unwrap_or_default();
                 OVRAS_IN_WORK_DIR
                     .iter()
-                    .any(|name| super::fold(name) == first)
+                    .any(|name| name.eq_ignore_ascii_case(first))
                     && !(guard.drafts && crate::protected::in_drafts(rel))
             });
-        own || data.into_iter().flatten().any(|data| {
-            (path.reaches(data, work_dir)
-                && (inside.is_none() || super::inside(data, work_dir).is_none()))
-                || (removes && path.holds(data, work_dir))
-        })
+        let folder_rule = (changes && read_only_folder(guard.policy, work_dir, &path).is_some())
+            || (removes
+                && stricter(guard.policy)
+                    .into_iter()
+                    .any(|folder| path.holds(Path::new(folder), work_dir)));
+        own || folder_rule
+            || data.into_iter().flatten().any(|data| {
+                (path.reaches(data, work_dir)
+                    && (inside.is_none() || super::inside(data, work_dir).is_none()))
+                    || (removes && path.holds(data, work_dir))
+            })
     })
 }
 

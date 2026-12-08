@@ -1863,6 +1863,10 @@ fn deploy_branches_are_named_as_deploy_targets() {
         "hotfix/x",
         "deploy-eu",
         "staging",
+        "production-eu",
+        "prod/eu",
+        "staging-2",
+        "live-us",
     ] {
         assert!(super::deploy_branch(branch), "{branch}");
     }
@@ -1873,6 +1877,8 @@ fn deploy_branches_are_named_as_deploy_targets() {
         "develop",
         "fix-login",
         "ovra/t1/w",
+        "product-page",
+        "livestream",
     ] {
         assert!(!super::deploy_branch(branch), "{branch}");
     }

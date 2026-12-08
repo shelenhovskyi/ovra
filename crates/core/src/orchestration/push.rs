@@ -3,7 +3,8 @@
 //! the worker's changes onto the branch as one commit by the person, puts
 //! it to the person on an approval card unless a `Push` rule decides, and
 //! pushes it with the person's `git` through the forge: never forced,
-//! without hooks, and below Auto never with protected files.
+//! without hooks, and with protected files only at Bypass or in Claude's
+//! auto mode.
 
 use super::{Result, conflict, forbidden, publish, review};
 use crate::Core;
@@ -29,16 +30,20 @@ const OWN_BRANCH_RULE: &str = "The task's own branch";
 /// auto mode pushes there unasked too (ADR 0032, amendment 2026-12-08).
 const AUTO_BRANCH_RULE: &str = "Auto level";
 
-/// Whether `session`'s task runs at Auto or Bypass, where this computer
-/// gives that level: there the agent could run the same git itself, so a
+/// Whether `session`'s task runs at Bypass, or at Auto in Claude's auto
+/// mode, where this computer gives that level: there the agent could run the same git itself, so a
 /// protected file goes out with the rest, as in Claude Code alone.
 fn acts_as_person(core: &Core, session: &crate::protocol::agents::SessionId) -> bool {
     core.sessions()
-        .find(session, |s| s.info().access)
+        .find(session, |s| (s.info().access, s.auto_mode()))
         .ok()
-        .flatten()
-        .is_some_and(|l| {
-            matches!(l, AccessLevel::Auto | AccessLevel::Bypass) && core.allows_level(l)
+        .is_some_and(|(level, auto_mode)| {
+            level.is_some_and(|l| {
+                // Auto only for Claude in its auto mode: another agent has
+                // no classifier of its own (ADR 0032).
+                (l == AccessLevel::Bypass || (l == AccessLevel::Auto && auto_mode))
+                    && core.allows_level(l)
+            })
         })
 }
 
@@ -593,8 +598,10 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
     let reviewed = review::of_session(core, &caller.session)
         .and_then(|e| e.pull_request)
         .is_some_and(|pr| pr.remote == plan.remote && pr.branch == plan.branch);
-    let auto = level.filter(|l| {
-        free && !reviewed && core.allows_level(*l) && !policy::deploy_branch(&plan.branch)
+    let auto = level.filter(|_| {
+        free && !reviewed
+            && acts_as_person(core, &caller.session)
+            && !policy::deploy_branch(&plan.branch)
     });
     let by = match (level, auto) {
         (Some(level), _) if own => Some((OWN_BRANCH_RULE, Some(level))),

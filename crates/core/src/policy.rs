@@ -1292,10 +1292,13 @@ const DEPLOY_BRANCHES: [&str; 7] = [
 /// Whether `branch` is named as a deploy or publication target.
 pub(crate) fn deploy_branch(branch: &str) -> bool {
     let lower = branch.to_ascii_lowercase();
-    DEPLOY_BRANCHES.contains(&lower.as_str())
-        || PROTECTED_BRANCH_PREFIXES
-            .iter()
-            .any(|p| lower.starts_with(p))
+    DEPLOY_BRANCHES.iter().any(|name| {
+        lower
+            .strip_prefix(name)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '/', '_']))
+    }) || PROTECTED_BRANCH_PREFIXES
+        .iter()
+        .any(|p| lower.starts_with(p))
         || lower.starts_with("deploy")
 }
 
