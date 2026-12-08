@@ -65,7 +65,10 @@ with claude.ai, in a clean environment like Ovra's:
 ## Limits
 
 - A name added to those files between Ovra reading them and Claude
-  starting is not denied. Only sessions that already run as the person get
-  this, so such a server adds nothing they could not run with a command.
+  starting is not denied. Agents with a shell could run such a server
+  anyway; a task's lead has none, and Ovra's approval of each MCP call
+  holds it.
+- The files are read on the session's start path without a blocking
+  thread: a state file of a few MB costs milliseconds, once per start.
 - A task's agents whose commands a working sandbox holds get no
   connectors or Artifacts: they do not run as the person.

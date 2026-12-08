@@ -39,9 +39,22 @@ pub(crate) fn reaches(spec: &AgentSpec) -> bool {
 /// `args` without `--strict-mcp-config` and with every server of `local`
 /// (the person's own files, [`local_names`]) that the args' `--mcp-config`
 /// does not pass added to `deniedMcpServers` in their `--settings`. Args
-/// with no `--settings` get one.
+/// with no `--settings` get one; args whose `--settings` is no JSON object
+/// (a file) stay as they are, strict flag and all.
 pub(crate) fn opened(mut args: Vec<OsString>, local: &[String]) -> Vec<OsString> {
     let passed = passed(&args);
+    let at = args.iter().position(|a| a == "--settings");
+    let settings = match at {
+        None => Some(serde_json::json!({})),
+        Some(i) => args
+            .get(i + 1)
+            .and_then(|a| a.to_str())
+            .and_then(|a| serde_json::from_str::<Value>(a).ok())
+            .filter(Value::is_object),
+    };
+    let Some(mut settings) = settings else {
+        return args;
+    };
     args.retain(|a| a != STRICT);
     let mut denied: Vec<Value> = Vec::new();
     for name in local {
@@ -50,12 +63,6 @@ pub(crate) fn opened(mut args: Vec<OsString>, local: &[String]) -> Vec<OsString>
         }
     }
     let at = args.iter().position(|a| a == "--settings");
-    let mut settings = at
-        .and_then(|i| args.get(i + 1))
-        .and_then(|a| a.to_str())
-        .and_then(|a| serde_json::from_str::<Value>(a).ok())
-        .filter(Value::is_object)
-        .unwrap_or_else(|| serde_json::json!({}));
     if !denied.is_empty() {
         settings["deniedMcpServers"] = Value::Array(denied);
     }
@@ -182,6 +189,8 @@ mod tests {
             ["--settings", r#"{"deniedMcpServers":[{"serverName":"x"}]}"#]
         );
         assert!(!text(&super::opened(args, &[])).contains(&STRICT.to_owned()));
+        let file = os(&["--strict-mcp-config", "--settings", "settings.json"]);
+        assert_eq!(super::opened(file.clone(), &[]), file);
     }
 
     #[test]
