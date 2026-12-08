@@ -11,6 +11,7 @@ import { liveNeeds } from "../../needs/live.svelte";
 import { waitingTasks } from "../../needs/queue";
 import { useOvra } from "../../shell/context";
 import { memoryPage } from "./notes.svelte";
+import { DRAFT_PLAN } from "./plan.svelte";
 
 const { project, plan }: { project: Project; plan: Plan } = $props();
 const { transport, workspace } = useOvra();
@@ -46,12 +47,9 @@ function back(): void {
   memoryPage.open = false;
 }
 
-/** What "Plan it with the Coordinator" tells it: the person's one press instead of a prompt to write. */
-const DRAFT = "Let's plan this project: the goal, what done means and the stops on the way.";
-
 function draft(): void {
   back();
-  sessions.tellCoordinator(project.id, DRAFT).catch(() => {});
+  sessions.tellCoordinator(project.id, DRAFT_PLAN).catch(() => {});
 }
 </script>
 
@@ -73,7 +71,7 @@ function draft(): void {
   {#if stops.length === 0}
     <p class="empty" data-testid="plan-empty">
       {plan.goal ? "No stops yet." : "No plan yet."}
-      <button type="button" class="btn sm" onclick={draft}>Plan it with the Coordinator</button>
+      <button type="button" class="btn sm" onclick={draft}>Plan it together</button>
     </p>
   {:else}
     <ol class="line" aria-label="Stops">

@@ -7,8 +7,8 @@ Ovra. The rest of the documentation is for people building it.
 1. [Your first task](first-task.md): open a folder, tell the Coordinator
    what you want, answer what it asks and keep the result.
 2. [How a task runs](task-modes.md): the Coordinator and its agents, One
-   agent, In my folder and Research only; Pace, Computer and agent
-   templates.
+   agent, In my folder and Research only; setting up the Coordinator:
+   plan, speed and your agents.
 3. [Access levels and the sandbox](safety.md): what agents may do without
    asking, and the sandbox on each system.
 4. [Keep, Discard and Undo](keep-and-undo.md): how changes reach your files

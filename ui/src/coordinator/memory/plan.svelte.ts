@@ -1,7 +1,7 @@
 // The project's plan (ADR 0034): kept current from `coordinator.plan`, read
 // by the setup page's "Keep a plan" and, later, the Plan page.
 
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { CoreEvent, Plan, ProjectId } from "../../lib/protocol";
 import type { Transport } from "../../lib/transport";
 
@@ -30,8 +30,30 @@ export class CoordinatorPlans {
     this.#plans.set(project, data);
   }
 
+  /**
+   * Whether the Coordinator should still offer to keep a plan in `project`:
+   * only until the person answered the offer or set "Keep a plan" either
+   * way (kept in this browser, as unread marks are).
+   */
+  mayOffer(project: ProjectId): boolean {
+    return !this.plan(project)?.on && !this.#settled.has(project) && !settledHere(project);
+  }
+
+  /** The offer was answered: it is not made again in `project`. */
+  settle(project: ProjectId): void {
+    this.#settled.add(project);
+    try {
+      localStorage.setItem(SETTLED + project, "1");
+    } catch {
+      // No storage: it is not offered again until the window reloads.
+    }
+  }
+
+  readonly #settled = new SvelteSet<ProjectId>();
+
   /** "Keep a plan": shown at once, put back if the core refuses. */
   async setOn(project: ProjectId, on: boolean): Promise<void> {
+    this.settle(project);
     const before = this.plan(project);
     this.#plans.set(project, { ...(before ?? {}), on });
     try {
@@ -44,6 +66,20 @@ export class CoordinatorPlans {
 
   private apply(event: CoreEvent): void {
     if (event.type === "coordinator.plan") this.#plans.set(event.data.project, event.data.plan);
+  }
+}
+
+/** What "Plan it together" tells the Coordinator: the person's one press instead of a prompt to write. */
+export const DRAFT_PLAN = "Let's plan this project: the goal, what done means and the stops on the way.";
+
+/** Where this browser keeps that the plan offer was answered, by project. */
+const SETTLED = "ovra.plan-offer-settled.";
+
+function settledHere(project: ProjectId): boolean {
+  try {
+    return localStorage.getItem(SETTLED + project) !== null;
+  } catch {
+    return false;
   }
 }
 

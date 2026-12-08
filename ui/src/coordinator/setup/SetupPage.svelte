@@ -1,46 +1,95 @@
 <script lang="ts">
-// "Set up the Coordinator" (docs/specs/coordinator-setup.md, variant A): a
-// page in place of the conversation, opened from More or the palette.
-// Decides, access for new tasks, Pace, Computer, who does what, the agent
-// templates (each in a sheet at the right) and, folded, More settings naming
-// only what differs. `‹ Coordinator` and Esc go back.
+// "Set up the Coordinator" (docs/specs/coordinator-setup.md): a page in
+// place of the conversation, opened from More or the palette. Islands of
+// rows in plain words (variant A of the friendlier set-up, owner 2026-12-08):
+// Plan, Working with you, Speed and your plan, Team with the agent templates
+// (each in a sheet at the right) and, folded, More naming what it holds or
+// what differs there. `‹ Coordinator` and Esc go back.
 import { untrack } from "svelte";
+import { agentSessions } from "../../agents/sessions.svelte";
 import Centre from "../../centre/Centre.svelte";
 import { focusLost, takeLostFocus } from "../../kit/focus-lost";
-import type { CatalogItem, Listed, Place, Project, Template } from "../../lib/protocol";
+import type { CatalogItem, Listed, More, Place, Project, Template } from "../../lib/protocol";
 import AgentLimitField from "../../settings/AgentLimitField.svelte";
 import { useOvra } from "../../shell/context";
 import Icon from "../../shell/Icon.svelte";
-import { coordinatorPlans } from "../memory/plan.svelte";
+import { memoryPage } from "../memory/notes.svelte";
+import { coordinatorPlans, DRAFT_PLAN } from "../memory/plan.svelte";
 import { coordinatorThread } from "../thread.svelte";
 import AccessRow from "./AccessRow.svelte";
 import Chips from "./Chips.svelte";
+import ChoiceMenu from "./ChoiceMenu.svelte";
 import MoreSettings from "./MoreSettings.svelte";
 import Steps from "./Steps.svelte";
 import TemplateSheet from "./TemplateSheet.svelte";
 import { custom, setupPage, team } from "./team.svelte";
 import { fromSubagent, summary } from "./templates";
-import { type Choice, COMPUTER, DECIDES, moreDiffers, PACE } from "./words";
+import { type Choice, COMPUTER, DECIDES, moreDiffers, PACE, QUIET_LINE, REPORTS } from "./words";
 
 const { project }: { project: Project } = $props();
 const { transport } = useOvra();
 const threads = coordinatorThread(transport);
 const teams = team(transport);
 const plans = coordinatorPlans(transport);
-const keepsPlan = $derived(plans.plan(project.id)?.on ?? false);
+const plan = $derived(plans.plan(project.id));
+const keepsPlan = $derived(plan?.on ?? false);
+const stops = $derived(plan?.stops?.length ?? 0);
+const planLine = $derived.by(() => {
+  if (!plan?.goal && stops === 0) return "No plan yet.";
+  const done = (plan?.stops ?? []).filter((s) => s.state === "done").length;
+  const at = stops > 0 ? `${done} of ${stops} steps` : "No steps yet";
+  return plan?.goal ? `${plan.goal} · ${at}` : at;
+});
+const sessions = agentSessions(transport);
 
 const setup = $derived(teams.setup(project.id));
 const own = $derived(setup ? custom(setup) : null);
 /** One control for agents at once: the levels, or Custom with the person's own number under it (said once, in the field). */
 const computers = $derived<readonly Choice<string>[]>([
   ...COMPUTER,
-  ["custom", own === null ? "Custom…" : "Custom", "Your own number of agents at once."],
+  ["custom", own === null ? "Your own number…" : String(own), "Your own number of agents at once."],
 ]);
 /** Custom was picked here: its number field shows before a number of its own was kept. */
 let customOpen = $state(false);
 const showsCustom = $derived(own !== null || customOpen);
-/** What More settings changes from the default, named on its folded row. */
-const differs = $derived([...(keepsPlan ? ["Keeps a plan"] : []), ...moreDiffers(setup?.more ?? {})]);
+/** What More changes from the default, named on its folded row; else what it holds. */
+const differs = $derived(moreDiffers(setup?.more ?? {}));
+const MORE_HOLDS = "After Keep, long tasks, done means";
+const decides = $derived(threads.decides(project.id));
+const reports = $derived(setup?.more?.reports ?? "ends");
+const quiet = $derived(setup?.more?.quiet);
+
+/** The line of the picked choice. */
+function labelLine<T extends string>(choices: readonly Choice<T>[], value: T): string {
+  return choices.find(([v]) => v === value)?.[2] ?? "";
+}
+
+/**
+ * `patch` with the person's time zone, which the daily report and quiet
+ * hours read; dropped once neither is on.
+ */
+function zoned(patch: Partial<More>): Partial<More> {
+  const next = { ...(setup?.more ?? {}), ...patch };
+  const needs = next.reports === "daily" || next.quiet !== undefined;
+  return { ...patch, time_zone: needs ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined };
+}
+
+/** The other end of quiet hours is kept when one time changes; an empty field leaves them. */
+function setQuiet(end: "from" | "to", time: string): void {
+  if (!quiet || time === "") return;
+  void run(teams.setMore(project.id, zoned({ quiet: { ...quiet, [end]: time } })));
+}
+
+function openPlan(): void {
+  setupPage.open = false;
+  memoryPage.show("plan");
+}
+
+/** "Plan it together": back to the conversation, where the Coordinator drafts it. */
+async function draftPlan(): Promise<void> {
+  setupPage.open = false;
+  await run(sessions.tellCoordinator(project.id, DRAFT_PLAN));
+}
 
 /** The template in the sheet: a listed one, "new", or none. */
 let sheet = $state<Listed | "new" | null>(null);
@@ -142,58 +191,147 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
     {/snippet}
     {#snippet body()}
       <div class="page" data-testid="setup-page">
-        <section aria-labelledby="setup-decides">
-          <h3 id="setup-decides">Decides</h3>
-          <Chips
-            label="Decides"
-            testid="coordinator-decides"
-            choices={DECIDES}
-            value={threads.decides(project.id)}
-            onpick={(d) => void run(threads.setDecides(project.id, d))}
-          />
+        <h3 id="setup-plan">Plan</h3>
+        <div class="box" role="group" aria-labelledby="setup-plan">
+          <label class="xrow">
+            <span class="text"
+              ><span>Keep a plan</span><span class="hint">Goal and steps, written down.</span></span
+            >
+            <input
+              type="checkbox"
+              role="switch"
+              checked={keepsPlan}
+              data-testid="setup-keep-plan"
+              onchange={(e) => void run(plans.setOn(project.id, e.currentTarget.checked))}
+            />
+          </label>
+          {#if keepsPlan}
+            <div class="xrow" data-testid="setup-plan-row">
+              <span class="text"><span>Plan</span><span class="hint">{planLine}</span></span>
+              {#if stops > 0 || plan?.goal}
+                <button type="button" class="btn sm" onclick={openPlan}>Open</button>
+              {:else}
+                <button type="button" class="btn sm" onclick={() => void draftPlan()}>Plan it together</button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+
+        <h3 id="setup-with-you">Working with you</h3>
+        <div class="box" role="group" aria-labelledby="setup-with-you">
+          <div class="xrow">
+            <span class="text"
+              ><span id="setup-decides">How much it decides alone</span>{#if decides !== "balanced"}<span class="hint"
+                  >{labelLine(DECIDES, decides)}</span
+                >{/if}</span
+            >
+            <Chips
+              label="How much it decides alone"
+              testid="coordinator-decides"
+              choices={DECIDES}
+              value={decides}
+              line={false}
+              onpick={(d) => void run(threads.setDecides(project.id, d))}
+            />
+          </div>
           <AccessRow {project} />
-        </section>
+          {#if setup}
+            <div class="xrow">
+              <span class="text">Tell me</span>
+              <ChoiceMenu
+                label="Tell me"
+                testid="setup-reports"
+                choices={REPORTS}
+                value={reports}
+                onpick={(r) => void run(teams.setMore(project.id, zoned({ reports: r === "ends" ? undefined : r })))}
+              />
+            </div>
+            <label class="xrow">
+              <span class="text"
+                ><span>Quiet hours</span>{#if quiet}<span class="hint">{QUIET_LINE}</span>{/if}</span
+              >
+              {#if quiet}
+                <span class="times">
+                  <input
+                    type="time"
+                    aria-label="Quiet from"
+                    data-testid="setup-quiet-from"
+                    value={quiet.from}
+                    onchange={(e) => setQuiet("from", e.currentTarget.value)}
+                  />–<input
+                    type="time"
+                    aria-label="Quiet until"
+                    data-testid="setup-quiet-to"
+                    value={quiet.to}
+                    onchange={(e) => setQuiet("to", e.currentTarget.value)}
+                  />
+                </span>
+              {/if}
+              <input
+                type="checkbox"
+                role="switch"
+                checked={quiet !== undefined}
+                data-testid="setup-quiet"
+                onchange={(e) =>
+                  void run(
+                    teams.setMore(
+                      project.id,
+                      zoned({ quiet: e.currentTarget.checked ? { from: "22:00", to: "08:00" } : undefined }),
+                    ),
+                  )}
+              />
+            </label>
+          {/if}
+        </div>
         {#if setup}
-          <section aria-labelledby="setup-pace">
-            <h3 id="setup-pace">Pace</h3>
-            <Chips
-              label="Pace"
-              testid="setup-pace-chips"
-              choices={PACE}
-              value={setup.pace}
-              onpick={(pace) => void run(teams.setPace(project.id, pace))}
-            />
-          </section>
-          <section aria-labelledby="setup-computer">
-            <h3 id="setup-computer">Computer</h3>
-            <Chips
-              label="Computer"
-              testid="setup-computer-chips"
-              choices={computers}
-              value={showsCustom ? "custom" : setup.computer}
-              onpick={(c) => {
-                customOpen = c === "custom";
-                if (c !== "custom") void run(teams.setComputer(project.id, c as typeof setup.computer));
-              }}
-            />
+          <h3 id="setup-speed">Speed and your plan</h3>
+          <div class="box" role="group" aria-labelledby="setup-speed">
+            <div class="xrow">
+              <span class="text"
+                ><span>Speed</span>{#if setup.pace !== "standard"}<span class="hint">{labelLine(PACE, setup.pace)}</span
+                  >{/if}</span
+              >
+              <ChoiceMenu
+                label="Speed"
+                testid="setup-pace"
+                choices={PACE}
+                value={setup.pace}
+                onpick={(pace) => void run(teams.setPace(project.id, pace))}
+              />
+            </div>
+            <div class="xrow">
+              <span class="text"
+                ><span>Agents at once</span></span
+              >
+              <ChoiceMenu
+                label="Agents at once"
+                testid="setup-computer"
+                choices={computers}
+                value={showsCustom ? "custom" : setup.computer}
+                onpick={(c) => {
+                  customOpen = c === "custom";
+                  if (c !== "custom") void run(teams.setComputer(project.id, c as typeof setup.computer));
+                }}
+              />
+            </div>
             {#if showsCustom}<AgentLimitField />{/if}
-          </section>
-          <section aria-labelledby="setup-who">
-            <h3 id="setup-who">Who does what</h3>
+          </div>
+
+          <h3 id="setup-who">Team</h3>
+          <div class="box" role="group" aria-labelledby="setup-who">
             <Steps
               templates={setup.templates}
               steps={setup.steps}
               onchange={(steps) => void run(teams.setSteps(project.id, steps))}
             />
-            <div class="cloud">
+            <label class="xrow">
               <span class="text">
-                <label for="setup-cloud">Agents in the cloud</label>
+                <span>Agents in the cloud</span>
                 {#if setup.cloud}<span class="hint" id="setup-cloud-why"
                     >Agents you send to the cloud take this project's code to GitHub and to Anthropic's cloud.</span
                   >{/if}
               </span>
               <input
-                id="setup-cloud"
                 type="checkbox"
                 role="switch"
                 checked={setup.cloud ?? false}
@@ -201,47 +339,31 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
                 data-testid="setup-cloud"
                 onchange={(e) => void run(teams.setCloud(project.id, e.currentTarget.checked), true)}
               />
-            </div>
-          </section>
-          <section aria-labelledby="setup-agents">
-            <div class="heading">
-              <h3 id="setup-agents">Agents</h3>
+            </label>
+            <div class="xrow">
+              <span class="text"
+                ><span id="setup-agents">Your agents</span></span
+              >
               <span class="buttons">
                 {#if importable.length > 0}<button type="button" class="btn quiet sm" onclick={() => void useSubagents()}
                     >Use from .claude/agents</button
                   >{/if}
                 <button type="button" class="btn sm" data-testid="setup-add-agent" bind:this={addAgent} onclick={() => openSheet("new")}
-                  ><Icon name="plus" small />Add agent…</button
+                  ><Icon name="plus" small />Add agent</button
                 >
               </span>
             </div>
-            {#if setup.templates.length > 0}
-              <ul class="agents" data-testid="setup-agents">
-                {#each setup.templates as listed (`${listed.place}/${listed.template.name}`)}
-                  <li>
-                    <button type="button" class="agent" class:off={listed.problem} onclick={() => openSheet(listed)}>
-                      <span class="name">{listed.template.name}</span>
-                      <span class="what">{listed.problem ?? summary(listed.template)}</span>
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </section>
+            {#each setup.templates as listed (`${listed.place}/${listed.template.name}`)}
+              <button type="button" class="agent" class:off={listed.problem} data-testid="setup-agent" onclick={() => openSheet(listed)}>
+                <span class="name">{listed.template.name}</span>
+                <span class="what">{listed.problem ?? summary(listed.template)}</span>
+              </button>
+            {/each}
+          </div>
+
           <details class="more" data-testid="setup-more">
-            <summary
-              >More settings{#if differs.length > 0}<span class="differs">{differs.join(" · ")}</span>{/if}</summary
-            >
-            <div class="more-body">
-              <label class="keep" title="The Coordinator keeps the goal, the stops on the way and what was not taken in .ovra/plan.md">
-                <input
-                  type="checkbox"
-                  checked={keepsPlan}
-                  data-testid="setup-keep-plan"
-                  onchange={(e) => void run(plans.setOn(project.id, e.currentTarget.checked))}
-                />
-                Keep a plan
-              </label>
+            <summary>More<span class="differs">{differs.length > 0 ? differs.join(" · ") : MORE_HOLDS}</span></summary>
+            <div class="box">
               <MoreSettings
                 project={project.id}
                 more={setup.more ?? {}}
@@ -278,52 +400,116 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
   .page {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-6);
     padding: var(--sp-4) var(--centre-inset) var(--sp-8);
+    font: var(--t-body);
   }
-  section {
+  /* A group's name over its island (Settings B). */
+  h3 {
+    margin: var(--sp-5) 0 var(--sp-2);
+    font: var(--t-small);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  h3:first-child {
+    margin-top: 0;
+  }
+  /* An island of rows, as in Settings: each row at least --box-row tall, a hairline between rows. */
+  .page :global(.box) {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
+    padding: 0 var(--box-pad);
+    background: var(--s2);
+    border-radius: var(--r-box);
   }
-  h3 {
+  .page :global(.box > :not(.steps)),
+  .page :global(.box .steps > *) {
+    box-sizing: border-box;
+    min-height: var(--box-row);
     margin: 0;
-    font: var(--t-headline);
+    padding: var(--sp-2) 0;
   }
-  .heading {
+  .page :global(.box > * + *),
+  .page :global(.box .steps > * + *) {
+    border-top: 1px solid var(--separator);
+  }
+  .page :global(.box .btn:not(.icon, .quiet)) {
+    min-width: var(--btn-min);
+  }
+  /* A row: its name and one short line on the left, its control at the end. */
+  .page :global(.xrow) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0 var(--sp-4);
+  }
+  .page :global(.xrow > .text) {
+    display: flex;
+    flex-direction: column;
+    grid-column: 1;
+  }
+  .page :global(.xrow > :last-child:not(.text)) {
+    grid-column: 3;
+  }
+  .page :global(.hint) {
+    font: var(--t-caption);
+    color: var(--text-2);
+  }
+  .page :global(input[type="checkbox"][role="switch"]) {
+    flex: none;
+    width: var(--sp-10);
+    height: var(--sp-6);
+    margin: 0;
+    appearance: none;
+    background: var(--sel) radial-gradient(circle at 12px 50%, var(--text-2) 7px, transparent 7.5px) no-repeat;
+    border-radius: var(--r-pill);
+    box-shadow: inset 0 0 0 1px var(--text-3);
+    cursor: default;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .page :global(input[type="checkbox"][role="switch"]) {
+      transition:
+        background-color var(--dur-1) var(--ease-out),
+        background-position var(--dur-1) var(--ease-out);
+    }
+  }
+  .page :global(input[type="checkbox"][role="switch"]:checked) {
+    background: var(--accent) radial-gradient(circle at 28px 50%, var(--accent-ink) 7px, transparent 7.5px) no-repeat;
+    box-shadow: none;
+  }
+  .times {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--gap-ctl);
+    gap: var(--sp-1);
+  }
+  .times input {
+    padding: var(--sp-1) var(--sp-2);
+    color: var(--text);
+    background: var(--s3);
+    border: 0;
+    border-radius: var(--r-control);
   }
   .buttons {
     display: flex;
     gap: var(--btn-gap);
   }
-  .agents {
+  .page .box .agent {
     display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .agent {
-    display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--sp-3);
-    width: 100%;
-    padding: var(--sp-2) var(--sp-3);
+    width: calc(100% + 2 * var(--sp-2));
+    margin-inline: calc(-1 * var(--sp-2));
+    padding-inline: var(--sp-2);
     font: inherit;
     color: var(--text);
     text-align: left;
-    background: var(--s2);
-    border: 0;
+    background: none;
+    border-inline: 0;
+    border-bottom: 0;
     border-radius: var(--r-control);
     cursor: pointer;
   }
   .agent:hover {
-    background: var(--s3);
+    background: var(--sel);
   }
   .agent .name {
     font-weight: 600;
@@ -337,13 +523,16 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
     color: var(--text-2);
   }
   /* The whole line opens it; the shared chevron (theme.css) says it does. */
+  .more {
+    margin-top: var(--sp-5);
+  }
   .more summary {
     display: flex;
     gap: var(--sp-3);
     align-items: center;
     margin-inline: calc(-1 * var(--sp-2));
     padding: var(--sp-1) var(--sp-2);
-    font: var(--t-headline);
+    font: var(--t-body);
     border-radius: var(--r-control);
   }
   .more summary:hover {
@@ -352,39 +541,16 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
   .more summary::before {
     margin-right: calc(var(--sp-1) - var(--sp-3));
   }
-  .keep {
-    display: flex;
-    gap: var(--gap-ctl);
-    align-items: center;
-  }
-  .more-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin-top: var(--sp-2);
-  }
-  .cloud {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0 var(--sp-4);
-    margin-top: var(--sp-2);
-  }
-  .cloud .text {
-    display: flex;
-    flex-direction: column;
-  }
-  .hint {
-    font: var(--t-caption);
-    color: var(--text-2);
+  .more[open] summary {
+    margin-bottom: var(--sp-2);
   }
   .error {
-    margin: 0;
+    margin: var(--sp-3) 0 0;
     color: var(--danger);
   }
   @media (forced-colors: active) {
-    .agent {
-      border: 1px solid ButtonText;
+    .page :global(.box) {
+      border: 1px solid CanvasText;
     }
   }
 </style>

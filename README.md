@@ -44,10 +44,10 @@ think.
   still ask. A sandbox
   (bubblewrap, Landlock and seccomp on Linux, Seatbelt on macOS) can hold
   agents' commands inside the task's copy.
-- **Pace and agent templates.** Per project, **Pace** (Lite, Economy,
-  Standard, Max, Ultra) sets the models, effort and how widely the Coordinator splits, and
-  **Computer** (Light, Balanced, Most of it) sets how much of the machine
-  agents use. Templates say who does what, for example "Claude plans,
+- **Speed and your agents.** Per project, **Speed** (Lightest, Saver,
+  Standard, Fast, Fastest) sets the models, effort and how widely the
+  Coordinator splits, and **Agents at once** (2, 3, 6 or your own number)
+  sets how much of the machine agents use. Templates say who does what, for example "Claude plans,
   Codex writes the code, Gemini checks it".
 - **Agent tools.** Agents get their own sandboxed browser (console with
   source-mapped stacks, network, storage), terminals whose screen they

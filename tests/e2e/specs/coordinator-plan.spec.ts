@@ -26,7 +26,8 @@ test("the Coordinator's plan shows as lines, a file, a ring and a metro line", a
     .poll(() => readFileSync(join(dir, ".ovra/plan.md"), "utf8"), { intervals: [25] })
     .toContain("## Billing (now)");
 
-  const ring = page.getByTestId("plan-ring");
+  // The ring in the Coordinator's header; the list's row has the same one.
+  const ring = centre.getByTestId("plan-ring");
   await expect(ring).toHaveText("1/2");
   await ring.click();
   const view = centre.getByTestId("plan-view");

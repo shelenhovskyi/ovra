@@ -64,6 +64,8 @@ import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
 import MemoryPage from "./memory/MemoryPage.svelte";
 import { coordinatorNotes, memoryPage } from "./memory/notes.svelte";
+import PlanOffer from "./memory/PlanOffer.svelte";
+import PlanRing from "./memory/PlanRing.svelte";
 import { coordinatorPlans } from "./memory/plan.svelte";
 import { ofProject } from "./of-project";
 import Proposal from "./Proposal.svelte";
@@ -94,6 +96,13 @@ $effect(() => {
   if (project) plans.watch(project.id);
 });
 const all = $derived(project ? threads.entries(project.id) : []);
+/** Tasks it started before a plan was ever set: from the second on, it offers to keep one, once. */
+const offersPlan = $derived(
+  project !== null &&
+    plans.plan(project.id) !== null &&
+    plans.mayOffer(project.id) &&
+    all.filter((e) => e.kind === "started").length >= 2,
+);
 const commands = taskCommands(transport);
 $effect(() => {
   if (project) void commands.load({ project: project.id }).catch(() => {});
@@ -737,13 +746,15 @@ export function focus(): void {
   <!-- Its title shows again (owner, 2026-12-07); the top bar names the project. -->
   <Centre label="Coordinator" place="coordinator:{project?.id ?? ''}">
     {#snippet actions()}
+      <!-- The way into the plan while it is kept: "Plan", or its ring and "1/3" once it has stops. -->
+      <PlanRing project={project.id} onopen={() => {}} />
       <!-- How much it decides alone (ADR 0028), only when it is not Balanced: it opens the setup page. -->
       {#if decides !== "balanced"}
         <button
           type="button"
           class="btn quiet sm"
           data-testid="coordinator-decides-word"
-          title="Decides: {labelOf(DECIDES, decides)}. Change it in Set up the Coordinator."
+          title="Decides alone: {labelOf(DECIDES, decides)}. Change it in Set up the Coordinator."
           onclick={() => (setupPage.open = true)}>{labelOf(DECIDES, decides)}</button
         >
       {/if}
@@ -1094,6 +1105,9 @@ export function focus(): void {
             </li>
           {/if}
         </ol>
+        {#if offersPlan && !thinking}<div class="offer-at">
+            <PlanOffer project={project.id} />
+          </div>{/if}
       </div>
     {/snippet}
     <!-- No announce on a start: the conversation is a log and reads its Started line itself (A11Y-3). -->
@@ -1307,6 +1321,10 @@ export function focus(): void {
   }
   .trust:empty {
     display: none;
+  }
+  /* The plan offer keeps to the conversation's column, under its last line. */
+  .offer-at {
+    padding: 0 var(--centre-inset) var(--sp-5);
   }
   .talk {
     padding-inline: var(--centre-inset);

@@ -44,34 +44,42 @@ space they take and cleans up the ones that are done.
 ## Setting up the Coordinator
 
 The Coordinator's **More** menu opens **Set up the Coordinator…**, one page
-per project:
+per project, in four groups:
 
-- **Decides**: how much it settles alone before it checks with you.
-- **Pace**: **Lite** (Sonnet, one agent at a time), **Economy** (Opus at
-  medium effort, fewer agents, only the tests a change touches),
-  **Standard** (Opus, the default), **Max** (Opus at high effort, more
-  agents at once, a check before Keep, the full test suite in every agent)
-  or **Ultra** (as Max, on Fable; on Opus where your plan has no Fable).
-  Max uses your plan about three times faster, Ultra faster still. The
-  Coordinator itself always answers on Opus.
-- **Computer**: **Light**, **Balanced** or **Most of it**: how many agents
-  run at once and how much memory and CPU they may take before new agents
-  wait. **Custom…** sets your own number of agents at once.
-- **Who does what**: which agent template plans, builds and checks, for
-  example "Claude plans, Codex writes the code, Gemini checks it".
-- **Agents**: the templates themselves: agent, model and effort, what it
-  does, its access (never above the task's), instructions and skills. A
-  project's templates live in `.ovra/agents/` and can be committed.
-- **More settings**, folded, names what differs from the default:
-  **Leave for me** (10, 20 or 30% of your plan's five-hour window that new
-  agents leave you), **Check in after** (one line asking whether a long
-  task goes on, with Stop), **When Claude hits its limit** (wait for the
-  reset, or start new agents on another agent's template), **Reports**
-  (also each step, or finished work once a day), **Quiet hours** (only
+- **Plan**: **Keep a plan** has the Coordinator write down the goal and
+  the steps on the way (`.ovra/plan.md`); **Plan it together** asks it to
+  draft one. While a plan is kept, **Plan** (or its ring and "1/3") shows
+  beside the Coordinator's row and in its header. If you never set it, the
+  Coordinator offers it once, when it starts its second task.
+- **Working with you**: **How much it decides alone** (**Asks me**,
+  **Balanced**, **On its own**), **Access for new tasks**, **Tell me**
+  (each step, when a task ends, or once a day) and **Quiet hours** (only
   what must be answered reaches your phone; one line when they end says
-  what came), **After Keep** (commit, push to the task's own branch, or
-  open a pull request), **Done means** (lines every task must meet; the
-  check before Keep reads against them).
+  what came).
+- **Speed and your plan**: **Speed**: **Lightest** (Sonnet, one agent at a
+  time), **Saver** (Opus at medium effort, fewer agents, only the tests a
+  change touches), **Standard** (Opus, the default), **Fast** (Opus at high
+  effort, more agents at once, a check before Keep, the full test suite in
+  every agent) or **Fastest** (as Fast, on Fable; on Opus where your plan
+  has no Fable). Fast uses your plan about three times faster, Fastest
+  faster still. The Coordinator itself always answers on Opus. **Agents at
+  once**: 2, 3 or 6, and how much memory and CPU they may take before new
+  agents wait; **Your own number…** sets another.
+- **Team**: which agent plans the work and which does it, for example
+  "Claude plans, Codex writes the code, Gemini checks it", agents in the
+  cloud, and **Your agents**. **Add agent** asks what it will do (Plans,
+  Builds, Checks, Researches), which agent, what to use it for and its
+  name; model, effort, access (never above the task's), instructions and
+  what to use when it is not available are folded under More. A
+  project's agents live in `.ovra/agents/` and can be committed.
+- **More**, folded, names what differs from the default: **After Keep**
+  (commit, push to the task's own branch, or open a pull request), **Ask
+  about long tasks after** (one line asking whether a long task goes on,
+  with Stop), **Keep some of my plan** (10, 20 or 30% of your plan's
+  five-hour window that new agents leave you), **When Claude hits its
+  limit** (wait for the reset, or start new agents on another agent) and
+  **Done means** (lines every task must meet; the check before Keep reads
+  against them).
 
 You can also ask the Coordinator in words ("go faster", "quiet after
 10 pm", "let Codex write the code"): it answers with the change on a card,

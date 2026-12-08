@@ -22,17 +22,23 @@ changes: Claude plans and does every part, as today.
   It opens a page in place of the conversation (`‹ Coordinator` and Esc go
   back). The palette finds it as "Set up the Coordinator".
 - The header loses the three Decides buttons. It shows one quiet word
-  (Checks with you, On its own) only when Decides is not Balanced; the
+  (Asks me, On its own) only when Decides is not Balanced; the
   word opens the page.
 - "Access for new tasks…" moves from More onto the page.
-- The page, top to bottom: **Decides**, **Pace**, **Computer**, **Who does
-  what**, **Agents**, and one folded row **More settings** that names only
-  what differs from the default ("Leave 20% of plan for me · Check in after
-  2 h"). Empty, the page shows Decides, Pace, Computer, two "Who does what"
-  rows reading Claude and an "Add agent…" button.
+- The page, top to bottom (friendlier variant A, owner 2026-12-08):
+  islands of rows in plain words, as in Settings. **Plan** (Keep a plan;
+  Plan it together / Open), **Working with you** (How much it decides
+  alone: Asks me / Balanced / On its own; Access for new tasks; Tell me =
+  Reports; Quiet hours), **Speed and your plan** (Speed = Pace in a menu:
+  Lightest, Saver, Standard, Fast, Fastest; Agents at once = Computer:
+  2, 3, 6, Your own number…), **Team** (Plans the work, Does the work,
+  agents in the cloud, Your agents) and one folded row **More** that
+  names what it holds, or what differs from the default ("Leaves 20% of
+  plan · Checks in after 2 h"). New agent asks What will it do? (four
+  cards), Which agent, Use it for and Name; the rest is folded.
 - Settings > Agents keeps what is about the whole app (Claude's program and
   accounts, other agents' cards, Keep changes, Archive). "Agents at once"
-  leaves it for the page's Computer row.
+  leaves it for the page's Agents at once row.
 
 ## 2. Agent templates
 

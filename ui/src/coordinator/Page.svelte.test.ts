@@ -679,13 +679,12 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
     ...target.querySelectorAll<HTMLButtonElement>("[data-testid=coordinator-decides] [role=radio]"),
   ];
   expect(positions().map((b) => [b.textContent, b.getAttribute("aria-checked")])).toEqual([
-    ["Checks with you", "false"],
+    ["Asks me", "false"],
     ["Balanced", "true"],
     ["On its own", "false"],
   ]);
-  // Its tooltip says what it means: never the access level.
-  expect(positions()[2]?.title).toContain("keeps work that passed its check");
-  expect(positions().every((b) => b.title.endsWith("Access does not change."))).toBe(true);
+  // Its tooltip says what it means.
+  expect(positions()[2]?.title).toContain("keeps checked work");
   // One stop in the tab order, arrow keys move the pick.
   expect(positions().map((b) => b.tabIndex)).toEqual([-1, 0, -1]);
   positions()[1]?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowRight", bubbles: true }));
@@ -698,7 +697,7 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
   target.querySelector<HTMLButtonElement>("[data-testid=setup-back]")?.click();
   await settle();
   // Not Balanced: one quiet word in the header, which opens the setup again.
-  expect(word()?.textContent?.trim()).toBe("Checks with you");
+  expect(word()?.textContent?.trim()).toBe("Asks me");
 
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a health check endpoint");
   await settle();
@@ -1077,7 +1076,7 @@ it("shows setup changes said in words as one card the person applies once", asyn
   await settle();
   const shown = () => target.querySelector("[data-testid=coordinator-settings]");
   expect([...(shown()?.querySelectorAll("li") ?? [])].map((l) => l.textContent)).toEqual([
-    "Pace: Max",
+    "Speed: Fast",
     "Quiet hours: 22:00–08:00",
     "Does the work: Claude",
   ]);
@@ -1194,4 +1193,34 @@ it("leaves the person reading up while the Coordinator's lines come, and their o
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Go on");
   await settle();
   expect(body.scrollTop).toBe(1000);
+});
+
+it("offers to keep a plan once, from the second task it starts, and shows Plan in its header once on", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const offer = () => target.querySelector("[data-testid=plan-offer]");
+  const ring = () => target.querySelector("[data-testid=centre] [data-testid=plan-ring]");
+  core.say("p1", { kind: "started", reply_to: 1, task: "t1", session: "s1" });
+  await settle();
+  expect(offer()).toBeNull();
+  expect(ring()).toBeNull();
+  core.say("p1", { kind: "started", reply_to: 2, task: "t2", session: "s2" });
+  await settle();
+  expect(offer()?.textContent).toContain("Keep a plan so you can see where it is?");
+  [...(offer()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Keep a plan")?.click();
+  await settle();
+  expect(core.sent("coordinator.set_plan")[0]?.params).toEqual({ project: "p1", on: true });
+  expect(memoryPage.open).toBe(true);
+  memoryPage.open = false;
+  await settle();
+  expect(offer()).toBeNull();
+  expect(ring()?.textContent?.trim()).toBe("Plan");
+  // Turned off again, it is not offered a second time.
+  await core.call({ method: "coordinator.set_plan", params: { project: "p1", on: false } });
+  await settle();
+  expect(offer()).toBeNull();
 });

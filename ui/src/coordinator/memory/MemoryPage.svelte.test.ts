@@ -184,7 +184,7 @@ it("with an empty plan, offers to plan it with the Coordinator in one press", as
   await items.find((i) => i.label === "Plan and memory")?.run();
   await settle();
   expect(target.querySelector("[data-testid=plan-empty]")?.textContent).toContain("No plan yet.");
-  byText("Plan it with the Coordinator")?.click();
+  byText("Plan it together")?.click();
   await settle();
   expect(memoryPage.open).toBe(false);
   expect(target.textContent).toContain("Let's plan this project");

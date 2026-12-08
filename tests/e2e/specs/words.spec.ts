@@ -30,7 +30,7 @@ import { expect, loadProject, openSide, test } from "../test";
 // moved there from Settings > Agents, which then said 59.
 const BUDGET = {
   "coordinator page": 40,
-  "coordinator setup": 80,
+  "coordinator setup": 75,
   "settings agents": 65,
   "settings access": 77,
   "settings rules": 40,

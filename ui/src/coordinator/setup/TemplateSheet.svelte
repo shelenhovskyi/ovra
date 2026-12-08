@@ -1,7 +1,9 @@
 <script lang="ts">
 // One agent template in a sheet at the page's right (spec section 2): who
-// does one kind of work and how. A new one picks where it is kept; Save
-// writes it through `team.save_template`, Remove through `remove_template`.
+// does one kind of work and how. It asks what it will do first, then which
+// agent, what for and its name; the rest is folded under More with its
+// defaults (variant A of the friendlier set-up, 2026-12-08). Save writes it
+// through `team.save_template`, Remove through `remove_template`.
 import { LEVEL_NAMES } from "../../access/words";
 import { providerName, providers } from "../../agents/providers.svelte";
 import { MODELS } from "../../levels/rule";
@@ -19,6 +21,7 @@ import type {
 import { CoreError } from "../../lib/transport";
 import { useOvra } from "../../shell/context";
 import Icon from "../../shell/Icon.svelte";
+import type { IconName } from "../../shell/icons";
 import Chips from "./Chips.svelte";
 import { MAX_INSTRUCTIONS, MAX_WHEN, problemOf } from "./templates";
 import { DOES } from "./words";
@@ -92,6 +95,12 @@ const template = $derived.by((): Template => {
 });
 const problem = $derived(problemOf(template, listed ? [] : taken));
 
+/** Each kind of work's mark on its card. */
+const DOES_ICON: Record<Does, IconName> = { plans: "network", builds: "edited", checks: "check", researches: "search" };
+/** More opens by itself for a template that already sets something in it. */
+// svelte-ignore state_referenced_locally
+const moreOpen = !!(start.model || start.effort || start.access || start.instructions || start.fallback);
+
 const ACCESS: [AccessLevel | "", string][] = [
   ["", "Same as the task"],
   ["ask_first", "Ask first"],
@@ -134,7 +143,7 @@ function key(event: KeyboardEvent): void {
 }
 
 function focusFirst(node: HTMLElement): void {
-  node.querySelector<HTMLElement>("input:not([disabled]), select")?.focus();
+  node.querySelector<HTMLElement>('[role="radio"][aria-checked="true"], input:not([disabled]), select')?.focus();
 }
 </script>
 
@@ -155,83 +164,97 @@ function focusFirst(node: HTMLElement): void {
     >
   </div>
   {#if listed?.problem}<p class="problem" role="note">{listed.problem}</p>{/if}
-  {#if !listed}
-    <label class="field"
-      ><span>Name</span><input type="text" bind:value={name} placeholder="builder" maxlength="40" required /></label
-    >
-    <div class="field" role="group" aria-label="Kept for">
-      <span>Kept for</span>
-      <span class="places">
-        <label><input type="radio" bind:group={place} value="project" />This project</label>
-        <label><input type="radio" bind:group={place} value="personal" />All my projects</label>
-      </span>
-    </div>
-  {/if}
-  <label class="field"
-    ><span>Agent</span>
-    <select bind:value={agent}>
-      {#each agents as id (id)}<option value={id}>{names.name(id)}</option>{/each}
-    </select></label
-  >
-  {#if claude}
-    <div class="pair">
-      <label class="field"
-        ><span>Model</span>
-        <select bind:value={model}>
-          <option value="">Lead chooses</option>
-          {#each MODELS as m (m)}<option value={m}>{MODEL_NAMES[m]}</option>{/each}
-        </select></label
-      >
-      <label class="field"
-        ><span>Effort</span>
-        <select bind:value={effort}>
-          <option value="">Lead chooses</option>
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
-          <option value="xhigh">Extra high</option>
-          <option value="max">Max</option>
-        </select></label
-      >
-    </div>
-  {/if}
+  <div class="field" role="radiogroup" aria-label="What will it do?">
+    <span>What will it do?</span>
+    <span class="cards">
+      {#each doesChoices as [d, label, line] (d)}
+        <button type="button" role="radio" class="card" aria-checked={does === d} onclick={() => (does = d)}>
+          <Icon name={DOES_ICON[d]} />
+          <span class="card-name">{label}</span>
+          <span class="card-line">{line}</span>
+        </button>
+      {/each}
+    </span>
+  </div>
   <div class="field">
-    <span>Does</span>
-    <Chips label="Does" choices={doesChoices} value={does} onpick={(d) => (does = d)} />
+    <span>Which agent</span>
+    <Chips label="Which agent" choices={agents.map((id) => [id, names.name(id), ""] as const)} value={agent} line={false} onpick={(a) => (agent = a)} />
   </div>
   <label class="field"
-    ><span>Access</span>
-    <select bind:value={access}>
-      {#each ACCESS as [value, label] (value)}<option {value}>{label}</option>{/each}
-      <!-- A template saved at Edit files or Work alone keeps showing it. -->
-      {#if start.access && !ACCESS.some(([value]) => value === start.access)}<option value={start.access}
-          >{LEVEL_NAMES[start.access]}</option
-        >{/if}
-    </select></label
-  >
-  <label class="field"
-    ><span>When to use</span><input
+    ><span>Use it for</span><input
       type="text"
       bind:value={when}
       maxlength={MAX_WHEN}
       placeholder="Code changes with tests"
     /></label
   >
-  <label class="field"
-    ><span>Instructions</span><textarea bind:value={instructions} rows="6" maxlength={MAX_INSTRUCTIONS}></textarea></label
-  >
-  <label class="field"
-    ><span>If not available</span>
-    <select bind:value={fallback}>
-      <option value="">Claude</option>
-      {#each taken.filter((n) => n !== template.name) as other (other)}<option value={other}>{other}</option>{/each}
-    </select></label
-  >
+  {#if !listed}
+    <label class="field"
+      ><span>Name</span><input type="text" bind:value={name} placeholder="builder" maxlength="40" required /></label
+    >
+  {/if}
+  <details class="more" open={moreOpen}>
+    <summary>More<span class="differs">Model, access, instructions</span></summary>
+    <div class="more-body">
+      {#if !listed}
+        <label class="check"
+          ><input
+            type="checkbox"
+            checked={place === "personal"}
+            onchange={(e) => (place = e.currentTarget.checked ? "personal" : "project")}
+          />Use in all my projects</label
+        >
+      {/if}
+      {#if claude}
+        <div class="pair">
+          <label class="field"
+            ><span>Model</span>
+            <select bind:value={model}>
+              <option value="">Lead chooses</option>
+              {#each MODELS as m (m)}<option value={m}>{MODEL_NAMES[m]}</option>{/each}
+            </select></label
+          >
+          <label class="field"
+            ><span>Effort</span>
+            <select bind:value={effort}>
+              <option value="">Lead chooses</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="xhigh">Extra high</option>
+              <option value="max">Max</option>
+            </select></label
+          >
+        </div>
+      {/if}
+      <label class="field"
+        ><span>Access</span>
+        <select bind:value={access}>
+          {#each ACCESS as [value, label] (value)}<option {value}>{label}</option>{/each}
+          <!-- A template saved at Edit files or Work alone keeps showing it. -->
+          {#if start.access && !ACCESS.some(([value]) => value === start.access)}<option value={start.access}
+              >{LEVEL_NAMES[start.access]}</option
+            >{/if}
+        </select></label
+      >
+      <label class="field"
+        ><span>Instructions</span><textarea bind:value={instructions} rows="5" maxlength={MAX_INSTRUCTIONS}></textarea></label
+      >
+      <label class="field"
+        ><span>If it is not available</span>
+        <select bind:value={fallback}>
+          <option value="">Claude</option>
+          {#each taken.filter((n) => n !== template.name) as other (other)}<option value={other}>{other}</option>{/each}
+        </select></label
+      >
+    </div>
+  </details>
   {#if !claude && !inCloud}<p class="note">{providerName(agent)} bills its own account, not Claude's.</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="buttons">
     {#if listed}<button type="button" class="btn quiet sm" onclick={() => void remove()}>Remove</button>{/if}
-    <button type="submit" class="btn primary sm" disabled={saving}>Save</button>
+    <button type="button" class="btn quiet sm" onclick={onclose}>Cancel</button>
+    <button type="submit" class="btn primary sm" disabled={saving}>{listed ? "Save" : "Add"}</button>
   </div>
 </form>
 </div>
@@ -280,18 +303,79 @@ function focusFirst(node: HTMLElement): void {
   .pair .field {
     flex: 1;
   }
-  .places {
-    display: flex;
-    gap: var(--sp-4);
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
   }
-  .places label {
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-1);
+    padding: var(--sp-3);
+    font: var(--t-small);
+    color: var(--text-2);
+    text-align: left;
+    background: var(--s3);
+    border: 1px solid transparent;
+    border-radius: var(--r-box);
+    cursor: default;
+  }
+  .card:hover {
+    background: var(--btn-h);
+  }
+  .card[aria-checked="true"] {
+    color: var(--text-2);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .card[aria-checked="true"] :global(svg) {
+    color: var(--accent);
+  }
+  .card-name {
+    font: var(--t-body);
+    font-weight: 500;
+    color: var(--text);
+  }
+  .more summary {
+    display: flex;
+    gap: var(--sp-3);
+    align-items: center;
+    padding: var(--sp-1) 0;
+    color: var(--text);
+  }
+  .differs {
+    font: var(--t-small);
+    color: var(--text-2);
+  }
+  .more-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    margin-top: var(--sp-2);
+  }
+  .check {
     display: inline-flex;
     align-items: center;
-    gap: var(--sp-1);
+    gap: var(--gap-ctl);
+  }
+  /* Fields as in the other panes: one hairline edge, room inside. */
+  input[type="text"],
+  select,
+  textarea {
+    box-sizing: border-box;
+    min-height: var(--ctl);
+    padding: 0 var(--sp-3);
+    font: var(--t-body);
+    color: var(--text);
+    background: var(--s1);
+    border: 1px solid var(--ctl-edge);
+    border-radius: var(--r-control);
   }
   textarea {
+    padding-block: var(--sp-2);
     resize: vertical;
-    font: inherit;
   }
   .note,
   .problem {
@@ -311,6 +395,12 @@ function focusFirst(node: HTMLElement): void {
   @media (forced-colors: active) {
     .sheet {
       border-left-color: CanvasText;
+    }
+    .card {
+      border-color: ButtonText;
+    }
+    .card[aria-checked="true"] {
+      border-color: Highlight;
     }
   }
 </style>

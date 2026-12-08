@@ -41,6 +41,18 @@ const chips = (id: string) =>
   [...target.querySelectorAll<HTMLButtonElement>(`[data-testid=${id}] [role=radio]`)].map((b) =>
     b.getAttribute("aria-checked") === "true" ? `[${b.textContent}]` : b.textContent,
   );
+/** A choice menu's button: what it reads. */
+const menu = (id: string) => target.querySelector(`[data-testid=${id}]`)?.textContent?.trim();
+/** Opens a choice menu and picks `name` in it; returns what it offered. */
+async function pick(id: string, name: string): Promise<string[]> {
+  target.querySelector<HTMLButtonElement>(`[data-testid=${id}]`)?.click();
+  flushSync();
+  const items = [...document.querySelectorAll<HTMLButtonElement>("[role=menuitemradio]")];
+  const names = items.map((i) => i.querySelector(".text > span")?.textContent ?? "");
+  items[names.indexOf(name)]?.click();
+  await settle();
+  return names;
+}
 function choose(select: HTMLSelectElement | null, value: string): void {
   if (!select) throw new Error("no select");
   select.value = value;
@@ -71,14 +83,20 @@ it("opens from the first item of More in place of the conversation, and goes bac
   // The focus that left with More's menu is on the way back, not on the page.
   expect(document.activeElement?.getAttribute("data-testid")).toBe("setup-back");
   // Empty: today's behaviour, Claude plans and does the parts; no check row until a checker exists.
-  expect(chips("setup-pace-chips")).toEqual(["Lite", "Economy", "[Standard]", "Max", "Ultra"]);
-  expect(chips("setup-computer-chips")).toEqual(["Light", "[Balanced]", "Most of it", "Custom…"]);
+  expect([...(page()?.querySelectorAll("h3") ?? [])].map((h) => h.textContent)).toEqual([
+    "Plan",
+    "Working with you",
+    "Speed and your plan",
+    "Team",
+  ]);
+  expect(menu("setup-pace")).toBe("Standard");
+  expect(menu("setup-computer")).toBe("3");
   const steps = target.querySelector("[data-testid=setup-steps]");
   expect([...(steps?.querySelectorAll("label") ?? [])].map((l) => l.textContent)).toEqual([
-    "Plans and splits",
+    "Plans the work",
     "Does the work",
   ]);
-  expect(target.querySelector("[data-testid=setup-agents]")).toBeNull();
+  expect(target.querySelector("[data-testid=setup-agent]")).toBeNull();
   expect(target.querySelector("[data-testid=setup-access]")).not.toBeNull();
 
   target.querySelector<HTMLButtonElement>("[data-testid=setup-back]")?.click();
@@ -109,17 +127,15 @@ it("sets the project's pace and the computer's share; a number of the person's o
   await show(core);
   setupPage.open = true;
   await settle();
-  expect(chips("setup-computer-chips")).toEqual(["Light", "Balanced", "Most of it", "[Custom]"]);
-  // One control: the number sits under Computer, not again in More settings.
+  expect(menu("setup-computer")).toBe("5");
+  // One control: the number sits under Agents at once, not again in More.
   expect(target.querySelectorAll("[data-testid=agent-limit]")).toHaveLength(1);
   expect(target.querySelector("[data-testid=setup-more] [data-testid=agent-limit]")).toBeNull();
-  byText("Max")?.click();
-  await settle();
+  expect(await pick("setup-pace", "Fast")).toEqual(["Lightest", "Saver", "Standard", "Fast", "Fastest"]);
   expect(core.sent("team.set_pace")[0]?.params).toEqual({ project: "p1", pace: "max" });
-  expect(chips("setup-pace-chips")).toEqual(["Lite", "Economy", "Standard", "[Max]", "Ultra"]);
+  expect(menu("setup-pace")).toBe("Fast");
   expect(page()?.textContent).toContain("Uses your plan about 3× faster");
-  byText("Light")?.click();
-  await settle();
+  expect(await pick("setup-computer", "2")).toEqual(["2", "3", "6", "5"]);
   expect(core.sent("team.set_computer")[0]?.params).toEqual({ computer: "light" });
 });
 
@@ -128,11 +144,10 @@ it("shows the number of agents at once only once Custom is picked", async () => 
   await show(core);
   setupPage.open = true;
   await settle();
-  expect(chips("setup-computer-chips")).toEqual(["Light", "[Balanced]", "Most of it", "Custom…"]);
+  expect(menu("setup-computer")).toBe("3");
   expect(target.querySelector("[data-testid=agent-limit]")).toBeNull();
-  byText("Custom…")?.click();
-  await settle();
-  expect(chips("setup-computer-chips")).toEqual(["Light", "Balanced", "Most of it", "[Custom…]"]);
+  await pick("setup-computer", "Your own number…");
+  expect(menu("setup-computer")).toBe("Your own number…");
   expect(target.querySelector("[data-testid=agent-limit] input")).not.toBeNull();
   expect(core.sent("team.set_computer")).toEqual([]);
 });
@@ -151,9 +166,11 @@ it("sends parts to the cloud only once turned on, and says why it stays off", as
   await settle();
   const toggle = () => target.querySelector<HTMLInputElement>("[data-testid=setup-cloud]");
   const offered = () =>
-    [...(target.querySelector<HTMLSelectElement>("[data-testid=template-sheet] select")?.options ?? [])].map(
-      (o) => o.value,
-    );
+    [
+      ...target.querySelectorAll(
+        "[data-testid=template-sheet] [role=radiogroup][aria-label='Which agent'] [role=radio]",
+      ),
+    ].map((o) => o.textContent);
   expect(toggle()?.checked).toBe(false);
   expect(page()?.textContent).not.toContain("Anthropic's cloud");
   toggle()?.click();
@@ -162,7 +179,7 @@ it("sends parts to the cloud only once turned on, and says why it stays off", as
   expect(page()?.querySelector("[role=alert]")?.textContent).toContain("github.com");
   target.querySelector<HTMLButtonElement>("[data-testid=setup-add-agent]")?.click();
   await settle();
-  expect(offered()).not.toContain("claude_cloud");
+  expect(offered()).not.toContain("Claude in the cloud");
   target.querySelector<HTMLButtonElement>("[data-testid=template-sheet] [aria-label=Close]")?.click();
   await settle();
 
@@ -173,7 +190,7 @@ it("sends parts to the cloud only once turned on, and says why it stays off", as
   expect(page()?.textContent).toContain("take this project's code to GitHub and to Anthropic's cloud");
   target.querySelector<HTMLButtonElement>("[data-testid=setup-add-agent]")?.click();
   await settle();
-  expect(offered()).toContain("claude_cloud");
+  expect(offered()).toContain("Claude in the cloud");
 });
 
 it("adds an agent in the sheet, gives it a step and an exception, and removes it", async () => {
@@ -184,13 +201,22 @@ it("adds an agent in the sheet, gives it a step and an exception, and removes it
   await settle();
   const sheet = () => target.querySelector<HTMLElement>("[data-testid=template-sheet]");
   expect(sheet()?.getAttribute("aria-label")).toBe("New agent");
+  // It asks what the agent will do first, Builds picked.
+  expect(
+    [...(sheet()?.querySelectorAll("[aria-label='What will it do?'] [role=radio]") ?? [])].map((c) =>
+      c.getAttribute("aria-checked") === "true"
+        ? `[${c.querySelector(".card-name")?.textContent}]`
+        : c.querySelector(".card-name")?.textContent,
+    ),
+  ).toEqual(["Plans", "[Builds]", "Checks", "Researches"]);
+  const nameField = () => sheet()?.querySelector<HTMLInputElement>("input[placeholder=builder]");
   // The name is checked before the core is asked.
-  fill(sheet()?.querySelector<HTMLInputElement>("input[type=text]"), "Builder");
+  fill(nameField(), "Builder");
   sheet()?.querySelector("form")?.requestSubmit();
   await settle();
   expect(sheet()?.querySelector("[role=alert]")?.textContent).toContain("a–z");
   expect(core.sent("team.save_template")).toHaveLength(0);
-  fill(sheet()?.querySelector<HTMLInputElement>("input[type=text]"), "builder");
+  fill(nameField(), "builder");
   fill(sheet()?.querySelector<HTMLInputElement>("input[placeholder='Code changes with tests']"), "Code changes");
   fill(sheet()?.querySelector("textarea"), "Write a failing test first.");
   sheet()?.querySelector("form")?.requestSubmit();
@@ -207,7 +233,7 @@ it("adds an agent in the sheet, gives it a step and an exception, and removes it
     },
   });
   expect(sheet()).toBeNull();
-  expect(target.querySelector("[data-testid=setup-agents]")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+  expect(target.querySelector("[data-testid=setup-agent]")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
     "builder Claude · Builds",
   );
 
@@ -225,13 +251,13 @@ it("adds an agent in the sheet, gives it a step and an exception, and removes it
     exceptions: [{ when: "UI work", template: "builder" }],
   });
 
-  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-agents] button")][0]?.click();
+  target.querySelector<HTMLButtonElement>("[data-testid=setup-agent]")?.click();
   await settle();
   expect(sheet()?.getAttribute("aria-label")).toBe("Agent builder");
   byText("Remove")?.click();
   await settle();
   expect(core.sent("team.remove_template")[0]?.params).toEqual({ project: "p1", place: "project", name: "builder" });
-  expect(target.querySelector("[data-testid=setup-agents]")).toBeNull();
+  expect(target.querySelector("[data-testid=setup-agent]")).toBeNull();
 });
 
 it("makes templates from the project's Claude subagents", async () => {
@@ -285,8 +311,7 @@ it("sets how many agents work at once under Custom and shows what the core kept"
   await show(core);
   setupPage.open = true;
   await settle();
-  byText("Custom…")?.click();
-  await settle();
+  await pick("setup-computer", "Your own number…");
   const field = () => target.querySelector<HTMLInputElement>("[data-testid=agent-limit] input");
   expect(field()?.value).toBe("3");
   const label = target.querySelector<HTMLLabelElement>("[data-testid=agent-limit] label");
@@ -310,7 +335,7 @@ it("sets how many agents work at once under Custom and shows what the core kept"
   expect(target.querySelector("[data-testid=agent-limit] [role=alert]")?.textContent).toContain("from 1 to 8");
 });
 
-it("keeps a plan from More settings, which names it while on", async () => {
+it("keeps a plan from the Plan island, which then offers to plan it together", async () => {
   const { core } = await show();
   target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
   flushSync();
@@ -323,10 +348,14 @@ it("keeps a plan from More settings, which names it while on", async () => {
   keep?.click();
   await settle();
   expect(core.sent("coordinator.set_plan")[0]?.params).toEqual({ project: "p1", on: true });
-  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Keeps a plan");
+  expect(target.querySelector("[data-testid=setup-plan-row]")?.textContent).toContain("No plan yet.");
+  byText("Plan it together")?.click();
+  await settle();
+  expect(page()).toBeNull();
+  expect(core.sent("coordinator.send")[0]?.params.text).toContain("Let's plan this project");
 });
 
-it("checks in on long tasks once More settings say so, naming it while folded", async () => {
+it("checks in on long tasks once More says so, naming it while folded", async () => {
   const { core } = await show();
   target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
   flushSync();
@@ -413,10 +442,9 @@ it("reports once a day and keeps quiet hours in the person's own time zone", asy
   setupPage.open = true;
   await settle();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-reports] [role=radio]")[2]?.click();
-  await settle();
+  expect(await pick("setup-reports", "Once a day")).toEqual(["Each step", "When a task ends", "Once a day"]);
   expect(core.sent("team.set_more")[0]?.params.more).toEqual({ reports: "daily", time_zone: zone });
-  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-quiet] [role=radio]")[1]?.click();
+  target.querySelector<HTMLInputElement>("[data-testid=setup-quiet]")?.click();
   await settle();
   expect(core.sent("team.set_more")[1]?.params.more).toEqual({
     reports: "daily",
@@ -426,13 +454,12 @@ it("reports once a day and keeps quiet hours in the person's own time zone", asy
   fill(target.querySelector<HTMLInputElement>("[data-testid=setup-quiet-from]"), "23:30");
   await settle();
   expect(core.sent("team.set_more")[2]?.params.more.quiet).toEqual({ from: "23:30", to: "08:00" });
-  const folded = target.querySelector("[data-testid=setup-more] summary")?.textContent;
-  expect(folded).toContain("Reports once a day");
-  expect(folded).toContain("Quiet 23:30–08:00");
+  // They sit in Working with you, so the folded More does not name them.
+  expect(menu("setup-reports")).toBe("Once a day");
+  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).not.toContain("Quiet");
   // Back to the defaults: the zone goes too.
-  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-reports] [role=radio]")[1]?.click();
-  await settle();
-  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-quiet] [role=radio]")[0]?.click();
+  await pick("setup-reports", "When a task ends");
+  target.querySelector<HTMLInputElement>("[data-testid=setup-quiet]")?.click();
   await settle();
   expect(JSON.parse(JSON.stringify(core.sent("team.set_more")[4]?.params.more))).toEqual({});
 });

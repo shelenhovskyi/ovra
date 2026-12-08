@@ -59,7 +59,7 @@ function changeException(at: number, patch: Partial<Exception>): void {
 
 <div class="steps" data-testid="setup-steps">
   <div class="row">
-    <label for="step-plans">Plans and splits</label>
+    <label for="step-plans">Plans the work</label>
     <select id="step-plans" value={steps.plans ?? ""} onchange={(e) => onchange(withStep("plans", e.currentTarget.value))}>
       <option value="">Claude</option>
       {#each leads as t (t.name)}<option value={t.name}>{label(t)}</option>{/each}
@@ -121,7 +121,6 @@ function changeException(at: number, patch: Partial<Exception>): void {
   .steps {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
   }
   .row {
     display: flex;

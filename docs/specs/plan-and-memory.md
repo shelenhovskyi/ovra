@@ -118,8 +118,11 @@ something to show.
   label that records them.
 - The Coordinator row in the list shows a small ring and "2/5" while a
   plan exists, and "Plan" while the plan is on but has no stops yet;
-  pressing it opens Plan. An empty Plan page offers "Plan it with the
-  Coordinator", which tells the Coordinator to draft one.
+  pressing it opens Plan. The Coordinator page's header shows the same
+  button. An empty Plan page and Set up offer "Plan it together", which
+  tells the Coordinator to draft one. When the person never set "Keep a
+  plan" and the Coordinator starts its second task, the conversation
+  offers once: Keep a plan (on, opens Plan) or Not now (off).
 - Not built: dates, estimates, percentages, dragging, a separate decisions
   view, a text view (the file opens in the editor), a Plan tab in tasks.
 

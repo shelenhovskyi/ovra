@@ -7,41 +7,31 @@ import type { AfterKeep, Computer, Decides, Does, More, Pace, Reports, Setting, 
 
 export type Choice<T extends string> = readonly [T, string, string];
 
-/** How much it decides alone (ADR 0028): never the access level. */
+/** "How much it decides alone" (ADR 0028): never the access level, which has its own row under it. */
 export const DECIDES: readonly Choice<Decides>[] = [
-  [
-    "asks",
-    "Checks with you",
-    "Asks before it starts a task; you answer the tasks' questions and keep their work. Access does not change.",
-  ],
-  [
-    "balanced",
-    "Balanced",
-    "Starts tasks, answers what your rules settle, keeps work as Settings say. Access does not change.",
-  ],
-  [
-    "alone",
-    "On its own",
-    "Also takes its recommendation after 30 minutes and keeps work that passed its check. Access does not change.",
-  ],
+  ["asks", "Asks me", "Asks before it starts a task; you answer and keep."],
+  ["balanced", "Balanced", "Starts tasks and answers what your rules settle."],
+  ["alone", "On its own", "Also takes its own advice after 30 minutes and keeps checked work."],
 ];
 
+/** "Speed" (the core's pace), its menu from the lightest to the fastest. */
 export const PACE: readonly Choice<Pace>[] = [
-  ["lite", "Lite", "One agent at a time, on Sonnet, no check before Keep."],
-  ["economy", "Economy", "Two agents at a time at most, on Opus at medium effort, no check before Keep."],
-  ["standard", "Standard", "On Opus, splits as needed."],
-  ["max", "Max", "Agents in parallel on Opus at high effort, a check before Keep. Uses your plan about 3× faster."],
-  ["ultra", "Ultra", "As Max, on Fable; on Opus if your plan has no Fable. Uses your plan fastest."],
+  ["lite", "Lightest", "One agent on Sonnet. Your plan lasts longest."],
+  ["economy", "Saver", "Up to two agents on Opus at medium effort."],
+  ["standard", "Standard", "Opus, splits big tasks."],
+  ["max", "Fast", "Agents in parallel at high effort, a check before Keep. Uses your plan about 3× faster."],
+  ["ultra", "Fastest", "As Fast, on Fable when your plan has it. Uses your plan fastest."],
 ];
 
+/** "Agents at once" (the core's computer share), named by the number. */
 export const COMPUTER: readonly Choice<Computer>[] = [
-  ["light", "Light", "2 agents at once; they wait while the computer is busy."],
-  ["balanced", "Balanced", "3 agents at once; they wait when memory or CPU runs short."],
-  ["most", "Most of it", "6 agents at once; they wait only when memory or CPU nearly runs out."],
+  ["light", "2", "Light on the computer; they wait while it is busy."],
+  ["balanced", "3", "They wait when memory or CPU runs short."],
+  ["most", "6", "Most of the computer; they wait only when it nearly runs out."],
 ];
 
 export const DOES: readonly Choice<Does>[] = [
-  ["plans", "Plans", "Leads the task: plans it and splits it among agents."],
+  ["plans", "Plans", "Leads the task and splits it."],
   ["builds", "Builds", "Changes files."],
   ["checks", "Checks", "Reads an agent's work before Keep."],
   ["researches", "Researches", "Only reads."],
@@ -62,7 +52,7 @@ export const CHECK_IN: readonly Choice<"off" | "1" | "2" | "4">[] = [
 
 /** "Leave for me" (More settings): the share of the plan's five-hour window parts leave the person. */
 export const LEAVE: readonly Choice<"off" | "10" | "20" | "30">[] = [
-  ["off", "Off", "Agents may use all of your plan."],
+  ["off", "No", "Agents may use all of your plan."],
   ["10", "10%", "No new agent starts once 90% of your plan's five-hour window is used; running agents go on."],
   ["20", "20%", "No new agent starts once 80% of your plan's five-hour window is used; running agents go on."],
   ["30", "30%", "No new agent starts once 70% of your plan's five-hour window is used; running agents go on."],
@@ -110,17 +100,10 @@ export const REPORTS: readonly Choice<Reports>[] = [
   ],
 ];
 
-/** "Quiet hours" (More settings). */
-export const QUIET: readonly Choice<"off" | "on">[] = [
-  ["off", "Off", "Questions and reports come when they happen."],
-  [
-    "on",
-    "On",
-    "In these hours only what must be answered reaches your phone; the rest waits for one line when they end.",
-  ],
-];
+/** "Quiet hours": what the switch's line says while it is on. */
+export const QUIET_LINE = "Only what must be answered reaches your phone; the rest waits for one line when they end.";
 
-/** What More settings (`team.set_more`) changes from the default, in the folded row's words. */
+/** What the folded More (`team.set_more`) changes from the default, in its row's words. */
 export function moreDiffers(more: More): string[] {
   const done = more.done_means?.length ?? 0;
   return [
@@ -129,34 +112,32 @@ export function moreDiffers(more: More): string[] {
     ...(more.after_keep === "push" ? ["Pushes after Keep"] : []),
     ...(more.after_keep === "pull_request" ? ["Opens a pull request after Keep"] : []),
     ...(more.at_limit ? [`Switches at Claude's limit`] : []),
-    ...(more.reports === "steps" ? ["Reports each step"] : more.reports === "daily" ? ["Reports once a day"] : []),
-    ...(more.quiet ? [`Quiet ${more.quiet.from}–${more.quiet.to}`] : []),
     ...(more.check_in_after ? [`Checks in after ${more.check_in_after} h`] : []),
     ...(done > 0 ? [done === 1 ? "1 line of done" : `${done} lines of done`] : []),
   ];
 }
 
-/** One proposed change (`SET` line) as the card says it: "Pace: Max". */
+/** One proposed change (`SET` line) as the card says it: "Speed: Fast". */
 export function settingWords(change: Setting): string {
   switch (change.key) {
     case "decides":
-      return `Decides: ${labelOf(DECIDES, change.decides)}`;
+      return `Decides alone: ${labelOf(DECIDES, change.decides)}`;
     case "pace":
-      return `Pace: ${labelOf(PACE, change.pace)}`;
+      return `Speed: ${labelOf(PACE, change.pace)}`;
     case "computer":
-      return `Computer: ${labelOf(COMPUTER, change.computer)}`;
+      return `Agents at once: ${labelOf(COMPUTER, change.computer)}`;
     case "parts":
       return `Does the work: ${change.template ?? "Claude"}`;
     case "checks":
       return `Checks before Keep: ${change.template ?? "nobody"}`;
     case "reports":
-      return `Reports: ${labelOf(REPORTS, change.reports)}`;
+      return `Tell me: ${labelOf(REPORTS, change.reports)}`;
     case "quiet":
       return change.quiet ? `Quiet hours: ${change.quiet.from}–${change.quiet.to}` : "Quiet hours: Off";
     case "check_in":
       return `Check in after: ${change.hours ? `${change.hours} h` : "Off"}`;
     case "leave_for_me":
-      return `Leave for me: ${change.percent ? `${change.percent}%` : "Off"}`;
+      return `Keep some of my plan: ${change.percent ? `${change.percent}%` : "No"}`;
     case "after_keep":
       return `After Keep: ${labelOf(AFTER_KEEP, change.after_keep)}`;
     case "at_limit":
