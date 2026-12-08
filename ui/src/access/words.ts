@@ -238,7 +238,7 @@ export function checksOnly(here: Here): string | null {
  * Without a sandbox the menus offer Ask first, Auto and Bypass, so the first
  * one only lets Ask first read the project's files unasked (AC2).
  */
-export function levelsSwitch(here: Here, on: boolean): string {
+export function levelsSwitch(on: boolean): string {
   return on
     ? "On. At Ask first, agents read the project's files without asking."
     : "Off. At Ask first, agents ask before reading files too.";

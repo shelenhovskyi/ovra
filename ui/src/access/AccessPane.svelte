@@ -283,7 +283,7 @@ function log(): void {
         <div class="box">
           {@render toggle(
             `Levels in ${name}`,
-            levelsSwitch(here, policy.unsandboxed),
+            levelsSwitch(policy.unsandboxed),
             () => policy.unsandboxed,
             (on) => policy.setLevelsWithoutSandbox(on),
             "access-levels-switch",
