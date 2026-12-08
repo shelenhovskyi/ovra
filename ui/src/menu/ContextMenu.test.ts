@@ -114,6 +114,28 @@ describe("ContextMenu", () => {
     expect(full).toHaveBeenCalledOnce();
   });
 
+  it("keeps selected words selected while the menu opens and closes, as WebKit would clear them", () => {
+    const words = document.body.appendChild(document.createElement("p"));
+    words.textContent = "Selected words";
+    // WebKit clears the selection when focus moves to an element outside it.
+    const clear = () => document.getSelection()?.removeAllRanges();
+    origin.focus();
+    document.addEventListener("focusin", clear);
+    try {
+      document.getSelection()?.selectAllChildren(words);
+      openContextMenu({ x: 0, y: 0 }, [{ label: "Copy", run: vi.fn() }]);
+      flushSync();
+      expect(document.activeElement).toBe(items()[0]);
+      expect(String(document.getSelection())).toBe("Selected words");
+      press("Escape");
+      flushSync();
+      expect(document.activeElement).toBe(origin);
+      expect(String(document.getSelection())).toBe("Selected words");
+    } finally {
+      document.removeEventListener("focusin", clear);
+    }
+  });
+
   it("closes on Escape or a press outside, giving focus back", () => {
     openContextMenu({ x: 0, y: 0, returnFocus: origin }, [{ label: "Copy", run: vi.fn() }]);
     flushSync();

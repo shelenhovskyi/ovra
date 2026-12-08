@@ -104,7 +104,25 @@ export function openContextMenu(at: MenuAnchor, entries: MenuEntry[] | (() => Me
 export function closeContextMenu(refocus = true): void {
   const open = contextMenu.open;
   contextMenu.open = null;
-  if (refocus) open?.returnFocus?.focus();
+  const back = open?.returnFocus;
+  if (refocus && back) keepingSelection(() => back.focus());
+}
+
+/**
+ * Runs `move` (a focus change) and keeps the selection as it was. WebKit (the Mac app) clears the page's
+ * selection when focus goes to an element outside it, so a right-click on selected words would open a
+ * menu whose Copy has nothing left to copy, and the words would no longer show as selected.
+ */
+export function keepingSelection(move: () => void): void {
+  const selection = document.getSelection();
+  const ranges =
+    selection && !selection.isCollapsed
+      ? Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i).cloneRange())
+      : [];
+  move();
+  if (!selection || ranges.length === 0 || !selection.isCollapsed) return;
+  selection.removeAllRanges();
+  for (const range of ranges) selection.addRange(range);
 }
 
 /** The registered command `id` as an item, with its shortcut; null while no such command is registered. */

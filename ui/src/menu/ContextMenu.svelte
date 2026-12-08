@@ -9,7 +9,14 @@
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { scrollEnd } from "../kit/scroll-end";
 import { menuTarget } from "../shell/menu";
-import { clampToViewport, closeContextMenu, contextMenu, keepsNativeMenu, type MenuItem } from "./context-menu.svelte";
+import {
+  clampToViewport,
+  closeContextMenu,
+  contextMenu,
+  keepingSelection,
+  keepsNativeMenu,
+  type MenuItem,
+} from "./context-menu.svelte";
 
 let menu = $state<HTMLElement>();
 let place = $state<{ x: number; y: number } | null>(null);
@@ -31,7 +38,9 @@ $effect(() => {
   }
   const box = menu.getBoundingClientRect();
   place = clampToViewport(current.x, current.y, box, { width: window.innerWidth, height: window.innerHeight });
-  (items().find((item) => item.getAttribute("aria-disabled") !== "true") ?? menu).focus();
+  const first = items().find((item) => item.getAttribute("aria-disabled") !== "true") ?? menu;
+  // Selected words stay selected while the menu is open, so its Copy has them.
+  keepingSelection(() => first.focus());
 });
 
 // A press outside closes it; so does leaving the window or resizing it.
