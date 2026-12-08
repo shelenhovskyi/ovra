@@ -20,10 +20,10 @@ def plan(files, look=False):
 
 
 class Plan(unittest.TestCase):
-    def test_a_crate_runs_its_own_and_its_dependents_tests_but_clippy_only_on_itself(self):
+    def test_a_crate_runs_its_own_tests_and_clippy_on_itself_and_its_dependents(self):
         p = plan(["crates/pty/src/lib.rs"])
-        self.assertEqual(p["nextest"], {"ovra-pty", "ovra-daemon", "ovra-app"})
-        self.assertEqual(p["clippy"], {"ovra-pty"})
+        self.assertEqual(p["nextest"], {"ovra-pty"})
+        self.assertEqual(p["clippy"], {"ovra-pty", "ovra-daemon"})
         self.assertTrue(p["clippy_app"])
         self.assertEqual(p["e2e"], {"terminal", "terminal-sessions", "commands"})
         self.assertIsNone(p["vitest"])
@@ -31,7 +31,8 @@ class Plan(unittest.TestCase):
 
     def test_the_core_runs_its_own_flows_not_every_crate_s(self):
         p = plan(["crates/core/src/orchestration/mod.rs"])
-        self.assertEqual(p["nextest"], set(DIRS))
+        self.assertEqual(p["nextest"], {"ovra-core"})
+        self.assertEqual(p["clippy"], set(DIRS) - {"ovra-app"})
         self.assertEqual(p["e2e"], set(AREAS["crates"]["ovra-core"]))
 
     def test_a_ui_area_runs_related_unit_tests_and_its_specs_without_look_ones(self):

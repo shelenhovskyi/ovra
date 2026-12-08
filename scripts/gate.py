@@ -6,8 +6,10 @@ Usage: gate.py [--plan] [--base REF]
 Reads the files changed since the branch left origin/main (commits, staged,
 unstaged and new files), and runs the checks and tests those files reach:
 
-- Rust: clippy on the changed crates, and the tests of the changed crates and
-  of every crate that depends on them (a change to ovra-core reaches all).
+- Rust: clippy on the changed crates and every crate that depends on them
+  (so a changed API that breaks a dependent fails here), and the tests of
+  the changed crates. Dependents' tests run in CI: compiling every test
+  binary after a core change took 5 of the gate's 12 minutes.
 - UI: biome on the changed files, svelte-check, and the Vitest files that
   import a changed file (`vitest --changed`).
 - e2e: the specs mapped to the changed areas in tests/e2e/areas.json. Specs
@@ -162,9 +164,9 @@ def plan(files: list[str], dirs: dict[str, str], users: dict[str, set[str]], are
             continue
         reach.add(c)
         todo.extend(users.get(c, ()))
-    out["nextest"] = reach
-    out["clippy"] = {c for c in changed_crates if c != "ovra-app"}
-    out["clippy_app"] = "ovra-app" in reach and bool(changed_crates)
+    out["nextest"] = set(changed_crates)
+    out["clippy"] = {c for c in reach if c != "ovra-app"}
+    out["clippy_app"] = "ovra-app" in reach
     out["deny"] = any(matches(f, ["Cargo.lock", "deny.toml"]) or f.endswith("Cargo.toml") for f in files)
     out["machete"] = any(f.endswith("Cargo.toml") for f in files)
 
@@ -212,7 +214,7 @@ def describe(p: dict) -> list[str]:
     if p["fmt"]:
         lines.append("rustfmt")
     if p["clippy"]:
-        lines.append(f"clippy: {', '.join(sorted(p['clippy']))}")
+        lines.append(f"clippy: {len(p['clippy'])} crates ({', '.join(sorted(p['clippy']))})")
     if p["clippy_app"]:
         lines.append("clippy: ovra-app")
     if p["nextest"]:

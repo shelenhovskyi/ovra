@@ -31,9 +31,9 @@ clean-old *args:
 # Build the UI and the headless daemon.
 build-headless:
     pnpm --filter @ovra/ui build
-    cargo build -p ovra-daemon --features fake-agent
-    cargo build -p ovra-agent-runtime --features fake-claude --bin fake-claude
-    cargo build -p ovra-lsp --features fake-server --bin fake-lsp
+    # One build, so ovra-core and its dependents compile once for all three
+    # (separate builds asked for different features and rebuilt them).
+    cargo build -p ovra-daemon -p ovra-agent-runtime -p ovra-lsp --features ovra-daemon/fake-agent,ovra-agent-runtime/fake-claude,ovra-lsp/fake-server --bin ovra-daemon --bin fake-claude --bin fake-lsp
 
 # The check before a push: only the checks and tests the change can reach
 # (scripts/gate.py). `just gate --plan` prints what would run. The full suite

@@ -13,8 +13,8 @@ else stays required.
 
 ## Which tests run before a push
 
-`just gate` (`scripts/gate.py`) runs only what a change can reach: the
-Rust tests of changed crates and of crates that depend on them, clippy on
+`just gate` (`scripts/gate.py`) runs only what a change can reach: clippy
+on the changed crates and the crates that depend on them, the Rust tests of
 the changed crates, the Vitest files that import a changed file, and the
 e2e specs `tests/e2e/areas.json` maps to the changed areas. Specs tagged
 `@look` (layout, widths, overlap) run only when the change touches how the
