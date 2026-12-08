@@ -20,7 +20,11 @@ e2e specs `tests/e2e/areas.json` maps to the changed areas. Specs tagged
 `@look` (layout, widths, overlap) run only when the change touches how the
 UI looks (CSS, a `<style>` block, class names, `ui/src/kit`). After a rebase
 that leaves the change's patch the same, it runs nothing. The whole suite and
-the time budgets run in CI on each batch of pushes. A new spec or UI folder
+the time budgets run in CI on each batch of pushes to `dev`; `main` moves
+only to a `dev` commit that passed them (`just ship`, `scripts/ship.py`). When
+CI on `dev` is red, the commits since its last green run are the suspects:
+`just gate --base <last green sha>` on each finds the one to fix or revert. A
+new spec or UI folder
 gets a line in `areas.json` (a unit test checks every folder is mapped).
 
 ## How CI shows them

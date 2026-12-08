@@ -3,7 +3,7 @@
 
 Usage: gate.py [--plan] [--base REF]
 
-Reads the files changed since the branch left origin/main (commits, staged,
+Reads the files changed since the branch left origin/dev (commits, staged,
 unstaged and new files), and runs the checks and tests those files reach:
 
 - Rust: clippy on the changed crates and every crate that depends on them
@@ -283,8 +283,11 @@ def steps(p: dict, base: str) -> list[list[str]]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--plan", action="store_true", help="print what would run and stop")
-    ap.add_argument("--base", default="origin/main")
+    ap.add_argument("--base", help="default: origin/dev, or origin/main where there is no dev")
     args = ap.parse_args()
+    if not args.base:
+        has_dev = subprocess.run(["git", "rev-parse", "-q", "--verify", "origin/dev"], cwd=ROOT, capture_output=True)
+        args.base = "origin/dev" if has_dev.returncode == 0 else "origin/main"
 
     base = git("merge-base", "HEAD", args.base).strip()
     files = changed_files(base)

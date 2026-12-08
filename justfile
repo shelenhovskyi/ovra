@@ -41,6 +41,11 @@ build-headless:
 gate *args:
     python3 scripts/gate.py {{args}}
 
+# Land the current branch: rebase on dev, `just gate`, push to dev, then
+# move main to the newest dev commit that passed CI (scripts/ship.py).
+ship *args:
+    python3 scripts/ship.py {{args}}
+
 # End-to-end UI tests against headless mode, on parallel workers. Their summed
 # time depends on the machine, so past its budget this only warns. Tests
 # tagged @extra (timing-dependent) are left out: `just e2e-extra` runs them.

@@ -4,10 +4,12 @@ name: CI
 # other. Pushes to main come faster than a run takes (2026-12-06: six runs
 # queued behind five running), so main keeps one run going and one waiting:
 # a newer push replaces the waiting one, and its run tests everything before.
+# Threads push to dev (`just ship`); main only moves, by fast-forward, to a
+# dev commit whose run here passed (scripts/ship.py), so main is always green.
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 concurrency:

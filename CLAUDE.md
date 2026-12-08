@@ -30,7 +30,10 @@ Use `just`; do not invent other commands.
 
 - `just check` - fast checks (fmt, clippy, lints, repo rules). Run often.
 - `just test` - Rust and UI unit tests.
-- `just e2e` - builds headless mode and runs Playwright against it.
+- `just gate` - the check before a push: only what the change reaches
+  (`docs/testing.md`); `just gate --plan` prints what it would run.
+- `just e2e` - builds headless mode and runs Playwright against it (without
+  `@extra`); `just e2e-extra` runs the optional timing-dependent specs.
 - `just e2e-budget` - the e2e time budget, on one worker (~65 s); run it in
   test-speed work and when adding many e2e tests.
 - `just ui-budget` - the UI test budget, each test's median of three runs;
@@ -40,7 +43,12 @@ Use `just`; do not invent other commands.
   (`check` and `test` do it once a day).
 - `just dev-headless` - core + UI in a browser, no Tauri.
 
-Before every push: `just test && just e2e && just lint` must pass.
+Land work with `just ship`: it rebases on `dev`, runs `just gate` (only what
+the change reaches) and pushes to `dev`; never push to `main` yourself. CI
+runs the full suite (`just test && just e2e && just lint`) and the time
+budgets on each batch of pushes to `dev`, and `main` moves by fast-forward to
+the newest `dev` commit that passed it (`docs/testing.md`). Run the full
+suite locally only when CI is red on your change or the owner asks.
 
 ## Layout and boundaries
 
@@ -125,16 +133,17 @@ owns one area (a crate, or one folder under `ui/src/`). To avoid conflicts:
 - The protocol grows by domain: one module per domain (for example
   `protocol/fs.rs`, `protocol/agents.rs`) so parallel tasks touch different files.
 - A new crate starts as a stub (Cargo.toml, `lib.rs` with the trait, a fake,
-  one test) landed on `main` before its implementation work starts.
+  one test) landed on `dev` before its implementation work starts.
 - A dependency used by one crate goes in that crate's `Cargo.toml` (or the
   area's entry in `ui/package.json`), not in `[workspace.dependencies]`.
-  Lockfile conflicts (`Cargo.lock`, `pnpm-lock.yaml`): take `main`'s version
+  Lockfile conflicts (`Cargo.lock`, `pnpm-lock.yaml`): take `dev`'s version
   and regenerate with `cargo check` / `pnpm install`.
-- Rebase on `main` before pushing; re-run `just test` after a rebase that
-  touched your area's dependencies.
+- `just ship` rebases on `dev` before pushing; after a clean rebase that
+  left your patch the same the gate runs nothing; what `dev` brought in is
+  tested by CI.
 - Small changes outside your area are fine when your task needs them (a
   missing method, a new protocol field, a config line): put them in their own
-  commit, rebase on `main`, push it first, then continue.
+  commit, ship it first, then continue.
 
 ## Acting without asking
 
@@ -144,7 +153,7 @@ The owner should not have to confirm routine steps. Do these yourself:
   permissive license (MIT, Apache-2.0, BSD, ISC, Zlib, CC0, Unlicense,
   MPL-2.0). `cargo deny check` enforces the license list.
 - Make the small cross-area changes described above.
-- Commit, rebase and push to `main`.
+- Commit and land on `dev` (`just ship`).
 
 Ask the owner only before:
 
@@ -201,7 +210,7 @@ Ask the owner only before:
   screenshots (`just site-screenshots`). No release, download or install
   promises until there is a release.
 - Small changes: aim for under ~400 changed lines per commit or PR; split larger work.
-- Conventional Commits. For now work lands directly on `main` without PRs;
+- Conventional Commits. For now work lands on `dev` without PRs (`just ship`);
   when PRs are used, their sections are Summary, Assumptions, Testing.
 - Add `Reviewed-by: shelenhovskyi <shelenhovskyi@users.noreply.github.com>`
   to a commit only when the owner reviewed that diff and said so; never on
