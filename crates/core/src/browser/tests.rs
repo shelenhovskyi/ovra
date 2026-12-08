@@ -409,6 +409,17 @@ async fn a_scripts_call_to_an_unanswered_origin_is_refused_without_a_card() {
     )
     .await;
     assert_eq!((blank.is_ok(), waits), (true, false));
+    // A site on the project's network list opens from a script too.
+    let list = json!({"method": "netproxy.set_allowlist", "params": {
+        "project": "p1", "allowlist": {"hosts": [{"host": "example.com"}]}}});
+    ok(&f.core, list).await;
+    let (listed, waits) = crate::code::as_script_call(
+        me.session.clone(),
+        f.core
+            .browser_open(&me, "https://example.com/a".into(), None),
+    )
+    .await;
+    assert_eq!((listed.is_ok(), waits), (true, false));
 }
 
 /// One Allow covers the site: the browser's door reaches that exact host
@@ -518,6 +529,25 @@ async fn a_site_on_the_projects_network_list_loads_without_a_card() {
     let (_, origin) = next(&mut rx, asked).await;
     assert_eq!(origin, "https://docs.example.org:8443");
     other.abort();
+    // Taken off the list, a site asks again: no answer was kept for it
+    // (another task's browser: a session opens four pages at most).
+    let f = fx(true).await;
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let first = tokio::spawn(async move { open(&core, "https://example.com/a").await });
+    next(&mut rx, asked).await;
+    let list = json!({"method": "netproxy.set_allowlist", "params": {
+        "project": "p1", "allowlist": {"hosts": [{"host": "example.com"}]}}});
+    ok(&f.core, list).await;
+    assert!(first.await.ok().and_then(Result::ok).is_some());
+    let list = json!({"method": "netproxy.set_allowlist", "params": {
+        "project": "p1", "allowlist": {"hosts": []}}});
+    ok(&f.core, list).await;
+    let core = f.core.clone();
+    let again = tokio::spawn(async move { open(&core, "https://example.com/c").await });
+    let (_, origin) = next(&mut rx, asked).await;
+    assert_eq!(origin, "https://example.com");
+    again.abort();
 }
 
 /// A page the netproxy kept out says why, so the agent does not blame the

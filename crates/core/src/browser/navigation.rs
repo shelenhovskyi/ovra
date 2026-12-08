@@ -60,11 +60,11 @@ fn listed(core: &Core, session: &SessionId, origin: &str) -> bool {
 /// as the netproxy matches it: the same name, and the port, or 80 and 443
 /// when it names none.
 fn covers(host: &AllowedHost, site: &AllowedHost) -> bool {
-    let port = site.port.unwrap_or(443);
     host.host == site.host
-        && match host.port {
-            Some(p) => p == port,
-            None => port == 443 || port == 80,
+        && match (host.port, site.port) {
+            (Some(p), Some(port)) => p == port,
+            (None, Some(port)) => port == 443 || port == 80,
+            (_, None) => false,
         }
 }
 
@@ -93,9 +93,10 @@ pub(crate) fn list_changed(
                 })
                 .cloned()
                 .collect();
+            // No answer is kept: the list decides each later navigation,
+            // so a site taken off it asks again.
             for asked in listed {
                 if let Some(tx) = pages.asks.remove(&asked) {
-                    pages.answers.insert(asked.clone(), true);
                     waiting.push((session.clone(), asked.1, tx));
                 }
             }
@@ -116,7 +117,8 @@ pub(super) fn refused_for_script(core: &Core, session: &SessionId, url: &str) ->
         return Ok(());
     }
     let origin = super::origin(url);
-    if origin == "about:blank" || granted(core, session, &origin) {
+    if origin == "about:blank" || granted(core, session, &origin) || listed(core, session, &origin)
+    {
         return Ok(());
     }
     let answered = core
