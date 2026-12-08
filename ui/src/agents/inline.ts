@@ -14,7 +14,7 @@ export const MARK = " ";
  * name. The joiner stays in the box only (`trimText` drops it); the
  * no-break spaces are sent, so the sent message keeps whole names too.
  */
-export const JOIN = "\u2060";
+const JOIN = "\u2060";
 
 /** `label` as the box writes it: one unbreakable run after its MARK. */
 export function pillText(label: string): string {
