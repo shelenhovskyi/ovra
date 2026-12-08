@@ -4,7 +4,8 @@ Owner's decision (2026-12-04): the macOS sandbox stays off by default, since
 most people do not need it and it asks for one more sign-in per Claude
 account (`sandbox-sign-in.md`). The person turns it on in Settings > Access;
 when they give Full access while it is off, Ovra offers it once, in the
-same box.
+same box. Since 2026-12-08 that box is Auto's (Full access is now Auto,
+ADR 0032).
 
 ## Behaviour
 
@@ -16,7 +17,7 @@ same box.
   sessions keep how they started, as with a level change (ADR 0019).
   Turning it on makes Claude accounts without a login file show **Sign in**
   (`sandbox-sign-in.md`); turning it off brings back the keychain login.
-- Full access's box, when the sandbox is off and can be switched: one more
+- Auto's box, when the sandbox is off and can be switched: one more
   line, "With the sandbox on, agents' commands stay in their folders.", and
   a button **Turn on the sandbox** next to Cancel. It turns the sandbox on
   and closes the box without changing the level. Quiet mode trusts

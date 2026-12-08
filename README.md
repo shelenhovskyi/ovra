@@ -38,9 +38,9 @@ think.
   agents never run git or hand it to you.
 - **Access levels** say how freely agents work: **Ask first**, **Auto**
   (the default: Claude's own auto mode decides, and Ovra's switches widen
-  it, each asked for the first time it is needed), **Full access**, and
-  **Bypass**. Below Bypass, keys, pushes and Ovra's own settings still
-  ask. A sandbox
+  it, each asked for the first time it is needed) and **Bypass**, like
+  Claude's own modes. Below Bypass, keys, pushes and Ovra's own settings
+  still ask. A sandbox
   (bubblewrap, Landlock and seccomp on Linux, Seatbelt on macOS) can hold
   agents' commands inside the task's copy.
 - **Pace and agent templates.** Per project, **Pace** (Lite, Economy,

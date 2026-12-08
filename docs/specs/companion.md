@@ -226,12 +226,12 @@ is wide and hard to take back:
 - **A settings request or an agreement**, Apply or Agree, but only the
   changes an open question for the person on the task's board names
   (`companion::checked`, `board::person_asked`): the task's level up to
-  Auto (never Full access or Bypass, nor Auto where `capped` lowers it), a
+  Auto (never Bypass, nor Auto where `capped` lowers it), a
   folder (`agents.grant`, reading where reading was asked), a site in the
   task's browser alone (`browser.allow_site`), an agreed Ovra tool or push
   (`agents.agree`), model, effort, agents at once. A request that holds
   anything else (a project rule, the level of new tasks, the project's
-  network list, a dev server, a call Claude's check stopped, Full access)
+  network list, a dev server, a call Claude's check stopped)
   waits for the computer as before. `agents.revoke` only narrows a task.
 - **Decides** for the Coordinator (`coordinator.set_decides`), a select
   beside the project's name: it never changes access (ADR 0028).
@@ -239,7 +239,7 @@ is wide and hard to take back:
 Face ID / Touch ID before the wide steps was considered and is not built:
 a passkey's relying party must be a domain, and the phone reaches the
 computer at a private IP address (the owner chose the certificate and one
-QR over an Ovra DNS name, 2026-12-06). Full access, Bypass, keys and Keep
+QR over an Ovra DNS name, 2026-12-06). Bypass, keys and Keep
 with protected files or a commit stay on the computer.
 
 **Change access from the phone** (owner, 2026-12-07; ADR 0014 amendment):
@@ -247,7 +247,7 @@ one global switch, off by default, turned on only at the computer in
 Settings > Phone. With it on, a task's screen on the phone has an access
 select (`agents.set_access`, any level the machine gives, asked for or
 not, never with waiting requests), Apply works on a settings question
-that asks for Full access or Bypass, and a task the Coordinator starts
+that asks for Bypass, and a task the Coordinator starts
 from the phone keeps the project's Bypass. Keys, the computer's own
 cards, a call Claude's check stopped, project rules and the switch itself
 stay on the computer. The phone reads the switch with

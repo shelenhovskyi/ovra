@@ -24,7 +24,8 @@ sandbox.
   Stored as `AccessLevel::Auto`. Full access, and Edit files and Work
   alone where no sandbox can hold the agent, are decided as Auto for a
   Claude task (ADR 0032, amendment 2026-12-07); Auto is the level new
-  projects suggest. Within bounds (ADR 0026) is
+  projects suggest. Since 2026-12-08 Full access is Auto itself, and the
+  menus offer Ask first, Auto and Bypass only (ADR 0032, "three levels"). Within bounds (ADR 0026) is
   Auto with the sandbox on: commands are also run inside the task
   boundary, and a crossing shows the same request card.
 - **Bypass**: unchanged (ADR 0024); no longer the default.
@@ -35,7 +36,7 @@ copy; their questions come to the same card, decided by today's rules
 
 Where auto mode is not available (a model older than auto mode supports,
 an organization that turned it off), the `system/init` line reports
-another permission mode. The session then runs with Full access's
+another permission mode. The session then runs with Ovra's own
 rules (`policy/full.rs`), as do agents without auto mode (the fake
 agent, ACP agents); the task's access chip is to say "Auto is not
 available for this model" once (step 4). For any run launched in auto mode the hook lets

@@ -4,6 +4,11 @@
   2026-12-01; the independent reviewer approved each core change.
 - Date: 2026-12-01
 
+> Since 2026-12-08 (ADR 0032, "three levels") the person picks Ask first,
+> Auto or Bypass. Full access is read as Auto; Edit files and Work alone
+> stay only where a sandbox holds the agents, under Sandbox levels in
+> Settings > Access. What follows is the design as it was.
+
 ## Context
 
 Access is per project today: two switches (`quiet`, `ask_commands`) shown as

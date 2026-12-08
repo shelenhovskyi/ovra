@@ -8,17 +8,19 @@ press it to change the level of that task.
 
 ## The levels
 
-| Level           | What it means                                                                                                                                          |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Ask first**   | Reads freely, asks before every change and command.                                                                                                    |
-| **Auto**        | The default. Claude's own auto mode decides each step; risky steps ask. Ovra's switches widen it. Where a sandbox works, commands still run inside it. |
-| **Full access** | As Auto for Claude. Agents without auto mode (Gemini, Codex) ask only about keys and pushes.                                                           |
-| **Bypass**      | Does anything you can. Nothing asks. The task's header says Bypass in red.                                                                             |
+Three levels, like Claude's own modes:
 
-Where a sandbox works, two levels in between are offered for tasks in a
-copy: **Edit files** (edits its copy, asks before commands) and **Work
-alone** (edits its copy and runs commands in the sandbox). Without a
-working sandbox, a task left at either is decided as at Auto.
+| Level         | What it means                                                                                                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Ask first** | Reads freely, asks before every change and command.                                                                                                                                                    |
+| **Auto**      | The default. Claude's own auto mode decides each step; risky steps ask, and so do keys, pushes and Ovra's own settings. Ovra's switches widen it. Where a sandbox works, commands still run inside it. |
+| **Bypass**    | Does anything you can. Nothing asks. The task's header says Bypass in red.                                                                                                                             |
+
+Where a sandbox works, Settings > Access folds two more levels for new
+tasks under **Sandbox levels**: **Edit files** (edits its copy, asks before
+commands) and **Work alone** (edits its copy and runs commands in the
+sandbox). Without a working sandbox a task left at either runs, and shows,
+as Auto. Full access, a level of earlier versions, is now Auto.
 
 A task's agents use its level, or less where their role allows less. A new
 level holds at once. A running agent that has to start differently for it
@@ -60,7 +62,7 @@ changes when you keep the result.
 
 **Activity** in the side panel lists what agents did without asking, and
 what left this computer. Steps worth a look come first in a warm box:
-what only Full access or Bypass allowed, refusals and agents without a
+what only Auto's or Bypass's own rules allowed, refusals and agents without a
 sandbox. Everything else folds into one line you can open; the full log
 and **Save as…** keep every entry. Agents send no usage statistics of
 Claude's own (`DISABLE_TELEMETRY`).
@@ -83,11 +85,11 @@ end it.
   nobody watches them start. **Run at Bypass** on a schedule at set times
   lifts that for its runs.
 - A **remote machine** gives Auto at most. **Bypass on this machine**, in
-  Settings > Access of its window, gives Full access and Bypass there. A
+  Settings > Access of its window, gives Bypass there. A
   machine without a sandbox runs no agent until you turn on **Run without
   a sandbox** for it.
 - The **phone** changes a task's access only when its agent asks, and never
-  to Full access or Bypass, until you turn on **Change access from the
+  to Bypass, until you turn on **Change access from the
   phone** in Settings > Phone.
 
 ## The sandbox on each system

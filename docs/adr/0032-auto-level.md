@@ -69,3 +69,27 @@ Auto" was never built. Now, for a Claude task:
   next message, with a note that its access changed
   (`agents/relaunch.rs`). A task's coordinator is not restarted: it runs no
   commands, and its stop would end its parts.
+
+## Amendment, 2026-12-08: three levels
+
+The owner saw six levels in the access menu and asked why so many. Full
+access had read as Auto since 2026-12-07, and without a working sandbox
+Edit files and Work alone did too, so most people chose between names
+for one behaviour. Now:
+
+- The menus offer **Ask first**, **Auto** and **Bypass**, like Claude's
+  own modes (`Policy.levels`).
+- **Full access** is gone. It decided every call as Auto does (the same
+  launch, the same hook, the same switches; Gemini and Codex use Full
+  access's rules at Auto too), so a project or task stored at it is read
+  as Auto (`full_access` alone in a policy; `"full_access"` as a stored or
+  sent level). Nothing loosens: the one difference was a phone, which may
+  set Auto without "Change access from the phone".
+- **Edit files** and **Work alone** stay where a sandbox holds the agents:
+  their own rules inside it are stricter than Auto. The core lists them
+  then, and only Settings > Access offers them, folded under "Sandbox
+  levels"; a task at one keeps it in its menu. Where no sandbox holds the
+  agents they already ran as Auto, so the core shows them as Auto and does
+  not list them; what is stored stays, so turning a sandbox on later finds
+  the stricter level, and sending Auto back keeps it.
+- Auto's risk box takes Full access's offer to turn the sandbox on.
