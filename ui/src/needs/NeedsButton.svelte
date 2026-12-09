@@ -29,6 +29,7 @@ import { scrollEnd } from "../kit/scroll-end";
 import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
 import { lookQueue } from "../review/look-queue.svelte";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import { shown as partsShown } from "../shell/layout.svelte";
 import { openProjects } from "../shell/open-projects.svelte";
 import { dots } from "./dots";
@@ -229,6 +230,8 @@ let anchor = $state<HTMLDivElement>();
     class="btn needs"
     class:waits={count > 0}
     class:dotted={shown.dots.length > 0}
+    class:tip={count > 0}
+    data-tip={count > 0 ? "Needs you" : undefined}
     data-testid="needs-button"
     aria-expanded={opened !== null || tasksPanel.open}
     aria-haspopup="dialog"
@@ -238,7 +241,7 @@ let anchor = $state<HTMLDivElement>();
         >{#each shown.dots as dot (dot.id)}<StatusGlyph kind={dot.kind} still={dot.still} />{/each}{#if shown.more > 0}<span
             class="more">+{shown.more}</span
           >{/if}</span
-      >{/if}{#if count === 0 && shown.dots.length === 0}Tasks{/if}{#if count > 0}<span class="word">Needs you ·{" "}</span><span class="count"
+      >{/if}{#if count === 0 && shown.dots.length === 0}Tasks{/if}{#if count > 0 && shown.dots.length === 0}<span class="glyph" aria-hidden="true"><Icon name="person" small /></span>{/if}{#if count > 0}<span class="word">Needs you ·{" "}</span><span class="count"
       >{#key count}<span class="n" class:rolled class:rose>{count}</span>{/key}</span
     >{/if}{#key bumps}{#if bumps > 0}<span class="glow" aria-hidden="true"></span>{/if}{/key}</button
   >
@@ -284,6 +287,10 @@ let anchor = $state<HTMLDivElement>();
   }
   .dots.spaced {
     margin-inline-end: var(--sp-2);
+  }
+  /* Only when the top bar folds the words away (TopBar, step 7). */
+  .glyph {
+    display: none;
   }
   .more {
     font: var(--t-small);

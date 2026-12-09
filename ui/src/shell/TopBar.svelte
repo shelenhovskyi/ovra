@@ -39,7 +39,7 @@ $effect(() => {
 });
 
 /** The top bar folds its words step by step until it fits (`.bar[data-fold~=N]` below). */
-const FOLDS = 6;
+const FOLDS = 7;
 /** What the project's name keeps of itself before a word folds (all of a shorter name). */
 const NAME_MIN = 72;
 let bar = $state<HTMLElement>();
@@ -276,11 +276,13 @@ function search(): void {
    * 4. The task list's button keeps its icon.
    * 5. The branch leaves the bar (the side's Git tab still has it).
    * 6. Its counts leave too (changes, to upload and to get, task copies): Git and the list say them.
+   * 7. Needs you without dots keeps an icon and its count (its tooltip says the words).
    * The project's name keeps a few letters throughout. Folded words stay for screen readers.
    */
   .bar[data-fold~="1"] :global(:is(.running, .indicator, .sync) .word),
   .bar[data-fold~="2"] :is(.search .label, .search kbd, .settings .word),
   .bar[data-fold~="3"] :global(.needs.dotted .word),
+  .bar[data-fold~="7"] :global(.needs .word),
   .bar[data-fold~="4"] .tasks .word {
     position: absolute;
     width: 1px;
@@ -295,6 +297,18 @@ function search(): void {
   }
   .bar[data-fold~="1"] :global(.indicator > svg) {
     display: block;
+  }
+  .bar[data-fold~="7"] :global(.needs .glyph) {
+    display: inline-flex;
+  }
+  /* Needs you's tooltip only once its words have folded; it ends where the button does, so it never widens it. */
+  .bar :global(.needs.tip::after) {
+    left: auto;
+    right: 0;
+  }
+  .bar:not([data-fold~="3"]) :global(.needs.dotted.tip::after),
+  .bar:not([data-fold~="7"]) :global(.needs:not(.dotted).tip::after) {
+    display: none;
   }
   .bar[data-fold~="2"] {
     grid-template-columns: minmax(0, 1fr) auto max-content;

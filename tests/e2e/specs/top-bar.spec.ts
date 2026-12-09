@@ -61,7 +61,7 @@ test("the top bar's controls never lie over each other, from a wide window down 
     await expect
       .poll(
         () =>
-          controls.evaluateAll((all, tab) => {
+          controls.evaluateAll((all) => {
             const boxes = all
               .map((el) => ({ el, box: el.getBoundingClientRect() }))
               .filter(({ box }) => box.width > 1)
@@ -69,10 +69,9 @@ test("the top bar's controls never lie over each other, from a wide window down 
             const wrong: string[] = [];
             const name = (el: Element) =>
               el.getAttribute("data-testid") ?? el.getAttribute("aria-label") ?? el.textContent?.trim();
-            // In a browser tab the project's name keeps a few letters at every width: the counts leave first.
-            // (Under the traffic lights at 640 px nothing more folds yet.)
+            // The project's name keeps a few letters at every width, under the traffic lights too: words fold first.
             const project = document.querySelector("[data-testid=top-bar] .switcher .label");
-            if (tab && project && project.clientWidth < 24) wrong.push(`project name ${project.clientWidth} px`);
+            if (project && project.clientWidth < 24) wrong.push(`project name ${project.clientWidth} px`);
             for (const [i, { el, box }] of boxes.entries()) {
               if (box.left < 0 || box.right > window.innerWidth + 0.5) wrong.push(`${name(el)} out of the window`);
               // The project's name and its branch give way with an ellipsis; the rest keep their words whole.
@@ -82,7 +81,7 @@ test("the top bar's controls never lie over each other, from a wide window down 
               if (next && next.box.left < box.right - 0.5) wrong.push(`${name(el)} under ${name(next.el)}`);
             }
             return wrong;
-          }, chrome === "tab"),
+          }),
         { intervals: [25], message: `${chrome} at ${width} px` },
       )
       .toEqual([]);
