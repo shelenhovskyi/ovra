@@ -28,7 +28,7 @@ function open(event: MouseEvent): void {
   class="btn quiet sm icon"
   data-find-skip
   data-testid="copy-message"
-  title={copied ? "Copied" : "Copy this message"}
+  title={copied ? "Copied" : "Copy this message (C)"}
   aria-label={copied ? "Copied" : "Copy this message"}
   aria-haspopup="menu"
   onclick={open}><Icon name={copied ? "check" : "copy"} small /></button

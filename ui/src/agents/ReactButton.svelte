@@ -22,7 +22,7 @@ function pick(emoji: string): void {
     class="btn quiet sm icon"
     data-find-skip
     data-testid="react-message"
-    title="React"
+    title="React (+)"
     aria-label="React"
     aria-haspopup="dialog"
     aria-expanded={open}
