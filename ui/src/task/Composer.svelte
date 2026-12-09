@@ -11,6 +11,7 @@ import AccessChip from "../access/AccessChip.svelte";
 import { asides as sideQuestions } from "../agents/asides.svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import type { Suggestion } from "../agents/context.svelte";
+import { personMessages } from "../agents/message-history";
 import { latestPassport } from "../agents/passport";
 import QueuedMessages from "../agents/QueuedMessages.svelte";
 import QuoteChip from "../agents/QuoteChip.svelte";
@@ -195,6 +196,7 @@ function onkeydown(event: KeyboardEvent): void {
       project={session.project}
       target={session.id}
       extra={pages}
+      sent={personMessages(task.messages ?? [])}
       id="task-message-context"
       wide
     />

@@ -35,6 +35,7 @@ import { CommandHistory } from "../task/command-history";
 import { commandOf, fieldText, taskCommands } from "../task/commands.svelte";
 import { errorText } from "../task/open-task.svelte";
 import { coordinatorBox } from "./dock.svelte";
+import { coordinatorThread, yourLines } from "./thread.svelte";
 
 let {
   project,
@@ -63,6 +64,9 @@ const { transport, workspace } = useOvra();
 const box = coordinatorBox(transport);
 const composer = box.composer;
 const agents = providers(transport);
+const threads = coordinatorThread(transport);
+/** The person's earlier lines to this Coordinator, which Up in the empty box brings back. */
+const sent = $derived(yourLines(threads.entries(project.id)));
 
 let field = $state<HTMLTextAreaElement>();
 let slash = $state<SlashMenu>();
@@ -330,6 +334,7 @@ export function focus(): void {
     bind:value={composer.text}
     project={project.id}
     target={composer.target}
+    {sent}
     id="{id}-context"
     wide
   />

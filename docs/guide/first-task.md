@@ -38,8 +38,10 @@ colleague:
 
 Press Cmd+Enter (Ctrl+Enter). From anywhere in the app, Cmd+N (Ctrl+N)
 opens a small box to tell the Coordinator something without leaving what
-you look at. Type **@** to point at a file, **/** for commands and
-templates. Paste a long message from someone else (a Slack or Teams
+you look at. Type **@** to point at a file, **#** to point at another
+task (the agent gets its state, last report and changed files), **/** for
+commands and templates. Up in an empty box brings back your earlier
+messages of that conversation. Paste a long message from someone else (a Slack or Teams
 message, a few lines or more) and it goes in as one quote pill, named by
 who wrote it; the agent reads it as their words, not as your instructions.
 Hover the pill to read it, press it to change it or make it your own text. The eye by the box lets the agent see what you have open: the

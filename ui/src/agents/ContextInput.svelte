@@ -58,6 +58,7 @@ import {
   tokenAt,
   tokensIn,
 } from "./inline";
+import { MessageHistory } from "./message-history";
 import QuoteEdit from "./QuoteEdit.svelte";
 import {
   type FileGroup,
@@ -81,6 +82,7 @@ let {
   extra = [],
   id,
   wide = false,
+  sent,
 }: {
   field: HTMLTextAreaElement | undefined;
   value: string;
@@ -92,6 +94,8 @@ let {
   id: string;
   /** Takes files dropped anywhere on the page around it (`data-drop-area`, the conversation), not only on its box. */
   wide?: boolean;
+  /** The person's earlier messages of this conversation, oldest first: Up in the empty box brings them back. */
+  sent?: readonly string[];
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -856,7 +860,9 @@ export function start(): void {
   });
 }
 
-/** Handles the menu's keys and Backspace in an empty box; true when it took the key. */
+const history = new MessageHistory();
+
+/** Handles the menu's keys, the history's Up and Down and Backspace in an empty box; true when it took the key. */
 export function keydown(event: KeyboardEvent): boolean {
   if (event.isComposing) return false;
   if (open && at && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -887,6 +893,15 @@ export function keydown(event: KeyboardEvent): boolean {
         at = null;
         event.stopPropagation();
         return take();
+    }
+  }
+  if (sent && field && listed.length === 0) {
+    const back = history.key(event, value, field.selectionStart, field.selectionEnd, sent);
+    if (back !== null) {
+      event.preventDefault();
+      value = back;
+      queueMicrotask(() => field?.setSelectionRange(back.length, back.length));
+      return true;
     }
   }
   if (

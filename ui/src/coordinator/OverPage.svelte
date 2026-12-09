@@ -4,13 +4,14 @@
 // answers from what the projects show, or hands each part of an ask to the
 // project's own Coordinator, whose page then shows it and its work.
 import AgentText from "../agents/AgentText.svelte";
+import { MessageHistory } from "../agents/message-history";
 import Pulse from "../kit/Pulse.svelte";
 import type { Project, ProjectId } from "../lib/protocol";
 import { intoProject } from "../needs/project";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { openProjects, projectMark } from "../shell/open-projects.svelte";
-import { coordinatorThread } from "./thread.svelte";
+import { coordinatorThread, yourLines } from "./thread.svelte";
 
 let { over, name }: { over: ProjectId; name: string } = $props();
 
@@ -23,6 +24,8 @@ const answering = $derived(threads.answering(over).length > 0);
 let text = $state("");
 let error = $state<string | null>(null);
 let sending = $state(false);
+/** Up in the empty box brings back the person's earlier lines here. */
+const history = new MessageHistory();
 
 /** Sends the person's words; the core writes their line and the one that answers it. */
 async function send(): Promise<void> {
@@ -104,6 +107,16 @@ async function openProject(id: ProjectId): Promise<void> {
       rows="1"
       bind:value={text}
       onkeydown={(event) => {
+        const box = event.currentTarget;
+        const back = event.isComposing
+          ? null
+          : history.key(event, text, box.selectionStart, box.selectionEnd, yourLines(entries));
+        if (back !== null) {
+          event.preventDefault();
+          text = back;
+          queueMicrotask(() => box.setSelectionRange(back.length, back.length));
+          return;
+        }
         if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
           event.preventDefault();
           void send();

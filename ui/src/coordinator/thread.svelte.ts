@@ -80,6 +80,11 @@ export function sinceFresh(entries: readonly CoordinatorEntry[]): {
   return { fresh: entries[at] ?? null, now: entries.slice(at + 1) };
 }
 
+/** The person's own lines, oldest first, as they read now. */
+export function yourLines(entries: readonly CoordinatorEntry[]): string[] {
+  return entries.flatMap((e) => (e.kind === "you" ? [e.text] : []));
+}
+
 /** `entries` with `entry`, oldest first: a reload and its event can both bring it, and a line comes again when its reactions change. */
 function added(entries: readonly CoordinatorEntry[], entry: CoordinatorEntry): CoordinatorEntry[] {
   if (entries.some((e) => e.id === entry.id)) return entries.map((e) => (e.id === entry.id ? entry : e));
