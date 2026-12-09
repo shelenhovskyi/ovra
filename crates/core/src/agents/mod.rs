@@ -217,6 +217,9 @@ struct Session {
     aside: Option<Arc<tokio::sync::Notify>>,
     /// Ovra asked the agent to name it (`naming`), in this run of Ovra.
     asked_name: bool,
+    /// `NewSession::about`, what `naming` names it by besides its first
+    /// message; in this run of Ovra.
+    about: Option<String>,
     /// What a session in a terminal showed; empty for the others.
     screen: screen::Screen,
     /// The assistant text streamed since its last complete message: kept
@@ -388,6 +391,7 @@ impl Sessions {
                 key_names: Vec::new(),
                 aside: None,
                 asked_name: false,
+                about: None,
                 screen: screen::Screen::default(),
                 partial: String::new(),
                 stopped_note: None,
@@ -519,6 +523,7 @@ impl Sessions {
             key_names: Vec::new(),
             aside: None,
             asked_name: false,
+            about: None,
             screen: screen::Screen::default(),
             partial: String::new(),
             stopped_note: None,
@@ -1104,6 +1109,10 @@ impl SessionView<'_> {
         self.session.info.named = true;
         self.save();
     }
+    /// What its Coordinator says it is for (`NewSession::about`).
+    fn set_about(&mut self, about: String) {
+        self.session.about = Some(about);
+    }
     /// The person's kind for it (`agents.set_kind`).
     fn set_kind(&mut self, kind: String) {
         self.session.info.kind = Some(kind);
@@ -1112,8 +1121,9 @@ impl SessionView<'_> {
     }
     /// Whether Ovra should ask the agent to name it now: once, as its
     /// first turn starts, unless it has a name and a kind or runs in a
-    /// terminal. Returns what to ask with: the run's spec and the first message.
-    fn wants_name(&mut self) -> Option<(AgentSpec, String)> {
+    /// terminal. Returns what to ask with: the run's spec, the first message
+    /// and what its Coordinator says it is for.
+    fn wants_name(&mut self) -> Option<(AgentSpec, String, Option<String>)> {
         let session = &mut *self.session;
         let has_kind = session.info.kind.is_some() || session.info.kind_chosen;
         if (session.info.named && has_kind) || session.info.terminal || session.asked_name {
@@ -1122,7 +1132,7 @@ impl SessionView<'_> {
         let ask = session.transcript.first_ask()?.trim().to_owned();
         let spec = session.spec.clone()?;
         session.asked_name = true;
-        (!ask.is_empty()).then_some((spec, ask))
+        (!ask.is_empty()).then(|| (spec, ask, session.about.clone()))
     }
     /// The agent's name and kind for it, each unless the person chose it
     /// meanwhile (or it had a name from the start). Returns which changed.

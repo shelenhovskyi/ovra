@@ -319,6 +319,7 @@ pub(crate) async fn agents(
                 schedule: None,
                 access,
                 title: None,
+                about: None,
             };
             let info = start(ctx, new).await?;
             Ok(Response::Agents(AgentsResponse::Session(Box::new(info))))
@@ -798,6 +799,10 @@ pub(crate) struct NewSession {
     /// title from its coordinator. `None`: the prompt's first sentence,
     /// until the agent names it.
     pub(crate) title: Option<String>,
+    /// What the task is for in its Coordinator's words, when the prompt
+    /// leans on earlier words ("do both"): its first title and what the
+    /// agent names it by (`naming.rs`).
+    pub(crate) about: Option<String>,
 }
 
 /// The folder a second opinion reads, and whether it is a worker's.
@@ -1098,7 +1103,9 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         agent: new.agent,
         mode: new.mode,
         status: status.clone(),
-        title: named.clone().unwrap_or_else(|| task_title(&new.prompt)),
+        title: named
+            .clone()
+            .unwrap_or_else(|| task_title(new.about.as_deref().unwrap_or(&new.prompt))),
         named: named.is_some(),
         kind: None,
         kind_chosen: false,
@@ -1137,6 +1144,9 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
     // With its folder and role from the start, so that it counts in its
     // role, and its first message if it waits.
     ctx.sessions.insert(info, launch.clone(), first, images);
+    if let Some(about) = new.about {
+        let _ = ctx.sessions.find(&id, |s| s.set_about(about));
+    }
     drop(place);
     if waits {
         // Told before anything can start it.

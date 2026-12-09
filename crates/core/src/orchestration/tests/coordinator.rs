@@ -2859,6 +2859,63 @@ async fn a_task_gets_what_the_conversation_settled_as_the_coordinators_data() {
 }
 
 #[tokio::test]
+async fn a_task_from_a_short_reply_is_named_by_what_the_coordinator_said_it_does() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let text = "[START_TASK\nA task marks questions with no addressee as errors. It adds a test.\n\
+                Both steps from my last reply] Do both";
+    let send = json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    ok(&core, send).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let (started, _) = next_line(&mut events).await;
+    let Said::Started { session, .. } = started else {
+        panic!("{started:?}")
+    };
+    // Never "Do both": the Coordinator's sentence until the agent names it.
+    let title = core.sessions().find(&session, |s| s.info().title);
+    assert_eq!(
+        title.ok().as_deref(),
+        Some("A task marks questions with no addressee as errors")
+    );
+    // The agent names it by that sentence too.
+    let asked = loop {
+        if let Some(spec) = agent
+            .asked_once
+            .lock()
+            .ok()
+            .and_then(|a| a.first().cloned())
+        {
+            break spec;
+        }
+        tokio::task::yield_now().await;
+    };
+    assert!(
+        asked.prompt.contains("never words that only answer, correct or point back")
+            && asked.prompt.ends_with(
+                "] Do both\n</request>\n\nThe request leans on earlier words. \
+                 What the project's Coordinator says the task does, to name it by:\n\
+                 <about>\nA task marks questions with no addressee as errors. It adds a test.\n</about>"
+            ),
+        "{}",
+        asked.prompt
+    );
+}
+
+#[tokio::test]
 async fn a_task_gets_the_persons_earlier_words_as_data() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");

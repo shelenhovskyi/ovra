@@ -290,6 +290,7 @@ async fn launch(
         review_of_worker: worker,
         access: None,
         title: Some(format!("Check of {name}")),
+        about: None,
     };
     crate::agents::start(&core.agents_ctx(), new)
         .await

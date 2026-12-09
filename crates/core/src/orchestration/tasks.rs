@@ -228,6 +228,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                         levels,
                         access,
                         account: None,
+                        about: None,
                     };
                     start(core, project, prompt, context, limits, with).await
                 }
@@ -338,6 +339,9 @@ pub(super) struct Split {
     /// The person's own earlier words in the conversation
     /// ([`super::answer::earlier_words`]); given to the lead as data.
     pub(super) earlier: Option<String>,
+    /// The Coordinator's sentence on what the task does: names it when
+    /// the message leans on earlier words ("do both").
+    pub(super) about: Option<String>,
 }
 
 /// A task that splits into parts, as `orchestration.start` without `solo`
@@ -357,6 +361,7 @@ pub(super) async fn start_split(
         account,
         brief,
         earlier,
+        about,
     } = with;
     if let Some(level) = access {
         crate::policy::access::check(Some(core), level)?;
@@ -397,6 +402,7 @@ pub(super) async fn start_split(
         levels,
         access,
         account,
+        about,
     };
     // The plan's goal and current stop, as data for the lead (ADR 0034).
     let context = match (super::plan::for_lead(core, &project).await, context) {
@@ -496,6 +502,7 @@ async fn start(
         schedule: None,
         review_of_worker: false,
         title: None,
+        about: with.about,
     };
     let coordinator = agents::start(&core.agents_ctx(), new).await?.id;
     let entry = {
@@ -686,6 +693,8 @@ struct Coordinator {
     access: Option<AccessLevel>,
     /// Its Claude account; `None` for the project's.
     account: Option<String>,
+    /// `NewSession::about`.
+    about: Option<String>,
 }
 
 /// How a solo task's agent works.
@@ -1766,6 +1775,7 @@ async fn create_worker(
         schedule,
         review_of_worker: false,
         title,
+        about: None,
     };
     let session = match agents::start(&core.agents_ctx(), new).await {
         Ok(session) => session.id,

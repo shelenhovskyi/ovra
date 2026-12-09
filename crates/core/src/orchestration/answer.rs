@@ -472,6 +472,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
                 account,
                 brief,
                 earlier: earlier_words(core, &project, reply_to),
+                about: said.clone(),
             };
             let task =
                 tasks::start_split(core, project.clone(), task_words, &task_context, with).await;

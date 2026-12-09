@@ -1129,6 +1129,7 @@ pub(super) fn start(
             // the person's message alone, as before.
             brief: None,
             earlier: super::answer::earlier_words(&core, &project, reply_to),
+            about: None,
         };
         let task = super::tasks::start_split(&core, project.clone(), text, &context, with).await;
         started(&core, &project, reply_to, &task, None);

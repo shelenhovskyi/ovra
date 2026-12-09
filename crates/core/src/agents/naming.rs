@@ -11,17 +11,23 @@ use crate::protocol::levels::Level;
 
 /// What the agent is told; the kinds and the person's request follow it.
 const PROMPT: &str = "Name the task that starts with the request below, for a list of tasks: \
-two to six words, in the language the request is written in, saying what it is about. \
+two to six words, in the language the request is written in, naming its goal itself \
+(\"Fix the Safari export button\"), never words that only answer, correct or point back \
+(\"Do both\", \"Yes\", \"Only the name, as asked\"). \
 Reply with the name alone on the first line, without quotes or a full stop. \
 On the second line reply with the one word from this list that best says what kind of work it is \
 (\"other\" if none fits):";
+
+/// Under the request, when its Coordinator said what the task does.
+const ABOUT: &str = "The request leans on earlier words. \
+What the project's Coordinator says the task does, to name it by:";
 
 /// How much of the request goes with it.
 const MAX_ASK: usize = 4000;
 
 /// As a turn of `session` starts or ends: names it if it has no name yet.
 pub(super) fn name_once(core: &Core, session: &SessionId) {
-    let Ok(Some((mut spec, ask))) = core.sessions().find(session, |s| s.wants_name()) else {
+    let Ok(Some((mut spec, ask, about))) = core.sessions().find(session, |s| s.wants_name()) else {
         return;
     };
     let Ok(runtime) = tokio::runtime::Handle::try_current() else {
@@ -31,10 +37,15 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
         .char_indices()
         .nth(MAX_ASK)
         .map_or(ask.as_str(), |(at, _)| &ask[..at]);
+    // The language of both: a two-word reply says little about it.
+    let words = format!("{cut}\n{}", about.as_deref().unwrap_or_default());
+    let about = about.map_or_else(String::new, |about| {
+        format!("\n\n{ABOUT}\n<about>\n{about}\n</about>")
+    });
     spec.prompt = format!(
-        "{PROMPT} {}{}\n\n<request>\n{cut}\n</request>",
+        "{PROMPT} {}{}\n\n<request>\n{cut}\n</request>{about}",
         TASK_KINDS.join(", "),
-        if english(cut) {
+        if english(&words) {
             "\nThe request is in English: name it in English."
         } else {
             ""
@@ -71,7 +82,7 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
         // sentence instead of a name, keeps the first-sentence title (a small
         // model sometimes translates, or talks about the naming request).
         let name = Some(cleaned(&answer))
-            .filter(|name| same_language(&ask, name) && short(name))
+            .filter(|name| same_language(&words, name) && short(name))
             .unwrap_or_default();
         let kind = kind_of(&answer);
         let Some(core) = core.upgrade() else { return };
