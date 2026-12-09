@@ -37,8 +37,14 @@ export function isImageName(path: string): boolean {
   return /\.(png|jpe?g|gif|webp)$/i.test(path);
 }
 
-/** Thumbnails kept at most: each is the whole image. */
+/** Thumbnails kept at most. */
 const MAX_THUMBNAILS = 16;
+
+/** A thumbnail's longest side in pixels: sharp in the large peek on a 2x screen. */
+const THUMBNAIL_EDGE = 640;
+
+/** An image is read for its thumbnail up to this size; past it the chip shows the file icon. */
+const MAX_THUMBNAIL_SOURCE = 40 * 1024 * 1024;
 
 /** Thumbnails of image chips as data URLs, by project and path, oldest first. */
 const thumbnails = new SvelteMap<string, string>();
@@ -46,6 +52,14 @@ const thumbnails = new SvelteMap<string, string>();
 /** The thumbnail of the image at `path`, once its chip was added. */
 export function thumbnail(project: ProjectId, path: string): string | undefined {
   return thumbnails.get(`${project}\n${path}`);
+}
+
+/**
+ * The thumbnail of a chip's image: an image item's, or a file's that is an
+ * image too large to go to the agent as one (it still shows as a picture).
+ */
+export function chipThumbnail(project: ProjectId, what: ContextWhat): string | undefined {
+  return what.kind === "image" || what.kind === "file" ? thumbnail(project, what.path) : undefined;
 }
 
 /** Thumbnails by the pill name they last had (`inline.ts`), for the words of a sent message. */
@@ -73,32 +87,82 @@ export function anyThumbnail(path: string): string | undefined {
 
 /**
  * A project path as an item: a folder when the core can list it, an image
- * when it is one a model takes (its thumbnail kept for the chip), else a file.
+ * when it is one a model takes, else a file. Any image keeps a thumbnail for
+ * its chip, also one too large to go as an image (an iPhone screenshot often
+ * is): the agent then reads the file.
  */
 export async function itemFor(transport: Transport, project: ProjectId, path: string): Promise<ContextWhat> {
   try {
     await transport.call({ method: "fs.list_dir", params: { project, path } });
     return { kind: "folder", path };
   } catch {
-    if (isImageName(path) && (await readThumbnail(transport, project, path))) return { kind: "image", path };
-    return { kind: "file", path };
+    if (!isImageName(path)) return { kind: "file", path };
+    const size = await readThumbnail(transport, project, path);
+    return size !== null && size <= MAX_IMAGE_BYTES ? { kind: "image", path } : { kind: "file", path };
   }
 }
 
-/** Keeps the image's thumbnail; false when it cannot be read or is too large to go as an image. */
-async function readThumbnail(transport: Transport, project: ProjectId, path: string): Promise<boolean> {
+/** Keeps the image's thumbnail; its size in bytes, or null when it cannot be read as an image. */
+async function readThumbnail(transport: Transport, project: ProjectId, path: string): Promise<number | null> {
   try {
-    const read = await transport.call({ method: "fs.read_file", params: { project, path } });
-    const { body, size } = read.data;
-    if (body.kind !== "binary" || size > MAX_IMAGE_BYTES || !body.mime.startsWith("image/")) return false;
+    const image = await readImage(transport, project, path);
+    if (!image) return null;
+    const url = (await shrink(image.mime, image.base64)) ?? `data:${image.mime};base64,${image.base64}`;
     const key = `${project}\n${path}`;
     thumbnails.delete(key);
-    thumbnails.set(key, `data:${body.mime};base64,${body.base64}`);
+    thumbnails.set(key, url);
     // Only the latest ones: a chip whose thumbnail went shows the image icon.
     for (const old of [...thumbnails.keys()].slice(0, -MAX_THUMBNAILS)) thumbnails.delete(old);
-    return true;
+    return image.size;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+/** The image's bytes, in parts when it is larger than `fs.read_file` reads; null when it is no image. */
+async function readImage(
+  transport: Transport,
+  project: ProjectId,
+  path: string,
+): Promise<{ mime: string; base64: string; size: number } | null> {
+  const read = await transport.call({ method: "fs.read_file", params: { project, path } });
+  const { body, size } = read.data;
+  if (body.kind === "binary")
+    return body.mime.startsWith("image/") ? { mime: body.mime, base64: body.base64, size } : null;
+  if (body.kind !== "too_large" || size > MAX_THUMBNAIL_SOURCE) return null;
+  const parts: string[] = [];
+  let mime = "";
+  for (let offset = 0, total = size; offset < total; ) {
+    const part = await transport.call({ method: "fs.read_part", params: { project, path, offset } });
+    const bytes = atob(part.data.base64);
+    if (bytes.length === 0) break;
+    parts.push(bytes);
+    mime = part.data.mime;
+    total = Math.min(part.data.size, MAX_THUMBNAIL_SOURCE);
+    offset += bytes.length;
+  }
+  return { mime, base64: btoa(parts.join("")), size };
+}
+
+/**
+ * The image made small for a thumbnail (a whole screenshot as a data URL
+ * would weigh megabytes); null where the page cannot draw it, as in tests.
+ */
+async function shrink(mime: string, base64: string): Promise<string | null> {
+  if (typeof createImageBitmap !== "function" || typeof document === "undefined") return null;
+  try {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: mime }));
+    const scale = Math.min(1, THUMBNAIL_EDGE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    // A photo stays small as JPEG; a screenshot or a drawing keeps its edges (and see-through parts) as PNG.
+    return canvas.toDataURL(mime === "image/jpeg" ? "image/jpeg" : "image/png", 0.85);
+  } catch {
+    return null;
   }
 }
 

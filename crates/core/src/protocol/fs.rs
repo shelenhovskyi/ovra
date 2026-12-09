@@ -115,7 +115,7 @@ pub enum FsResponse {
 /// The most `fs.read_part` reads at once.
 pub const MAX_PART: u64 = 4 * 1024 * 1024;
 
-/// A part of a video file (`fs.read_part`): its bytes from `offset`, and the whole file's size and type.
+/// A part of a video or picture file (`fs.read_part`): its bytes from `offset`, and the whole file's size and type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FilePart {
     pub size: u64,
@@ -123,13 +123,19 @@ pub struct FilePart {
     pub base64: String,
 }
 
-/// A video's type by its extension, for the files `fs.read_part` reads; none for any other file.
-pub fn video_mime(path: &str) -> Option<&'static str> {
+/// A video's or picture's type by its extension, for the files `fs.read_part`
+/// reads (a picture larger than `fs.read_file` reads, for its thumbnail);
+/// none for any other file.
+pub fn part_mime(path: &str) -> Option<&'static str> {
     let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
     match ext.as_deref() {
         Some("mp4" | "m4v") => Some("video/mp4"),
         Some("mov") => Some("video/quicktime"),
         Some("webm") => Some("video/webm"),
+        Some("png") => Some("image/png"),
+        Some("jpg" | "jpeg") => Some("image/jpeg"),
+        Some("gif") => Some("image/gif"),
+        Some("webp") => Some("image/webp"),
         _ => None,
     }
 }
@@ -298,8 +304,9 @@ mod tests {
             ("image/png".into(), "AGZvbw==".into())
         );
         assert_eq!(binary("photo.jpeg", &[0xff, 0xfe, 0xfd]).0, "image/jpeg");
-        assert_eq!(video_mime("out/A.MOV"), Some("video/quicktime"));
-        assert_eq!(video_mime("notes.txt"), None);
+        assert_eq!(part_mime("out/A.MOV"), Some("video/quicktime"));
+        assert_eq!(part_mime("shots/IMG_4695.PNG"), Some("image/png"));
+        assert_eq!(part_mime("notes.txt"), None);
         assert_eq!(
             binary("noext", &[0xff]),
             ("application/octet-stream".into(), "/w==".into())

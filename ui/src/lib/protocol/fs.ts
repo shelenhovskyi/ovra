@@ -71,7 +71,7 @@ export type FsResponse =
   | { type: "fs.files"; data: FileList }
   | { type: "fs.part"; data: FilePart };
 
-/** A part of a video (`fs.read_part`): its bytes from the offset asked for, and the whole file's size and type. */
+/** A part of a video or picture (`fs.read_part`): its bytes from the offset asked for, and the whole file's size and type. */
 export type FilePart = { size: number; mime: string; base64: string };
 
 /**

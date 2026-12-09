@@ -5,6 +5,7 @@ import type { Request } from "../lib/protocol";
 import type { Point, Transport, WindowDrop } from "../lib/transport";
 import {
   attachFiles,
+  chipThumbnail,
   copyDrop,
   dropZone,
   insidePaths,
@@ -47,11 +48,18 @@ function fake(withDrops = true) {
           return { type: "context.attached", data: { path: `.ovra-attachments/${request.params.name}` } };
         case "fs.read_file": {
           const path = request.params.path;
-          const size = path === "big.png" ? MAX_IMAGE_BYTES + 1 : 3;
+          const size = path === "big.png" ? MAX_IMAGE_BYTES + 1 : path === "huge.PNG" ? 6 * 1024 * 1024 : 3;
           const body = path.startsWith("text")
             ? { kind: "text" as const, text: "hi" }
-            : { kind: "binary" as const, mime: "image/png", base64: "iVBO" };
+            : path === "huge.PNG"
+              ? { kind: "too_large" as const }
+              : { kind: "binary" as const, mime: "image/png", base64: "iVBO" };
           return { type: "fs.file", data: { path, size, mtime_ms: 1, body } };
+        }
+        case "fs.read_part": {
+          // Six bytes in two parts of three (as if 6 MB in parts of 4 MiB).
+          const bytes = ["abc", "def"][request.params.offset / 3] ?? "";
+          return { type: "fs.part", data: { size: 6, mime: "image/png", base64: btoa(bytes) } };
         }
         default:
           throw new Error(`unexpected ${request.method}`);
@@ -318,9 +326,21 @@ describe("images", () => {
     expect(await itemFor(transport, "p1", "shots/a.PNG")).toEqual({ kind: "image", path: "shots/a.PNG" });
     expect(thumbnail("p1", "shots/a.PNG")).toBe("data:image/png;base64,iVBO");
     expect(thumbnail("p2", "shots/a.PNG")).toBeUndefined();
-    expect(await itemFor(transport, "p1", "big.png")).toEqual({ kind: "file", path: "big.png" });
     expect(await itemFor(transport, "p1", "text.png")).toEqual({ kind: "file", path: "text.png" });
+    expect(thumbnail("p1", "text.png")).toBeUndefined();
     expect(await itemFor(transport, "p1", "notes.txt")).toEqual({ kind: "file", path: "notes.txt" });
     expect(await itemFor(transport, "p1", "src")).toEqual({ kind: "folder", path: "src" });
+  });
+
+  it("too large to go as images still show as pictures, read in parts past what one read takes", async () => {
+    const { transport, calls } = fake();
+    const file = await itemFor(transport, "p1", "big.png");
+    expect(file).toEqual({ kind: "file", path: "big.png" });
+    expect(chipThumbnail("p1", file)).toBe("data:image/png;base64,iVBO");
+    expect(await itemFor(transport, "p1", "huge.PNG")).toEqual({ kind: "file", path: "huge.PNG" });
+    expect(thumbnail("p1", "huge.PNG")).toBe(`data:image/png;base64,${btoa("abcdef")}`);
+    expect(
+      calls.filter((c) => c.method === "fs.read_part").map((c) => "offset" in c.params && c.params.offset),
+    ).toEqual([0, 3]);
   });
 });

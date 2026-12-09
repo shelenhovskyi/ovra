@@ -22,6 +22,7 @@ import { ICONS } from "../shell/icons";
 import { FADE_MS } from "../shell/scheme-fade";
 import {
   attachFiles,
+  chipThumbnail,
   copyDrop,
   dropZone,
   insidePaths,
@@ -30,7 +31,6 @@ import {
   nameThumbnail,
   pastedFiles,
   secretLooking,
-  thumbnail,
 } from "./attach";
 import {
   atQuery,
@@ -430,7 +430,7 @@ $effect(() => {
     const slot = document.createElement("span");
     slot.className = "slot";
     slot.textContent = MARK;
-    const thumb = chip?.what.kind === "image" ? thumbnail(project, chip.what.path) : undefined;
+    const thumb = chip ? chipThumbnail(project, chip.what) : undefined;
     if (thumb) {
       const img = document.createElement("img");
       img.src = thumb;
@@ -532,7 +532,7 @@ $effect(() => {
       label: chip.label,
       // A copy in the attachments folder by its own name; a project file by its path.
       title: chip.title.startsWith(".ovra-attachments/") ? baseOf(chip.title) : chip.title,
-      thumb: chip.what.kind === "image" ? thumbnail(project, chip.what.path) : undefined,
+      thumb: chipThumbnail(project, chip.what),
       left: rect.left,
       bottom: window.innerHeight - rect.top + 6,
     };
@@ -737,7 +737,7 @@ async function addPaths(get: () => Promise<string[]>): Promise<void> {
       const chip = await drafts.add(project, target, await itemFor(transport, project, path), true);
       if (chip) {
         added.push(chip);
-        if (chip.what.kind === "image") nameThumbnail(project, chip.what.path, chip.label);
+        if (chip.what.kind === "image" || chip.what.kind === "file") nameThumbnail(project, chip.what.path, chip.label);
       }
     }
     if (added.length >= GROUP_MIN) {
@@ -1163,7 +1163,7 @@ function choose(option: Row): void {
     {#each listed as chip (chip.key)}
       {@const waits = chip.warning !== null && !chip.confirmed}
       {@const included = chip.warning !== null && chip.confirmed}
-      {@const thumb = chip.what.kind === "image" ? thumbnail(project, chip.what.path) : undefined}
+      {@const thumb = chipThumbnail(project, chip.what)}
       <li
         animate:flip={{ duration: duration("--dur-2") }}
         class="ctx-chip"

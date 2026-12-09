@@ -10,7 +10,7 @@ use crate::orchestration::{self, Orchestration};
 use crate::path::RelPath;
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::fs::{
-    DirListing, EntryKind, FilePart, FsRequest, FsResponse, MAX_FILES_PAGE, MAX_PART, video_mime,
+    DirListing, EntryKind, FilePart, FsRequest, FsResponse, MAX_FILES_PAGE, MAX_PART, part_mime,
 };
 use crate::protocol::info::{CoreInfo, InfoEvent, InfoRequest, InfoResponse};
 use crate::protocol::open::OpenRequest;
@@ -1410,8 +1410,11 @@ impl Core {
                 path,
                 offset,
             } => {
-                let mime = video_mime(&path).ok_or_else(|| {
-                    ProtocolError::new(ErrorCode::BadRequest, "only a video is read in parts")
+                let mime = part_mime(&path).ok_or_else(|| {
+                    ProtocolError::new(
+                        ErrorCode::BadRequest,
+                        "only a video or a picture is read in parts",
+                    )
                 })?;
                 let (root, name) = match &project {
                     Some(project) => (self.root(project)?, file_path(&path)?),
