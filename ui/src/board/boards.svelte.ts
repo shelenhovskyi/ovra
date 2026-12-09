@@ -9,10 +9,19 @@ import type { Transport } from "../lib/transport";
 /** The answer a question's Skip gives: the asker goes on without one (owner, 2026-12-08). */
 export const SKIPPED = "Skipped";
 
+/** How long a Skip waits before it goes, with Undo beside it (round 13, 5A: act at once, then Undo). */
+export const SKIP_UNDO_MS = 10_000;
+
+/** A question the person skipped, still to be sent. */
+export type Skipping = { task: TaskId; question: EntryId; text: string };
+
 export class TaskBoards {
   /** Each watched task's entries, oldest first. */
   readonly entries = new SvelteMap<TaskId, BoardEntry[]>();
   private readonly watched = new Set<TaskId>();
+  /** Questions skipped a moment ago: gone from every card list, sent once their Undo time is over. */
+  readonly skipping = new SvelteMap<EntryId, Skipping>();
+  private readonly skipTimers = new Map<EntryId, ReturnType<typeof setTimeout>>();
 
   constructor(private readonly transport: Transport) {
     transport.onEvent((event) => this.apply(event));
@@ -37,7 +46,8 @@ export class TaskBoards {
     const entries = this.entries.get(task) ?? [];
     const answered = new Set(entries.flatMap((e) => (e.body.kind === "answer" ? [e.body.question] : [])));
     const open = entries.filter(
-      (e) => e.body.kind === "question" && e.body.to.kind === "person" && !answered.has(e.id),
+      (e) =>
+        e.body.kind === "question" && e.body.to.kind === "person" && !answered.has(e.id) && !this.skipping.has(e.id),
     );
     // Parts that ask for the very same settings show as one request: one
     // Apply answers them all (the core answers the twins). A call run once
@@ -51,6 +61,37 @@ export class TaskBoards {
       asked.add(key);
       return true;
     });
+  }
+
+  /**
+   * Skips `question` of `task`: it leaves the cards at once, and the asker hears it was skipped once
+   * `SKIP_UNDO_MS` is over, unless `undoSkip` takes it back first.
+   */
+  skip(task: TaskId, question: EntryId): void {
+    const entry = (this.entries.get(task) ?? []).find((e) => e.id === question);
+    const text = entry?.body.kind === "question" ? entry.body.text : "";
+    this.skipping.set(question, { task, question, text });
+    clearTimeout(this.skipTimers.get(question));
+    this.skipTimers.set(
+      question,
+      setTimeout(() => {
+        this.skipTimers.delete(question);
+        this.skipping.delete(question);
+        void this.answer(task, question, SKIPPED).catch(() => {});
+      }, SKIP_UNDO_MS),
+    );
+  }
+
+  /** Brings a skipped question back, before it went. */
+  undoSkip(question: EntryId): void {
+    clearTimeout(this.skipTimers.get(question));
+    this.skipTimers.delete(question);
+    this.skipping.delete(question);
+  }
+
+  /** The questions skipped a moment ago, of `task` or of every task. */
+  skipped(task?: TaskId): Skipping[] {
+    return [...this.skipping.values()].filter((s) => task === undefined || s.task === task);
   }
 
   async answer(task: TaskId, question: EntryId, text: string): Promise<void> {

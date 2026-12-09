@@ -9,8 +9,9 @@
 import { tick } from "svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import { ANSWER_IN_MESSAGE } from "../agents/context.svelte";
-import { SKIPPED, taskBoards } from "../board/boards.svelte";
+import { taskBoards } from "../board/boards.svelte";
 import PickSeveral from "../kit/PickSeveral.svelte";
+import UndoLine from "../kit/UndoLine.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
 import { askLines, whyAndRest } from "../needs/ask";
@@ -37,6 +38,21 @@ const { transport } = useOvra();
 const boards = taskBoards(transport);
 
 let list = $state<HTMLDivElement>();
+/** This task's questions skipped a moment ago: each says so with Undo until it goes (round 13, 5A). */
+const skipped = $derived(task.board ? boards.skipped(task.board) : []);
+
+/** Skips `entry` at once; focus goes to the next card, else to its Undo, never the page. */
+function skip(entry: BoardEntry): void {
+  if (!task.board) return;
+  boards.skip(task.board, entry.id);
+  void tick().then(() => {
+    const now = document.activeElement;
+    if (now && now !== document.body && now.isConnected) return;
+    (
+      list?.querySelector<HTMLElement>(".ask-card") ?? list?.querySelector<HTMLElement>("[data-testid=task-ask-unskip]")
+    )?.focus();
+  });
+}
 let answer = $state("");
 /** The answer's field and its files (dropped, pasted or picked with @, as in the composer). */
 let answerField = $state<HTMLTextAreaElement>();
@@ -79,9 +95,18 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
 }
 </script>
 
-{#if entries.length > 0}
+{#if entries.length > 0 || skipped.length > 0}
   <!-- Each question the task's board holds for the person, numbered, answered in place (docs/specs/readable-chat.md, step 3). -->
   <div class="asks" role="list" bind:this={list} aria-label="Asks you" data-testid="task-question">
+    {#each skipped as gone (gone.question)}
+      <div role="listitem" class="skipped">
+        <UndoLine
+          text="Skipped “{askLines({ text: gone.text }).title}”."
+          testid="task-ask-unskip"
+          onundo={() => boards.undoSkip(gone.question)}
+        />
+      </div>
+    {/each}
     {#each entries as entry, i (entry.id)}
       {@const body = entry.body.kind === "question" ? entry.body : null}
       {@const lines = askLines(body ?? { text: "" })}
@@ -98,15 +123,6 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
           <div class="ask-head">
             <p class="ask"><span class="visually-hidden">{`${i + 1}. `}</span>{lines.title}</p>
             {#if askerName(entry)}<span class="asker">{askerName(entry)}</span>{/if}
-            <!-- A question that no longer matters goes with one press: the asker hears it was skipped (owner, 2026-12-08). -->
-            <button
-              type="button"
-              class="btn quiet sm"
-              data-testid="task-ask-skip"
-              title="The agent goes on without an answer"
-              disabled={task.busy}
-              onclick={() => void reply(entry, SKIPPED)}>Skip</button
-            >
             {#if told.rest}
               <button
                 type="button"
@@ -236,6 +252,16 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
               id="task-answer-context"
             />
           {/if}
+          <!-- A question that no longer matters goes with one press, with Undo (owner, 2026-12-08; round 13, 5A).
+               Last for Tab, after the answers; drawn at the head's end. -->
+          <button
+            type="button"
+            class="btn quiet sm skip"
+            data-testid="task-ask-skip"
+            title="The agent goes on without an answer"
+            disabled={task.busy}
+            onclick={() => skip(entry)}>Skip</button
+          >
         </div>
       </div>
     {/each}
@@ -273,9 +299,24 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
   }
   .ask-main {
     min-width: 0;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--sp-2);
+  }
+  .ask-main > :global(*) {
+    grid-column: 1 / -1;
+  }
+  .ask-main > .ask-head {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .ask-main > .skip {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+  }
+  .skipped {
+    color: var(--text-2);
   }
   .ask-head {
     display: flex;

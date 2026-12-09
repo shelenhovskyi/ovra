@@ -234,7 +234,8 @@ const ready = $derived(
         <Pulse word="Thinking" />
       </div>
     {/if}
-    {#if waits && questions.length > 0}
+    {#if waits}
+      <!-- Draws nothing unless a question waits, or one skipped a moment ago still has its Undo. -->
       <AskCards {task} {session} entries={questions} {onlast} />
     {/if}
     {#if ready && review}<ReadyCard {review} session={session.id} />{/if}

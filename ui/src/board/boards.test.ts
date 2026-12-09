@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import type { BoardEntry } from "../lib/protocol";
-import { TaskBoards } from "./boards.svelte";
+import { SKIP_UNDO_MS, TaskBoards } from "./boards.svelte";
 
 const note = (id: string, text: string): BoardEntry => ({
   id,
@@ -34,6 +34,34 @@ describe("task boards", () => {
     boards.watch("t1");
     await new Promise((resolve) => setImmediate(resolve));
     expect(boards.openForPerson("t1").map((e) => e.id)).toEqual(["b3"]);
+  });
+
+  it("takes a skipped question off at once and sends Skipped only once its Undo time is over", async () => {
+    const core = new FakeAgentCore();
+    const ask = (id: string, text: string): BoardEntry => ({
+      id,
+      author: { kind: "coordinator" },
+      body: { kind: "question", to: { kind: "person" }, text },
+    });
+    core.boards.set("t1", [ask("b1", "A?"), ask("b2", "B?")]);
+    const boards = new TaskBoards(core);
+    boards.watch("t1");
+    await new Promise((resolve) => setImmediate(resolve));
+    vi.useFakeTimers();
+    try {
+      boards.skip("t1", "b1");
+      boards.skip("t1", "b2");
+      expect(boards.openForPerson("t1")).toEqual([]);
+      expect(boards.skipped("t1").map((s) => s.text)).toEqual(["A?", "B?"]);
+      // Undo brings one back, and nothing went to its asker.
+      boards.undoSkip("b1");
+      expect(boards.openForPerson("t1").map((e) => e.id)).toEqual(["b1"]);
+      await vi.advanceTimersByTimeAsync(SKIP_UNDO_MS);
+      expect(core.sent("board.answer").map((c) => c.params)).toEqual([{ task: "t1", question: "b2", text: "Skipped" }]);
+      expect(boards.skipped()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows parts that ask for the same settings as one request", async () => {

@@ -195,6 +195,15 @@ it("answers a task's question with an option right in the menu, and its row open
     { task: "t1", question: "b1", text: "Light and dark" },
   ]);
   expect(asks().map((r) => words(r))).toEqual(["Asks: Ship today? Yes, suggestedNo Skip Reply"]);
+  // Skip takes it off at once, with Undo at the list's top; nothing goes before the Undo time is over.
+  [...(asks()[0]?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => words(b) === "Skip")?.click();
+  await settle();
+  expect(asks()).toHaveLength(0);
+  expect(words(target.querySelector(".skipped"))).toBe("Skipped “Ship today?”. Undo");
+  expect(core.sent("board.answer")).toHaveLength(1);
+  target.querySelector<HTMLButtonElement>("[data-testid=needs-unskip]")?.click();
+  await settle();
+  expect(asks()).toHaveLength(1);
   // The row opens the task on its conversation and focuses what waits there, as its sheet draws it.
   const card = document.createElement("div");
   card.tabIndex = -1;

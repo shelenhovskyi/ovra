@@ -199,12 +199,23 @@ test("words typed in the reply box answer the report's card they were on, and it
   await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks again" })).toHaveCount(0);
 });
 
-test("Skip takes a question that no longer matters off, and its asker hears it was skipped", async ({ page }) => {
+test("Skip takes a question that no longer matters off, with Undo, and its asker hears it was skipped", async ({
+  page,
+}) => {
+  await page.clock.install();
   const task = await startTodo(page, "ovra-questions-skip-");
   const asks = task.getByTestId("task-ask");
   await expect(asks).toHaveCount(2);
-  await asks.filter({ hasText: "Which system" }).getByTestId("task-ask-skip").click();
-  await expect(asks.filter({ hasText: "Which system" })).toHaveCount(0);
-  await expect(task.getByTestId("board-answer")).toContainText("Skipped");
+  const which = asks.filter({ hasText: "Which system" });
+  // Off at once, with Undo while it waits to go (round 13, 5A).
+  await which.getByTestId("task-ask-skip").click();
+  await expect(which).toHaveCount(0);
+  await task.getByTestId("task-ask-unskip").click();
+  await expect(which).toHaveCount(1);
+  await which.getByTestId("task-ask-skip").click();
+  await expect(which).toHaveCount(0);
+  await page.clock.fastForward(10_000);
+  // A quiet line, never an answer the person chose.
+  await expect(task.getByTestId("board-answer")).toContainText("You skipped “Which system");
   await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks: the check goes on." })).toHaveCount(1);
 });

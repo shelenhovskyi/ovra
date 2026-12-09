@@ -8,6 +8,7 @@
 import { type Snippet, tick, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { describeTool } from "../approvals/describe";
+import { SKIPPED } from "../board/boards.svelte";
 import { type FollowEnd, followEnd } from "../kit/follow-end";
 import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
@@ -906,6 +907,12 @@ const PICK_CHARS = 60;
           </details>
         {/if}
       </li>
+    {:else if entry.kind === "answer" && entry.text === SKIPPED}
+      <!-- A skipped question is no answer the person chose: one quiet line, never an answered card (round 13, 5A). -->
+      {@const question = entry.question ?? asked(entry.of)}
+      <li class="board-skip" class:undone={isUndone(turn)} data-testid="board-answer">
+        You skipped{question ? ` “${askLines({ text: question }).title}”` : " a question"}
+      </li>
     {:else if entry.kind === "answer"}
       <!-- The person's answer to a question on the board: an answered card on the right, the question and the
            picked answer marked, never a chat bubble like their typed words (owner, 2026-12-08). -->
@@ -1365,6 +1372,12 @@ const PICK_CHARS = 60;
     margin-top: var(--sp-2);
   }
   /* An answered question: a quiet card on the person's side, as the card it was answered on. */
+  .board-skip {
+    margin-left: auto;
+    color: var(--text-2);
+    font: var(--t-small);
+    font-style: italic;
+  }
   .board-answer {
     display: flex;
     flex-direction: column;

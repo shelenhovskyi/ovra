@@ -16,7 +16,8 @@ task works. Ovra remembers your last choice for each project.
   question itself, runs a small task as one agent and splits a bigger one
   among agents that work at the same time. Agents ask the Coordinator, not
   you; it answers, retries and merges, and asks you one gathered question
-  only when it must. In the task list the agents hang under their task
+  only when it must. A question that no longer matters goes with **Skip**
+  on its card; **Undo** brings it back for ten seconds. In the task list the agents hang under their task
   until you fold them with the chevron at the task row's end (the fold is
   kept per task); folded, the task's glyph still says when one waits. Their glyphs say how
   each one is doing; finished ones step back as small names, the latest three

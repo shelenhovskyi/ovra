@@ -15,18 +15,20 @@
 import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
-import { SKIPPED, taskBoards } from "../board/boards.svelte";
+import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import { announce } from "../kit/announce.svelte";
 import Cut from "../kit/Cut.svelte";
 import PickSeveral from "../kit/PickSeveral.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, type Word } from "../kit/status";
+import UndoLine from "../kit/UndoLine.svelte";
 import type { BoardEntry, PermissionRequest, Project, SessionId } from "../lib/protocol";
 import type { LookEntry } from "../review/look-list";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import ProjectMark from "../shell/ProjectMark.svelte";
+import { askLines } from "./ask";
 import { type Need, perTask, type Row } from "./queue";
 import { askLine, manyLine, rowText, waited } from "./rows";
 
@@ -160,6 +162,15 @@ async function pick(need: Need, text: string): Promise<void> {
   await back();
 }
 
+/** Skips a question at once, with Undo at the list's top until it goes (round 13, 5A). */
+function skip(need: Need): void {
+  if (!armed || need.what !== "question" || need.task === null) return;
+  const back = holdFocus();
+  boards.skip(need.task, need.entry.id);
+  void back();
+}
+const skipped = $derived(boards.skipped());
+
 /** What the menu answers itself: a request with Deny and Allow, or a question with choices; not while its task's sheet is open. */
 function answerable(need: Need): boolean {
   return need.what === "tool" || need.what === "site" || choices(need) !== null;
@@ -202,7 +213,7 @@ function name(need: Need): string {
       class="btn quiet sm"
       aria-describedby={about}
       title="The agent goes on without an answer"
-      onclick={() => void pick(need, SKIPPED)}>Skip</button
+      onclick={() => skip(need)}>Skip</button
     >
     <button type="button" class="btn quiet sm" aria-describedby={about} onclick={() => onreply(need)}
       ><Icon name="reply" small />Reply</button
@@ -259,8 +270,13 @@ function name(need: Need): string {
   >
 {/snippet}
 
+{#each skipped as gone (gone.question)}
+  <div class="skipped">
+    <UndoLine text="Skipped “{askLines({ text: gone.text }).title}”." testid="needs-unskip" onundo={() => boards.undoSkip(gone.question)} />
+  </div>
+{/each}
 {#if shown.length === 0 && proposed.length === 0 && look.length === 0}
-  <p class="empty">Nothing is waiting for you.</p>
+  {#if skipped.length === 0}<p class="empty">Nothing is waiting for you.</p>{/if}
 {:else}
   {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
   {#if look.length > 0}
@@ -405,6 +421,11 @@ function name(need: Need): string {
 {/snippet}
 
 <style>
+  .skipped {
+    padding: var(--sp-2) var(--sp-3);
+    color: var(--text-2);
+    font: var(--t-small);
+  }
   .empty,
   .failed {
     margin: 0;
