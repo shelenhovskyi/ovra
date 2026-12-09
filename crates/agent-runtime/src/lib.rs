@@ -25,6 +25,7 @@ mod rules;
 mod sign_in;
 mod terminal;
 mod tools;
+mod tree;
 mod watches;
 mod wire;
 
@@ -537,7 +538,7 @@ async fn session(
     // A session no sandbox contains gets a temporary folder of its own
     // (`TMPDIR`), removed when it exits; full access lets it work there
     // unasked (ADR 0019).
-    let (line, own_temp) = match contained(sandbox, &spec, line) {
+    let (line, own_temp, wrapped) = match contained(sandbox, &spec, line) {
         Ok((line, report)) => {
             let unsandboxed = report.is_none();
             host.sandboxed(report);
@@ -545,8 +546,14 @@ async fn session(
                 .then(|| tempfile::Builder::new().prefix("ovra-task-").tempdir().ok())
                 .flatten();
             match temp {
-                Some(temp) => (env::with_temp(line, temp.path(), cfg!(windows)), Some(temp)),
-                None => (line, None),
+                Some(temp) => (
+                    env::with_temp(line, temp.path(), cfg!(windows)),
+                    Some(temp),
+                    false,
+                ),
+                // Only Linux's sandbox puts a wrapper with its own process
+                // namespace above `claude`; Seatbelt execs it in place.
+                None => (line, None, !unsandboxed && cfg!(target_os = "linux")),
             }
         }
         // Not reported: the session never ran, and a resume already
@@ -560,16 +567,14 @@ async fn session(
         .kill_on_drop(true)
         .spawn();
     let mut child = match child {
-        Ok(child) => child,
+        Ok(child) => tree::Owned::new(child, wrapped),
         Err(e) => return failed(format!("could not start {}: {e}", executable.display())),
     };
     // Its memory and CPU are counted with every command it runs.
     if let Some(pid) = child.id() {
         host.process(pid);
     }
-    let (Some(stdin), Some(stdout), Some(mut stderr)) =
-        (child.stdin.take(), child.stdout.take(), child.stderr.take())
-    else {
+    let (Some(stdin), Some(stdout), Some(mut stderr)) = child.pipes() else {
         return failed("claude started without pipes".to_owned());
     };
     let stderr = tokio::spawn(async move {
@@ -610,9 +615,13 @@ async fn session(
         commands,
     )
     .await;
-    // A process that ignored a stop or broke the protocol is not waited on.
-    if !matches!(ended, Ended::Closed { .. }) {
-        let _ = child.start_kill();
+    // A process that ignored a stop or broke the protocol is not waited
+    // on; one that closed after a stop exits by itself, but the commands
+    // it started end now.
+    match ended {
+        Ended::Closed { stopped: true } => child.end_commands(),
+        Ended::Closed { stopped: false } => {}
+        _ => child.kill(),
     }
     let exit = child.wait().await;
     drop(own_temp);

@@ -15,7 +15,7 @@ use ovra_core::protocol::levels::Level;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{AgentSpec, Conversed, Partial, Progress, Result, Sandbox};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStderr, ChildStdout};
+use tokio::process::{ChildStderr, ChildStdout};
 
 use crate::{detect, launch};
 
@@ -143,7 +143,8 @@ pub(crate) async fn run(
         );
         read.map_err(|e| failed(format!("could not read claude's answer: {e}")))?;
         if out.len() as u64 >= MAX_OUTPUT {
-            // Dropping `child` kills it; it would block on a full pipe.
+            // Dropping `child` kills it with its commands; it would block on
+            // a full pipe.
             return Err(failed("the agent's answer was too long"));
         }
         let exit = child
@@ -347,7 +348,7 @@ async fn spawn(
     spec: AgentSpec,
     args: Vec<OsString>,
     env: Env,
-) -> Result<(Child, ChildStdout, ChildStderr)> {
+) -> Result<(crate::tree::Owned, ChildStdout, ChildStderr)> {
     let executable = detect::find(executable.as_deref(), &detect::Env::current())
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
     detect::check_version(&executable)
@@ -355,17 +356,17 @@ async fn spawn(
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
     let mut line = launch::line(&executable, args, &spec.cwd, spec.config_dir.as_deref());
     line.env.extend(env);
-    let (line, _) = crate::contained(&*sandbox, &spec, line).map_err(failed)?;
-    let mut child = launch::spawnable(&line)
+    let (line, report) = crate::contained(&*sandbox, &spec, line).map_err(failed)?;
+    let wrapped = report.is_some() && cfg!(target_os = "linux");
+    let child = launch::spawnable(&line)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| failed(format!("could not start {}: {e}", executable.display())))?;
-    let (Some(mut stdin), Some(stdout), Some(stderr)) =
-        (child.stdin.take(), child.stdout.take(), child.stderr.take())
-    else {
+    let mut child = crate::tree::Owned::new(child, wrapped);
+    let (Some(mut stdin), Some(stdout), Some(stderr)) = child.pipes() else {
         return Err(failed("claude started without pipes"));
     };
     stdin
