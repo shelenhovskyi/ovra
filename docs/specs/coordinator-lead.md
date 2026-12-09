@@ -72,7 +72,9 @@ before.
    one that came while it worked), or its last message asks something
    under `## Needs you` ("... ended its turn with 2 requests for the
    person under Needs you, which come to you"): a part never asks the
-   person itself (ADR 0027). The role files say who leads: the lead acts in the same turn
+   person itself (ADR 0027). The part's conversation shows that Needs you
+   quietly as "Sent to the lead" (folded, not warm, no dot), still
+   answerable if the person wants to answer early. The role files say who leads: the lead acts in the same turn
    after each such note (hands out next parts, asks the person with options
    and a recommendation, or finishes); a part never sends the person to
    "the coordinator".

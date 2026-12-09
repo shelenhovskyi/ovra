@@ -84,6 +84,7 @@ import { ideResult, shotIds, spawnedAgent } from "./tool-results";
  *   Start as tasks); `onsendanswers`: the answers written on the latest answer's Needs you cards that
  *   still wait. Left out, they offer nothing. An earlier answer's Needs you, and every one once
  *   `settled` (a part its lead stopped), folds read only: the agent asks again if it still needs it.
+ *   `toLead` (a part with a lead): its Needs you went to the lead, so it folds quietly, still answerable.
  * `bursts`: every run of steps between two messages folds into one line (the task sheet).
  * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
  * `shot`: a screenshot the agent took, by its id, as a `data:` URL; given, each one shows under its step.
@@ -117,6 +118,7 @@ let {
   onsendanswers,
   onstartitems,
   settled = false,
+  toLead = false,
   bursts = false,
   live = true,
   shot,
@@ -155,6 +157,11 @@ let {
   agentLine?: Snippet<[string]>;
   /** No Needs you of this conversation waits for the person any more. */
   settled?: boolean;
+  /**
+   * A part with a lead: its Needs you went to the lead, who settles it or asks the person as its own
+   * question (ADR 0027), so it shows quietly as sent to the lead, still answerable.
+   */
+  toLead?: boolean;
   bursts?: boolean;
   live?: boolean;
   shot?: (id: number) => Promise<string>;
@@ -1056,6 +1063,7 @@ const PICK_CHARS = 60;
             asks={sub ? [] : asks}
             onsend={sub ? undefined : onsendanswers}
             settled={settled || message !== latestAnswer}
+            {toLead}
             onreply={sub || !onreply ? undefined : replyTo}
           />
           {@const pictures = shownWith.get(i)}

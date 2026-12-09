@@ -26,6 +26,7 @@ let {
   onsend,
   onreply,
   settled = false,
+  toLead = false,
   fold = false,
 }: {
   report: Report;
@@ -37,6 +38,13 @@ let {
    * read only, without the warm colour.
    */
   settled?: boolean;
+  /**
+   * A part's report: its Needs you went to its lead, which settles what it
+   * can and asks the person the rest as its own question (ADR 0027). Shown
+   * quietly as "Sent to the lead", folded, without the warm colour; the
+   * person can still answer early.
+   */
+  toLead?: boolean;
   /** What the person's later messages quoted and said: Needs you cards they answer show as answered. */
   answered?: QuotedAnswer[];
   /** The person's own words since, without a quote: each answers the next Needs you card that waits. */
@@ -55,7 +63,9 @@ const READY = /^ready to start$/i;
 /** A Needs you list as cards; none for one question in prose. */
 const cardsOf = (section: Section) => (section.needs ? needsItems(section.text) : []);
 /** A Needs you that still waits for the person. */
-const waits = (section: Section | undefined) => !!section?.needs && !settled;
+const waits = (section: Section | undefined) => !!section?.needs && !settled && !toLead;
+/** A Needs you its lead has now: the person may still answer it, quietly. */
+const early = (section: Section) => section.needs && !settled && toLead;
 /** With status chips the result is its first paragraph; the rest waits under Details. */
 const parts = $derived(report.status.length > 0 ? introParts(report.intro) : null);
 const STATUS_ICON: Record<Exclude<StatusItem["kind"], "note">, "check" | "close" | "clock"> = {
@@ -65,7 +75,7 @@ const STATUS_ICON: Record<Exclude<StatusItem["kind"], "note">, "check" | "close"
 };
 /** The press a section offers, if any. */
 function actionOf(section: Section): { label: string; run: () => void; testid: string } | null {
-  if (waits(section) && onanswer && cardsOf(section).length === 0)
+  if ((waits(section) || early(section)) && onanswer && cardsOf(section).length === 0)
     return { label: "Answer in reply", run: onanswer, testid: "report-answer" };
   if (READY.test(section.title) && onstart) return { label: "Start as tasks", run: onstart, testid: "report-start" };
   return null;
@@ -117,7 +127,7 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
 {/if}
 {#snippet row(section: Section)}
   {#if waits(section)}<span class="dot" aria-hidden="true"></span>{/if}
-  <span class="title">{section.needs && settled ? "Asked" : plainChat(section.title)}</span>
+  <span class="title">{section.needs && settled ? "Asked" : early(section) ? "Sent to the lead" : plainChat(section.title)}</span>
   {#if section.line}<span class="line">{plainChat(section.line)}</span>{/if}
 {/snippet}
 
@@ -165,6 +175,7 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
               items={cardsOf(section)}
               {answered}
               {typed}
+              quiet={toLead}
               onsend={settled ? undefined : onsend}
               onreply={settled ? undefined : onreply}
             />

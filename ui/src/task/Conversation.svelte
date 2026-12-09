@@ -167,11 +167,13 @@ const partial = $derived(sessions.partial.get(session.id) ?? "");
 /** Nothing to show of the turn yet: it says "Thinking" where the answer will come, as the Coordinator's does. */
 const thinking = $derived(thinkingFirst(session.status, session.activity, task.messages ?? [], partial !== ""));
 const capacity = $derived(sessions.capacity.get(session.project));
-/** A part that ended: its lead goes on and decides what it asked, so its questions no longer wait for the person. */
-const partEnded = $derived.by(() => {
+/** A part with a lead: what its report asks under Needs you goes to the lead, never to the person (ADR 0027). */
+const isPart = $derived.by(() => {
   const role = sessions.roles.get(session.id);
-  return role?.kind === "worker" && !!role.coordinator && ENDED.has(session.status.state);
+  return role?.kind === "worker" && !!role.coordinator;
 });
+/** A part that ended: its lead goes on and decides what it asked, so its questions no longer wait for the person. */
+const partEnded = $derived(isPart && ENDED.has(session.status.state));
 /** Places free under the agent limit; agents already in line take theirs first. */
 const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working - capacity.queued) : undefined);
 const questions = $derived(waits?.questions ?? []);
@@ -208,6 +210,7 @@ const ready = $derived(
     onanswer={task.canAnswer ? () => void task.answerInReply() : undefined}
     onsendanswers={(text) => void task.sendAnswers(text)}
     settled={partEnded}
+    toLead={isPart}
     onstartitems={task.items.length > 0 && !task.itemsStarted ? () => picker?.pickAll() : undefined}
     bursts
     live={false}

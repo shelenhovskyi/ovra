@@ -32,8 +32,11 @@ let {
   typed = [],
   onsend,
   onreply,
+  quiet = false,
 }: {
   items: NeedsItem[];
+  /** Nothing here waits for the person (a part's, which its lead has): no warm edge or numbers. */
+  quiet?: boolean;
   /** What the person's later messages quoted and said. */
   answered?: QuotedAnswer[];
   /**
@@ -84,7 +87,7 @@ function change(item: NeedsItem): void {
 const next = $derived(open.find((item) => draftOf(item) === null)?.n ?? null);
 </script>
 
-<div class="cards" role="list" data-testid="needs-cards">
+<div class="cards" class:quiet role="list" data-testid="needs-cards">
   {#each items as item, i (item.n)}
     {@const answer = sent[i] ?? draftOf(item)}
     {#if answer !== null}
@@ -98,7 +101,7 @@ const next = $derived(open.find((item) => draftOf(item) === null)?.n ?? null);
         {/if}
       </div>
     {:else}
-      <div role="listitem" class="card" class:next={onsend && next === item.n} data-testid="needs-card">
+      <div role="listitem" class="card" class:next={onsend && !quiet && next === item.n} data-testid="needs-card">
         <span class="num" aria-hidden="true">{item.n}</span>
         <div class="main">
           <div class="head">
@@ -227,6 +230,11 @@ const next = $derived(open.find((item) => draftOf(item) === null)?.n ?? null);
   /* The one that waits first: a warm edge, the only colour on the cards. */
   .card.next {
     box-shadow: 0 0 0 1px var(--waits);
+  }
+  /* Its lead has them: numbers in the text colour, as nothing waits for the person. */
+  .quiet .num {
+    background: var(--s3);
+    color: var(--text-2);
   }
   .num {
     display: grid;

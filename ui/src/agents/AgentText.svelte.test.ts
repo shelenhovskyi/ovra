@@ -202,6 +202,22 @@ it("takes the person's own words as the answer of the first card that waits, and
   unmount(app);
 });
 
+// Owner 2026-12-09: a part's Needs you read as waiting on the person while its lead was settling it.
+it("folds a part's Needs you as sent to the lead, quiet but still answerable", () => {
+  const text = "Updated.\n\n## Needs you\n- What to do with the 88 notes?\n- todo: Regenerate Podfile.lock";
+  const app = mount(AgentText, { target: document.body, props: { text, onsend: vi.fn(), toLead: true } });
+  flushSync();
+  const row = document.querySelector<HTMLButtonElement>("[data-testid=report-sections] h5 button");
+  expect(row?.textContent?.replace(/\s+/g, " ").trim()).toBe("Sent to the lead 2 questions");
+  expect(row?.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector(".section.needs, .dot, [data-testid=needs-card].next")).toBeNull();
+  // The person can still answer early, without the lead.
+  row?.click();
+  flushSync();
+  expect(document.querySelector("[data-testid=needs-card] input")).not.toBeNull();
+  unmount(app);
+});
+
 it("folds a settled Needs you as Asked, read only and not warm", () => {
   const text =
     "Measured.\n\n## Needs you\n- Which option should go ahead?\n  - Option 2 only (recommended)\n  - Option 2 plus 3b";
