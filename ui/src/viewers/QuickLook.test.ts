@@ -51,17 +51,15 @@ it("shows a picture with no file behind it, with nothing to open beside", async 
   target.remove();
 });
 
-it("shows a file outside the project read through the core, with Open and Reveal, and says why one it cannot read stays shut", async () => {
+it("shows a file outside the project read through the core, with Open and Reveal, a folder in the file manager, and says why one it cannot read stays shut", async () => {
   const calls: { method: string; params: unknown }[] = [];
   const text = { path: "", size: 4, mtime_ms: 0, body: { kind: "text", text: "QA ok" } };
   const call = async (r: { method: string; params: { path: string } }) => {
     calls.push(r);
     if (r.method !== "fs.read_outside") return { type: "ok" };
-    if (r.params.path.startsWith("/tmp/")) return { type: "fs.file", data: { ...text, path: r.params.path } };
-    throw new CoreError({
-      code: "forbidden",
-      message: "outside the project, Ovra opens only files in a temporary folder",
-    });
+    if (r.params.path.endsWith("/app-store")) return { type: "fs.dir", data: { path: r.params.path, entries: [] } };
+    if (!r.params.path.includes(".ssh")) return { type: "fs.file", data: { ...text, path: r.params.path } };
+    throw new CoreError({ code: "forbidden", message: `${r.params.path} holds keys or passwords` });
   };
   const transport = { call, onEvent: () => () => {} } as unknown as Transport;
   const target = document.body.appendChild(document.createElement("div"));
@@ -87,11 +85,17 @@ it("shows a file outside the project read through the core, with Open and Reveal
     params: { path: "/tmp/claude-501/s/scratchpad/qa.md" },
   });
 
-  peekOutside(transport, "/Users/a/notes.md", null);
+  // A folder shows in the file manager, and the look stays as it was.
+  peekOutside(transport, "~/Projects/spark/app-store", null);
+  await settle();
+  expect(calls.at(-1)).toEqual({ method: "open.reveal_outside", params: { path: "~/Projects/spark/app-store" } });
+  expect(look?.textContent).toContain("QA ok");
+
+  peekOutside(transport, "/Users/a/.ssh/id_ed25519", null);
   await settle();
   await vi.waitFor(() =>
     expect(look?.querySelector("[data-testid=quick-look-error]")?.textContent).toBe(
-      "Can't show this file: outside the project, Ovra opens only files in a temporary folder.",
+      "Can't show this file: /Users/a/.ssh/id_ed25519 holds keys or passwords.",
     ),
   );
   peeking.close();
@@ -114,6 +118,11 @@ it("follows a link in a Markdown file outside the project from that file's folde
   await vi.waitFor(() => expect(look?.querySelector("a")).not.toBeNull());
   look?.querySelector("a")?.click();
   await vi.waitFor(() => expect(calls.at(-1)).toEqual({ method: "fs.read_outside", params: { path: "/tmp/s/b.md" } }));
+  peekOutside(transport, "~/s/a.md", null);
+  const next = () => [...(look?.querySelectorAll("a") ?? [])].find((a) => a.textContent === "next");
+  await vi.waitFor(() => expect(look?.querySelector("h2")?.textContent).toBe("a.md~/s"));
+  next()?.click();
+  await vi.waitFor(() => expect(calls.at(-1)).toEqual({ method: "fs.read_outside", params: { path: "~/s/b.md" } }));
   peeking.close();
   unmount(app);
   target.remove();

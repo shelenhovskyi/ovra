@@ -169,7 +169,7 @@ it("names files relative to the session's folder, with the whole path on hover",
   expect(summary?.querySelector("code")?.classList.contains("path")).toBe(true);
 });
 
-it("opens a file a step wrote inside the task's folder, through onlink", () => {
+it("opens a file a step wrote or read, in the task's folder or outside it, through onlink", () => {
   const onlink = vi.fn();
   const file_path = "/tmp/copy/out/plot.png";
   const step = (id: string, name: string, path: string, is_error = false): AgentMessage[] => [
@@ -191,8 +191,8 @@ it("opens a file a step wrote inside the task's folder, through onlink", () => {
   });
   flushSync();
   const open = [...document.querySelectorAll<HTMLButtonElement>(".step .body button")].map((b) => b.textContent);
-  // A failed write made no file; a file outside the task's folder, or an address, is not opened from here.
-  expect(open).toEqual(["Open plot.png"]);
+  // A failed write made no file and an address is no file; a file outside the task's folder opens too (the core refuses keys).
+  expect(open).toEqual(["Open plot.png", "Open hosts"]);
   document.querySelector<HTMLButtonElement>(".step .body button")?.click();
   expect(onlink).toHaveBeenCalledWith(file_path);
 });

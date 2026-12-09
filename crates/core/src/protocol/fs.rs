@@ -16,10 +16,12 @@ pub enum FsRequest {
     ListDir { project: ProjectId, path: String },
     #[serde(rename = "fs.read_file")]
     ReadFile { project: ProjectId, path: String },
-    /// Reads a file outside every project by its absolute path, read-only:
-    /// only in a temporary folder (`/tmp`, macOS's `/private/tmp` and
-    /// `/var/folders/…/T`), where agents leave notes and drafts they link
-    /// to; `forbidden` elsewhere.
+    /// Reads a file outside every project, read-only, by its absolute path
+    /// or one starting `~/` (the home folder): a link in a conversation the
+    /// person pressed. A folder answers `fs.dir` with no entries, for the
+    /// window to show it in the file manager. `forbidden` for keys,
+    /// passwords and logins and for Ovra's own data, judged where links
+    /// lead; `bad_request` for a path with `.`, `..` or an empty part.
     #[serde(rename = "fs.read_outside")]
     ReadOutside { path: String },
     /// Up to [`MAX_PART`] bytes of a video from byte `offset` on, for

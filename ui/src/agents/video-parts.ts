@@ -1,11 +1,10 @@
 // How a video an agent made is read to play it over the conversation
 // (owner, 2026-12-08): a file in the project, the task's copy in it
-// included, or in a temporary folder, read in parts by the core
-// (`fs.read_part`). Anywhere else it is not read.
+// included, or anywhere outside it (owner, 2026-12-09), read in parts by
+// the core (`fs.read_part`), which refuses keys and Ovra's own data.
 
 import type { FilePart, ProjectId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
-import { inTemp } from "./links";
 
 /** The parts of the video at `path` (relative to the session's folder `root`, or absolute), or null where none can be read. */
 export function videoParts(
@@ -21,7 +20,5 @@ export function videoParts(
     return async (offset) =>
       (await transport.call({ method: "fs.read_part", params: { project: project.id, path: inside, offset } })).data;
   }
-  if (inTemp(full))
-    return async (offset) => (await transport.call({ method: "fs.read_part", params: { path: full, offset } })).data;
-  return null;
+  return async (offset) => (await transport.call({ method: "fs.read_part", params: { path: full, offset } })).data;
 }

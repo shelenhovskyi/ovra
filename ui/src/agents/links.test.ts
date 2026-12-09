@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { chatLink, inTemp } from "./links";
+import { chatLink } from "./links";
 
 const root = "/home/p/app";
 
@@ -34,12 +34,12 @@ it("hands absolute paths outside the project on as outside files, for the core t
   expect(chatLink("file://host/etc/passwd", root, root)).toBeNull();
 });
 
-it("knows the temporary folders", () => {
-  expect(inTemp("/tmp/a.md")).toBe(true);
-  expect(inTemp("/private/tmp/claude-501/x/scratchpad/qa.md")).toBe(true);
-  expect(inTemp("/var/folders/ab/cd12/T/x.txt")).toBe(true);
-  expect(inTemp("/private/var/folders/ab/cd12/T/x.txt")).toBe(true);
-  expect(inTemp("/tmp")).toBe(false);
-  expect(inTemp("/tmpx/a.md")).toBe(false);
-  expect(inTemp("/Users/a/x.md")).toBe(false);
+it("hands a link from the home folder on as outside, file or folder", () => {
+  const store = "~/Projects/spark/app-store";
+  expect(chatLink(store, root, root)).toEqual({ kind: "outside", path: store, line: null });
+  expect(chatLink(`${store}/README.md:3`, root, root)).toEqual({
+    kind: "outside",
+    path: `${store}/README.md`,
+    line: 3,
+  });
 });

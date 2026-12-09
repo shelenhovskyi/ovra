@@ -223,7 +223,7 @@ function act(run: () => Promise<unknown>): void {
 function openLinked(path: string): void {
   // A link in a file outside the project resolves from that file's absolute path.
   if (peek?.outside) {
-    peekOutside(transport, path.startsWith("/") ? path : `/${path}`, null);
+    peekOutside(transport, /^~?\//.test(path) ? path : `/${path}`, null);
     return;
   }
   const project = workspace.project?.id;

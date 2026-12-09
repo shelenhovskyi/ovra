@@ -21,7 +21,7 @@ export type OpenRequest =
       params: { project: ProjectId; path: string };
     }
   | {
-      /** Shows a file outside every project (absolute path) in the file manager; only where `fs.read_outside` reads one. */
+      /** Shows a file or folder outside every project in the file manager; only where `fs.read_outside` reads one. */
       method: "open.reveal_outside";
       params: { path: string };
     }

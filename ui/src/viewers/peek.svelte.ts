@@ -77,20 +77,38 @@ export function peeks(workspace: Pick<Workspace, "side">): boolean {
 }
 
 /**
- * A file outside the project that an agent linked (its note or draft in a
- * temporary folder): it has no place beside, so it always shows over the
- * conversation, with its own app and the file manager a press away.
+ * A link outside the project (an agent's note in a temporary folder, a
+ * folder it made on purpose, a file anywhere on the computer; owner,
+ * 2026-12-09): a file has no place beside, so it shows over the
+ * conversation, with its own app and the file manager a press away; a
+ * folder shows in the file manager. What the core refuses (keys, Ovra's
+ * own data) shows over the conversation with the reason.
  */
 export function peekOutside(transport: Pick<Transport, "call">, path: string, line: number | null): void {
-  peeking.show({
-    path,
-    line,
-    read: async () => (await transport.call({ method: "fs.read_outside", params: { path } })).data,
-    outside: {
-      open: () => transport.call({ method: "open.default_outside", params: { path } }),
-      reveal: () => transport.call({ method: "open.reveal_outside", params: { path } }),
-    },
-  });
+  const ask = () => transport.call({ method: "fs.read_outside", params: { path } });
+  let first: ReturnType<typeof ask> | null = ask();
+  const reveal = () => transport.call({ method: "open.reveal_outside", params: { path } });
+  const read = async () => {
+    const answer = await (first ?? ask());
+    first = null;
+    if (answer.type !== "fs.file") throw new Error("a folder");
+    return answer.data;
+  };
+  void first
+    .then(
+      (answer) => answer.type === "fs.dir",
+      () => false,
+    )
+    .then((folder) => {
+      if (folder) void reveal().catch(() => {});
+      else
+        peeking.show({
+          path,
+          line,
+          read,
+          outside: { open: () => transport.call({ method: "open.default_outside", params: { path } }), reveal },
+        });
+    });
 }
 
 /** A video by its name: the types `fs.read_part` reads. */

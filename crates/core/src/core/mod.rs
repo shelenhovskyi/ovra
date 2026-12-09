@@ -10,7 +10,7 @@ use crate::orchestration::{self, Orchestration};
 use crate::path::RelPath;
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::fs::{
-    EntryKind, FilePart, FsRequest, FsResponse, MAX_FILES_PAGE, MAX_PART, video_mime,
+    DirListing, EntryKind, FilePart, FsRequest, FsResponse, MAX_FILES_PAGE, MAX_PART, video_mime,
 };
 use crate::protocol::info::{CoreInfo, InfoEvent, InfoRequest, InfoResponse};
 use crate::protocol::open::OpenRequest;
@@ -634,7 +634,7 @@ impl Core {
             }))),
             Request::Projects(r) => Box::pin(self.projects(r, held)).await,
             Request::Fs(r) => Box::pin(self.fs(r)).await,
-            Request::Open(r) => self.open(r).map(|()| Response::Ok(OkResponse::Ok)),
+            Request::Open(r) => self.open(r).await.map(|()| Response::Ok(OkResponse::Ok)),
             Request::Terminals(r) => Box::pin(self.terminals(r)).await,
             Request::Agents(r) => {
                 Box::pin(agents::handle_agents(&self.agents_ctx(), r, by.clone())).await
@@ -1392,10 +1392,17 @@ impl Core {
                 fs.read_file(root, path).await.map(FsResponse::File)
             }
             FsRequest::ReadOutside { path } => {
-                let (folder, name) = outside_file(&path)?;
-                let mut file = fs.read_file(folder, name).await?;
-                file.path = path;
-                Ok(FsResponse::File(file))
+                let (folder, name, is_folder) = self.outside(&path).await?;
+                if is_folder {
+                    Ok(FsResponse::Dir(DirListing {
+                        path,
+                        entries: Vec::new(),
+                    }))
+                } else {
+                    let mut file = fs.read_file(folder, name).await?;
+                    file.path = path;
+                    Ok(FsResponse::File(file))
+                }
             }
             FsRequest::ReadPart {
                 project,
@@ -1407,7 +1414,12 @@ impl Core {
                 })?;
                 let (root, name) = match project {
                     Some(project) => (self.root(&project)?, file_path(&path)?),
-                    None => outside_file(&path)?,
+                    None => match self.outside(&path).await? {
+                        (_, _, true) => {
+                            return Err(ProtocolError::new(ErrorCode::BadRequest, "name a file"));
+                        }
+                        (folder, name, false) => (folder, name),
+                    },
                 };
                 let (bytes, size) = fs.read_part(root, name, offset, MAX_PART).await?;
                 use base64::Engine as _;
@@ -1506,7 +1518,7 @@ impl Core {
         }
     }
 
-    fn open(&self, request: OpenRequest) -> Result<(), ProtocolError> {
+    async fn open(&self, request: OpenRequest) -> Result<(), ProtocolError> {
         match request {
             OpenRequest::External {
                 project,
@@ -1532,11 +1544,11 @@ impl Core {
                 self.inner.opener.open_default(&root, &path)
             }
             OpenRequest::RevealOutside { path } => {
-                let (folder, name) = outside_file(&path)?;
+                let (folder, name, _) = self.outside(&path).await?;
                 self.inner.opener.reveal(&folder, &name)
             }
             OpenRequest::DefaultOutside { path } => {
-                let (folder, name) = outside_file(&path)?;
+                let (folder, name, _) = self.outside(&path).await?;
                 self.inner.opener.open_default(&folder, &name)
             }
             OpenRequest::With { project, path, app } => {
@@ -1552,30 +1564,6 @@ impl Core {
             }
         }
     }
-}
-
-/// A file outside every project that the person may read, as the temporary
-/// folder it is in and its path there: an absolute path in a temporary
-/// folder (where agents leave notes and drafts they link to), written
-/// plainly (no `.`, `..` or empty part). The temporary folder is the root,
-/// so the services refuse a link anywhere under it that leads out of it.
-pub(crate) fn outside_file(raw: &str) -> Result<(PathBuf, RelPath), ProtocolError> {
-    let refused = || {
-        ProtocolError::new(
-            ErrorCode::Forbidden,
-            "outside the project, Ovra opens only files in a temporary folder",
-        )
-    };
-    let plain = raw.starts_with('/')
-        && !raw.contains(['\\', '\0'])
-        && raw[1..]
-            .split('/')
-            .all(|seg| !matches!(seg, "" | "." | ".."));
-    let rest = crate::policy::full::temp_rest(raw)
-        .filter(|rest| plain && rest.len() > 1)
-        .ok_or_else(refused)?;
-    let folder = &raw[..raw.len() - rest.len()];
-    Ok((PathBuf::from(folder), RelPath::parse(&rest[1..])?))
 }
 
 /// `raw` as a project path that names a file, not the project folder.
@@ -1668,6 +1656,7 @@ fn checked_patch(patch: ProjectStatePatch) -> Result<ProjectStatePatch, Protocol
     })
 }
 
+mod outside;
 #[cfg(test)]
 mod tests;
 

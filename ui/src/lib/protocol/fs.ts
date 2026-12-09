@@ -3,7 +3,11 @@ import type { ProjectId } from "./projects";
 export type FsRequest =
   | { method: "fs.list_dir"; params: { project: ProjectId; path: string } }
   | { method: "fs.read_file"; params: { project: ProjectId; path: string } }
-  /** A file outside every project by its absolute path, read-only: only in a temporary folder (`/tmp`, `/var/folders/…/T`); `forbidden` elsewhere. */
+  /**
+   * A file outside every project, read-only, by its absolute path or one
+   * starting `~/`: a link the person pressed. A folder answers `fs.dir` with
+   * no entries. `forbidden` for keys, passwords, logins and Ovra's own data.
+   */
   | { method: "fs.read_outside"; params: { path: string } }
   /**
    * Up to 4 MiB (MAX_PART in Rust) of a video from byte `offset` on, to play

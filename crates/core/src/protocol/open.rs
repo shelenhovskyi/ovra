@@ -27,8 +27,8 @@ pub enum OpenRequest {
     /// refused.
     #[serde(rename = "open.default")]
     Default { project: ProjectId, path: String },
-    /// Shows a file outside every project, by its absolute path, in the
-    /// system file manager; only where `fs.read_outside` reads one.
+    /// Shows a file or folder outside every project in the system file
+    /// manager; only where `fs.read_outside` reads one.
     #[serde(rename = "open.reveal_outside")]
     RevealOutside { path: String },
     /// Opens a file outside every project in the system's default app, as

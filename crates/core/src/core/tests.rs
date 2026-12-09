@@ -1122,65 +1122,106 @@ async fn a_core_runs_something_while_a_shell_is_open() {
 }
 
 #[tokio::test]
-async fn files_outside_the_project_open_only_from_a_temporary_folder() {
-    let f = fixture();
-    // The temporary folder is the root: a link in it that leads out is refused.
-    let rest = "claude-501/-Users-a/0223/scratchpad/qa-1.md";
-    f.fs.put(Path::new("/private/tmp"), rest, "# QA");
-    let path = format!("/private/tmp/{rest}");
-    let read = f
-        .core
-        .handle(Request::Fs(FsRequest::ReadOutside { path: path.clone() }))
-        .await;
-    let Ok(Response::Fs(FsResponse::File(file))) = read else {
-        panic!("{read:?}")
+async fn a_link_outside_the_project_opens_anywhere_but_keys_and_ovras_data() {
+    let fs = Arc::new(MemoryFs::default());
+    let opener = Arc::new(RecordingOpener::default());
+    let data = PathBuf::from("/Users/a/Library/Application Support/dev.ovra.app");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(fs.clone())
+        .opener(opener.clone())
+        .data_dir(data.clone())
+        .build();
+    let read = |path: &str| {
+        core.handle(Request::Fs(FsRequest::ReadOutside {
+            path: path.to_owned(),
+        }))
     };
-    assert_eq!(file.path, path);
-    assert_eq!(
-        file.body,
-        FileBody::Text {
-            text: "# QA".into()
-        }
+    // An agent's scratchpad and a folder it made on purpose, by `~/` too.
+    // The fake reads a file by the folder it is in, as the core asks.
+    let scratch = "/private/tmp/claude-501/-Users-a/0223/scratchpad";
+    fs.put(Path::new(scratch), "qa-1.md", "# QA");
+    let home = Path::new(MemoryFs::HOME);
+    fs.put(
+        &home.join("Projects/spark/app-store"),
+        "README.md",
+        "# Store",
     );
+    for (path, text) in [
+        (format!("{scratch}/qa-1.md"), "# QA"),
+        ("~/Projects/spark/app-store/README.md".to_owned(), "# Store"),
+    ] {
+        let Ok(Response::Fs(FsResponse::File(file))) = read(&path).await else {
+            panic!("{path} not read")
+        };
+        assert_eq!(
+            (file.path.as_str(), file.body),
+            (path.as_str(), FileBody::Text { text: text.into() })
+        );
+    }
 
-    let open = |request| f.core.handle(Request::Open(request));
-    let reveal = OpenRequest::RevealOutside { path: path.clone() };
+    // A folder answers as one and shows in the file manager.
+    let folder = "~/Projects/spark/app-store/";
+    let Ok(Response::Fs(FsResponse::Dir(listing))) = read(folder).await else {
+        panic!("not a folder")
+    };
+    assert_eq!(listing.entries, []);
+    let open = |request| core.handle(Request::Open(request));
+    let reveal = OpenRequest::RevealOutside {
+        path: folder.into(),
+    };
     assert_eq!(open(reveal).await, Ok(Response::Ok(OkResponse::Ok)));
-    let default = OpenRequest::DefaultOutside { path: path.clone() };
+    let file = "~/Projects/spark/app-store/README.md";
+    let default = OpenRequest::DefaultOutside { path: file.into() };
     assert_eq!(open(default).await, Ok(Response::Ok(OkResponse::Ok)));
     assert_eq!(
-        *f.opener.revealed.lock().expect("lock"),
-        [PathBuf::from(&path)]
+        *opener.revealed.lock().expect("lock"),
+        [home.join("Projects/spark/app-store")]
     );
 
+    // Judged where a link leads: a harmless name into `.ssh` is refused.
+    fs.put(&home.join(".ssh"), "id_ed25519", "KEY");
+    fs.put(Path::new("/Users/a/.aws"), "credentials", "KEY");
+    fs.put(Path::new("/srv/app"), ".env", "KEY");
+    fs.put(&data, "ovra.db", "DATA");
+    fs.leads
+        .lock()
+        .expect("lock")
+        .push((home.join("notes/plan.md"), home.join(".ssh/id_ed25519")));
     for refused in [
-        "/Users/a/.ssh/id_ed25519",
-        "/tmp",
-        "/tmp/",
-        "/tmp/../etc/passwd",
-        "/tmp/a/./b.md",
-        "/tmpx/a.md",
-        "tmp/a.md",
-        "/var/folders/ab/cd/X/a.md",
+        "~/.ssh/id_ed25519",
+        "~/notes/plan.md",
+        "/Users/a/.aws/credentials",
+        "/srv/app/.env",
+        "/Users/a/Library/Application Support/dev.ovra.app/ovra.db",
     ] {
-        let read = f
-            .core
-            .handle(Request::Fs(FsRequest::ReadOutside {
-                path: refused.into(),
-            }))
-            .await;
         assert_eq!(
-            read.err().map(|e| e.code),
+            read(refused).await.err().map(|e| e.code),
             Some(ErrorCode::Forbidden),
             "{refused}"
         );
     }
-    f.fs.put(Path::new("/var/folders/ab/cd/T"), "x/n.txt", "n");
-    let read = f
-        .core
-        .handle(Request::Fs(FsRequest::ReadOutside {
-            path: "/var/folders/ab/cd/T/x/n.txt".into(),
-        }))
-        .await;
-    assert!(read.is_ok(), "{read:?}");
+    let leaked = OpenRequest::RevealOutside {
+        path: "~/notes/plan.md".into(),
+    };
+    assert!(open(leaked).await.is_err());
+    for unplain in [
+        "/",
+        "~",
+        "/tmp/../etc/passwd",
+        "/tmp/a/./b.md",
+        "/tmp//a",
+        "tmp/a.md",
+        "~user/a",
+    ] {
+        assert_eq!(
+            read(unplain).await.err().map(|e| e.code),
+            Some(ErrorCode::BadRequest),
+            "{unplain}"
+        );
+    }
+    assert_eq!(
+        read("/nowhere/a.md").await.err().map(|e| e.code),
+        Some(ErrorCode::NotFound)
+    );
 }

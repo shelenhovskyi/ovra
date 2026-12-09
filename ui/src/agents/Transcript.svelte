@@ -24,7 +24,7 @@ import { conversationCopy } from "./copy-menu";
 import EditSent from "./EditSent.svelte";
 import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
-import { inTemp, linkTo } from "./links";
+import { linkTo } from "./links";
 import MessageBar from "./MessageBar.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
@@ -211,14 +211,12 @@ function fileOf(step: Step): string | null {
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /**
- * Whether a step's file is one "Open" can show: inside the session's folder
- * (relative to it, or under `root`), a plain path, never an address.
+ * Whether a step's file is one "Open" can show: a plain path, relative to
+ * the session's folder or absolute (outside it, the core refuses keys and
+ * Ovra's own data), never an address.
  */
 function canOpen(path: string): boolean {
-  if (/[\\?#%]|^[a-z][a-z0-9+.-]*:/i.test(path)) return false;
-  if (!path.startsWith("/")) return !path.split("/").includes("..");
-  if (path.split("/").includes("..")) return false;
-  return (root !== null && path.startsWith(`${root}/`)) || inTemp(path);
+  return !/[\\?#%]|^[a-z][a-z0-9+.-]*:/i.test(path) && !path.split("/").includes("..");
 }
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

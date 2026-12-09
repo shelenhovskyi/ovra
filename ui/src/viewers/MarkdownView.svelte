@@ -58,8 +58,8 @@ function onclick(event: MouseEvent) {
 }
 
 async function openFile(target: string) {
-  // A document outside the project (an absolute path): `open` reads the target and says if it is gone.
-  if (path.startsWith("/")) {
+  // A document outside the project (an absolute path, or one from `~/`): `open` reads the target and says if it is gone.
+  if (/^~?\//.test(path)) {
     open(target);
     return;
   }
