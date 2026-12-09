@@ -438,6 +438,9 @@ fn check(
                     ));
                 }
             }
+            if let ContextWhat::Task { .. } = &item.what {
+                return Err(bad("tasks cannot be added to a message yet".to_owned()));
+            }
             if let ContextWhat::View { tab: Some(tab), .. } = &item.what
                 && !is_tab(tab)
             {
@@ -739,7 +742,7 @@ fn parts(what: &ContextWhat) -> (Option<&str>, Vec<&str>) {
             (Some(path), texts)
         }
         ContextWhat::Terminal { title, text } => (None, vec![title, text]),
-        ContextWhat::Page { .. } => (None, Vec::new()),
+        ContextWhat::Page { .. } | ContextWhat::Task { .. } => (None, Vec::new()),
         ContextWhat::View { path, selected, .. } => {
             (path.as_deref(), selected.as_deref().into_iter().collect())
         }
@@ -767,6 +770,7 @@ fn name(what: &ContextWhat) -> String {
         ContextWhat::Issue { number, .. } => format!("issue #{number}"),
         ContextWhat::Check { .. } => "the check's log".to_owned(),
         ContextWhat::Image { path } => format!("the image `{path}`"),
+        ContextWhat::Task { .. } => "the task".to_owned(),
         ContextWhat::View { .. } => "what you have open".to_owned(),
     }
 }
@@ -901,6 +905,8 @@ fn render_after(core: &Core, items: &[ContextItem], sees_images: bool, intro: &s
                     inline(&page.0)
                 );
             }
+            // Refused by `check`.
+            ContextWhat::Task { .. } => {}
             ContextWhat::View {
                 tab,
                 path,

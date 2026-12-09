@@ -1,6 +1,7 @@
 //! `context.*`: what the person adds to a task or reply with `@`
 //! (`docs/specs/task-context.md`). Paths are referenced, never read; text
-//! items carry the text the person chose.
+//! items carry the text the person chose; a task item is read by the
+//! core when the message is sent.
 
 use serde::{Deserialize, Serialize};
 
@@ -74,6 +75,12 @@ pub enum ContextWhat {
     /// screenshot: an agent that can see images gets the image itself.
     Image {
         path: String,
+    },
+    /// Another task of the project, by its lead's session (`#` in a message
+    /// box): Ovra adds its title, state, its lead's last report and the
+    /// files it changed, read when the message is sent.
+    Task {
+        task: SessionId,
     },
     /// What the person has open in Ovra as they send, when they share it
     /// (`docs/specs/sees.md`): the side panel's tab, the file it shows,
@@ -202,6 +209,7 @@ mod tests {
                         text: "1 failed".into(),
                     }),
                     item(ContextWhat::Image { path: ".ovra-attachments/shot.png".into() }),
+                    item(ContextWhat::Task { task: SessionId("s2".into()) }),
                     item(ContextWhat::View {
                         tab: Some("files".into()),
                         path: Some("src/lib.rs".into()),

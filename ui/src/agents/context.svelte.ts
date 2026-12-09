@@ -113,6 +113,8 @@ export function describeItem(what: ContextWhat): Pick<Chip, "label" | "title" | 
       };
     case "image":
       return { label: shortLabel(base(what.path)), title: what.path, icon: "image" };
+    case "task":
+      return { label: "Task", title: "Task", icon: "agent" };
     case "view":
       return {
         label: what.path ? base(what.path) : (what.tab ?? "Open"),

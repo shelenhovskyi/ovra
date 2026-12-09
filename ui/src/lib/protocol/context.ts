@@ -19,6 +19,8 @@ export type ContextWhat =
   | { kind: "check"; pr: number; name: string; url?: string | null; text: string }
   /** A PNG, JPEG, GIF or WebP file of the project: an agent that sees images gets the image itself. */
   | { kind: "image"; path: string }
+  /** Another task of the project, by its lead's session (`#`): the core adds its title, state, last report and files. */
+  | { kind: "task"; task: SessionId }
   /** What the person has open as they send, when they share it (docs/specs/sees.md). */
   | {
       kind: "view";
