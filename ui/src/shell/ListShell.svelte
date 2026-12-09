@@ -46,7 +46,6 @@ import LookModal from "../review/LookModal.svelte";
 import { openReview } from "../review/open-review.svelte";
 import { splitParts } from "../review/parts";
 import { registerSettingsCommands } from "../settings/commands";
-import Settings from "../settings/Settings.svelte";
 import { settingsWindow } from "../settings/window.svelte";
 import SheetHost from "../sheet/SheetHost.svelte";
 import { registerViewSheets } from "../sheet/views";
@@ -685,7 +684,10 @@ $effect(() => {
   {#if whole}
     <div class="whole"><WindowState kind={whole} wasOpen={connection.wasOpen} /></div>
   {/if}
-  {#if settingsWindow.open}<Settings />{/if}
+  <!-- Loaded when first opened: most sessions never open Settings, and it is a twelfth of the window's code. -->
+  {#if settingsWindow.open}
+    {#await import("../settings/Settings.svelte") then { default: Settings }}<Settings />{/await}
+  {/if}
   <!-- Mod+N: "Tell the Coordinator" over the current task (track P). -->
   <QuickBox />
   <Notifications />

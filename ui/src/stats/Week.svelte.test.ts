@@ -93,6 +93,8 @@ afterEach(() => {
 });
 
 async function settle() {
+  // The sheet loads the view when it opens (a dynamic import): one turn of the event loop.
+  await new Promise((done) => setTimeout(done, 0));
   for (let i = 0; i < 8; i++) {
     flushSync();
     await Promise.resolve();
@@ -102,6 +104,7 @@ async function settle() {
 
 let projects = 0;
 async function setup() {
+  await import("./Week.svelte");
   const core = new FakeCore();
   const workspace = new Workspace();
   // A project of its own per test: look backs outlive the sheet.
