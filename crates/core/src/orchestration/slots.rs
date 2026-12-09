@@ -124,6 +124,8 @@ pub(crate) fn set_computer(core: &Core, computer: Computer) -> Result<(), Protoc
     for project in store.list().unwrap_or_default() {
         start_queued(core, &project.id);
     }
+    // Builds and simulators the level now lets run go on.
+    crate::places::freed(core);
     Ok(())
 }
 
