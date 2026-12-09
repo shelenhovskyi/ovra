@@ -17,7 +17,6 @@ import type { SessionId } from "../lib/protocol";
 import { intoProjectOf } from "../needs/project";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { sidePick } from "../side/pick.svelte";
 import { draftReply } from "../task/open-task.svelte";
 import DecisionBar from "./DecisionBar.svelte";
 import LookSummary from "./LookSummary.svelte";
@@ -105,7 +104,7 @@ function onclose(): void {
   before = null;
   // The Look button went with the work it showed: the task's reply box takes the focus.
   if (back?.isConnected) back.focus();
-  else if (back) composer("centre")()?.focus();
+  else if (back) centreComposer()?.focus();
 }
 
 function onclick(event: MouseEvent): void {
@@ -122,7 +121,7 @@ function decided(text: string): void {
 
 /**
  * Ask for changes: line comments written in Changes go to the agent, the
- * window closes and the reply box of the task (a part's, in the side) takes
+ * window closes and the reply box of the task (a part's own, in the centre) takes
  * the person's words.
  */
 async function askForChanges(words = ""): Promise<void> {
@@ -136,26 +135,16 @@ async function askForChanges(words = ""): Promise<void> {
   } catch {
     // Its project could not open: the task stays where it is.
   }
-  const role = sessions.roles.get(task);
-  const whole = role?.kind === "worker" && role.coordinator ? role.coordinator : null;
-  if (whole) {
-    workspace.openTask(whole);
-    sidePick.part = task;
-    workspace.setSide({ open: true, tab: "parts", scope: "task" });
-  } else workspace.openTask(task);
+  workspace.openTask(task);
   // Words from the Summary (a second opinion's problem) wait in the reply box, for the person to send.
   draftReply(task, words);
   await tick();
-  focusWhenDrawn(
-    composer(whole ? "part-chat" : "centre"),
-    document.querySelector<HTMLElement>(whole ? "[data-testid=part-chat]" : "[data-testid=centre]"),
-  );
+  focusWhenDrawn(centreComposer, document.querySelector<HTMLElement>("[data-testid=centre]"));
 }
 
-/** The reply box of the task in the centre, or of the part in the side. */
-function composer(where: "centre" | "part-chat"): () => HTMLTextAreaElement | null {
-  return () =>
-    document.querySelector<HTMLTextAreaElement>(`[data-testid=${where}] [data-testid=task-composer] textarea`);
+/** The reply box of the task in the centre. */
+function centreComposer(): HTMLTextAreaElement | null {
+  return document.querySelector<HTMLTextAreaElement>("[data-testid=centre] [data-testid=task-composer] textarea");
 }
 
 function next(): void {

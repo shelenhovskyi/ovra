@@ -26,9 +26,7 @@ let altHeld = $state(false);
 const modifierEvents = ["keydown", "keyup", "pointermove"] as const;
 
 function items(): HTMLElement[] {
-  return [
-    ...(menu?.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]") ?? []),
-  ];
+  return [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemcheckbox]") ?? [])];
 }
 
 // Each opening: keep the menu inside the window and focus its first item.
@@ -148,7 +146,7 @@ function shown(keys: string): string {
       {:else}
         <button
           type="button"
-          role={entry.checked === undefined ? "menuitem" : entry.radio ? "menuitemradio" : "menuitemcheckbox"}
+          role={entry.checked === undefined ? "menuitem" : "menuitemcheckbox"}
           aria-checked={entry.checked}
           tabindex="-1"
           class:danger={entry.danger}

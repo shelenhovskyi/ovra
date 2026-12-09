@@ -21,7 +21,6 @@ import { aheadText } from "../kit/time";
 import type { SessionInfo } from "../lib/protocol";
 import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
-import { sidePick } from "../side/pick.svelte";
 import Composer from "./Composer.svelte";
 import { DECIDES, ENDED, type FooterKind, RESULT_MS, WITH_COMPOSER } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
@@ -194,10 +193,7 @@ export async function focus(): Promise<void> {
       <PartsAsk
         parts={box.parts}
         name={partName}
-        onopen={(part) => {
-          sidePick.part = part;
-          workspace.setSide({ open: true, tab: "parts", scope: "task" });
-        }}
+        onopen={(part) => workspace.openTask(part)}
         onanswer={(text) => resultLine(text)}
       />
     {:else if box.kind === "signed-out"}

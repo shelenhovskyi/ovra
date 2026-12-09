@@ -34,18 +34,6 @@ const { transport } = useOvra();
         </select>
       </label>
     {/if}
-    <!-- Where a task's agents open, for every task (round 13, 7A); an agent row's menu sets it too. -->
-    <label class="field">
-      <span>A task's agents open</span>
-      <select
-        value={agentPrefs.agentsOpen}
-        onchange={(e) => (agentPrefs.agentsOpen = e.currentTarget.value === "middle" ? "middle" : "beside")}
-        data-testid="agents-open"
-      >
-        <option value="beside">Beside the task</option>
-        <option value="middle">In the middle</option>
-      </select>
-    </label>
   </div>
 </section>
 <section aria-labelledby="general-notify" class="group">

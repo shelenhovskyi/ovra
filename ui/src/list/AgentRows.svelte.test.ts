@@ -19,7 +19,7 @@ const parts = [
   { id: "c", name: "Lint", word: "kept" as const },
 ];
 
-function show(props: { all: boolean; beside?: string | null; selected?: string; parts?: typeof parts }) {
+function show(props: { all: boolean; selected?: string; parts?: typeof parts }) {
   const opened: string[] = [];
   if (!props.all && !agentFold.isFolded("t1")) agentFold.toggle("t1");
   app = mount(AgentRows, {
@@ -29,7 +29,6 @@ function show(props: { all: boolean; beside?: string | null; selected?: string; 
       parts: props.parts ?? parts,
       waits: (id: string) => id === "b",
       selected: props.selected ?? "t1",
-      beside: props.beside ?? null,
       onopen: (id: string) => opened.push(id),
     },
   });
@@ -82,14 +81,10 @@ it("shows only the agent open under a task the person folded, none when none is 
   expect(again.rows().map((r) => r.dataset.row)).toEqual(["a"]);
 });
 
-it("outlines the agent open beside its task, and fills the one in the centre", () => {
-  const { rows } = show({ all: true, beside: "b" });
-  expect(rows()[0]?.classList.contains("beside")).toBe(true);
+it("fills the agent open in the centre", () => {
+  const { rows } = show({ all: true, selected: "a" });
+  expect(rows()[1]?.getAttribute("aria-current")).toBe("page");
   expect(rows()[0]?.getAttribute("aria-current")).toBeNull();
-  unmount(app as Record<string, unknown>);
-  app = null;
-  const again = show({ all: true, selected: "a" });
-  expect(again.rows()[1]?.getAttribute("aria-current")).toBe("page");
 });
 
 it("folds the agents in their task's own state into one quiet line that shows them on a press", () => {
@@ -107,7 +102,6 @@ it("folds the agents in their task's own state into one quiet line that shows th
       like: "ready-for-review",
       waits: () => true,
       selected: "t1",
-      beside: null,
       onopen: () => {},
     },
   });

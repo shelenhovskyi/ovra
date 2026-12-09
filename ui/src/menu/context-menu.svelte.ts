@@ -15,8 +15,6 @@ export type MenuItem = {
   danger?: boolean;
   /** A check item that is on (true) or off (false); left out, a plain item. */
   checked?: boolean;
-  /** With `checked`: one of a set of which only one is on (a radio item, not a check box). */
-  radio?: boolean;
   /** What the item becomes while Alt (Option) is held, as in native menus. */
   alt?: { label: string; run: () => void | Promise<void> };
 };

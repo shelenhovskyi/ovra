@@ -4,8 +4,8 @@
 // ready, an outlined one for done); its word is read to screen readers and in
 // the tooltip with its time, and the open task's header says it, so the row
 // keeps its width for the title (owner, 2026-12-06). Only "Starts after Keep",
-// which no glyph says, shows on the open row. Its parts are in
-// the side's Parts tab (docs/specs/several-projects.md, S3); the glyph says the
+// which no glyph says, shows on the open row. Its parts hang
+// under it (AgentRows) and open in the centre; the glyph says the
 // most urgent of the task and its parts. Work to look at (owner, 2026-12-08)
 // is an eye at the row's end: bright while it waits for the person, dim when
 // Ovra kept it on its own and the person has not seen it; a press on the eye

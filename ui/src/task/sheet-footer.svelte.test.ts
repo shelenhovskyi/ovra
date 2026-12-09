@@ -159,7 +159,7 @@ it("says which parts want approval instead of repeating their request in the tas
   const own = footerOf(part.id);
   await new Promise((resolve) => setImmediate(resolve));
   expect(task.box).toEqual({ kind: "parts-ask", parts: [part.id] });
-  // The part's own conversation, on the side's Parts tab, holds the request.
+  // The part's own conversation holds the request.
   expect(own.box.kind === "approval" && own.box.request.id).toBe("q1");
 });
 

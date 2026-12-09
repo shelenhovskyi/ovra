@@ -3,9 +3,9 @@
 // 2026-12-04): each request is answered right here, Deny or Allow once, the
 // part's name on its first line and what it asks on the second (owner,
 // 2026-12-08), so neither cuts the other, the buttons right of both; Details
-// opens the part's full card on the side's Parts tab. Only the first row's Allow is the
+// opens the part in the centre, its full card there. Only the first row's Allow is the
 // primary, so the eye lands on one (Paper round, item 3). Past SHOWN requests the rest are a
-// count and Open Parts. Always allow and Deny with a reason stay on the
+// count and Open next (the next waiting agent in the centre). Always allow and Deny with a reason stay on the
 // full card.
 
 import { SvelteSet } from "svelte/reactivity";
@@ -29,7 +29,7 @@ let {
   parts: string[];
   /** A part's name as its row in Parts says it. */
   name: (part: string) => string;
-  /** Opens the part's conversation on the side's Parts tab. */
+  /** Opens the part's conversation in the centre. */
   onopen: (part: string) => void;
   /** The request was answered: what that did, for the footer's result line. */
   onanswer: (said: string) => void;
@@ -40,7 +40,7 @@ const queue = approvalQueue(transport);
 const sessions = agentSessions(transport);
 
 const asks = $derived(queue.pending.filter((r) => parts.includes(r.session)));
-/** Requests answered in place; more stay a count and Open Parts. */
+/** Requests answered in place; more stay a count and Open next. */
 const SHOWN = 3;
 const shown = $derived(asks.slice(0, SHOWN));
 const more = $derived(asks.length - shown.length);
@@ -110,7 +110,7 @@ async function answer(request: PermissionRequest, allow: boolean): Promise<void>
   {#if more > 0}
     <span class="ask">
       <p class="line">{more === 1 ? "1 more request" : `${more} more requests`}</p>
-      <button type="button" class="btn sm" onclick={() => onopen(asks[SHOWN]?.session ?? "")}>Open Agents</button>
+      <button type="button" class="btn sm" onclick={() => onopen(asks[SHOWN]?.session ?? "")}>Open next</button>
     </span>
   {/if}
   {#if failed}<p class="failed" role="alert">{failed}</p>{/if}

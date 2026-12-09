@@ -195,7 +195,8 @@ const ready = $derived(
 
 <div class="conversation" data-testid="task-conversation" bind:this={frame}>
   {#if find.open}<div class="find-place"><FindBar {find} /></div>{/if}
-  <Transcript
+  <!-- Another task's transcript is drawn afresh: rows kept by place would show the last task's message for a frame. -->
+  {#key session.id}<Transcript
     bind:this={transcript}
     messages={task.messages ?? []}
     {agent}
@@ -236,15 +237,15 @@ const ready = $derived(
         task.error = "Could not edit the message. Try again.";
       })}
     {agentLine}
-  />
-  <!-- An agent the task started, hung under the steps that started it (owner, 2026-12-08): it opens beside the task
-       or in the centre, as the task's menu in the list says (ListShell). -->
+  />{/key}
+  <!-- An agent the task started, hung under the steps that started it (owner, 2026-12-08): it opens in the centre,
+       its header's chevron back to the task. -->
   {#snippet agentLine(id: string)}
     <TaskLine
       title={sessions.partTitle(id) ?? sessions.name(id)}
       word={agentWord(id)}
       before="Started"
-      onclick={() => flashIfOpen(workspace, sessions, id) || workspace.openTask(id)}
+      onclick={() => flashIfOpen(workspace, id) || workspace.openTask(id)}
     />
   {/snippet}
   {#snippet after()}

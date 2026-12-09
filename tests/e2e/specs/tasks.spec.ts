@@ -185,38 +185,23 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await expect(list.getByRole("button", { name: /^Write the notes/ })).toContainText("Wants approval");
   await expect(list.getByTestId("agent-row")).toHaveCount(3);
 
-  // Next (Alt+J in a browser tab) opens the first part that waits beside its task, on the side's Parts tab,
-  // its request focused.
+  // Next (Alt+J in a browser tab) opens the first part that waits in the centre, its request focused; no
+  // conversation opens in the side (owner, 2026-12-09).
   const task = page.getByRole("main", { name: "Task" });
-  const side = page.getByTestId("side");
-  const write = side.getByRole("group", { name: "Approval: Wants to change a file" });
+  const write = task.getByRole("group", { name: "Approval: Wants to change a file" });
   await page.keyboard.press("Alt+J");
   await expect(write).toBeFocused();
   await expect(write).toContainText("NOTES.md");
-  await expect(page.getByTestId("side-tab-parts")).toHaveAttribute("aria-selected", "true");
-  // The task's dock and the part's end on one line, whatever stands above them.
-  const bottom = async (dock: Locator) => {
-    const b = await dock.getByTestId("task-footer").boundingBox();
-    return b ? Math.round(b.y + b.height) : null;
-  };
-  expect(await bottom(side.getByTestId("part-chat"))).toBe(await bottom(page.getByTestId("centre-dock")));
-  // On the Coordinator the side shows another tab, though it remembers Parts and that agent: its row opens it again.
-  const beside = await list.locator("[data-testid=agent-row].beside").getAttribute("data-row");
-  // Its menu says where agents open, the choice marked (owner, 2026-12-09).
-  await list.locator(`[data-row="${beside}"]`).click({ button: "right" });
-  await expect(page.getByRole("menuitemradio", { name: "Open beside" })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByRole("menuitemradio", { name: "Open in the middle" })).toHaveAttribute(
-    "aria-checked",
-    "false",
-  );
-  await page.keyboard.press("Escape");
+  const open = await list.locator("[data-testid=agent-row][aria-current=page]").getAttribute("data-row");
+  await expect(page.getByTestId("side-tab-parts")).toHaveCount(0);
+  // From the Coordinator its row opens it in the centre again.
   await list.getByRole("button", { name: /^Coordinator/ }).click();
   await expect(page.getByRole("main", { name: "Coordinator" })).toBeVisible();
-  await list.locator(`[data-row="${beside}"]`).click();
+  await list.locator(`[data-row="${open}"]`).click();
   await expect(write).toBeVisible();
-  await expect(task).toBeVisible();
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  // Several parts' requests: each is a row in the task's dock, answered there; Details opens its full card.
+  // The chevron goes back to its task. Several parts' requests: each is a row in the task's dock, answered there.
+  await task.getByTestId("crumb-task").click();
   const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");
   await expect(asks.getByTestId("parts-ask-row")).toHaveCount(2);
   await clickWhenArmed(page, asks.getByTestId("parts-ask-row").first().getByRole("button", { name: "Allow once" }));
@@ -226,17 +211,8 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await page.clock.fastForward(600);
   // Then the task's field comes back, under the conversation that ends with the work to look at once it is ready.
   await expect(task.getByTestId("task-composer")).toBeVisible();
-  // A part then waits for review: its own conversation on Agents ends with "Ready to look at".
-  const pick = side.getByTestId("part-pick");
-  const item = (name: string) => page.getByRole("menuitemradio", { name: new RegExp(`^${name}\\b`) });
-  await pick.click();
-  await item("lint").click();
-  await expect(side.getByTestId("part-chat").getByTestId("ready-look")).toBeVisible();
-  // Each part now waits for review instead, in words in the header's menu; the title counts their task once.
+  // The parts then wait for review; the title counts their task once.
   await expect(page).toHaveTitle("(1) Ovra");
-  await pick.click();
-  for (const part of ["docs", "tests", "lint"]) await expect(item(part)).toContainText("Ready for review");
-  await page.keyboard.press("Escape");
 });
 
 test("a working agent's text streams under a live line; a reply waits for its step and a side question does not", async ({

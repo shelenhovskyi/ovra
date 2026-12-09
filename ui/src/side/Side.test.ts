@@ -1,7 +1,6 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { agentSessions } from "../agents/sessions.svelte";
-import { approvalQueue } from "../approvals/queue.svelte";
 import { browserPicks } from "../browser/picks.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
@@ -14,17 +13,7 @@ import { Workspace } from "../shell/workspace.svelte";
 import { terminalProjects } from "../terminal/sessions.svelte";
 import { changesWidth } from "./changes-width";
 import { HiddenTabs, hiddenTabs } from "./hidden-tabs.svelte";
-import {
-  changeCount,
-  changedSessions,
-  foldParts,
-  loadSide,
-  railItems,
-  railShown,
-  saveSide,
-  shownTabs,
-  tabChoices,
-} from "./model";
+import { changeCount, changedSessions, loadSide, railItems, railShown, saveSide, shownTabs, tabChoices } from "./model";
 import { sidePick } from "./pick.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -46,12 +35,12 @@ it("splits the rail into the task's buttons and the project's; the Coordinator p
     task: ["changes", "commands", "preview", "activity"],
     project: ["files", "git", "terminal"],
   });
-  expect(railIds("t", { parts: true, simulator: true, monitor: true, logs: true })).toEqual({
-    task: ["parts", "changes", "commands", "preview", "logs", "activity", "monitor"],
+  expect(railIds("t", { simulator: true, monitor: true, logs: true })).toEqual({
+    task: ["changes", "commands", "preview", "logs", "activity", "monitor"],
     project: ["files", "git", "terminal", "simulator"],
   });
-  // No task: no Activity, no Parts; Preview, Logs and Monitor are the project's.
-  expect(railIds("coordinator", { parts: true, simulator: true, monitor: true, logs: true })).toEqual({
+  // No task: no Activity; Preview, Logs and Monitor are the project's.
+  expect(railIds("coordinator", { simulator: true, monitor: true, logs: true })).toEqual({
     task: [],
     project: ["files", "git", "terminal", "preview", "simulator", "logs", "monitor"],
   });
@@ -62,7 +51,6 @@ it("splits the rail into the task's buttons and the project's; the Coordinator p
   expect(railShown(all, "terminal", "project")?.id).toBe("terminal");
   expect(railShown(all, "changes", "project")?.id).toBe("git");
   expect(railShown(all, "preview", "project")?.id).toBe("preview");
-  expect(railShown(all, "parts", "task")).toBeNull();
 });
 
 it("counts a task's changed files and keeps the window's side", () => {
@@ -415,15 +403,7 @@ it("lists the commands of the part picked on Parts or Changes on the Terminal ta
   target.remove();
 });
 
-it("puts a task's finished parts last", () => {
-  const words = { a: "no-changes", b: "working", c: "kept", d: "wants-approval", e: "stopped", f: "failed" } as const;
-  const wordOf = (id: string) => words[id as keyof typeof words];
-  const parts = ["a", "b", "c", "d", "e", "f"];
-  // A stopped part folds too, as on the task list; a failed one stays out.
-  expect(foldParts(parts, wordOf)).toEqual({ live: ["b", "d", "f"], done: ["a", "c", "e"] });
-});
-
-it("says what an agent's turning ring waits for once its turn ended, over its reply box and on hover", () => {
+it("names on hover what an agent's turning ring waits for once its turn ended", () => {
   const transport: Transport = {
     call: (() => new Promise(() => {})) as unknown as Transport["call"],
     onEvent: () => () => {},
@@ -438,96 +418,23 @@ it("says what an agent's turning ring waits for once its turn ended, over its re
     status: { state: "idle" },
     background: [job],
   } as never);
+  sessions.byId.set("w2", { id: "w2", project: "p1", title: "Draw the shore", status: { state: "idle" } } as never);
   sessions.roles.set("w1", { kind: "worker", name: "waves", coordinator: "t1", task: "k1" } as never);
+  sessions.roles.set("w2", { kind: "worker", name: "shore", coordinator: "t1", task: "k1" } as never);
   sessions.roles.set("t1", { kind: "coordinator", task: "k1" } as never);
+  sidePick.part = "w1";
   const workspace = new Workspace();
   workspace.openTask("t1");
-  workspace.setSide({ open: true, tab: "parts", scope: "task" });
+  workspace.setSide({ open: true, tab: "terminal", scope: "task" });
   const target = document.createElement("div");
   document.body.append(target);
   app = mount(TestHost, { target, props: { transport, workspace } });
   flushSync();
-  expect(target.querySelector("[data-testid=part-chat] [data-testid=task-background]")?.textContent).toContain(
-    "Build the after export",
-  );
   expect(target.querySelector("[data-testid=agent-switch] [data-testid=part-pick]")?.getAttribute("title")).toContain(
     'Waiting for "Build the after export"',
   );
-});
-
-it("shows one agent on the Agents tab: the one picked, else the one that waits first; no list, no All agents", () => {
-  const transport: Transport = {
-    call: (() => new Promise(() => {})) as unknown as Transport["call"],
-    onEvent: () => () => {},
-  };
-  const sessions = agentSessions(transport);
-  sessions.byId.set("t1", {
-    id: "t1",
-    project: "p1",
-    title: "Split the parser",
-    status: { state: "working" },
-  } as never);
-  for (const [id, name, state] of [
-    ["w0", "reader", "idle"],
-    ["w1", "lexer", "working"],
-    ["w2", "tests", "working"],
-  ] as const) {
-    sessions.byId.set(id, { id, project: "p1", title: name, status: { state } } as never);
-    sessions.roles.set(id, { kind: "worker", name, coordinator: "t1", task: "k1" } as never);
-  }
-  sessions.roles.set("t1", { kind: "coordinator", task: "k1" } as never);
-  approvalQueue(transport).pending = [
-    { id: "q1", session: "w2", project: "p1", tool: "Bash", input: { command: "ls" }, title: null },
-  ];
-  const workspace = new Workspace();
-  workspace.openTask("t1");
-  workspace.setSide({ open: true, tab: "parts", scope: "task" });
-  const target = document.createElement("div");
-  document.body.append(target);
-  app = mount(TestHost, { target, props: { transport, workspace } });
-  flushSync();
-
-  const tabs = [...target.querySelectorAll("[role=tab]")].map((t) => t.getAttribute("data-testid"));
-  // The task's group starts with Agents, under the project's group (Files, Git, Terminal).
-  expect(tabs[3]).toBe("side-tab-parts");
-  expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).not.toBeNull();
-  // No agent picked: the one that waits for the person shows, not a list (the list is under the task on the left).
-  const pick = () => target.querySelector<HTMLButtonElement>("[data-testid=agent-switch] [data-testid=part-pick]");
-  expect(target.querySelector("[data-testid=part-chat]")).not.toBeNull();
-  expect(target.querySelector("[data-testid=part-row]")).toBeNull();
-  expect(target.querySelector("[data-testid=parts-back]")).toBeNull();
-  expect(pick()?.textContent).toBe("tests");
-  expect(workspace.selected).toBe("t1");
-  // The header's menu picks another; it has no "All agents".
-  pick()?.click();
-  flushSync();
-  const items = () => [
-    ...target.querySelectorAll<HTMLButtonElement>("[role=menu][aria-label=Agents] [role=menuitemradio]"),
-  ];
-  expect(items().map((i) => i.querySelector(".name")?.textContent)).toEqual(["reader", "lexer", "tests"]);
-  items()[1]?.click();
-  flushSync();
-  expect([sidePick.part, pick()?.textContent]).toEqual(["w1", "lexer"]);
-  // Agents on the rail over its agent closes the side, as every tab's button does.
-  const agentsTab = () => target.querySelector<HTMLButtonElement>("[data-testid=side-tab-parts]");
-  expect(agentsTab()?.getAttribute("title")).toBeNull();
-  agentsTab()?.click();
-  flushSync();
-  expect(workspace.side.open).toBe(false);
-  workspace.setSide({ open: true, tab: "parts", scope: "task" });
-  flushSync();
-  // Once nothing waits, the Agents button counts who works instead of the warm dot.
-  approvalQueue(transport).pending = [];
-  flushSync();
-  expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).toBeNull();
-  expect(target.querySelector("[data-testid=agents-working]")?.textContent).toBe("2");
-  // A part that failed is its coordinator's to handle: no red dot, the count stays.
-  sessions.byId.set("w0", { id: "w0", project: "p1", title: "reader", status: { state: "failed" } } as never);
-  flushSync();
-  expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).toBeNull();
-  expect(target.querySelector("[data-testid=side-tab-parts]")?.textContent).toContain("2 agents working");
-  // The Coordinator page has no parts of its own.
-  expect(railItems("coordinator", { parts: true }).project.map((t) => t.id)).not.toContain("parts");
+  // No tab shows a conversation: an agent opens in the centre only (owner, 2026-12-09).
+  expect(target.querySelector("[data-testid=side-tab-parts]")).toBeNull();
   target.remove();
 });
 

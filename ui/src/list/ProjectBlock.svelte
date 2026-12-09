@@ -32,7 +32,6 @@ import { carriesProject, dragProject, droppedProject } from "./drag";
 import { folderOf } from "./folder";
 import { type Arrangement, arrange, foldDone, nest, type Place, placeOf, toEarlier } from "./groups";
 import NameField from "./NameField.svelte";
-import { besideNow } from "./open-agent";
 import Row from "./Row.svelte";
 import { urgent } from "./urgent";
 
@@ -105,8 +104,6 @@ const selected = $derived(workspace.selected);
 const needList = liveNeeds(transport);
 /** Something of this agent waits for the person: it shows under its task even when the task is not open. */
 const agentWaits = (id: SessionId) => needFor(needList.list, id) !== null;
-/** The agent the side shows beside its open task: its branch row is outlined. */
-const beside = $derived(besideNow(workspace, sessions));
 /** A task with agents hung under it gets the chevron that folds them; none in the rail, where no branch shows. */
 const foldOf = (card: Card) =>
   rail || card.parts.length === 0
@@ -315,7 +312,6 @@ $effect(() => {
       like={card.word}
       waits={agentWaits}
       {selected}
-      {beside}
       {onopen}
       {onmenu}
     />{/if}

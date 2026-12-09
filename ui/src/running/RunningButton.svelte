@@ -117,7 +117,7 @@ let anchor = $state<HTMLDivElement>();
                     <button
                       type="button"
                       class="go"
-                      onclick={() => void go(sessions.byId.get(card.id)?.project, () => flashIfOpen(workspace, sessions, card.id) || workspace.openTask(card.id))}
+                      onclick={() => void go(sessions.byId.get(card.id)?.project, () => flashIfOpen(workspace, card.id) || workspace.openTask(card.id))}
                     >
                       <span class="what"><Cut text={card.title} /></span>
                       <span class="detail"

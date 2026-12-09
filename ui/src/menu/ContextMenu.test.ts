@@ -39,20 +39,6 @@ describe("ContextMenu", () => {
     const checks = [...document.querySelectorAll("[role=menuitemcheckbox]")];
     expect(checks.map((c) => c.getAttribute("aria-checked"))).toEqual(["true", "false"]);
     expect(document.activeElement).toBe(checks[0]);
-    // One of a set: radio items, the chosen one marked, reached by the arrows like the rest.
-    openContextMenu({ x: 0, y: 0 }, [
-      { label: "Beside", radio: true, checked: false, run: vi.fn() },
-      { label: "Middle", radio: true, checked: true, run: vi.fn() },
-    ]);
-    flushSync();
-    const radios = [...document.querySelectorAll("[role=menuitemradio]")];
-    expect(radios.map((r) => [r.getAttribute("aria-checked"), r.textContent?.trim()])).toEqual([
-      ["false", "Beside"],
-      ["true", "✓Middle"],
-    ]);
-    expect(document.activeElement).toBe(radios[0]);
-    press("ArrowDown");
-    expect(document.activeElement).toBe(radios[1]);
 
     const field = document.body.appendChild(document.createElement("textarea"));
     expect(keepsNativeMenu(origin, "", false)).toBe(false);

@@ -5,7 +5,6 @@
 // (ProjectBlock.svelte), each with its own Coordinator row first, and "Open a folder…" and Earlier tasks at the foot. While the
 // pointer is over the list or the keyboard is in it, no row moves.
 // Keys: Up and Down walk the rows, Home and End jump, Enter opens.
-import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy, isEnded } from "../agents/status";
 import { repliesWords } from "../agents/unread.svelte";
@@ -33,7 +32,7 @@ import { type Arranged, arrange, offer, projectGroups } from "../shell/project-g
 import GroupBlock from "./GroupBlock.svelte";
 import { keepSame, underServed } from "./groups";
 import KindPicker from "./KindPicker.svelte";
-import { flashIfOpen, openAgentIn } from "./open-agent";
+import { flashIfOpen } from "./open-agent";
 import ProjectBlock from "./ProjectBlock.svelte";
 
 let {
@@ -166,7 +165,7 @@ async function openCoordinatorOf(project: ProjectId): Promise<void> {
 
 /** Opens a task; one of another block first makes its project the window's. */
 async function open(id: SessionId): Promise<void> {
-  if (flashIfOpen(workspace, sessions, id)) return;
+  if (flashIfOpen(workspace, id)) return;
   try {
     await intoProjectOf(transport, workspace, id);
   } catch (err) {
@@ -235,30 +234,11 @@ function menu(at: MenuAnchor, id: SessionId): void {
   ]);
 }
 
-/**
- * An agent's row menu: where agents open, one choice of two marked as chosen (owner, 2026-12-09), and
- * Stop while it works. Picking one opens this agent there and keeps it for every agent's plain press.
- */
+/** An agent's row menu: Stop while it works; it opens in the centre only (owner, 2026-12-09), so nothing else. */
 function agentMenu(at: MenuAnchor, id: SessionId): void {
   const info = sessions.byId.get(id);
   const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
-  const where = agentPrefs.agentsOpen;
-  openContextMenu(at, [
-    {
-      label: "Open beside",
-      radio: true,
-      checked: where === "beside",
-      run: () => openAgentIn(workspace, sessions, id, "beside"),
-    },
-    {
-      label: "Open in the middle",
-      radio: true,
-      checked: where === "middle",
-      run: () => openAgentIn(workspace, sessions, id, "middle"),
-    },
-    busy && "separator",
-    busy && { label: "Stop", run: () => sessions.stop(id) },
-  ]);
+  if (busy) openContextMenu(at, [{ label: "Stop", run: () => sessions.stop(id) }]);
 }
 
 /** A block's More menu: fold or unfold it, rename it, take it out of its group, or close its project. */

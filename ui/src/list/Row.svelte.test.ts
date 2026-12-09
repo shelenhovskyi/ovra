@@ -68,7 +68,7 @@ it("pops the glyph of a task that just became ready, not of one that was ready l
   expect(glyph()?.classList.contains("enter")).toBe(false);
 });
 
-it("draws no part rows: parts are in the side's Parts tab", () => {
+it("draws no part rows of its own: parts hang under it in AgentRows", () => {
   const task: Card = {
     ...card("wants-approval", null),
     parts: [{ id: "p1", name: "docs", word: "wants-approval" }],

@@ -47,7 +47,7 @@ describe("footer", () => {
       // A site the task's browser waits to open is asked here with Allow and Deny, before its board's questions.
       [{ approval: request, site }, "approval"],
       [{ site, question }, "site"],
-      // A part's request is answered on the side's Parts tab: the task says which parts wait.
+      // A part's request is answered in its own conversation: the task says which parts wait.
       [{ partsAsk: ["w1"], signedOut: "Signed out", decision: review("r1") }, "parts-ask"],
       [{ approval: request, partsAsk: ["w1"] }, "approval"],
       [{ signedOut: "Signed out", setupFailed: true }, "signed-out"],

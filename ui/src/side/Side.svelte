@@ -72,20 +72,16 @@ import { changesKey, commandRuns, railMarks, type TabMark, tabMarkText } from ".
 import {
   changeCount,
   changedSessions,
-  foldParts,
   loadSide,
   type RailId,
   type RailItem,
   railItems,
-  railMark,
-  railMarkText,
   railShown,
   saveSide,
   shownTabs,
   showsTerminal,
   tabChoices,
 } from "./model";
-import PartChat from "./PartChat.svelte";
 import { sidePick } from "./pick.svelte";
 
 let { dock }: { dock?: Snippet } = $props();
@@ -224,13 +220,12 @@ $effect(() =>
     if (event.type === "profiles.changed" && !profiled) void findProfiles(info?.id ?? null);
   }),
 );
-/** The task's parts, for its Parts tab: each one's conversation beside the task (docs/specs/several-projects.md, S3). */
+/** The task's parts, whose changes and commands the header's switch picks among. */
 const parts = $derived(info ? sessions.workers(info.id) : []);
 /** The rail's buttons this place has: the project's group (the same at the top on every page), then the task's. */
 const groups = $derived(
   railItems(selected, {
     simulator: showsTab(simulator),
-    parts: parts.length > 0,
     monitor: agentPrefs.showResources || profiled,
     logs,
     data,
@@ -255,26 +250,6 @@ const shownIds = $derived(new Set(tabs.map((t) => t.id)));
 // Nothing asked for: a task's own first button (Changes), else the first.
 const current = $derived<RailItem | null>(opened ?? tabs.find((t) => t.scope === "task") ?? tabs[0] ?? null);
 const tab = $derived<SideTab>(current?.tab ?? "changes");
-/** The agents that wait for the person first, then those at work; the finished ones apart. */
-const folded = $derived.by(() => {
-  const { live, done } = foldParts(parts, partWord);
-  const waits = (p: SessionId) => needsOf(needs.list, p) !== null;
-  return { live: [...live.filter(waits), ...live.filter((p) => !waits(p))], done };
-});
-/**
- * The agent whose conversation the Agents tab shows: the one picked (its row in the list, its link, the
- * header's menu), else the first that waits for the person, then one at work. The tab shows one agent only:
- * the list lives under the task in the list on the left (owner, 2026-12-08).
- */
-const talking = $derived(
-  sidePick.part && parts.includes(sidePick.part) ? sidePick.part : (folded.live[0] ?? folded.done[0] ?? null),
-);
-const talkingInfo = $derived(talking ? (sessions.byId.get(talking) ?? null) : null);
-
-/** The Agents button's one mark: a warm dot when an agent waits for the person, a red one when one failed, else how many work. */
-const markOf = (of: readonly SessionId[]) =>
-  railMark(of.map((p) => ({ word: partWord(p), needs: needsOf(needs.list, p) })));
-const mark = $derived(markOf(parts));
 const scope = $derived<"task" | "project">(opened ? asked : (current?.scope ?? "project"));
 /** The task and its parts; a split task's changes are its parts'. */
 const task = $derived(info ? [info.id, ...sessions.workers(info.id)] : []);
@@ -354,9 +329,8 @@ const commandsOf = $derived(picked && task.includes(picked) ? [picked] : task);
 const terminalsOf = $derived(agentTerminals(transport).of(commandsOf));
 let commandsWanted = $state(false);
 /** Which of the task's agents the header's switch picks among, on this tab; none where one agent is all there is. */
-const switchOn = $derived.by((): "parts" | "changes" | "commands" | null => {
+const switchOn = $derived.by((): "changes" | "commands" | null => {
   if (scope !== "task" || !info) return null;
-  if (tab === "parts" && parts.length > 0) return "parts";
   if ((tab === "changes" || tab === "files") && changed.length > 1) return "changes";
   if (tab === "terminal" && parts.length > 1 && !info.terminal && !(terminalsOf.length > 0 && !commandsWanted))
     return "commands";
@@ -725,11 +699,7 @@ $effect(() => {
         aria-hidden="true"
         data-testid="side-mark-{each.id}"
         data-mark={m}
-      ></span><span class="visually-hidden">, {tabMarkText(each.id, m, gitStopped)}</span>{/if}{#if each.id === "parts" && mark}{#if mark.kind === "working"}<span class="count" aria-hidden="true" data-testid="agents-working"
-          >{mark.count}</span
-        >{:else}<span class="warm-dot" class:failed={mark.kind === "failed"} aria-hidden="true"></span>{/if}<span class="visually-hidden"
-        >, {railMarkText(mark)}</span
-      >{/if}</button
+      ></span><span class="visually-hidden">, {tabMarkText(each.id, m, gitStopped)}</span>{/if}</button
   >
 {/snippet}
 
@@ -770,21 +740,9 @@ $effect(() => {
 {/snippet}
 
 
-<!-- Which agent the tab shows, in the header (owner picked A, 2026-12-07): its name and the menu of the task's agents. -->
+<!-- Whose changes or commands the tab shows, in the header (owner picked A, 2026-12-07): a name and the menu of the task's agents. -->
 {#snippet agentSwitch()}
-  {#if switchOn === "parts"}
-    <AgentSwitch
-      label="Agents"
-      agents={parts}
-      shown={talking}
-      name={partName}
-      hover={partHover}
-      word={partWord}
-      onpick={(each) => {
-        if (each) sidePick.part = each;
-      }}
-    />
-  {:else if switchOn === "changes"}
+  {#if switchOn === "changes"}
     <AgentSwitch
       label="Changes of"
       agents={changed}
@@ -811,11 +769,7 @@ $effect(() => {
 
 {#snippet body()}
   <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{current?.id}" data-testid="side-body" data-scroll-fallback>
-    {#if tab === "parts" && talkingInfo}
-      {#key talkingInfo.id}<PartChat session={talkingInfo} />{/key}
-    {:else if tab === "parts"}
-      <p class="pad no-agents" data-testid="no-agents">No agents yet.</p>
-    {:else if tab === "changes"}
+    {#if tab === "changes"}
       {#if scope === "task" && review}<div class="fill"><ReviewTab {review} /></div>{:else}<div
           class="fill"
           data-testid="side-code"
@@ -888,7 +842,7 @@ $effect(() => {
          The project's files have a bar of their own that names them: there close sits at its end. -->
     <div class="head" class:corner={tab === "files" && scope === "project"}>
       <div class="row">
-        {#if !(tab === "files" && scope === "project")}<h2 class="title name" class:fit={switchOn !== null} class:visually-hidden={switchOn === "parts"}>
+        {#if !(tab === "files" && scope === "project")}<h2 class="title name" class:fit={switchOn !== null}>
             {current?.label}
           </h2>{/if}{@render agentSwitch()}{@render closeButton()}
       </div>
@@ -1091,10 +1045,6 @@ $effect(() => {
     .rail > [role="tab"] > .warm-dot {
       right: 4px;
     }
-    .rail > [role="tab"] > .count {
-      top: -2px;
-      right: -3px;
-    }
     .rail > [role="tab"] > .live-dot {
       top: 14px;
       right: -4px;
@@ -1121,9 +1071,6 @@ $effect(() => {
     top: 4px;
     right: 15px;
   }
-  .warm-dot.failed {
-    background: var(--danger);
-  }
   .warm-dot.new {
     background: var(--accent);
   }
@@ -1137,28 +1084,7 @@ $effect(() => {
     background: var(--text-2);
     border-radius: var(--r-pill);
   }
-  /* How many agents work now: a small quiet count at the icon's corner, gone once none works. */
-  .rail > [role="tab"] > .count {
-    position: absolute;
-    top: 1px;
-    right: 6px;
-    min-width: 15px;
-    height: 15px;
-    padding: 0 var(--sp-1);
-    color: var(--text);
-    font: 600 0.625rem / 15px var(--font);
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    background: var(--s4);
-    border-radius: var(--r-pill);
-    box-shadow: inset 0 0 0 1px var(--separator);
-  }
-  /* A task without agents yet: the tab says so quietly. */
-  .no-agents {
-    margin: 0;
-    color: var(--text-2);
-  }
-  /* Something of a part waits for the person: a warm dot on the Parts tab, its word read out beside it. */
+  /* Something on a tab waits for the person: a warm dot on its button, its word read out beside it. */
   .warm-dot {
     flex: none;
     width: 7px;

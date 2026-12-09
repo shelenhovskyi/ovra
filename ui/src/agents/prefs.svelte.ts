@@ -39,9 +39,6 @@ function choice(stored: unknown, from: readonly number[], fallback: number): num
   return typeof stored === "number" && from.includes(stored) ? stored : fallback;
 }
 
-/** Where a task's agent opens from the list or a link: beside its task in the side, or in the centre. */
-export type AgentsOpen = "beside" | "middle";
-
 export class AgentPrefs {
   #showResources = $state(false);
   #contextMeter = $state(false);
@@ -57,7 +54,6 @@ export class AgentPrefs {
   #webInspector = $state(false);
   #archiveAfterHours = $state(24);
   #finishedKeep = $state(20);
-  #agentsOpen = $state<AgentsOpen>("beside");
 
   constructor(private readonly storage: Store | null) {
     try {
@@ -79,7 +75,6 @@ export class AgentPrefs {
         if ("archiveAfterHours" in stored)
           this.#archiveAfterHours = choice(stored.archiveAfterHours, ARCHIVE_AFTER_HOURS, 24);
         if ("finishedKeep" in stored) this.#finishedKeep = choice(stored.finishedKeep, FINISHED_KEEP, 20);
-        if ("agentsOpen" in stored) this.#agentsOpen = stored.agentsOpen === "middle" ? "middle" : "beside";
       }
     } catch {
       // Nothing kept, or unreadable: the defaults.
@@ -266,20 +261,6 @@ export class AgentPrefs {
     this.save();
   }
 
-  /**
-   * Where a task's agent opens (owner, 2026-12-08): beside its task, on the
-   * side's Agents tab with the task in the centre (the default), or in the
-   * centre in place of the task. The task's menu in the list switches it.
-   */
-  get agentsOpen(): AgentsOpen {
-    return this.#agentsOpen;
-  }
-
-  set agentsOpen(where: AgentsOpen) {
-    this.#agentsOpen = where;
-    this.save();
-  }
-
   private save(): void {
     try {
       this.storage?.setItem(
@@ -299,7 +280,6 @@ export class AgentPrefs {
           webInspector: this.#webInspector,
           archiveAfterHours: this.#archiveAfterHours,
           finishedKeep: this.#finishedKeep,
-          agentsOpen: this.#agentsOpen,
         }),
       );
     } catch {

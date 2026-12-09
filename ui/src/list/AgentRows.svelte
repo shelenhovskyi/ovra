@@ -7,14 +7,12 @@
 // variant D+): no glyph, small grey names, only the latest three, and
 // "+N more" shows the rest in place ("Show less" puts them back), so no second
 // "N done" fold stands over the project's own.
-// A branch row is quieter than a task row, so a press on it may do what the
-// person chose in the task's menu: open the agent beside its task (the
-// default) or in the centre. The one open beside is outlined, not filled.
+// A press on a branch row opens the agent in the centre (owner, 2026-12-09:
+// never beside its task), its header's chevron back to the task.
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, type Word } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor } from "../menu/context-menu.svelte";
-import Icon from "../shell/Icon.svelte";
 import { agentFold } from "./agent-fold.svelte";
 import { branchOf } from "./branch";
 
@@ -23,7 +21,6 @@ let {
   parts,
   waits,
   selected,
-  beside,
   onopen,
   onmenu,
   like = null,
@@ -34,8 +31,6 @@ let {
   /** Something of this agent waits for the person (Needs you). */
   waits: (id: SessionId) => boolean;
   selected: string;
-  /** The agent whose conversation the side shows beside its task, if any. */
-  beside: SessionId | null;
   onopen: (id: SessionId) => void;
   /** The agent's row menu, from a right click or the menu key. */
   onmenu?: (at: MenuAnchor, id: SessionId) => void;
@@ -97,13 +92,12 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
     <button
       type="button"
       class="agent"
-      class:beside={beside === part.id}
       class:finished
       data-row={part.id}
       data-testid="agent-row"
       tabindex="-1"
       aria-current={selected === part.id ? "page" : undefined}
-      title="{part.name} · {WORD[part.word]}{beside === part.id ? ' · Open beside' : ''}"
+      title="{part.name} · {WORD[part.word]}"
       onclick={() => onopen(part.id)}
       oncontextmenu={(event) => onmenu?.(event, part.id)}
       onkeydown={(event) => {
@@ -111,7 +105,7 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
       }}
       >{#if !finished}<StatusGlyph kind={glyph.kind} still={glyph.still} />{/if}<span class="name">{part.name}</span><span
         class="visually-hidden">, {WORD[part.word]}</span
-      >{#if beside === part.id}<span class="mark" aria-hidden="true"><Icon name="panel-right" small /></span>{/if}</button
+      ></button
     >
   </li>
 {/snippet}
@@ -168,16 +162,11 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
     color: var(--text);
     background: var(--hover);
   }
-  /* In the centre (the person chose "in the middle"): the open fill, as a task row's. */
+  /* In the centre: the open fill, as a task row's. */
   .agent[aria-current="page"],
   .agent[aria-current="page"]:hover {
     color: var(--text);
     background: var(--sel);
-  }
-  /* Open beside its task: an outline and the side's mark, never the fill the centre's row has. */
-  .agent.beside {
-    color: var(--text);
-    box-shadow: inset 0 0 0 1px var(--s4);
   }
   .name {
     flex: 1;
@@ -185,11 +174,6 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-  .mark {
-    display: flex;
-    flex: none;
-    color: var(--text-2);
   }
   /* Finished, and "+N more": no glyph, small grey names on shorter rows, lined up with the names above. */
   .finished,
@@ -214,7 +198,6 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
     }
   }
   @media (forced-colors: active) {
-    .agent.beside,
     .agent[aria-current="page"] {
       outline: 1px solid Highlight;
       outline-offset: -1px;

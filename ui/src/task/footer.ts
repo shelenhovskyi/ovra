@@ -24,7 +24,7 @@ export type FooterState = {
   approval: PermissionRequest | null;
   /** The first site the open session's browser waits to open, or to run a script on. */
   site?: NavigationAsk | null;
-  /** Parts whose requests wait: they are answered on the side's Parts tab (docs/specs/several-projects.md, S3). */
+  /** Parts whose requests wait: they are answered in each part's conversation, which opens in the centre. */
   partsAsk: string[];
   /** The first question on the task's board that waits for the person. */
   question: BoardEntry | null;

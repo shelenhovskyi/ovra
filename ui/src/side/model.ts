@@ -2,16 +2,13 @@
 // selection has, the "Changes N" count the task header shows, and the
 // window's side kept across reloads.
 
-import type { Needs, Word } from "../kit/status";
 import type { ReviewItem, SessionId } from "../lib/protocol";
-import { DONE_WORDS } from "../list/groups";
 import { taskItems, taskReview } from "../review/model";
 import type { IconName } from "../shell/icons";
 import type { Selected, Side, SideTab } from "../shell/workspace.svelte";
 
 /** Every tab the side has, for reading a kept side back. */
 const TABS: readonly SideTab[] = [
-  "parts",
   "changes",
   "files",
   "terminal",
@@ -38,7 +35,6 @@ export type RailItem = {
   scope: "task" | "project";
 };
 export type RailId =
-  | "parts"
   | "changes"
   | "commands"
   | "preview"
@@ -52,7 +48,6 @@ export type RailId =
   | "simulator";
 
 const ITEM: Record<RailId, Omit<RailItem, "id" | "scope">> = {
-  parts: { label: "Agents", icon: "agent", tab: "parts" },
   changes: { label: "Changes", icon: "changes", tab: "changes" },
   commands: { label: "Commands", icon: "commands", tab: "terminal" },
   preview: { label: "Preview", icon: "monitor", tab: "preview" },
@@ -70,21 +65,20 @@ const item = (id: RailId, scope: "task" | "project"): RailItem => ({ id, scope, 
 
 /**
  * The rail's two groups. A task's group holds what follows the task (its
- * parts, changes, commands, preview, logs, what it did, what it uses); the
- * project's group what is the project's whatever is open. On the Coordinator
- * page there is no task: Preview, Logs and Monitor show the project's, in its
- * group. Parts only for a task that has parts (docs/specs/several-projects.md,
- * S3); Simulator only where `simulator` says (simulator/model.ts, `showsTab`);
+ * changes, commands, preview, logs, what it did, what it uses); the project's
+ * group what is the project's whatever is open. On the Coordinator page there
+ * is no task: Preview, Logs and Monitor show the project's, in its group. No
+ * conversation: an agent opens in the centre only (owner, 2026-12-09).
+ * Simulator only where `simulator` says (simulator/model.ts, `showsTab`);
  * Monitor only with Resource usage on or a profiled run (`monitor`): the owner wants usage on
  * request; Logs only once something writes them (`logs`, docs/specs/logs.md);
  * Data only where the work dir has a database (`data`, docs/specs/databases.md).
  */
 export function railItems(
   selected: Selected,
-  { simulator = false, parts = false, monitor = false, logs = false, data = false } = {},
+  { simulator = false, monitor = false, logs = false, data = false } = {},
 ): { task: RailItem[]; project: RailItem[] } {
   const shown = (id: RailId): boolean =>
-    (id !== "parts" || parts) &&
     (id !== "simulator" || simulator) &&
     (id !== "monitor" || monitor) &&
     (id !== "logs" || logs) &&
@@ -94,7 +88,7 @@ export function railItems(
     const project: RailId[] = ["files", "git", "terminal", ...follows.slice(0, 1), "simulator", ...follows.slice(1)];
     return { task: [], project: project.filter(shown).map((id) => item(id, "project")) };
   }
-  const task: RailId[] = ["parts", "changes", "commands", "preview", "logs", "data", "activity", "monitor"];
+  const task: RailId[] = ["changes", "commands", "preview", "logs", "data", "activity", "monitor"];
   const project: RailId[] = ["files", "git", "terminal", "simulator"];
   return {
     task: task.filter(shown).map((id) => item(id, "task")),
@@ -191,50 +185,5 @@ export function saveSide(side: Side): void {
     store()?.setItem(KEY, JSON.stringify(side));
   } catch {
     // A full or blocked store only loses the memory.
-  }
-}
-
-/**
- * The Parts tab's list: the parts still at work or waiting for the person, then one "N done" fold that
- * holds the finished ones (the words the task list folds, `list/groups.ts` `DONE_WORDS`: a stopped
- * part too) and lists them after it when opened. Opening one leaves it in the fold (owner, 2026-12-08).
- */
-export function foldParts(
-  parts: readonly SessionId[],
-  wordOf: (id: SessionId) => Word,
-): { live: SessionId[]; done: SessionId[] } {
-  const live: SessionId[] = [];
-  const done: SessionId[] = [];
-  for (const id of parts) (DONE_WORDS.has(wordOf(id)) ? done : live).push(id);
-  return { live, done };
-}
-
-const AT_WORK: ReadonlySet<Word> = new Set<Word>(["working", "background"]);
-
-/**
- * The one mark on the rail's Agents button (owner picked A, 2026-12-08), the most urgent first: a warm dot
- * when something of an agent waits for the person, a red one when a failure is theirs to act on, else how
- * many work now; none once all are finished or stopped. It goes by the Needs you list (`needs`), as the
- * person's list does: a part's failure its coordinator handles, or a result held back while the task
- * still works, is not the person's and marks nothing.
- */
-export type RailMark = { kind: "waits" } | { kind: "failed" } | { kind: "working"; count: number };
-
-export function railMark(agents: readonly { word: Word; needs: Needs | null }[]): RailMark | null {
-  if (agents.some((a) => a.needs !== null && a.needs !== "failed")) return { kind: "waits" };
-  if (agents.some((a) => a.needs === "failed")) return { kind: "failed" };
-  const count = agents.filter((a) => AT_WORK.has(a.word)).length;
-  return count > 0 ? { kind: "working", count } : null;
-}
-
-/** The mark read out after the button's name. */
-export function railMarkText(mark: RailMark): string {
-  switch (mark.kind) {
-    case "waits":
-      return "an agent waits for you";
-    case "failed":
-      return "an agent failed";
-    case "working":
-      return mark.count === 1 ? "1 agent working" : `${mark.count} agents working`;
   }
 }

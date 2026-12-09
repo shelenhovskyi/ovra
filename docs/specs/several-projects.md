@@ -80,6 +80,11 @@ Each step lands on `main` on its own, with tests.
   Changes, Files and Terminal then show the chosen part, and say whose.
   The lead's conversation does not repeat a part's approval; it says "N
   parts want approval" with a link that opens the Parts tab.
+  _Changed 2026-12-09 (owner):_ the Parts (Agents) tab is gone. A part opens
+  in the centre in place of its task, its header's chevron back to the task;
+  the side keeps only tools (Changes, Files, Terminal, Preview, ...), since
+  two conversations on screen are too many. The parts hang under their task
+  in the list.
 - **S4. Dropped** (owner, 2026-12-04): there is no Coordinator for all open
   projects. Each block's head is its Coordinator (points 1 and 2).
 

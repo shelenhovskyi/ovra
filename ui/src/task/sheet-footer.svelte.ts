@@ -80,7 +80,7 @@ export class SheetFooter {
       idleAtQuit: current.idle_at_quit ?? false,
       approval: approvals.pending.find((r) => r.session === current.id) ?? null,
       site: this.#s.browsers.asks.find((a) => a.session === current.id) ?? null,
-      // A part's request is answered in its conversation on the side's Parts tab: the task's footer says which wait.
+      // A part's request is answered in its own conversation (it opens in the centre): the task's footer says which wait.
       partsAsk: [
         ...new Set(
           approvals.pending.filter((r) => r.session !== current.id && own.has(r.session)).map((r) => r.session),

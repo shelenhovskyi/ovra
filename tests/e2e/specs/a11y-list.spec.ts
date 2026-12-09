@@ -89,9 +89,9 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await centre.getByRole("button", { name: "Write the notes", exact: true }).press("Enter");
     await expect(centre.getByRole("heading", { level: 2, name: "Write the notes" })).toBeFocused();
 
-    // Next opens the waiting part on the side's Parts tab, beside its task, and focuses its approval box.
+    // Next opens the waiting part in the centre (never beside its task) and focuses its approval box.
     await next();
-    const parts = page.getByRole("complementary", { name: "What this task touches" });
+    const parts = centre;
     const approval = parts.getByRole("group", { name: /^Approval/ });
     await expect(approval).toBeFocused();
     await expect(list.locator("[aria-current=page]")).toHaveCount(1);
@@ -111,7 +111,7 @@ test("the new window passes axe and keeps the focus along a task, the side and b
       await clickWhenArmed(page, parts.getByRole("button", { name: /^Allow once/ }));
       // No line says it (owner, 2026-12-08); the focus stays in the part's place, never on the page.
       await expect(parts.getByRole("button", { name: /^Allow once/ })).toHaveCount(0);
-      await expect.poll(() => parts.evaluate((side) => side.contains(document.activeElement))).toBe(true);
+      await expect.poll(() => parts.evaluate((place) => place.contains(document.activeElement))).toBe(true);
       if (left > 1) await next();
     }
 

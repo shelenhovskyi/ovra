@@ -227,7 +227,7 @@ it("answers each request of the parts in the task's footer, one row each", async
     ["q1", "allow"],
   ]);
   expect(document.querySelector("[data-testid=task-footer] .box [role=status]")).toBeNull();
-  // Past three, the rest are a count and Open Parts.
+  // Past three, the rest are a count and Open next.
   for (const n of [3, 4, 5, 6]) bash(`q${n}`, `step ${n}`);
   await settle(RESULT_MS);
   expect(rows()).toHaveLength(3);

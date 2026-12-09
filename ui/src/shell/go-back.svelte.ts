@@ -53,7 +53,7 @@ export function registerGoBack(workspace: Workspace, host: GoBackHost, target: W
   const stop = $effect.root(() => {
     $effect(() => {
       void viewOf(workspace);
-      // After the window's own follow-ups (a part opens beside its task): one place for one move.
+      // After the window's own follow-ups (a sheet becomes a task in the centre): one place for one move.
       untrack(() => {
         if (queued) return;
         queued = true;

@@ -21,15 +21,11 @@ task works. Ovra remembers your last choice for each project.
   until you fold them with the chevron at the task row's end (the fold is
   kept per task); folded, the task's glyph still says when one waits. Their glyphs say how
   each one is doing; finished ones step back as small names, the latest three
-  with **+N more** for the rest. A press opens
-  the agent beside its task, or in the middle if you pick **In the middle**
-  for **A task's agents open** in Settings > General or in an agent's own
-  menu, which marks the choice and keeps it for every agent. The side's **Agents** tab shows one
-  agent: the one you opened, else the one that waits for you, else one at
-  work; its name in the tab's header switches to another. The tab's button
-  counts the agents at work, or shows a warm dot when one waits for you
-  (red when a failure is yours to look at). The task's conversation hangs each agent it
-  starts under the line that started it. The side's other buttons mark
+  with **+N more** for the rest. A press opens the agent in the middle, in
+  place of its task; the chevron before its name goes back to the task. A
+  conversation never opens in the side: two chats at once are too many.
+  The task's conversation hangs each agent it
+  starts under the line that started it. The side's buttons mark
   quietly what is going on behind them: a small grey dot at the window's
   edge while something runs there (an agent's command, a dev server, a
   command in your terminal, a simulator), a blue dot at the corner of

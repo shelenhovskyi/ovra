@@ -114,8 +114,6 @@ async function allowWrites(page: Page, count: number, rows: RegExp): Promise<voi
 async function allowParts(page: Page, count: number): Promise<void> {
   await row(page, "Write the notes").click();
   const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");
-  // Details opens the side on the part's conversation in Parts, where the tests read each part next.
-  if (count > 1) await asks.getByRole("button", { name: "Details" }).first().click();
   for (let left = count; left > 0; left--) {
     await expect(asks.getByTestId("parts-ask-row")).toHaveCount(left);
     await clickWhenArmed(page, asks.getByTestId("parts-ask-row").first().getByRole("button", { name: "Allow once" }));
@@ -124,22 +122,18 @@ async function allowParts(page: Page, count: number): Promise<void> {
   await pastResult(page, asks);
 }
 
-/** The side's Agents tab on the agent `name`: its conversation and its own dock. */
+/** The agent `name` opened from its row under its task: its conversation and its dock in the centre. */
 async function openPart(page: Page, name: string): Promise<Locator> {
-  const side = page.getByTestId("side");
-  const parts = page.getByTestId("side-tab-parts");
-  if (!(await side.isVisible()) || (await parts.getAttribute("aria-selected")) !== "true") await parts.click();
-  // The tab shows one agent; another is picked from the header's menu.
-  await pickAgent(page, name);
-  return side.getByTestId("part-chat");
-}
-
-/** The agent `name` in the side header's menu of the task's agents, unless it shows already. */
-async function pickAgent(page: Page, name: string): Promise<void> {
-  const pick = page.getByTestId("side").getByTestId("part-pick");
-  if ((await pick.getAttribute("aria-label"))?.endsWith(`: ${name}`)) return;
-  await pick.click();
-  await page.getByRole("menuitemradio", { name: new RegExp(`^${name}\\b`) }).click();
+  const list = page.getByRole("navigation", { name: "Tasks" });
+  const agent = list.getByTestId("agent-row").filter({ hasText: new RegExp(`^${name},`) });
+  // Agents in their task's own state fold into one line ("3 agents ready for review"): it shows them. A part
+  // that just finished may fold there a moment after its row showed, so the press is tried until it lands.
+  const alike = list.locator("[data-testid=agents-alike]:not([aria-expanded=true])");
+  await expect(async () => {
+    if (await alike.isVisible()) await alike.click({ timeout: 500 });
+    await agent.click({ timeout: 500 });
+  }).toPass({ intervals: [50] });
+  return page.getByRole("main", { name: "Task" });
 }
 
 /**
@@ -175,11 +169,11 @@ test("a task's three parts are looked at, kept, discarded and sent back, with Un
   await allowParts(page, 3);
   const side = page.getByTestId("side");
 
-  // A part's conversation is on the side's Parts tab; its work waits as "Ready to look at" at its end.
+  // A part's conversation opens in the centre from its row; its work waits as "Ready to look at" at its end.
   let chat = await openPart(page, "docs");
   await expect(chat).toContainText("Write the docs notes.");
   await expect(chat.getByTestId("ready-card")).toBeVisible();
-  // The part's conversation in the side selects whole too, its step lines with its words.
+  // The part's conversation selects whole too, its step lines with its words.
   await expectSelectsAll(page, chat.getByTestId("transcript"));
   // The side's Changes show the part's changes, the list keeping its names beside them (owner, 2026-12-03).
   await page.getByTestId("side-tab-changes").click();
@@ -452,9 +446,9 @@ test("a part is prepared, its setup fails, and Start anyway starts it", async ({
   // Every part runs the same setup: the one started anyway is the one that leaves.
   const started = task.locator(`[data-session="${await prepared.getAttribute("data-session")}"]`);
   await prepared.getByRole("button", { name: "Start anyway" }).click();
-  // The part's agent starts in its copy and asks to write its notes: Details opens its card on the side's Parts tab.
+  // The part's agent starts in its copy and asks to write its notes: Details opens it, its card, in the centre.
   await page.getByTestId("centre-dock").getByRole("button", { name: "Details" }).click();
-  const write = page.getByTestId("part-chat").getByRole("group", { name: "Approval: Wants to change a file" });
+  const write = task.getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }), { goOn: true });
   await expect(started).toHaveCount(0);
 });
