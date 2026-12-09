@@ -123,6 +123,19 @@ function projectCheck(item: ReviewItem): CheckRow | null {
   return check.state === "asks" ? { ...row, item: item.id } : row;
 }
 
+/** What a row says first when the same check ran in several parts: the one that needs the person most. */
+const FIRST: readonly CheckResult[] = ["failed", "asks", "running", "not_run", "passed"];
+
+/** The project's check once per command: the parts of a split task each run it in their own copy. */
+function oneEach(rows: readonly CheckRow[]): CheckRow[] {
+  const out = new Map<string, CheckRow>();
+  for (const row of rows) {
+    const was = out.get(row.command);
+    if (!was || FIRST.indexOf(row.result) < FIRST.indexOf(was.result)) out.set(row.command, row);
+  }
+  return [...out.values()];
+}
+
 /** `40 s`, `2 min`, `1 h 5 min`: how long a check took. */
 function took(secs: number): string {
   if (secs < 60) return `${secs} s`;
@@ -168,7 +181,7 @@ export function reviewSummary(
 ): ReviewSummary {
   const sessions = [...new Set(items.map((i) => i.session))];
   const said = items.map((item) => sessionSummary(item, transcript(item.session))).find((s) => s !== null) ?? null;
-  const own = items.map(projectCheck).filter((c): c is CheckRow => c !== null);
+  const own = oneEach(items.map(projectCheck).filter((c): c is CheckRow => c !== null));
   const ran = sessions
     .flatMap((s) => checksRun(transcript(s)))
     .filter(

@@ -286,6 +286,16 @@ describe("the summary", () => {
     expect(isCheck("mkdir -p build && ls build")).toBe(false);
   });
 
+  it("shows the project's check once when a split task's parts each ran it, the failing run first", () => {
+    const parts = [
+      review("r1", { session: "a", check: { state: "passed", command: "just test" } }),
+      review("r2", { session: "b", check: { state: "failed", command: "just test", detail: "1 test" } }),
+      review("r3", { session: "c", check: { state: "passed", command: "just test" } }),
+    ];
+    const { checks } = reviewSummary(parts, () => []);
+    expect(checks.map((c) => [c.command, c.result])).toEqual([["just test", "failed"]]);
+  });
+
   it("shows a check in the agent's words when it described the command", () => {
     const described: AgentMessage = {
       kind: "tool_use",
