@@ -11,9 +11,8 @@ one is.
 
 How Ovra looks and tells you things.
 
-- **Look**: Appearance (Light, Dark or the system's), Theme with **Edit…**,
-  Window size, and where **A task's agents open**: **Beside the task** or
-  **In the middle**.
+- **Look**: Appearance (Light, Dark or the system's), Theme with **Edit…**
+  and Window size.
 - **Notifications and power**: System notifications, Play a sound when a
   task is done, Icon in the menu bar, Count on the Dock icon, **Open from
   anywhere** (a key that opens Ovra with the Coordinator's box), Keep

@@ -18,7 +18,9 @@ commands and tasks) and **Settings** (Cmd+,).
 - One block per open project, its **Coordinator** row first, then its
   tasks; what waits for you is marked warm. Finished tasks fold into **N
   done**; archived ones are under **Earlier tasks**.
-- A task with several agents shows them under its row.
+- A task with several agents shows them under its row; pressing one opens
+  its conversation in the middle, and its header's arrow goes back to the
+  task.
 - Right-click (or More) on a task: Open, Change icon…, Stop, Undo keep,
   Archive. On a project: Rename, Take out of the group, Close project.
 - At the foot: **Open a folder…** adds a project, **New group…** groups
@@ -36,8 +38,10 @@ does small work itself and starts tasks.
   have open. By **Start**: the run settings (model, effort, account) and
   how the task runs (agents, one agent, in your folder, research only).
 - Cmd+N opens a small box to tell the Coordinator something from anywhere.
-- Questions that wait for you show above your last message, with their
-  answers as buttons.
+- Questions, approvals and starts that wait for you are warm cards in the
+  conversation, where they were asked; your later lines go under them. While
+  none is in sight, **N waiting** over the box brings the nearest one into
+  view.
 - More: **Set up the Coordinator…** (plan, how much it decides alone, quiet
   hours, speed, agents at once, team, your agents), **Plan and memory** or
   **What it remembers**, **New conversation**, Find, Copy or Save as
@@ -63,7 +67,7 @@ Cmd+Alt+B shows or hides it; Cmd+Shift+Enter widens it. Its rail has the
 task's tabs first, then the project's under a line. The rail's menu hides
 tabs you do not use.
 
-- The task's: **Agents** (when it has several), **Changes**, **Commands**
+- The task's: **Changes**, **Commands**
   (its agents' commands and terminals), **Preview** (a dev server or page),
   **Logs** (once something writes them), **Data** (when the folder has a
   database), **Activity** (what it did without asking, what left this
