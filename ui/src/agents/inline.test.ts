@@ -4,6 +4,7 @@ import {
   insertToken,
   MARK,
   notedItems,
+  noteOf,
   partsOf,
   pillText,
   removeToken,
@@ -91,6 +92,19 @@ describe("pills in the message's text", () => {
       { path: "README.md", image: false },
       { path: "src/", image: false },
     ]);
+  });
+
+  it("names a sent message's files from its context as the core's note does", () => {
+    const note = noteOf([
+      { kind: "image", path: ".ovra-attachments/a.png" },
+      { kind: "folder", path: "src" },
+      { kind: "terminal", title: "zsh", text: "ls" },
+    ]);
+    expect(notedItems(note ?? "")).toEqual([
+      { path: ".ovra-attachments/a.png", image: true },
+      { path: "src/", image: false },
+    ]);
+    expect(noteOf([])).toBeUndefined();
   });
 });
 

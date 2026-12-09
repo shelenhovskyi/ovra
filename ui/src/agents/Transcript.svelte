@@ -24,7 +24,7 @@ import { conversationCopy } from "./copy-menu";
 import EditSent from "./EditSent.svelte";
 import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
-import { inTemp } from "./links";
+import { inTemp, linkTo } from "./links";
 import MessageBar from "./MessageBar.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
@@ -986,7 +986,12 @@ const PICK_CHARS = 60;
               }}
             />
           {:else if message.from === "person"}
-            <SentText text={message.text} note={contextNote(i)} onquote={(quote, el) => void showQuote(quote, el)} />
+            <SentText
+              text={message.text}
+              note={contextNote(i)}
+              onquote={(quote, el) => void showQuote(quote, el)}
+              onopen={onlink && ((path) => onlink(linkTo(path)))}
+            />
             {#if !sub}
               <MessageBar
                 {sourceOf}

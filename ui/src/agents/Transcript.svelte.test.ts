@@ -881,6 +881,27 @@ it("shows the files the person put in a message as pills, by the context note af
   expect(pill?.closest("p")?.textContent).toBe("Look at Screenshot 10.33 and fix");
 });
 
+it("opens the file of a sent message's pill as a link to it", () => {
+  const onlink = vi.fn();
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      onlink,
+      messages: [
+        { kind: "user_text", text: "Look at  Screenshot 10.33", from: "person" },
+        {
+          kind: "user_text",
+          text: "The person added this context to the message. Read them.\n\nImage: `.ovra-attachments/Screenshot 2026-12-04 at 10.33.36.png`, attached to this message",
+          from: "ovra",
+        },
+      ],
+    },
+  });
+  flushSync();
+  document.querySelector<HTMLButtonElement>("button[data-testid=sent-pill]")?.click();
+  expect(onlink).toHaveBeenCalledWith(".ovra-attachments/Screenshot%202026-12-04%20at%2010.33.36.png");
+});
+
 it("shows someone else's words in a sent message as a quote pill that opens them", () => {
   app = mount(Transcript, {
     target: document.body,

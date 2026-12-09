@@ -50,3 +50,8 @@ export function chatLink(href: string, projectRoot: string | null, sessionRoot: 
 export function inTemp(path: string): boolean {
   return /^\/(?:private\/)?(?:tmp\/|var\/folders\/\w+\/\w+\/T\/)./.test(path);
 }
+
+/** A project path as a link in the conversation: each part encoded, so a `%`, `#` or `?` in a name stays the name's. */
+export function linkTo(path: string): string {
+  return path.split("/").map(encodeURIComponent).join("/");
+}

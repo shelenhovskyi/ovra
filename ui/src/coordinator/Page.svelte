@@ -21,7 +21,8 @@ import EditSent from "../agents/EditSent.svelte";
 import { markdownFileName, markdownOf } from "../agents/export";
 import FindBar from "../agents/FindBar.svelte";
 import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
-import { chatLink } from "../agents/links";
+import { noteOf } from "../agents/inline";
+import { chatLink, linkTo } from "../agents/links";
 import MessageBar from "../agents/MessageBar.svelte";
 import { plainChat } from "../agents/markdown";
 import { findQuoted, outOfContext, showQuoted } from "../agents/quote";
@@ -940,7 +941,12 @@ export function focus(): void {
               </li>
             {:else if entry.kind === "you"}
               <li class="you" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" in:rise>
-                <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} onquote={showQuote} /><MessageBar
+                <span class="visually-hidden">{"You: "}</span><SentText
+                  text={entry.text}
+                  note={noteOf(entry.context)}
+                  onquote={showQuote}
+                  onopen={(path) => openLink(linkTo(path))}
+                /><MessageBar
                   {sourceOf}
                   onreply={() => replyTo(plainChat(entry.text), entry.text)}
                   onedit={fresh.fresh && entry.id < fresh.fresh.id ? undefined : () => (editing = entry.id)}

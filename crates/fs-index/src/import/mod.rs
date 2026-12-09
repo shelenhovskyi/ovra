@@ -174,8 +174,8 @@ pub(crate) fn plan<'a>(
         }
         let real = real_source(source, &name)?;
         edit::not_inside(&real, &dir)?;
-        let (parent, in_parent) = node::parent_of(source).map_err(|e| failure(&name, &e))?;
-        scan.visit(&parent, &in_parent, None, &name, 0)?;
+        let source_at = node::source(source).map_err(|e| failure(&name, &e))?;
+        scan.visit(source_at.at(), None, &name, 0)?;
         items.push((source, name, real));
     }
     let clashes: Vec<String> = items
@@ -237,9 +237,9 @@ pub(crate) fn run(
             edit::trash(to.root, &[to.into.join(&step.name)?], trash)?;
         }
         let fail = |e: io::Error| failure(&step.name, &e);
-        let (parent, in_parent) = node::parent_of(step.source).map_err(fail)?;
+        let source = node::source(step.source).map_err(fail)?;
         let target = (&plan.dir, OsStr::new(&step.target));
-        copy.visit(&parent, &in_parent, Some(target), &step.name, 0)?;
+        copy.visit(source.at(), Some(target), &step.name, 0)?;
         paths.push(to.into.join(&step.target)?);
     }
     // Also the links that replaced a file or folder since the plan.
@@ -403,19 +403,18 @@ impl Walk {
         Ok(())
     }
 
-    /// Visits `name` in `dir`, and copies it to `to` (a folder and a name
+    /// Visits the entry `at`, and copies it to `to` (a folder and a name
     /// in it) when given one. Children are reached through their folder's
     /// handle, so a folder swapped for a link meanwhile is not followed.
     fn visit(
         &mut self,
-        dir: &node::Dir,
-        name: &OsStr,
+        at: node::At<'_>,
         to: Option<(&node::Dir, &OsStr)>,
         shown: &str,
         depth: usize,
     ) -> Result<()> {
         let fail = |e: io::Error| failure(shown, &e);
-        let meta = node::stat(dir, name).map_err(fail)?;
+        let meta = node::stat(at).map_err(fail)?;
         if meta.kind == Kind::Link {
             self.links.push(shown.to_owned());
             return Ok(());
@@ -435,7 +434,7 @@ impl Walk {
                         self.limits.depth
                     )));
                 }
-                let from = node::open_dir(dir, name, &meta).map_err(fail)?;
+                let from = node::open_dir(at, &meta).map_err(fail)?;
                 let made = match to {
                     Some((to, name)) => Some(node::make_dir(to, name).map_err(fail)?),
                     None => None,
@@ -445,7 +444,7 @@ impl Walk {
                 for child in node::names(&from).map_err(fail)? {
                     let shown = format!("{shown}/{}", child.to_string_lossy());
                     let to = made.as_ref().map(|made| (made, child.as_os_str()));
-                    self.visit(&from, &child, to, &shown, depth + 1)?;
+                    self.visit(node::At::In(&from, &child), to, &shown, depth + 1)?;
                 }
                 // Last, so a read-only folder still gets its children.
                 if let Some(made) = &made {
@@ -457,7 +456,7 @@ impl Walk {
                 let Some((to, to_name)) = to else {
                     return self.add_bytes(meta.len);
                 };
-                let source = node::open_file(dir, name, &meta).map_err(fail)?;
+                let source = node::open_file(at, &meta).map_err(fail)?;
                 let mut target = node::make_file(to, to_name).map_err(fail)?;
                 let copied = self.copy_file(source, &mut target, &meta.perms, shown);
                 if copied.is_err() {

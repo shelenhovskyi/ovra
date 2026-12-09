@@ -13,12 +13,19 @@ import { isGroupLabel, type Quote, quoteLabel, quoteParts } from "./quotes.svelt
 /**
  * `note`: the context note sent with it; without one, the pills are told by their marks alone.
  * `onquote`: finds the quoted passage, from the quote's own button.
+ * `onopen`: opens a file of the note (its project path), from its pill.
  */
 let {
   text: sent,
   note,
   onquote,
-}: { text: string; note?: string | undefined; onquote?: (quote: string, from: HTMLElement) => void } = $props();
+  onopen,
+}: {
+  text: string;
+  note?: string | undefined;
+  onquote?: (quote: string, from: HTMLElement) => void;
+  onopen?: ((path: string) => void) | undefined;
+} = $props();
 const split = $derived(splitQuote(sent));
 const text = $derived(split.rest);
 // The template has no space between its parts: a bubble keeps its white space, so a space would be a blank line.
@@ -91,11 +98,15 @@ let opened = $state<number[]>([]);
     {:else}
       {@const item = items.find((i) => i.label === part.token.label)}
       {@const thumb = item ? (item.image ? anyThumbnail(item.path) : undefined) : labelThumbnail(part.token.label)}
-      <span class="pill" title={item?.path} data-testid="sent-pill"
-        >{#if thumb}<img src={thumb} alt="" />{:else}<Icon
+      {#snippet face()}{#if thumb}<img src={thumb} alt="" />{:else}<Icon
             name={(item?.path ?? part.token.label).endsWith("/") ? "directory" : "file"}
-          />{/if}{part.token.label}</span
-      >
+          />{/if}{part.token.label}{/snippet}{#if item && onopen && !item.path.endsWith("/")}<button
+          type="button"
+          class="pill"
+          title="Open {item.path}"
+          data-testid="sent-pill"
+          onclick={() => onopen(item.path)}>{@render face()}</button
+        >{:else}<span class="pill" title={item?.path} data-testid="sent-pill">{@render face()}</span>{/if}
     {/if}
   {/each}
 </p>
@@ -141,12 +152,19 @@ let opened = $state<number[]>([]);
     background: color-mix(in srgb, var(--text) 14%, transparent);
     border-radius: 5px;
   }
-  /* Someone else's words: a pill like a file's that opens them under it. */
+  /* A picture's edge stands as far from the ground's start as the name from its end. */
+  .pill:has(> img) {
+    padding-inline-end: calc(var(--sp-1) + 2px);
+  }
+  /* Someone else's words, or a file: a pill that opens them. */
   button.pill {
     font: inherit;
     color: inherit;
     border: none;
     cursor: pointer;
+  }
+  button.pill:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text) 22%, transparent);
   }
   button.pill:disabled {
     cursor: default;

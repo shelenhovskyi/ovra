@@ -5,6 +5,8 @@
 // message shows the same pill. The em space is what tells a pill from the
 // same words typed by hand; the agent reads it as a space.
 
+import type { ContextItem } from "../lib/protocol";
+
 /** Starts a pill's name in the text and holds the room for its picture. */
 export const MARK = " ";
 
@@ -151,6 +153,17 @@ export function notedItems(note: string): { path: string; image: boolean }[] {
     if (found?.[2]) items.push({ path: found[2], image: found[1] === "Image" });
   }
   return items;
+}
+
+/** The files a sent message carried, as the core's context note names them; none without any. */
+export function noteOf(context: readonly ContextItem[] | undefined): string | undefined {
+  const lines = (context ?? []).flatMap((item) => {
+    if (item.kind === "image") return [`Image: \`${item.path}\``];
+    if (item.kind === "file") return [`File: \`${item.path}\``];
+    if (item.kind === "folder") return [`Folder: \`${item.path.replace(/\/+$/, "")}/\``];
+    return [];
+  });
+  return lines.length ? lines.join("\n") : undefined;
 }
 
 /** A path's last part, without a folder's slash. */

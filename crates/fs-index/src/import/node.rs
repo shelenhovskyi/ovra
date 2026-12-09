@@ -4,7 +4,9 @@
 //! (`openat` with `O_NOFOLLOW`), never by a path that is resolved again, so
 //! a folder swapped for a link while the import runs is not followed: not
 //! in the dropped tree, not in the target folder, and not in a folder the
-//! import just made. Elsewhere the calls take paths.
+//! import just made. A dropped item whose folder the system will not open
+//! is opened by its own path, still without following a link at its end.
+//! Elsewhere the calls take paths.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -31,11 +33,51 @@ pub(super) struct Meta {
     id: (u64, u64),
 }
 
-/// The parent folder of a dropped `source` and the source's name in it.
-pub(super) fn parent_of(source: &Path) -> io::Result<(Dir, OsString)> {
+/// Where an entry is: a name in an open folder, or a dropped item by its
+/// own path.
+#[derive(Clone, Copy)]
+pub(super) enum At<'a> {
+    In(&'a Dir, &'a OsStr),
+    Path(&'a Path),
+}
+
+/// A dropped item: in its parent folder's handle, or by its own path when
+/// the system refuses Ovra that folder but not the item. macOS lets an app
+/// open the file a person dropped on it, never the folder around it unless
+/// the app was given that folder: Downloads, where screenshots often go,
+/// or the hidden folder of a screenshot's floating thumbnail.
+pub(super) enum Source {
+    InParent(Dir, OsString),
+    Alone(std::path::PathBuf),
+}
+
+impl Source {
+    pub(super) fn at(&self) -> At<'_> {
+        match self {
+            Self::InParent(dir, name) => At::In(dir, name),
+            Self::Alone(path) => At::Path(path),
+        }
+    }
+}
+
+pub(super) fn source(source: &Path) -> io::Result<Source> {
     let parent = source.parent().unwrap_or(source);
     let name = source.file_name().unwrap_or_default().to_owned();
-    Ok((Dir::open(parent)?, name))
+    #[cfg(test)]
+    let opened = if super::tests::folder_refused(parent) {
+        Err(io::Error::from(io::ErrorKind::PermissionDenied))
+    } else {
+        Dir::open(parent)
+    };
+    #[cfg(not(test))]
+    let opened = Dir::open(parent);
+    match opened {
+        Ok(dir) => Ok(Source::InParent(dir, name)),
+        Err(err) if err.kind() == io::ErrorKind::PermissionDenied => {
+            Ok(Source::Alone(source.to_path_buf()))
+        }
+        Err(err) => Err(err),
+    }
 }
 
 #[cfg(unix)]
@@ -90,7 +132,7 @@ mod unix {
     pub(in crate::import) fn target(root: &Path, into: &RelPath) -> io::Result<Option<Dir>> {
         let mut dir = Dir::open(root)?;
         for name in into.as_str().split('/').filter(|n| !n.is_empty()) {
-            if stat(&dir, OsStr::new(name))?.kind == Kind::Link {
+            if stat(At::In(&dir, OsStr::new(name)))?.kind == Kind::Link {
                 return Ok(None);
             }
             dir = Dir(rustix::fs::openat(&dir.0, name, DIR, Mode::empty())?);
@@ -98,32 +140,35 @@ mod unix {
         Ok(Some(dir))
     }
 
-    pub(in crate::import) fn stat(dir: &Dir, name: &OsStr) -> io::Result<Meta> {
-        Ok(meta(&rustix::fs::statat(
-            &dir.0,
-            name,
-            AtFlags::SYMLINK_NOFOLLOW,
-        )?))
+    pub(in crate::import) fn stat(at: At<'_>) -> io::Result<Meta> {
+        let stat = match at {
+            At::In(dir, name) => rustix::fs::statat(&dir.0, name, AtFlags::SYMLINK_NOFOLLOW)?,
+            At::Path(path) => rustix::fs::lstat(path)?,
+        };
+        Ok(meta(&stat))
     }
 
-    /// Opens `name` without following a link and refuses it unless it is
-    /// still the entry `was` describes.
-    fn open_unchanged(dir: &Dir, name: &OsStr, was: &Meta, flags: OFlags) -> io::Result<OwnedFd> {
-        let fd = rustix::fs::openat(&dir.0, name, flags, Mode::empty())?;
+    /// Opens the entry without following a link and refuses it unless it
+    /// is still the entry `was` describes.
+    fn open_unchanged(at: At<'_>, was: &Meta, flags: OFlags) -> io::Result<OwnedFd> {
+        let fd = match at {
+            At::In(dir, name) => rustix::fs::openat(&dir.0, name, flags, Mode::empty())?,
+            At::Path(path) => rustix::fs::open(path, flags, Mode::empty())?,
+        };
         if meta(&rustix::fs::fstat(&fd)?).id != was.id {
             return Err(io::Error::other("changed while it was copied"));
         }
         Ok(fd)
     }
 
-    pub(in crate::import) fn open_dir(dir: &Dir, name: &OsStr, was: &Meta) -> io::Result<Dir> {
-        open_unchanged(dir, name, was, DIR).map(Dir)
+    pub(in crate::import) fn open_dir(at: At<'_>, was: &Meta) -> io::Result<Dir> {
+        open_unchanged(at, was, DIR).map(Dir)
     }
 
     /// Non-blocking, so a FIFO swapped in does not hang.
-    pub(in crate::import) fn open_file(dir: &Dir, name: &OsStr, was: &Meta) -> io::Result<File> {
+    pub(in crate::import) fn open_file(at: At<'_>, was: &Meta) -> io::Result<File> {
         let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
-        open_unchanged(dir, name, was, flags).map(File::from)
+        open_unchanged(at, was, flags).map(File::from)
     }
 
     /// The names in `dir`, read from its handle.
@@ -186,8 +231,15 @@ mod paths {
         Ok(Some(Dir(into.under(root))))
     }
 
-    pub(in crate::import) fn stat(dir: &Dir, name: &OsStr) -> io::Result<Meta> {
-        let meta = fs::symlink_metadata(dir.0.join(name))?;
+    fn path_of(at: At<'_>) -> PathBuf {
+        match at {
+            At::In(dir, name) => dir.0.join(name),
+            At::Path(path) => path.to_path_buf(),
+        }
+    }
+
+    pub(in crate::import) fn stat(at: At<'_>) -> io::Result<Meta> {
+        let meta = fs::symlink_metadata(path_of(at))?;
         let kind = meta.file_type();
         let kind = if kind.is_symlink() {
             Kind::Link
@@ -205,12 +257,12 @@ mod paths {
         })
     }
 
-    pub(in crate::import) fn open_dir(dir: &Dir, name: &OsStr, _: &Meta) -> io::Result<Dir> {
-        Ok(Dir(dir.0.join(name)))
+    pub(in crate::import) fn open_dir(at: At<'_>, _: &Meta) -> io::Result<Dir> {
+        Ok(Dir(path_of(at)))
     }
 
-    pub(in crate::import) fn open_file(dir: &Dir, name: &OsStr, _: &Meta) -> io::Result<File> {
-        File::open(dir.0.join(name))
+    pub(in crate::import) fn open_file(at: At<'_>, _: &Meta) -> io::Result<File> {
+        File::open(path_of(at))
     }
 
     pub(in crate::import) fn names(dir: &Dir) -> io::Result<Vec<OsString>> {

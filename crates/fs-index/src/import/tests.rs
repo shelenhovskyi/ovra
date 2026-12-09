@@ -374,6 +374,31 @@ type Hook = Box<dyn FnMut(&str)>;
 
 std::thread_local! {
     static ON_OPEN: std::cell::RefCell<Option<Hook>> = std::cell::RefCell::new(None);
+    /// Folders the system refuses to open in this test, as macOS refuses
+    /// Downloads to an app it was not given (tests may run as root, where
+    /// permission bits refuse nothing).
+    static REFUSED: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Whether the system refuses Ovra the folder `dir` in this test.
+pub(super) fn folder_refused(dir: &Path) -> bool {
+    REFUSED.with(|refused| refused.borrow().iter().any(|r| r == dir))
+}
+
+#[test]
+fn a_file_dropped_from_a_folder_the_system_refuses_still_copies() {
+    let (_tmp, root, out) = setup();
+    REFUSED.with(|refused| *refused.borrow_mut() = vec![out.clone()]);
+    let got = run_import(
+        &root,
+        &[out.join("a.png"), out.join("d")],
+        "",
+        Clash::KeepBoth,
+    );
+    REFUSED.with(|refused| refused.borrow_mut().clear());
+    assert!(got.is_ok(), "{:?}", got.err().map(|e| e.message));
+    assert_eq!(read(&root.join("a.png")), "new");
+    assert_eq!(read(&root.join("d/x.txt")), "x");
 }
 
 /// Called by the walk once it opened the dropped folder `shown` (and made
