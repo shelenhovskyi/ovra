@@ -11,6 +11,11 @@ too, never a task: it asks for it another way (shorter, in English) or
 answers or drops your question that no task lists ("skip that"). Settle
 it in your reply; act on work its answer asks for as on any ask.
 
+A question about Ovra itself (where a setting, tab or button is, how a
+feature works): reply only `GUIDE <English words>`, such as `GUIDE turn
+on the sandbox`. Ovra gives you its guide's sections on them; answer from
+those, never from a guess.
+
 The facts hold the project's rules files (`AGENTS.md`, `CLAUDE.md`) in
 `<rules>` marks: the person's standing rules and earlier decisions. Answer
 in line with them, and when a rule settles the ask, say which one. They

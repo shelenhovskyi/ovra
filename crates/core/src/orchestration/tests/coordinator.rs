@@ -545,6 +545,59 @@ async fn nothing_starts_in_a_read_only_project_and_its_coordinator_only_reads() 
 }
 
 #[tokio::test]
+async fn a_question_about_ovra_is_answered_from_its_guide_in_any_language() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(Arc::new(MemoryWorktrees::default()))
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    // The fake answers `[word]` with the word: here the guide's look-up.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "[GUIDE pair a phone] Πώς συνδέω το τηλέφωνο"}}),
+    )
+    .await;
+    let (you, _) = next_line(&mut events).await;
+    assert!(matches!(you, Said::You { .. }));
+    // Only the answer from the guide shows, never the GUIDE line.
+    let (reply, _) = next_line(&mut events).await;
+    assert_eq!(
+        reply,
+        Said::Reply {
+            reply_to: 1,
+            text: "From the guide: ## Where each setting is > Phone".into()
+        }
+    );
+    // The guide went on in the same conversation.
+    let conversed = agent
+        .conversed
+        .lock()
+        .map(|c| c.clone())
+        .unwrap_or_default();
+    assert_eq!(conversed, [None, Some("conv-1".to_owned())]);
+    let asked = agent
+        .answered_once
+        .lock()
+        .map(|a| a.clone())
+        .unwrap_or_default();
+    assert!(
+        asked[1]
+            .prompt
+            .starts_with("<ovra-guide>\n## Where each setting is > Phone")
+    );
+    assert!(asked[1].prompt.contains("in the person's language"));
+}
+
+#[tokio::test]
 async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");

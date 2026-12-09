@@ -2076,11 +2076,18 @@ impl AgentRuntime for ScriptedAgent {
             .unwrap_or_default()
             .to_owned();
         let spec_alone = spec.prompt.contains("set you to decide on your own");
+        // Ovra's guide, sent for a `GUIDE` answer: its first section's title.
+        let guided = spec
+            .prompt
+            .split_once("<ovra-guide>\n")
+            .map(|(_, guide)| format!("From the guide: {}", guide.lines().next().unwrap_or("")));
         lock(&self.answered_once).push(spec);
         if let Some(error) = lock(&self.answer_error).clone() {
             return Box::pin(async move { Err(ProtocolError::new(ErrorCode::Internal, error)) });
         }
-        let answer = if let Some(checked) = plan_check {
+        let answer = if let Some(guided) = guided {
+            guided
+        } else if let Some(checked) = plan_check {
             checked
         } else if follow {
             // The person asked, or set it to decide on its own (ADR 0028).

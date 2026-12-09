@@ -37,6 +37,11 @@ const RESUME: &str = "RESUME";
 /// The answer that answers tasks' questions for the person: `ANSWER Q1=2`.
 const ANSWER: &str = "ANSWER";
 
+/// The answer that asks for Ovra's own guide on a question about Ovra
+/// itself: `GUIDE turn on the sandbox` (`crate::guide`). Ovra answers it
+/// with the guide's sections in the same conversation, once.
+const GUIDE: &str = "GUIDE";
+
 /// What the Coordinator says to a message too short to start a task with.
 const ASK_BACK: &str = "What should be done? Say it in a sentence.";
 
@@ -971,13 +976,13 @@ fn streamed(core: &Core, project: &ProjectId, reply_to: u64) -> crate::services:
 fn shown_partial(text: &str) -> Option<String> {
     let text = text.trim_start();
     let first = text.lines().next().unwrap_or("").trim().trim_matches('`');
-    let longest = [START, PASS, RESUME, ANSWER, SAY]
+    let longest = [START, PASS, RESUME, ANSWER, SAY, GUIDE]
         .iter()
         .map(|w| w.len())
         .max()
         .unwrap_or(0);
     let known = text.contains('\n') || first.len() > longest;
-    let control = [START, PASS, RESUME, ANSWER, SAY]
+    let control = [START, PASS, RESUME, ANSWER, SAY, GUIDE]
         .iter()
         .any(|w| first.starts_with(w) || (!known && w.starts_with(first)));
     if !known || control {
@@ -1462,7 +1467,7 @@ async fn conversed(
             Some(core),
             project,
             account,
-            prompt,
+            prompt.clone(),
             level,
             partial,
             id,
@@ -1470,7 +1475,13 @@ async fn conversed(
         )
         .await
         {
-            Ok(answered) => break (answered, labels),
+            Ok(answered) => {
+                let answered = from_guide(
+                    &ctx, core, project, account, level, reply_to, how, &prompt, answered,
+                )
+                .await;
+                break (answered, labels);
+            }
             // The conversation is gone: a new one remembers the journal.
             Err(_) if resume.take().is_some() => {}
             Err(e) => {
@@ -1497,6 +1508,80 @@ async fn conversed(
     );
     Ok(Some((answered.text, labels)))
 }
+
+/// The words a `GUIDE` answer asks the guide about, when it is one.
+fn guide_asked(answer: &str) -> Option<&str> {
+    let first = answer.trim().lines().next()?.trim().trim_matches('`');
+    let words = first.strip_prefix(GUIDE)?;
+    (words.is_empty() || words.starts_with(' ')).then(|| words.trim())
+}
+
+/// `answered`, or when it asks for the guide (`GUIDE <words>`), the
+/// answer the Coordinator gives in the same conversation once it has the
+/// guide's sections on them; `prompt` is the turn's own, for a turn that
+/// kept no conversation to go on with. One look-up a turn: an answer that
+/// asks again loses its `GUIDE` line.
+#[allow(clippy::too_many_arguments)]
+async fn from_guide(
+    ctx: &crate::agents::Ctx<'_>,
+    core: &Core,
+    project: &ProjectId,
+    account: Option<&str>,
+    level: Level,
+    reply_to: u64,
+    how: &How,
+    prompt: &str,
+    answered: crate::services::Conversed,
+) -> crate::services::Conversed {
+    let Some(words) = guide_asked(&answered.text) else {
+        return answered;
+    };
+    let found =
+        crate::guide::look_up(words, crate::guide::MOST).unwrap_or_else(crate::guide::contents);
+    let note = format!("<ovra-guide>\n{found}\n</ovra-guide>\n\n{GUIDE_NOTE}\n");
+    let (again, resume) = match &answered.conversation {
+        Some(id) => (note, Some(id.clone())),
+        None => (format!("{prompt}\n{note}"), None),
+    };
+    let partial = streamed(core, project, reply_to);
+    match crate::agents::coordinator_converse(
+        ctx,
+        Some(core),
+        project,
+        account,
+        again,
+        level,
+        partial,
+        resume,
+        how.acts,
+    )
+    .await
+    {
+        Ok(mut again) => {
+            if guide_asked(&again.text).is_some() {
+                again.text = again
+                    .text
+                    .trim()
+                    .lines()
+                    .skip(1)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+            }
+            again
+        }
+        // The guide's own words are an answer too.
+        Err(_) => crate::services::Conversed {
+            text: found,
+            ..answered
+        },
+    }
+}
+
+/// What the Coordinator is told with the guide's sections.
+const GUIDE_NOTE: &str = "These are the sections of Ovra's guide you asked for. Answer the \
+     person's last message from them, in the person's language, naming settings and buttons \
+     as the guide does. Where they do not answer it, say what they do say; never guess. Do not \
+     write GUIDE again.";
 
 /// The level of the Coordinator's own answers: the message's effort, always
 /// on Opus (owner, 2026-12-07; `docs/specs/coordinator-setup.md` section 6).
@@ -2165,6 +2250,19 @@ mod tests {
         parsed, pass_label, remembered, resume_labels, say_label, shown_partial, too_short,
     };
     use crate::protocol::coordinator::MemoryKind;
+
+    #[test]
+    fn a_guide_line_names_its_words_and_never_shows() {
+        assert_eq!(
+            super::guide_asked("GUIDE turn on the sandbox"),
+            Some("turn on the sandbox")
+        );
+        assert_eq!(super::guide_asked("`GUIDE`"), Some(""));
+        assert_eq!(super::guide_asked("GUIDELINES are here"), None);
+        assert_eq!(super::guide_asked("The GUIDE says"), None);
+        assert_eq!(shown_partial("GUI"), None);
+        assert_eq!(shown_partial("GUIDE phone\n"), None);
+    }
 
     #[test]
     fn a_react_line_leaves_the_reply_and_gives_one_emoji() {
