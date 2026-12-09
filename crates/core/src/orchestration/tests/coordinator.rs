@@ -306,7 +306,7 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
     assert!(
         over.sandbox.work_dir_read_only && over.sandbox.write.is_empty() && over.tools.is_none()
     );
-    assert!(over.prompt.contains(&format!("Group: spark\n\nProject: ")));
+    assert!(over.prompt.contains("Group: spark\n\nProject: "));
     assert!(over.prompt.contains(&format!("Folder: {api}\n")));
     assert!(!over.prompt.contains(crate::test_path!("/other")));
     // Unknown groups are refused.
