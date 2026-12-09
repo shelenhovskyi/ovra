@@ -333,6 +333,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                 access,
                 account,
                 phone,
+                words: None,
             };
             let core = core.downgrade();
             tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
@@ -627,6 +628,7 @@ fn react(
         access: phone_access(core, project, by),
         account: None,
         phone,
+        words: None,
     };
     let core = core.downgrade();
     tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
@@ -687,7 +689,7 @@ fn edit(core: &Core, project: &ProjectId, id: u64, text: &str, by: &DecidedBy) -
     let Said::You {
         text: words,
         edited,
-        ..
+        context,
     } = &mut entry.said
     else {
         return Err(crate::protocol::ProtocolError::new(
@@ -701,6 +703,8 @@ fn edit(core: &Core, project: &ProjectId, id: u64, text: &str, by: &DecidedBy) -
     let note = edit_note(words, new);
     new.clone_into(words);
     *edited = true;
+    // A task started from the edited line runs with what was attached to it.
+    let context = context.clone();
     let changed = entry.clone();
     let wake = log.answering.is_empty();
     if !wake {
@@ -734,12 +738,13 @@ fn edit(core: &Core, project: &ProjectId, id: u64, text: &str, by: &DecidedBy) -
         project: project.clone(),
         reply_to,
         text,
-        context: Vec::new(),
+        context,
         agent: Default::default(),
         levels: Default::default(),
         access: phone_access(core, project, by),
         account: None,
         phone,
+        words: Some(new.to_owned()),
     };
     let core = core.downgrade();
     tokio::spawn(async move { super::answer::reply(&core, message, stops).await });

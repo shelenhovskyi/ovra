@@ -113,6 +113,10 @@ pub(super) struct Message {
     pub(super) account: Option<String>,
     /// Sent from a phone: what it starts again runs below Bypass.
     pub(super) phone: bool,
+    /// The person's own words when `text` is Ovra's note about them (an
+    /// edited line): a task started from it, or a question answered by
+    /// it, takes these, never the note.
+    pub(super) words: Option<String>,
 }
 
 /// One answer at a time per project: a follow-up's prompt usually has the
@@ -229,7 +233,9 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         access,
         account,
         phone,
+        words,
     } = message;
+    let words = words.unwrap_or_else(|| text.clone());
     let acts = acts_itself(core, &project, access, phone);
     let how = How {
         agent,
@@ -342,13 +348,13 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         }
         Ok(Answer::Say(asked)) => {
             let asked = *asked;
-            let sent = board::answer_in_words(core, &asked.task, &asked.id, &text);
+            let sent = board::answer_in_words(core, &asked.task, &asked.id, &words);
             let answer = QuestionAnswer {
                 task: asked.task,
                 session: asked.session,
                 question: asked.text,
                 answer: match &sent {
-                    Ok(()) => text,
+                    Ok(()) => words,
                     Err(error) => error.message.clone(),
                 },
             };
@@ -385,7 +391,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
             // anything else waits for their `coordinator.start`.
             let waiting = coordinator::proposed(core, &project);
             match waiting {
-                Some(waiting) if too_short(&text, &context) => {
+                Some(waiting) if too_short(&words, &context) => {
                     match coordinator::start(core, &project, waiting, access) {
                         // The task's own line says it started.
                         Ok(()) => coordinator::answered_by_what_follows(core, &project, reply_to),
@@ -399,7 +405,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
                     }
                 }
                 // One word tells a task nothing: ask back, as in Balanced.
-                _ if !briefed && too_short(&text, &context) => {
+                _ if !briefed && too_short(&words, &context) => {
                     let text = ASK_BACK.into();
                     coordinator::say(core, &project, Said::Reply { reply_to, text });
                 }
@@ -411,7 +417,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         Err(NoAnswer {
             brief: Brief { brief: None, .. },
             ..
-        }) if too_short(&text, &context) => {
+        }) if too_short(&words, &context) => {
             // A task gets only the message: one word ("these", "yes")
             // tells it nothing without the Coordinator's brief, so it asks
             // back instead.
@@ -449,7 +455,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
                 brief,
                 earlier: earlier_words(core, &project, reply_to),
             };
-            let task = tasks::start_split(core, project.clone(), text, &context, with).await;
+            let task = tasks::start_split(core, project.clone(), words, &context, with).await;
             // Why it became a task, in the task's Activity, redacted as
             // any text an agent wrote.
             if let Ok(task) = &task

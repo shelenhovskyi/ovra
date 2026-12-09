@@ -2739,6 +2739,43 @@ async fn an_edit_changes_the_persons_line_and_the_idle_coordinator_answers_it() 
 }
 
 #[tokio::test]
+async fn a_task_started_for_an_edit_runs_the_new_words_not_ovras_note() {
+    let f = fx(say()).await;
+    let (core, agent) = (&f.core, &f.agent);
+    let mut events = core.subscribe();
+    ok(
+        core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Which branch?"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    // The scripted Coordinator asks for a task for anything but a question.
+    ok(
+        core,
+        json!({"method": "coordinator.edit", "params": {
+            "project": "p1", "id": 1, "text": "Fix the logout button"}}),
+    )
+    .await;
+    let started = loop {
+        let (said, _) = next_line(&mut events).await;
+        if matches!(said, Said::Started { .. } | Said::NotStarted { .. }) {
+            break said;
+        }
+    };
+    assert!(matches!(started, Said::Started { .. }), "{started:?}");
+    let lead = agent
+        .started
+        .lock()
+        .map(|s| s.last().map(|spec| spec.prompt.clone()))
+        .unwrap_or_default()
+        .unwrap_or_default();
+    assert!(lead.contains("Fix the logout button"), "{lead}");
+    assert!(!lead.contains("The person edited their message"), "{lead}");
+}
+
+#[tokio::test]
 async fn an_edit_while_the_coordinator_answers_waits_for_the_next_message_and_the_latest_counts() {
     let agent = Arc::new(ScriptedAgent::new(say()));
     let gate = Arc::new(tokio::sync::Notify::new());
