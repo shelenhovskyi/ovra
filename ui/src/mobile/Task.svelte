@@ -162,7 +162,12 @@ function who(requestSession: string): string | undefined {
   <Compose label="Reply" placeholder="Reply…" busy={sending} bind:value={text} onsend={() => void send()} />
 {/snippet}
 
-<Screen {top} foot={session && !isEnded(session.status) ? foot : undefined} stick>
+<Screen
+  {top}
+  foot={session && !isEnded(session.status) ? foot : undefined}
+  stick
+  start={(inner) => inner.querySelector<HTMLElement>("[data-testid=approval], [data-testid=question]")}
+>
 {#if session && task}
   {#if plan.length > 0}
     <div class="card plan"><Steps steps={plan} working={planWorks} {over} /></div>

@@ -2,7 +2,8 @@
 // One phone screen: its bar stays at the top, what is under it scrolls on its
 // own, and an optional foot (a reply box) stays at the bottom above the home
 // bar and the keyboard. A conversation (`stick`) opens at its newest line and
-// follows new ones while the person is at the bottom.
+// follows new ones while the person is at the bottom, unless something in it
+// waits for the person (`start`): then it opens there (round 13, 4A).
 import type { Snippet } from "svelte";
 import { followEnd } from "../kit/follow-end";
 
@@ -11,7 +12,15 @@ let {
   children,
   foot,
   stick = false,
-}: { top: Snippet; children: Snippet; foot?: Snippet; stick?: boolean } = $props();
+  start,
+}: {
+  top: Snippet;
+  children: Snippet;
+  foot?: Snippet;
+  stick?: boolean;
+  /** What the screen opens at instead of its end, when there is one: the first card that waits for the person. */
+  start?: (inner: HTMLElement) => HTMLElement | null;
+} = $props();
 
 let body = $state<HTMLElement>();
 let inner = $state<HTMLElement>();
@@ -20,7 +29,11 @@ $effect(() => {
   const box = body;
   // Follows the end until the person moves up (a finger, wheel or keys), again once back at the end.
   const follower = followEnd(box);
-  follower.toEnd();
+  const first = start?.(inner);
+  if (first) {
+    follower.stop();
+    box.scrollTop += first.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  } else follower.toEnd();
   if (typeof ResizeObserver === "undefined") return () => follower.destroy();
   const follow = new ResizeObserver(() => follower.keep());
   follow.observe(inner);
