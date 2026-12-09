@@ -61,9 +61,10 @@ free memory and swap count.
 
 Free memory on macOS is the total less what is used (wired, app memory
 and the compressor), not `sysinfo`'s figure, which counts active pages as
-free. Each running simulator or emulator, whoever started it, counts as
+free. Each booted iOS simulator, whoever started it, counts as
 at least 6 GiB: what its resident memory reads below that is taken off
-free memory, since its swapped and compressed pages come back.
+free memory, since its swapped and compressed pages come back. The Computer
+popover's Free is this same room, so it agrees with the word.
 
 ## Places and queues
 

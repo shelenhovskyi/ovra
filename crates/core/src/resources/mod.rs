@@ -342,7 +342,7 @@ fn tell_load(core: &Core, system: &SystemLoad, agents_bytes: u64, ticked: bool) 
             waiting_long: state.word.waiting_long(now),
             memory: MemoryUse {
                 total_bytes: system.memory_total_bytes,
-                available_bytes: system.memory_available_bytes,
+                available_bytes: room(system),
                 simulators_bytes: system.simulators_bytes,
                 agents_bytes,
                 swap_total_bytes: system.swap_total_bytes,
@@ -448,8 +448,8 @@ fn system_short(system: &SystemLoad, swap: &VecDeque<u64>, at: Thresholds) -> bo
         && used.saturating_sub(oldest) >= SWAP_GROWTH
 }
 
-/// What one running simulator takes once it is in use: about 7 GB each
-/// on the owner's 24 GB Mac with an app and its tests running in it.
+/// A floor for what one running iOS simulator takes in use, not its
+/// peak: two booted ones held 14.7 GB on the owner's 24 GB Mac.
 const SIMULATOR_BYTES: u64 = 6 * GIB;
 
 /// Memory left for new work: what is free, less what running simulators
