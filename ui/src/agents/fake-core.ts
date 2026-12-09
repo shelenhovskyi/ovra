@@ -761,6 +761,13 @@ export class FakeAgentCore implements Transport {
         return { type: "projects.list", data: [...this.projects] };
       case "projects.groups":
         return { type: "projects.groups", data: structuredClone(this.groups) };
+      case "projects.set_read_only": {
+        const { id, read_only } = request.params;
+        const group = this.groups.find((g) => g.projects.includes(id));
+        if (!group) throw new CoreError({ code: "not_found", message: "the project is in no group" });
+        group.read_only = (group.read_only ?? []).filter((p) => p !== id).concat(read_only ? [id] : []);
+        return { type: "ok" };
+      }
       case "projects.open": {
         const project = this.projects.find((p) => p.id === request.params.id);
         if (!project) throw new CoreError({ code: "not_found", message: "no such project" });

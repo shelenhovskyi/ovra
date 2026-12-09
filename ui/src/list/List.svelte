@@ -248,6 +248,11 @@ function headMenu(at: MenuAnchor, project: Project): void {
   openContextMenu(at, [
     { label: folded ? "Unfold" : "Fold", run: () => blocks.fold(project.id) },
     { label: "Rename", run: () => (renaming = project.id) },
+    group && {
+      label: "Read only",
+      checked: groups.readOnly(project.id),
+      run: () => void tried(groups.setReadOnly(project.id, !groups.readOnly(project.id))),
+    },
     group && { label: "Take out of the group", run: () => void tried(groups.move(project.id, null)) },
     { label: "Close project", run: () => void closeProject(project) },
   ]);
@@ -454,12 +459,13 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         onfold={() => blocks.fold(project.id)}
         onheadmenu={(at) => headMenu(at, project)}
         coordinator={{
-          open: selected === "coordinator" && workspace.project?.id === project.id,
+          open: selected === "coordinator" && !workspace.over && workspace.project?.id === project.id,
           ...(workspace.project?.id === project.id ? coordinator : { text: "", fresh: false, replies: 0 }),
           title: `${project.name}'s Coordinator: tell it what to do`,
         }}
         oncoordinator={() => void openCoordinatorOf(project.id)}
     renaming={renaming === project.id}
+    readOnly={groups.readOnly(project.id)}
     onrename={(name) => void renameProject(project, name)}
     onstartrename={several ? () => (renaming = project.id) : undefined}
     ondrag={several ? (id) => (dragging = id ? { kind: "project", id } : null) : undefined}

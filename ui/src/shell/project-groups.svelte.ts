@@ -125,6 +125,17 @@ export class ProjectGroups {
     await this.load();
   }
 
+  /** Whether agents only read project `id` (ADR 0038). */
+  readOnly(id: ProjectId): boolean {
+    return this.list.some((g) => g.read_only?.includes(id));
+  }
+
+  /** Sets project `id` of its group to read only, or back. */
+  async setReadOnly(id: ProjectId, readOnly: boolean): Promise<void> {
+    await this.transport.call({ method: "projects.set_read_only", params: { id, read_only: readOnly } });
+    await this.load();
+  }
+
   async ungroup(id: GroupId): Promise<void> {
     await this.transport.call({ method: "projects.ungroup", params: { id } });
     await this.load();

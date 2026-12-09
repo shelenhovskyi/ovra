@@ -4,6 +4,7 @@ import { FakeAgentCore } from "../agents/fake-core";
 import { coordinatorBox } from "../coordinator/dock.svelte";
 import { review } from "../inbox/fake-review";
 import { openProjects, resetOpenProjects } from "../shell/open-projects.svelte";
+import { projectGroups as groups } from "../shell/project-groups.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { doneRows } from "./done-rows.svelte";
 import TestHost from "./TestHost.svelte";
@@ -284,6 +285,14 @@ it("shows a group as one block whose head opens the group's Coordinator", async 
   const group = target.querySelector<HTMLElement>('[data-group="g1"]');
   expect(group?.querySelector(".ghead .name")?.textContent).toBe("spark");
   expect([...(group?.querySelectorAll(".block .name") ?? [])].map((n) => n.textContent)).toEqual(["ios", "api"]);
+  // Read only shows as a muted name and a quiet eye alone.
+  core.groups[0].read_only = ["p2"];
+  await groups(core).load();
+  await settle();
+  expect(target.querySelector('[data-project="p2"] .name.muted .ro')?.getAttribute("title")).toBe(
+    "Read only: agents only read it",
+  );
+  expect(target.querySelector('[data-project="p1"] .ro')).toBeNull();
   // Sharing a parent folder offers nothing more: they are a group already.
   expect(target.querySelector(".offer")).toBeNull();
   group?.querySelector<HTMLElement>('[data-row="group:g1"]')?.click();

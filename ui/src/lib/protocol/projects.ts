@@ -86,6 +86,8 @@ export type ProjectsRequest =
   | { method: "projects.rename_group"; params: { id: GroupId; name: string } }
   /** Removes the group; its projects stay with their tasks. */
   | { method: "projects.ungroup"; params: { id: GroupId } }
+  /** Sets a project of a group to read only, or back (ADR 0038); `not_found` outside a group, `conflict` while agents work there. */
+  | { method: "projects.set_read_only"; params: { id: ProjectId; read_only: boolean } }
   /** Into `group` before `before` (its end without it), or out of any group without `group`. */
   | { method: "projects.move"; params: { id: ProjectId; group?: GroupId; before?: ProjectId } }
   /** Ovra's display name for the project; its folder keeps its own. */
@@ -95,7 +97,8 @@ export type ProjectsRequest =
 export type GroupId = string;
 
 /** Open projects kept together; each keeps its own Coordinator and tasks. */
-export type Group = { id: GroupId; name: string; projects: ProjectId[] };
+/** `read_only`: those of `projects` agents only read (ADR 0038). */
+export type Group = { id: GroupId; name: string; projects: ProjectId[]; read_only?: ProjectId[] };
 
 /** Assigned by the core when a clone starts. */
 export type CloneId = number;

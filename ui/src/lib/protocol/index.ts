@@ -248,6 +248,7 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                 | "projects.set_shown"
                 | "projects.rename_group"
                 | "projects.ungroup"
+                | "projects.set_read_only"
                 | "projects.move";
             }
           ? { type: "ok" }

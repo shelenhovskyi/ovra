@@ -52,6 +52,7 @@ let {
   oncoordinator,
   rail = false,
   renaming = false,
+  readOnly = false,
   onrename,
   onstartrename,
   ondrag,
@@ -83,6 +84,8 @@ let {
   rail?: boolean;
   /** The head's name is a field: the person renames the project. */
   renaming?: boolean;
+  /** Agents only read it (ADR 0038): a muted name and a quiet eye, nothing more. */
+  readOnly?: boolean;
   /** The new name, or null when it stays (docs/specs/project-groups.md). */
   onrename?: (name: string | null) => void;
   /** Double-click on the name. */
@@ -373,7 +376,12 @@ $effect(() => {
           >{#if replies}<span class="new"></span>{/if}</span
         >
         <span class="two">
-          <span class="name">{project.name}</span>{#if replies}<span class="visually-hidden">, {replies}</span>{/if}
+          <span class="name" class:muted={readOnly}>{project.name}{#if readOnly}<span
+                class="ro"
+                title="Read only: agents only read it"
+                ><Icon name="eye" small /><span class="visually-hidden">, read only</span></span
+              >{/if}</span
+          >{#if replies}<span class="visually-hidden">, {replies}</span>{/if}
           <!-- Where it lives: the folder it sits in (owner, 2026-12-07, variant A, the name only); "Coordinator" is the mark's icon and the tooltip. -->
           <span class="sub"
             >{folderOf(project.root)}{#if coordinator?.text}<span class="status" class:fresh={coordinator.fresh}
@@ -869,5 +877,14 @@ $effect(() => {
     .block.boxed {
       border: 1px solid CanvasText;
     }
+  }
+  .name.muted {
+    color: var(--text-2);
+  }
+  .ro {
+    display: inline-flex;
+    margin-inline-start: var(--sp-1);
+    color: var(--text-3, var(--text-2));
+    vertical-align: middle;
   }
 </style>
