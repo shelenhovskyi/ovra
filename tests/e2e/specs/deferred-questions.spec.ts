@@ -44,6 +44,11 @@ test("an agent's questions wait on the Coordinator page, one row each, and Send 
     .getByTestId("coordinator-waits")
     .evaluate((tray) => tray.getBoundingClientRect().height / window.innerHeight);
   expect(share).toBeLessThanOrEqual(0.41);
+  // The Send row wears the tray's colour: one warm surface, no strip of the page's own under the button.
+  const look = (el: Element) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`;
+  expect(await send.locator("..").evaluate(look)).toBe(
+    await coordinator.getByTestId("coordinator-waits").evaluate(look),
+  );
   await send.click();
   await expect(questions).toHaveCount(0);
 });

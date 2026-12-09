@@ -1264,7 +1264,9 @@ export function focus(): void {
     margin-inline: var(--sp-3);
     padding: var(--sp-2) var(--sp-3) calc(var(--sp-2) + var(--end-room, 0px));
     overflow-y: auto;
-    background: var(--warn-soft);
+    /* Opaque, for what sticks inside it (the questions' Send row) to cover what scrolls under it. */
+    --tray-bg: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--s1);
+    background: var(--tray-bg);
     border-radius: var(--r-lg) var(--r-lg) 0 0;
   }
   .on-box {
@@ -1282,9 +1284,6 @@ export function focus(): void {
       left: 0;
       z-index: 1;
       max-height: 50vh;
-      background:
-        linear-gradient(var(--warn-soft), var(--warn-soft)),
-        var(--s1);
     }
   }
   .pager {

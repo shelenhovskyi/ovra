@@ -358,6 +358,10 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
   .a.still {
     color: var(--accent);
   }
+  /* Open, the row's own options and field show the answer: the preview would say it twice. */
+  .row[aria-expanded="true"] .a {
+    display: none;
+  }
   .chev {
     display: inline-flex;
     flex: none;
@@ -435,18 +439,27 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
     font: var(--t-caption) !important;
     font-weight: 400 !important;
   }
-  /* Send stays in sight at the bottom of the conversation while its questions scroll (owner 2026-12-06). */
+  /* Send stays in sight at the bottom of the conversation while its questions scroll (owner 2026-12-06).
+     It wears the tray's own colour and reaches over the tray's end room, so rows scroll under one calm
+     surface, never past a strip of another colour or out under the button. */
   .send {
+    --below: calc(var(--sp-2) + var(--end-room, 0px));
     position: sticky;
-    bottom: 0;
+    bottom: calc(-1 * var(--below));
     z-index: 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-3);
-    margin-top: var(--sp-2) !important;
-    padding-top: var(--sp-2);
-    background: var(--s1);
+    margin: var(--sp-2) 0 calc(-1 * var(--below)) !important;
+    padding: var(--sp-2) 0 var(--below);
+    background: var(--tray-bg, var(--s1));
+  }
+  /* What takes the focus or is scrolled to stops above the Send row, never under it. */
+  .row,
+  .opt,
+  .field {
+    scroll-margin-bottom: calc(var(--ctl) + 3 * var(--sp-2) + var(--end-room, 0px));
   }
   .send span {
     flex: 1;
