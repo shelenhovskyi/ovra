@@ -316,3 +316,43 @@ async fn quiet_mode_stays_off_for_an_agent_across_repositories() {
     until(&mut rx, &worker.session.0, AgentStatus::WaitingForApproval).await;
     asking.abort();
 }
+
+#[tokio::test]
+async fn a_read_only_project_is_never_linked_and_stays_while_a_copy_of_it_works() {
+    let f = fx_api().await;
+    ok(
+        &f.core,
+        json!({"method": "projects.group", "params": {"name": "work", "projects": ["p1", "p2"]}}),
+    )
+    .await;
+    // While a task works in a copy of it, it cannot be made read only.
+    let mut rx = f.core.subscribe();
+    let Response::Orchestration(OrchestrationResponse::Task(task)) =
+        ok(&f.core, linked(json!(["p2"]))).await
+    else {
+        panic!("no task");
+    };
+    let busy = call(
+        &f.core,
+        json!({"method": "projects.set_read_only", "params": {"id": "p2", "read_only": true}}),
+    )
+    .await;
+    assert_eq!(code(busy), ErrorCode::Conflict);
+    until(&mut rx, &task.workers[0].session.0, AgentStatus::Idle).await;
+    ok(
+        &f.core,
+        json!({"method": "agents.stop", "params": {"session": task.workers[0].session}}),
+    )
+    .await;
+    until(&mut rx, &task.workers[0].session.0, AgentStatus::Stopped).await;
+    ok(
+        &f.core,
+        json!({"method": "projects.set_read_only", "params": {"id": "p2", "read_only": true}}),
+    )
+    .await;
+    // Read only, no task gets a copy of it.
+    assert_eq!(
+        code(call(&f.core, linked(json!(["p2"]))).await),
+        ErrorCode::Forbidden
+    );
+}

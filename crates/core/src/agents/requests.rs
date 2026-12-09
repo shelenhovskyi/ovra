@@ -1472,6 +1472,20 @@ pub(crate) fn not_read_only(ctx: &Ctx<'_>, project: &ProjectId) -> Result<()> {
     Ok(())
 }
 
+/// The folders of the projects agents only read (ADR 0038).
+fn read_only_roots(ctx: &Ctx<'_>) -> Vec<String> {
+    let Ok(groups) = ctx.projects.groups() else {
+        tracing::warn!("the groups could not be read: no project counts as read only");
+        return Vec::new();
+    };
+    groups
+        .list
+        .iter()
+        .flat_map(|g| &g.read_only)
+        .filter_map(|id| ctx.projects.get(id).ok().map(|p| p.root))
+        .collect()
+}
+
 /// [`resume`]; `relaunch`: the call of a relaunch under way (`relaunch`),
 /// the only one that may go on with it meanwhile.
 pub(super) async fn resume_as(
@@ -1907,7 +1921,11 @@ async fn run(
     // A terminal session's hook decides from the policy alone; one that
     // cannot be read does not start (`docs/specs/claude-terminal-fallback.md`).
     let policy = if target.terminal {
-        Some(ctx.projects.policy(&project)?)
+        let policy = ctx.projects.policy(&project)?;
+        Some(crate::policy::folders::with_read_only(
+            policy,
+            &read_only_roots(ctx),
+        ))
     } else {
         None
     };

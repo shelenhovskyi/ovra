@@ -77,6 +77,12 @@ pub(super) async fn run(core: &Core, session: &SessionId) {
     let Some(entry) = review::of_session(core, session) else {
         return;
     };
+    // Never into a project agents only read (ADR 0038): what is left there
+    // waits for the person's own Keep.
+    let linked = super::linked_projects(core, session);
+    if core.read_only(&entry.project) || linked.iter().any(|(p, _)| core.read_only(p)) {
+        return;
+    }
     // How much the project's Coordinator decides (ADR 0028): Asks you
     // leaves every Keep to the person, On its own keeps what passes.
     let on = match super::coordinator::decides(core, &entry.project) {

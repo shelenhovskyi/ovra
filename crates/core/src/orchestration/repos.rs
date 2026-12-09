@@ -64,6 +64,8 @@ pub(super) async fn check(
             return Err(bad("each repository can be in a task once"));
         }
         let found = core.project_store().get(repo)?;
+        // Agents only read it (ADR 0038): no copy, branch or Keep there.
+        crate::agents::not_read_only(&core.agents_ctx(), repo)?;
         let root = PathBuf::from(&found.root);
         if core.worktrees().look(root.clone()).await.is_err() {
             return Err(bad(format!(
@@ -270,6 +272,16 @@ pub(super) fn task_repos(core: &Core, session: &SessionId) -> Vec<ProjectId> {
             })
         })
         .unwrap_or_default()
+}
+
+/// Whether a worker that is not ended has a copy of `project` as one of
+/// its repositories.
+pub(crate) fn works_with(core: &Core, project: &ProjectId) -> bool {
+    sessions_with(core, project).iter().any(|(session, _)| {
+        core.sessions()
+            .find(session, |s| !s.info().status.is_ended())
+            .unwrap_or(false)
+    })
 }
 
 /// The workers across repositories that `project` is one of the

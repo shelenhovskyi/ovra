@@ -349,7 +349,8 @@ fn a_read_only_project_refuses_every_change_and_still_reads() {
         );
     }
     assert!(judge(&policy, "Read", json!({"file_path": path}), true).starts_with("Auto"));
-    let next = format!("{WORK}/a.rs");
+    // Beside it, the person's wider rule still holds.
+    let next = format!("{DOCS}-old/a.rs");
     assert!(
         judge(
             &policy,
@@ -357,13 +358,6 @@ fn a_read_only_project_refuses_every_change_and_still_reads() {
             json!({"file_path": next, "content": "x"}),
             true
         )
-        .starts_with("ask")
-            || judge(
-                &policy,
-                "Write",
-                json!({"file_path": next, "content": "x"}),
-                true
-            )
-            .starts_with("Auto")
+        .starts_with("Auto")
     );
 }

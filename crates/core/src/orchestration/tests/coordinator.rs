@@ -482,11 +482,39 @@ async fn nothing_starts_in_a_read_only_project_and_its_coordinator_only_reads() 
     )
     .await;
     assert_eq!(code(outside), ErrorCode::NotFound);
+    // An agent that ran there before cannot go on once it is read only.
+    let Response::Agents(crate::protocol::agents::AgentsResponse::Session(earlier)) = ok(
+        &core,
+        json!({"method": "agents.start", "params": {"project": "p2", "agent": "claude", "mode": "direct", "prompt": "hi", "account": null}}),
+    )
+    .await
+    else {
+        panic!("no session");
+    };
+    let mut rx = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "agents.stop", "params": {"session": earlier.id}}),
+    )
+    .await;
+    while core
+        .sessions()
+        .find(&earlier.id, |s| !s.info().status.is_ended())
+        .unwrap_or(false)
+    {
+        let _ = rx.recv().await;
+    }
     ok(
         &core,
         json!({"method": "projects.set_read_only", "params": {"id": "p2", "read_only": true}}),
     )
     .await;
+    let resumed = call(
+        &core,
+        json!({"method": "agents.resume", "params": {"session": earlier.id, "prompt": "go on"}}),
+    )
+    .await;
+    assert_eq!(code(resumed), ErrorCode::Forbidden);
     let started = call(
         &core,
         json!({"method": "agents.start", "params": {"project": "p2", "agent": "claude", "mode": "direct", "prompt": "hi", "account": null}}),
@@ -506,7 +534,7 @@ async fn nothing_starts_in_a_read_only_project_and_its_coordinator_only_reads() 
         matches!(&said, Said::NotStarted { message, .. } if message.contains("read only")),
         "{said:?}"
     );
-    assert!(core.sessions().list(&ProjectId("p2".into())).is_empty());
+    assert_eq!(core.sessions().list(&ProjectId("p2".into())).len(), 1);
     // Back to normal, work starts there again.
     ok(
         &core,

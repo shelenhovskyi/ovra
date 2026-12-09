@@ -47,7 +47,11 @@ folder yet. Agents also need to read a backend they must not change.
    - Ovra keeps it fresh: it fetches and keeps a clean copy of the default
      branch for agents to read. The person's own folder is untouched.
    - Agents of the group read it; at every level, Bypass included, nothing
-     writes to it, commits, merges or pushes it, and no task starts in it.
+     writes to it, commits, merges or pushes it, and no task starts in it,
+     gets a copy of it or is kept into it by Ovra. The person's own Keep,
+     publish or push stay theirs. Limit: without a sandbox a shell command
+     (or a link into it) can still write there; the file tools are refused.
+     It is refused while agents work in it or in a copy of it.
    - An ask to change it gets one card: "Start a task in backend" (only
      that task writes there), "Write it up for the backend team", or "Keep
      read only".

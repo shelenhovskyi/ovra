@@ -68,7 +68,7 @@ pub use merge::{MergeArgs, MergeDone};
 pub use other_tasks::{OtherTask, OtherTasks};
 pub(crate) use policy::{IDE_TOOL_PREFIX, decide};
 pub use push::{PushArgs, Pushed};
-pub(crate) use repos::{led_copies, linked, linked_projects, refuse_linked};
+pub(crate) use repos::{led_copies, linked, linked_projects, refuse_linked, works_with};
 
 use crate::Core;
 use crate::protocol::agents::{AgentStatus, SessionId};

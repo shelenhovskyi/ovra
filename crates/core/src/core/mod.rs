@@ -1265,11 +1265,14 @@ impl Core {
             ProjectsRequest::SetReadOnly { id, read_only } => {
                 store.get(&id)?;
                 // What works there now would go on writing.
+                // A task elsewhere with a copy of it counts too. A start in
+                // flight past this check still meets the policy's deny.
                 let working = self
                     .sessions()
                     .list(&id)
                     .iter()
-                    .any(|s| !s.status.is_ended());
+                    .any(|s| !s.status.is_ended())
+                    || crate::orchestration::works_with(self, &id);
                 if read_only && working {
                     return Err(ProtocolError::new(
                         ErrorCode::Conflict,
@@ -1309,6 +1312,7 @@ impl Core {
     /// The folders of the projects agents only read (ADR 0038).
     pub(crate) fn read_only_roots(&self) -> Vec<String> {
         let Ok(groups) = self.groups() else {
+            tracing::warn!("the groups could not be read: no project counts as read only");
             return Vec::new();
         };
         groups
