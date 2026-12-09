@@ -29,6 +29,17 @@ running server, whether it is sandboxed, and lets the person stop it. A
 missing server that no one command installs shows its name and how to
 install it, once per language.
 
+Swift: sourcekit-lsp finds a Package.swift below the project root by
+itself (it indexes into that package's `.build`). An Xcode project needs a
+build server instead: when the root holds an `.xcworkspace` or
+`.xcodeproj` and no `buildServer.json`, or one whose workspace is gone,
+"Turn on code navigation" first types `xcode-build-server config` into a
+terminal (installing it with Homebrew if missing; the scheme is taken to
+be named as the project) and turns Swift on once the file holds
+(`ui/src/lsp/swift-setup.ts`). xcode-build-server reads the flags from
+Xcode's last build of the project, so files of a project never built in
+Xcode still read as "No such module".
+
 Untrusted projects get no language servers; the editor says why and links
 to trust.
 

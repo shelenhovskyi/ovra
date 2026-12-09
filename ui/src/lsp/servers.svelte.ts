@@ -61,6 +61,8 @@ export class LanguageServerStatus {
   readonly needed = new SvelteSet<string>();
   /** Languages whose server the person is installing in a terminal: checked again until it is found. */
   readonly installing = new SvelteSet<string>();
+  /** Languages whose server the person is setting up for this project in a terminal: checked again until it is ready. */
+  readonly settingUp = new SvelteSet<string>();
   /** Languages whose missing server the person said not to offer again (kept across restarts). */
   readonly declined = new SvelteSet<string>(readList(DECLINED_KEY));
   /** Languages the person turned code navigation on for (kept across restarts): only their servers start. */
@@ -123,17 +125,41 @@ export class LanguageServerStatus {
    * most INSTALL_GIVE_UP_MS, and the editor is told so it starts it.
    */
   watchInstall(language: string): void {
+    this.poll(
+      this.installing,
+      language,
+      async () => {
+        await this.reload();
+        return !!this.status?.known.some((k) => k.language === language && k.path !== null);
+      },
+      () => {
+        for (const call of this.installed) call(language);
+      },
+    );
+  }
+
+  /**
+   * The person runs a command in a terminal that sets `language`'s server up
+   * for this project (a build server for an Xcode project): `ready` is asked
+   * every INSTALL_CHECK_MS, at most INSTALL_GIVE_UP_MS, and once it holds,
+   * code navigation turns on for the language.
+   */
+  watchSetup(language: string, ready: () => Promise<boolean>): void {
+    this.poll(this.settingUp, language, ready, () => this.turnOn(language));
+  }
+
+  private poll(busy: SvelteSet<string>, language: string, ready: () => Promise<boolean>, then: () => void): void {
     // Pressed again (the first try failed): the wait that runs goes on.
-    if (this.installing.has(language)) return;
-    this.installing.add(language);
+    if (busy.has(language)) return;
+    busy.add(language);
     const until = Date.now() + INSTALL_GIVE_UP_MS;
     const check = async (): Promise<void> => {
-      await this.reload();
-      if (!this.installing.has(language)) return;
-      if (this.status?.known.some((k) => k.language === language && k.path !== null)) {
-        this.installing.delete(language);
-        for (const call of this.installed) call(language);
-      } else if (Date.now() >= until) this.installing.delete(language);
+      const done = await ready().catch(() => false);
+      if (!busy.has(language)) return;
+      if (done) {
+        busy.delete(language);
+        then();
+      } else if (Date.now() >= until) busy.delete(language);
       else setTimeout(() => void check(), INSTALL_CHECK_MS);
     };
     setTimeout(() => void check(), INSTALL_CHECK_MS);

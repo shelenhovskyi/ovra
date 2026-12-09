@@ -21,6 +21,9 @@ export class FakeLspCore implements Transport {
   sandbox: string | null = "bubblewrap";
   servers: ServerInfo[] = [];
   known: KnownServer[] = [];
+  /** The project root's folders and files (`fs.list_dir ""`, `fs.read_file`). */
+  dirs: string[] = [];
+  files: Record<string, string> = {};
   private listeners = new Set<(event: CoreEvent) => void>();
 
   async call<R extends Request>(request: R): Promise<ResponseFor<R>> {
@@ -33,6 +36,22 @@ export class FakeLspCore implements Transport {
         } as ResponseFor<R>;
       case "lsp.stop":
         return { type: "ok" } as ResponseFor<R>;
+      case "fs.list_dir": {
+        const entry = (name: string, kind: "dir" | "file") => ({ name, kind, ignored: false, git: null });
+        const entries = [
+          ...this.dirs.map((d) => entry(d, "dir")),
+          ...Object.keys(this.files).map((f) => entry(f, "file")),
+        ];
+        return { type: "fs.dir", data: { path: "", entries } } as ResponseFor<R>;
+      }
+      case "fs.read_file": {
+        const { path } = request.params;
+        const text = this.files[path] ?? "";
+        return {
+          type: "fs.file",
+          data: { path, size: text.length, mtime_ms: 1, body: { kind: "text", text } },
+        } as ResponseFor<R>;
+      }
       default:
         throw new Error(`unexpected ${request.method}`);
     }

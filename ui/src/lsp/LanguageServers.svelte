@@ -19,6 +19,7 @@ import type { KnownServer, ServerInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { openTerminalIn } from "../terminal/open-in";
 import { languageServers, runnableInstall } from "./servers.svelte";
+import { swiftSetup } from "./swift-setup";
 
 const { transport, workspace } = useOvra();
 const lsp = languageServers(transport);
@@ -43,7 +44,9 @@ const offer = $derived(
   untrusted || !shownLanguage
     ? null
     : (lsp.offers.find((k) => k.language === shownLanguage) ??
-        (lsp.installing.has(shownLanguage) ? lsp.status?.known.find((k) => k.language === shownLanguage) : null) ??
+        (lsp.installing.has(shownLanguage) || lsp.settingUp.has(shownLanguage)
+          ? lsp.status?.known.find((k) => k.language === shownLanguage)
+          : null) ??
         null),
 );
 // The "!" means a server that failed or runs unsandboxed; a missing one says "not installed" instead.
@@ -115,18 +118,36 @@ async function stop(server: ServerInfo): Promise<void> {
   else await focusMain();
 }
 
-/** Turns code navigation on for `known`'s language, installing its server first when it is missing. */
-function turnOn(known: KnownServer): void {
+/**
+ * Turns code navigation on for `known`'s language, installing its server
+ * first when it is missing; Swift in an Xcode project gets its build server
+ * set up first (swift-setup.ts), and turns on once that holds.
+ */
+async function turnOn(known: KnownServer): Promise<void> {
+  const project = workspace.project;
+  if (known.language === "swift" && known.path !== null && project) {
+    const setup = await swiftSetup(transport, project.id, project.root).catch(() => null);
+    if (setup) {
+      run(setup);
+      lsp.watchSetup(known.language, async () => (await swiftSetup(transport, project.id, project.root)) === null);
+      return;
+    }
+  }
   lsp.turnOn(known.language);
   if (known.path === null) install(known);
 }
 
+/** Types `command` into a terminal of the project, shown in the side. */
+function run(command: string): void {
+  openTerminalIn("", { run: command });
+  workspace.setSide({ open: true, tab: "terminal", scope: "project" });
+  opened = false;
+}
+
 /** Types the server's install command into a terminal of the project; the server starts once it is found. */
 function install(known: KnownServer): void {
-  openTerminalIn("", { run: known.install });
-  workspace.setSide({ open: true, tab: "terminal", scope: "project" });
+  run(known.install);
   lsp.watchInstall(known.language);
-  opened = false;
 }
 
 /** The command that opens the project's trust card, while its panel is mounted. */
@@ -176,6 +197,8 @@ function onKeydown(event: KeyboardEvent): void {
   <div class="offer" data-testid="lsp-offer">
     {#if lsp.installing.has(offer.language)}
       <span class="item" role="status">Installing {offer.name}…</span>
+    {:else if lsp.settingUp.has(offer.language)}
+      <span class="item" role="status">Setting up {offer.name}…</span>
     {:else}
       <button
         type="button"
@@ -183,7 +206,7 @@ function onKeydown(event: KeyboardEvent): void {
         title={offer.path
           ? `Starts ${offer.name} for Go to definition, hover and Find references`
           : `Installs ${offer.name} (${offer.install}) for Go to definition, hover and Find references`}
-        onclick={() => turnOn(offer)}>Turn on code navigation</button
+        onclick={() => void turnOn(offer)}>Turn on code navigation</button
       >
       <button
         type="button"
@@ -285,7 +308,7 @@ function onKeydown(event: KeyboardEvent): void {
                   {#if !untrusted && runnableInstall(known)}
                     {#if lsp.installing.has(known.language)}<span class="muted" role="status">Installing…</span>{/if}
                     <!-- Stays while it waits: a failed install is pressed again, never typed by hand. -->
-                    <button class="btn sm" type="button" aria-label={`Install ${known.name}`} onclick={() => turnOn(known)}
+                    <button class="btn sm" type="button" aria-label={`Install ${known.name}`} onclick={() => void turnOn(known)}
                       >Install</button
                     >
                   {/if}

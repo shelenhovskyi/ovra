@@ -356,6 +356,50 @@ describe("LanguageServers", () => {
     }
   });
 
+  it("sets up a build server for an Xcode project in a terminal first, and turns Swift on once it holds", async () => {
+    const core = new FakeLspCore();
+    core.known = [
+      {
+        language: "swift",
+        name: "sourcekit-lsp",
+        path: "/usr/bin/sourcekit-lsp",
+        install: "",
+        builtin: true,
+        files: [],
+      },
+    ];
+    core.dirs = ["App.xcodeproj", "Modules"];
+    // Left from an older layout: its workspace is gone.
+    core.files = { "buildServer.json": JSON.stringify({ kind: "xcode", workspace: "/demo/App.xcworkspace" }) };
+    const workspace = await mountWith(core);
+    const opened: [string, OpenIn | undefined][] = [];
+    const stop = handleOpenTerminalIn((cwd, more) => void opened.push([cwd, more]));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      workspace.openPath = "App/Screen.swift";
+      languageServers(core).needServer("swift");
+      flushSync();
+      $("[data-testid=lsp-offer]")?.querySelector<HTMLButtonElement>("button")?.click();
+      await settle();
+      expect(opened.map(([, more]) => more?.run)).toEqual([
+        "command -v xcode-build-server >/dev/null || brew install xcode-build-server; xcode-build-server config -project App.xcodeproj -scheme App",
+      ]);
+      expect($("[data-testid=lsp-offer]")?.textContent?.trim()).toBe("Setting up sourcekit-lsp…");
+      await vi.advanceTimersByTimeAsync(INSTALL_CHECK_MS);
+      expect(languageServers(core).on.has("swift")).toBe(false);
+      core.files["buildServer.json"] = JSON.stringify({
+        kind: "xcode",
+        workspace: "/demo/App.xcodeproj/project.xcworkspace",
+      });
+      await vi.advanceTimersByTimeAsync(INSTALL_CHECK_MS);
+      await settle();
+      expect([languageServers(core).on.has("swift"), $("[data-testid=lsp-offer]")]).toEqual([true, null]);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps a failed server's warning in sight next to the offer", async () => {
     const core = new FakeLspCore();
     core.servers = [server("a", { state: "failed", reason: "crashed" })];
