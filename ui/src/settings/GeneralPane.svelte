@@ -34,7 +34,7 @@ const { transport } = useOvra();
         </select>
       </label>
     {/if}
-    <!-- Where a task's agents open, for every task (round 13, 7A); an agent row's menu opens one elsewhere once. -->
+    <!-- Where a task's agents open, for every task (round 13, 7A); an agent row's menu sets it too. -->
     <label class="field">
       <span>A task's agents open</span>
       <select

@@ -28,7 +28,6 @@ beforeEach(() => {
   washed = [];
   agentPrefs.agentsOpen = "beside";
   sidePick.part = null;
-  sidePick.centre = null;
 });
 afterEach(() => {
   document.body.replaceChildren();
@@ -69,15 +68,16 @@ it("opens an agent its side still remembers once its task is no longer in the ce
   expect(flashIfOpen(workspace, sessions, "a1")).toBe(false);
 });
 
-it("opens an agent beside its task or in the centre this once", () => {
+it("opens an agent beside its task or in the centre, and keeps that as where agents open", () => {
   const workspace = new Workspace();
+  openAgentIn(workspace, { roles }, "a1", "middle");
+  expect([workspace.selected, agentPrefs.agentsOpen]).toEqual(["a1", "middle"]);
   openAgentIn(workspace, { roles }, "a1", "beside");
-  expect([workspace.selected, sidePick.part, workspace.side.open, workspace.side.tab]).toEqual([
+  expect([workspace.selected, sidePick.part, workspace.side.open, workspace.side.tab, agentPrefs.agentsOpen]).toEqual([
     "t1",
     "a1",
     true,
     "parts",
+    "beside",
   ]);
-  openAgentIn(workspace, { roles }, "a1", "middle");
-  expect([workspace.selected, sidePick.centre]).toEqual(["a1", "a1"]);
 });

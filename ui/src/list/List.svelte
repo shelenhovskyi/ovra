@@ -235,13 +235,27 @@ function menu(at: MenuAnchor, id: SessionId): void {
   ]);
 }
 
-/** An agent's row menu (owner, 2026-12-08): open it beside its task or in the centre this once, stop it while it works. */
+/**
+ * An agent's row menu: where agents open, one choice of two marked as chosen (owner, 2026-12-09), and
+ * Stop while it works. Picking one opens this agent there and keeps it for every agent's plain press.
+ */
 function agentMenu(at: MenuAnchor, id: SessionId): void {
   const info = sessions.byId.get(id);
   const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
+  const where = agentPrefs.agentsOpen;
   openContextMenu(at, [
-    { label: "Open beside", run: () => openAgentIn(workspace, sessions, id, "beside") },
-    { label: "Open in the middle", run: () => openAgentIn(workspace, sessions, id, "middle") },
+    {
+      label: "Open beside",
+      radio: true,
+      checked: where === "beside",
+      run: () => openAgentIn(workspace, sessions, id, "beside"),
+    },
+    {
+      label: "Open in the middle",
+      radio: true,
+      checked: where === "middle",
+      run: () => openAgentIn(workspace, sessions, id, "middle"),
+    },
     busy && "separator",
     busy && { label: "Stop", run: () => sessions.stop(id) },
   ]);

@@ -1,7 +1,7 @@
 // Opening a task or one of its agents from the list or a task's conversation
 // (owner, 2026-12-08): a chat that is already on screen washes once to show
-// where it is; an agent's row menu opens it beside its task or in the centre
-// this once, whatever the task's menu says for agents.
+// where it is; an agent's row menu picks where agents open (beside their task
+// or in the centre), kept for every plain press after it.
 
 import { agentPrefs } from "../agents/prefs.svelte";
 import type { SessionRole } from "../agents/sessions.svelte";
@@ -39,10 +39,10 @@ export function flashIfOpen(workspace: Workspace, sessions: Roles, id: SessionId
   return false;
 }
 
-/** Opens a task's agent beside its task or in the centre, this once. */
+/** Opens a task's agent beside its task or in the centre, and keeps that as where agents open. */
 export function openAgentIn(workspace: Workspace, sessions: Roles, id: SessionId, where: "beside" | "middle"): void {
+  agentPrefs.agentsOpen = where;
   if (where === "middle") {
-    sidePick.centre = id;
     workspace.openTask(id);
     return;
   }

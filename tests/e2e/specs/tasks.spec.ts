@@ -202,6 +202,14 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   expect(await bottom(side.getByTestId("part-chat"))).toBe(await bottom(page.getByTestId("centre-dock")));
   // On the Coordinator the side shows another tab, though it remembers Parts and that agent: its row opens it again.
   const beside = await list.locator("[data-testid=agent-row].beside").getAttribute("data-row");
+  // Its menu says where agents open, the choice marked (owner, 2026-12-09).
+  await list.locator(`[data-row="${beside}"]`).click({ button: "right" });
+  await expect(page.getByRole("menuitemradio", { name: "Open beside" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitemradio", { name: "Open in the middle" })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  await page.keyboard.press("Escape");
   await list.getByRole("button", { name: /^Coordinator/ }).click();
   await expect(page.getByRole("main", { name: "Coordinator" })).toBeVisible();
   await list.locator(`[data-row="${beside}"]`).click();

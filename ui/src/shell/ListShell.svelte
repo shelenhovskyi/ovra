@@ -170,16 +170,11 @@ $effect(() => {
 // A part opens beside its task (docs/specs/several-projects.md, S3): the task
 // in the centre, the part's conversation on the side's Parts tab. A toast, a
 // Needs you row, Next, its row in the list or a link that opens a part comes
-// here. Switched to "in the middle" (the task's menu in the list), the part
+// here. Switched to "in the middle" (an agent row's menu or Settings), the part
 // stays in the centre, its header's chevron back to its task.
 $effect(() => {
   const open = workspace.selected;
   if (open === "coordinator" || agentPrefs.agentsOpen === "middle") return;
-  // Opened in the centre this once, from its row's menu.
-  if (sidePick.centre === open) return;
-  untrack(() => {
-    sidePick.centre = null;
-  });
   const role = sessions.roles.get(open);
   const lead = role?.kind === "worker" ? role.coordinator : null;
   if (!lead || !sessions.byId.has(lead)) return;
