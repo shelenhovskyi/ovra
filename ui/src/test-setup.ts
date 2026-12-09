@@ -16,3 +16,8 @@ vi.waitFor = ((callback, options) =>
 // the e2e tests' (1280 px); a test of the narrow window sets its own width.
 if (typeof window !== "undefined")
   Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1280 });
+
+// Test files share one window (`isolate: false`): each starts with an empty
+// localStorage, so what one file's components remembered (sessions closed in
+// a project, say) does not change another's.
+if (typeof localStorage !== "undefined") localStorage.clear();
