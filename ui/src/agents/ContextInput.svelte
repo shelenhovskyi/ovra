@@ -357,8 +357,11 @@ $effect(() => {
   // Tests' DOM has no ResizeObserver.
   const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
   sizes?.observe(box);
-  // Lines added around the field (a note, a chip) move it inside its parent.
-  if (box.parentElement) sizes?.observe(box.parentElement);
+  // Lines added around the field (a note, a chip, a question's text above it) move it inside
+  // the layer's containing block: every box between the two grows when that happens.
+  const block = layer.offsetParent;
+  for (let at = box.parentElement; at && at !== block; at = at.parentElement) sizes?.observe(at);
+  if (block) sizes?.observe(block);
   box.addEventListener("scroll", scroll);
   placeLayer = place;
   mirror = layer;

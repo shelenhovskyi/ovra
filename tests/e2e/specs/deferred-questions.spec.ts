@@ -116,6 +116,17 @@ test("a screenshot goes with a message to the Coordinator and with an answer, as
   await expect(questions.getByTestId("context-pills").locator(".pill img")).toHaveCount(1);
   // The field's own ground would hide the pill: the layer under it takes the ground.
   await expect(field).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // Words growing above the field (a longer question, Show all) move it: the layer follows,
+  // never left behind as a dark strip over the options.
+  const moved = await field.evaluate(async (box) => {
+    const words = document.createElement("p");
+    words.style.height = "80px";
+    box.parentElement?.before(words);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const layer = box.previousElementSibling;
+    return Math.round((layer?.getBoundingClientRect().y ?? 0) - box.getBoundingClientRect().y);
+  });
+  expect(moved).toBe(0);
   // Dropped anywhere on the conversation, a file lands in the box; on the answer field, in the answer.
   expect(await dropScreenshot(coordinator.getByTestId("centre-body"))).toBe(true);
   await expect(box).toHaveValue(/Screenshot\u00a012\.31/);
