@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod caller;
+mod capture;
 mod cli;
 #[cfg(target_os = "macos")]
 mod command_keys;
@@ -764,6 +765,8 @@ fn main() {
         .manage(launch::Waiting::default())
         // Whether the page may hand files to other apps (`files_out.rs`).
         .plugin(files_out::plugin())
+        // Whether the page may offer a screenshot of a part of the screen (`capture.rs`).
+        .plugin(capture::plugin())
         // Windows open at their last size and place, inside the screen.
         .plugin(window_state::plugin())
         .plugin(window_state::fit_plugin())
@@ -828,6 +831,7 @@ fn main() {
             ovra_notice,
             ovra_zoom,
             cli::ovra_cli,
+            capture::ovra_capture,
             screens::ovra_screen_open,
             screens::ovra_screen_place,
             screens::ovra_screen_close,

@@ -72,6 +72,12 @@ export interface Transport {
    * Laptop's app window only.
    */
   shellCommand?: ShellCommand;
+  /**
+   * Lets the person pick a part of the screen with the system's tool and
+   * resolves to it as a PNG file, or null when they cancel. Rejects with the
+   * app's words. Absent where the app has no tool. Laptop's app window only.
+   */
+  captureScreen?(): Promise<File | null>;
   /** Ids of the commands the person picks in the window's menu bar. Absent where there is none. */
   onMenu?(listener: (command: string) => void): () => void;
   /** The remote machine this window shows (ADR 0016); absent in the laptop's own window. */
@@ -636,10 +642,31 @@ export function connectTauri(): Transport {
     },
     notices: appNotices(ready, noticeListeners),
     screens: appScreens(ready, screenListeners),
+    ...((window as { __OVRA_CAPTURE__?: boolean }).__OVRA_CAPTURE__ === true
+      ? { captureScreen: () => captureScreen(ready) }
+      : {}),
     ...((window as { __OVRA_FILES_OUT__?: boolean }).__OVRA_FILES_OUT__ === true
       ? { filesOut: appFilesOut(ready, outListeners) }
       : {}),
   });
+}
+
+/** A part of the screen through `ovra_capture`: its PNG bytes, none when the person cancelled. */
+function captureScreen(
+  ready: Promise<<T>(command: string, args?: Record<string, unknown>) => Promise<T>>,
+): Promise<File | null> {
+  return ready
+    .then((invoke) => invoke<ArrayBuffer>("ovra_capture"))
+    .then(
+      (bytes) => {
+        if (bytes.byteLength === 0) return null;
+        const at = new Date().toISOString().slice(0, 19).replaceAll(":", "-").replace("T", " at ");
+        return new File([bytes], `Screenshot ${at}.png`, { type: "image/png" });
+      },
+      (err: unknown) => {
+        throw err instanceof Error ? err : new Error(String(err));
+      },
+    );
 }
 
 /** The `ovra` command through `ovra_cli`; a refusal is an `Error` with the app's words. */

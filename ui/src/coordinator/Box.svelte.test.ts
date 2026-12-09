@@ -330,6 +330,34 @@ it("puts a pasted screenshot into the sentence as a pill, and Backspace takes th
   expect(target.querySelector("[data-testid=context-pills] .pill")).toBeNull();
 });
 
+it("puts a part of the screen the person picks in as a screenshot pill, and a cancelled pick adds nothing", async () => {
+  const core = new FakeAgentCore();
+  const shots: (File | null)[] = [
+    null,
+    new File(["png"], "Screenshot 2026-12-09 at 10-33-36.png", { type: "image/png" }),
+  ];
+  Object.assign(core, { captureScreen: async () => shots.shift() ?? null });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const camera = target.querySelector<HTMLButtonElement>("[data-testid=capture-screen]");
+  camera?.click();
+  await settle();
+  expect(target.querySelector("[data-testid=context-pills] .pill")).toBeNull();
+  camera?.click();
+  for (let i = 0; i < 4; i++) await settle();
+  expect(target.querySelector("[data-testid=context-pills] .pill")?.textContent).toContain("Screenshot");
+});
+
+it("offers no camera where the app cannot take a part of the screen", async () => {
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: new FakeAgentCore(), workspace } });
+  await settle();
+  expect(target.querySelector("[data-testid=capture-screen]")).toBeNull();
+});
+
 it("gives the pills' layer the field's ground again when the window turns light or dark", async () => {
   const root = document.createElement("html");
   const stopLook = startLook(root);

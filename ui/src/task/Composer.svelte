@@ -9,6 +9,7 @@
 
 import AccessChip from "../access/AccessChip.svelte";
 import { asides as sideQuestions } from "../agents/asides.svelte";
+import CaptureButton from "../agents/CaptureButton.svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import type { Suggestion } from "../agents/context.svelte";
 import { personMessages } from "../agents/message-history";
@@ -164,6 +165,7 @@ function onkeydown(event: KeyboardEvent): void {
       disabled={command}
       onclick={() => context?.start()}><Icon name="plus" /></button
     >
+    <CaptureButton capture={async () => context?.capture()} disabled={command} />
     <textarea
       id="task-message"
       class="msg-text"

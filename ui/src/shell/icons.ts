@@ -19,6 +19,9 @@ const PANEL = '<rect width="18" height="18" x="3" y="3" rx="2"/>';
 export const ICONS = {
   /** folder */
   files: FOLDER,
+  /** camera */
+  camera:
+    '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   /** search */
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   /** git-branch */

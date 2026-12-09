@@ -845,6 +845,17 @@ export function refresh(): void {
   }
 }
 
+/** A part of the screen the person picks becomes an image chip, as a pasted screenshot does (the camera button). */
+export async function capture(): Promise<void> {
+  error = null;
+  try {
+    const shot = await transport.captureScreen?.();
+    if (shot) await addFiles([shot]);
+  } catch (err) {
+    error = message(err);
+  }
+}
+
 /** Opens the menu as if the person typed `@` at the caret (the @ button). */
 export function start(): void {
   const box = field;

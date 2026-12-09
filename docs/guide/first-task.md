@@ -23,6 +23,10 @@ that coordinates.
 Choose the folder with your code, or let Ovra make a new one. Later,
 **Open a folder…** at the foot of the task list adds more projects. Each
 open project is a block in the list, and its **Coordinator** comes first.
+In the desktop app you can also start Ovra with a folder or a file, as
+with other editors: `ovra ~/code/app` in a terminal (Settings > General >
+**Command line** installs the `ovra` command), or on a Mac a folder
+dropped on the Dock icon. A file opens its project and then the file.
 
 A project can bring its own agent settings (its `.claude/` folder,
 templates in `.ovra/agents/`). Until you trust them, agents run without
@@ -44,7 +48,9 @@ commands and templates. Up in an empty box brings back your earlier
 messages of that conversation. Paste a long message from someone else (a Slack or Teams
 message, a few lines or more) and it goes in as one quote pill, named by
 who wrote it; the agent reads it as their words, not as your instructions.
-Hover the pill to read it, press it to change it or make it your own text. The eye by the box lets the agent see what you have open: the
+Hover the pill to read it, press it to change it or make it your own text. In the desktop app the camera beside **+** adds a screenshot of a part of
+the screen you pick (macOS; Linux with `grim` and `slurp` or
+`gnome-screenshot`). The eye by the box lets the agent see what you have open: the
 side panel's tab, the file, the lines on screen and what you selected. It
 stays on until you press it again, and each message says only what changed.
 Start with **!** to run a shell command yourself, such as `! git status`

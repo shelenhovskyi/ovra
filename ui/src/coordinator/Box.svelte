@@ -11,6 +11,7 @@
 // start is one line with one button, before the press. After Start the box is empty and keeps the focus.
 // `!` first makes the text a command for the project's folder (docs/specs/person-commands.md): the
 // box turns into a terminal line, and the output waits in the conversation for the next message.
+import CaptureButton from "../agents/CaptureButton.svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import LinkedRepos from "../agents/LinkedRepos.svelte";
 import { providers } from "../agents/providers.svelte";
@@ -303,6 +304,7 @@ export function focus(): void {
     disabled={command !== null}
     onclick={() => context?.start()}><Icon name="plus" /></button
   >
+  <CaptureButton capture={async () => context?.capture()} disabled={command !== null} />
   <textarea
     {id}
     class="msg-text"

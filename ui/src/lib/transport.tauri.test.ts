@@ -62,6 +62,33 @@ describe("the Tauri transport", () => {
     expect(heard).toEqual([first, second]);
   });
 
+  it("takes a part of the screen only where the app says it can, and nothing when cancelled", async () => {
+    expect(connectTauri().captureScreen).toBeUndefined();
+    (window as { __OVRA_CAPTURE__?: boolean }).__OVRA_CAPTURE__ = true;
+    try {
+      tauri.state.channel = null;
+      const transport = connectTauri();
+      const takes = async (bytes: ArrayBuffer) => {
+        const real = tauri.invoke.getMockImplementation();
+        tauri.invoke.mockImplementation(async (command, args) =>
+          command === "ovra_capture" ? bytes : real?.(command, args),
+        );
+        try {
+          return await transport.captureScreen?.();
+        } finally {
+          if (real) tauri.invoke.mockImplementation(real);
+        }
+      };
+      const shot = await takes(new Uint8Array([137, 80]).buffer);
+      expect(shot?.type).toBe("image/png");
+      expect(shot?.name).toMatch(/^Screenshot .*\.png$/);
+      expect(shot?.size).toBe(2);
+      expect(await takes(new ArrayBuffer(0))).toBeNull();
+    } finally {
+      delete (window as { __OVRA_CAPTURE__?: boolean }).__OVRA_CAPTURE__;
+    }
+  });
+
   it("hands files out only where the app says it can", async () => {
     expect(connectTauri().filesOut).toBeUndefined();
     (window as { __OVRA_FILES_OUT__?: boolean }).__OVRA_FILES_OUT__ = true;
