@@ -23,6 +23,7 @@ fn main() {
         "ovra_global_shortcut",
         "ovra_notice",
         "ovra_zoom",
+        "ovra_cli",
         "ovra_screen_open",
         "ovra_screen_place",
         "ovra_screen_close",

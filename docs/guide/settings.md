@@ -16,7 +16,8 @@ How Ovra looks and tells you things.
 - **Notifications and power**: System notifications, Play a sound when a
   task is done, Icon in the menu bar, Count on the Dock icon, **Open from
   anywhere** (a key that opens Ovra with the Coordinator's box), Keep
-  computer awake.
+  computer awake, **Command line** (installs the `ovra` command that opens
+  a folder or file from a terminal; desktop app on macOS and Linux).
 - Links to the pages under it: Themes, Editor, Servers, Copies, Computer,
   Keyboard, Accessibility, About.
 

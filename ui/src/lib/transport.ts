@@ -66,6 +66,12 @@ export interface Transport {
    * waits for the first one. Laptop's app window only.
    */
   onOpenPaths?(listener: (targets: OpenTarget[]) => void): () => void;
+  /**
+   * The `ovra` command for a terminal (`app/src/cli.rs`): `status` resolves
+   * to null where the app offers none. Rejects with the app's words.
+   * Laptop's app window only.
+   */
+  shellCommand?: ShellCommand;
   /** Ids of the commands the person picks in the window's menu bar. Absent where there is none. */
   onMenu?(listener: (command: string) => void): () => void;
   /** The remote machine this window shows (ADR 0016); absent in the laptop's own window. */
@@ -282,6 +288,15 @@ export type FilesOut = {
   /** Asks the person for an app with the system's dialog (Open with…): its full path, or null when they cancel. */
   pickApp?(): Promise<string | null>;
 };
+
+/** Whether the `ovra` command starts this app, and whether terminals find it. */
+export type ShellCommandState = { installed: boolean; on_path: boolean };
+
+export interface ShellCommand {
+  status(): Promise<ShellCommandState | null>;
+  install(): Promise<ShellCommandState | null>;
+  remove(): Promise<ShellCommandState | null>;
+}
 
 /** A folder to open as a project and, for a file, its path in it (with `/`). */
 export type OpenTarget = { folder: string; file: string | null };
@@ -593,6 +608,11 @@ export function connectTauri(): Transport {
         .catch((err: unknown) => {
           throw err instanceof Error ? err : new Error(String(err));
         }),
+    shellCommand: {
+      status: () => shellCommand(ready, "status"),
+      install: () => shellCommand(ready, "install"),
+      remove: () => shellCommand(ready, "remove"),
+    },
     onOpenPaths: (listener: (targets: OpenTarget[]) => void) => {
       openListeners.add(listener);
       for (const targets of openWaiting.splice(0)) listener(targets);
@@ -620,6 +640,18 @@ export function connectTauri(): Transport {
       ? { filesOut: appFilesOut(ready, outListeners) }
       : {}),
   });
+}
+
+/** The `ovra` command through `ovra_cli`; a refusal is an `Error` with the app's words. */
+function shellCommand(
+  ready: Promise<<T>(command: string, args?: Record<string, unknown>) => Promise<T>>,
+  action: "status" | "install" | "remove",
+): Promise<ShellCommandState | null> {
+  return ready
+    .then((invoke) => invoke<ShellCommandState | null>("ovra_cli", { action }))
+    .catch((err: unknown) => {
+      throw err instanceof Error ? err : new Error(String(err));
+    });
 }
 
 /** Extensions' screens through `ovra_screen_*`; a refusal is an `Error` with the app's words. */

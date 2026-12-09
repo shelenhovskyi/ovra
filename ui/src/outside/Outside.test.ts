@@ -307,3 +307,44 @@ it("opens a folder Ovra was opened with as a project, and a file in it", async (
   expect(workspace.project?.id).toBe("p2");
   expect(workspace.place.sheet).toMatchObject({ kind: "code" });
 });
+
+it("installs the ovra command, says when terminals will not find it, and removes it", async () => {
+  const { core } = inApp();
+  const calls: string[] = [];
+  let state = { installed: false, on_path: false };
+  Object.assign(core, {
+    shellCommand: {
+      status: async () => state,
+      install: async () => {
+        calls.push("install");
+        state = { installed: true, on_path: false };
+        return state;
+      },
+      remove: async () => {
+        calls.push("remove");
+        state = { installed: false, on_path: false };
+        return state;
+      },
+    },
+  });
+  app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  await settle();
+  const row = () => target.querySelector("[data-testid=command-line]");
+  expect(row()?.textContent).not.toContain("PATH");
+  button("Install")?.click();
+  await settle();
+  expect(calls).toEqual(["install"]);
+  expect(row()?.textContent).toContain("~/.local/bin is not on your PATH");
+  button("Remove")?.click();
+  await settle();
+  expect(calls).toEqual(["install", "remove"]);
+  expect(button("Install")).toBeDefined();
+});
+
+it("shows no command line row where the app offers none", async () => {
+  const { core } = inApp();
+  Object.assign(core, { shellCommand: { status: async () => null } });
+  app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  await settle();
+  expect(target.querySelector("[data-testid=command-line]")).toBeNull();
+});

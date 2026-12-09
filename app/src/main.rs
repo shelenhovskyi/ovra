@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod caller;
+mod cli;
 #[cfg(target_os = "macos")]
 mod command_keys;
 mod devtools;
@@ -826,6 +827,7 @@ fn main() {
             tray_panel::ovra_tray_pick,
             ovra_notice,
             ovra_zoom,
+            cli::ovra_cli,
             screens::ovra_screen_open,
             screens::ovra_screen_place,
             screens::ovra_screen_close,

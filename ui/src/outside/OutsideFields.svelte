@@ -1,9 +1,10 @@
 <script lang="ts">
 // Settings > General, in the desktop app only: the menu-bar icon, the Dock
-// badge and the shortcut that brings Ovra up from any app.
+// badge, the shortcut that brings Ovra up from any app and the `ovra` command.
 import { tick } from "svelte";
 import { formatShortcut, isApple } from "../keys/shortcut";
 import { useOvra } from "../shell/context";
+import CommandLineField from "./CommandLineField.svelte";
 import { DEFAULT_SHORTCUT, pressedKeys } from "./keys";
 import { outsidePrefs } from "./prefs.svelte";
 
@@ -122,6 +123,7 @@ function record(event: KeyboardEvent): void {
   {#if outsidePrefs.shortcutError}
     <p class="error" role="alert" data-testid="outside-shortcut-error">{outsidePrefs.shortcutError}</p>
   {/if}
+  <CommandLineField />
 {/if}
 
 <style>
