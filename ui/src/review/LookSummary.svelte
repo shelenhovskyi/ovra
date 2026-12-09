@@ -293,7 +293,7 @@ function said(check: CheckRow): string {
   }
   .cmd > summary {
     width: fit-content;
-    color: var(--text-3);
+    color: var(--text-2);
     font: var(--t-caption);
     list-style: none;
     cursor: pointer;
