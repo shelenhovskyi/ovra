@@ -66,3 +66,22 @@ export async function gapAboveDock(page: Page): Promise<number> {
 export async function expectScrollEnds(page: Page, where: string): Promise<void> {
   expect(await page.evaluate(shortScrollEnds), `scrollers without room at their end, ${where}`).toEqual([]);
 }
+
+/**
+ * The conversation scrolls right up to the header's line: the scroller (the task's
+ * transcript, or the centre's body) starts at it, never a strip of blank under it
+ * that cut a message off below the line (the owner's Mac, 2026-12-09: ~12 px).
+ * The room above the first line at rest is inside the scroller.
+ */
+export async function gapUnderHead(page: Page): Promise<number> {
+  const gap = await page.evaluate(() => {
+    const centre = document.querySelector<HTMLElement>("[data-testid=centre]");
+    const body = centre?.querySelector<HTMLElement>("[data-testid=centre-body]");
+    const head = body?.previousElementSibling;
+    if (!body || !head) return null;
+    const log = body.querySelector<HTMLElement>("[data-testid=transcript]") ?? body;
+    return Math.round((log.getBoundingClientRect().top - head.getBoundingClientRect().bottom) * 10) / 10;
+  });
+  if (gap === null) throw new Error("no conversation under a header");
+  return gap;
+}

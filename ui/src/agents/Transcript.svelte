@@ -1271,7 +1271,9 @@ const PICK_CHARS = 60;
     margin: 0;
     /* Room under the last line as the Coordinator's (Centre.svelte), inside the box that
        scrolls: the text passes through it right up to the reply box. */
-    padding: var(--sp-1) var(--sp-4) var(--scroll-end-chat);
+    /* Room above the first line: the centre's (--scroll-start, Centre.svelte), so a task starts
+       where the Coordinator does. */
+    padding: var(--scroll-start, var(--sp-1)) var(--sp-4) var(--scroll-end-chat);
     /* A pinned burst line never covers what focus or a find moves to. */
     scroll-padding-top: var(--ctl);
     display: flex;
@@ -1298,7 +1300,8 @@ const PICK_CHARS = 60;
     position: absolute;
     inset: 0 0 auto;
     z-index: 1;
-    height: 20px;
+    /* No deeper than the room above the first line: a deeper band hid the line under the header. */
+    height: var(--sp-3);
     background: linear-gradient(var(--s1), transparent);
     pointer-events: none;
   }

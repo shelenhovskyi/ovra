@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { coveredWords } from "../covered";
 import { crampedPills } from "../insets";
-import { expectOneScroll, expectScrollEnds, gapAboveDock } from "../scroll";
+import { expectOneScroll, expectScrollEnds, gapAboveDock, gapUnderHead } from "../scroll";
 import { expectSelectsAll } from "../select";
 import { clickWhenArmed, expect, expectAccessible, loadProject, openSide, pastResult, stopAgents, test } from "../test";
 
@@ -451,6 +451,8 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
   await page.setViewportSize({ width: 1024, height: 520 });
   await expectOneScroll(page);
   expect(await gapAboveDock(page), "blank between the log and the request, 1024x520").toBeLessThanOrEqual(2);
+  // ...and up to the header's line, never cut off at a strip of blank under it (owner, 2026-12-09).
+  expect(await gapUnderHead(page), "blank under the header, 1024x520").toBe(0);
   // Yet scrolled to its end, the log (and whatever else scrolls) shows a clear gap after its last line (owner, 2026-12-08).
   await expectScrollEnds(page, "a task waiting on a command, 1024x520");
   await page.setViewportSize({ width: 1600, height: 1000 });

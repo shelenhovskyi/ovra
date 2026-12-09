@@ -98,10 +98,13 @@ const headingId = `centre-title-${++centres}`;
     margin-inline: auto;
     padding-inline: var(--pad-panel);
   }
+  /* Nothing under the line: the body starts at it, so text scrolls right up to the line,
+     never cut off at a strip of blank under it (owner, 2026-12-09). The room above the
+     first line at rest is the body's own, --scroll-start, inside what scrolls. */
   .head {
     flex: none;
     min-width: 0;
-    padding-block: var(--sp-3);
+    padding-top: var(--sp-3);
   }
   .head .col {
     padding-bottom: var(--sp-3);
@@ -180,6 +183,7 @@ const headingId = `centre-title-${++centres}`;
     }
   }
   .scroll {
+    --scroll-start: var(--sp-3);
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -187,6 +191,7 @@ const headingId = `centre-title-${++centres}`;
     /* Room under the last line: the conversation's end reads as its end, not cut off by the reply box or frozen
        (owner, 2026-12-07 and 2026-12-08). Inside the box that scrolls, so scrolled text passes through it right
        up to the dock. */
+    padding-top: var(--scroll-start);
     padding-bottom: var(--scroll-end-chat);
     overflow-x: hidden;
     overflow-y: auto;
@@ -194,7 +199,7 @@ const headingId = `centre-title-${++centres}`;
   /* A task's log scrolls by itself and keeps that room inside it: here it would be a band of
      blank that cut the text off above the reply box (owner, 2026-12-07). */
   .scroll:has(:global([data-testid="transcript"])) {
-    padding-bottom: 0;
+    padding-block: 0;
   }
   .dock {
     flex: none;
