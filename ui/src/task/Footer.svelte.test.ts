@@ -283,7 +283,7 @@ it("answers a part's question in words on its card, with no line above the reply
   await settle();
   document.querySelector<HTMLButtonElement>("[data-testid=task-ask-words]")?.click();
   await settle();
-  const field = document.querySelector<HTMLTextAreaElement>("#task-answer");
+  const field = document.querySelector<HTMLTextAreaElement>("#task-answer-b47");
   if (!field) throw new Error("no answer field");
   field.value = "Done";
   field.dispatchEvent(new Event("input", { bubbles: true }));
@@ -362,10 +362,19 @@ it("numbers each question for the person at the end of the conversation, answers
   // Words: the card opens its own field.
   cards[1]?.querySelector<HTMLButtonElement>("[data-testid=task-ask-words]")?.click();
   await settle();
-  const field = document.querySelector<HTMLTextAreaElement>("#task-answer");
-  expect(field).not.toBeNull();
+  const field = document.querySelector<HTMLTextAreaElement>("#task-answer-b2");
+  if (!field) throw new Error("no answer field");
+  field.value = "From Xcode, then";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  // Words on one card stay there while another card's field opens (owner, 2026-12-09).
+  cards[0]?.querySelector<HTMLButtonElement>("[data-testid=task-ask-words]")?.click();
+  await settle();
+  expect(document.querySelector<HTMLTextAreaElement>("#task-answer-b1")?.value).toBe("");
+  expect(document.querySelector<HTMLTextAreaElement>("#task-answer-b2")?.value).toBe("From Xcode, then");
   cards[0]?.querySelector<HTMLButtonElement>("[data-testid=task-ask-done]")?.click();
   await settle();
+  // And while the conversation redraws after another card's answer.
+  expect(document.querySelector<HTMLTextAreaElement>("#task-answer-b2")?.value).toBe("From Xcode, then");
   // No result line above the reply box; the card that still waits stays in place.
   expect(document.querySelector("[data-testid=task-footer]")?.getAttribute("data-box")).not.toBe("result");
   expect(document.querySelectorAll("[data-testid=task-ask]")).toHaveLength(1);

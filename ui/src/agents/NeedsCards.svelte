@@ -3,6 +3,8 @@ import { SvelteMap } from "svelte/reactivity";
 
 /** Answers written on cards and not sent yet, by the card's text; kept while the conversation redraws. */
 const drafts = new SvelteMap<string, string>();
+/** Words typed in a card's field and not answered yet, by the card's text: each card keeps its own (owner, 2026-12-09). */
+const typing = new SvelteMap<string, string>();
 
 /** A step's buttons (the core gives its board question the same: board.rs `asked_item`); a press goes as the label under the card's quote. */
 const DONE = "Done";
@@ -56,15 +58,12 @@ const open = $derived(items.filter((item, i) => sent[i] === null));
 const ready = $derived(open.filter((item) => draftOf(item) !== null));
 
 let opened = $state<number | null>(null);
-/** The card whose field is being written in, and the words. */
-let editing = $state<number | null>(null);
-let words = $state("");
+const wordsOf = (item: NeedsItem) => typing.get(item.text) ?? "";
 
-function save(item: NeedsItem, value = words.trim()): void {
+function save(item: NeedsItem, value = wordsOf(item).trim()): void {
   if (!value) return;
   drafts.set(item.text, value);
-  words = "";
-  editing = null;
+  typing.delete(item.text);
   // The last card answered: all of them go at once.
   if (onsend && open.every((o) => draftOf(o) !== null)) send();
 }
@@ -77,19 +76,18 @@ function send(): void {
 }
 
 function change(item: NeedsItem): void {
-  words = draftOf(item) ?? "";
+  typing.set(item.text, draftOf(item) ?? "");
   drafts.delete(item.text);
-  editing = item.n;
 }
 
 /** The first card that still waits: the one the keyboard and the eye go to. */
-const next = $derived(open.find((item) => draftOf(item) === null && editing !== item.n)?.n ?? null);
+const next = $derived(open.find((item) => draftOf(item) === null)?.n ?? null);
 </script>
 
 <div class="cards" role="list" data-testid="needs-cards">
   {#each items as item, i (item.n)}
     {@const answer = sent[i] ?? draftOf(item)}
-    {#if answer !== null && editing !== item.n}
+    {#if answer !== null}
       <div role="listitem" class="chip" class:sent={sent[i] !== null} data-testid="needs-answered">
         <span class="num">{item.n}</span>
         <span class="mark"><Icon name="check" small /></span>
@@ -192,13 +190,10 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
                 class="field"
                 aria-label="Answer {item.n}"
                 placeholder={item.options.length > 0 ? "Or answer in your words" : "Answer in your words"}
-                value={editing === item.n ? words : ""}
-                oninput={(event) => {
-                  editing = item.n;
-                  words = event.currentTarget.value;
-                }}
+                value={wordsOf(item)}
+                oninput={(event) => typing.set(item.text, event.currentTarget.value)}
               />
-              <button type="submit" class="btn" disabled={editing !== item.n || !words.trim()}>Answer</button>
+              <button type="submit" class="btn" disabled={!wordsOf(item).trim()}>Answer</button>
             </form>
           {/if}
         </div>

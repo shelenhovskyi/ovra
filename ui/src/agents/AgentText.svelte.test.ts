@@ -123,8 +123,20 @@ it("shows a Needs you list as numbered cards; answers go as one quoted message o
     field.form?.requestSubmit();
     flushSync();
   };
+  // Each card keeps its own words while another one is written in (owner, 2026-12-09).
+  const type = (n: number, words: string) => {
+    const field = document.querySelector<HTMLInputElement>(`[aria-label="Answer ${n}"]`);
+    if (!field) throw new Error(`no field ${n}`);
+    field.value = words;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+  };
+  type(2, "Full");
+  type(1, "Do");
+  expect(document.querySelector<HTMLInputElement>('[aria-label="Answer 2"]')?.value).toBe("Full");
   answer(1, "Done");
   expect(onsend).not.toHaveBeenCalled();
+  expect(document.querySelector<HTMLInputElement>('[aria-label="Answer 2"]')?.value).toBe("Full");
   expect(document.querySelector("[data-testid=needs-send]")?.textContent).toBe("Send 1 answer now");
   answer(2, "Full flow");
   expect(onsend).toHaveBeenCalledWith(

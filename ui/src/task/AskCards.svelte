@@ -1,3 +1,14 @@
+<script lang="ts" module>
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
+
+/**
+ * Each card's own words and whether its field is open, by session and question: words typed on one card
+ * stay there while another card is written in, and while the conversation redraws (owner, 2026-12-09).
+ */
+const typed = new SvelteMap<string, string>();
+const wording = new SvelteSet<string>();
+</script>
+
 <script lang="ts">
 // The questions a task's board holds for the person, as numbered cards at
 // the end of its conversation (docs/specs/readable-chat.md, "cards in
@@ -53,13 +64,14 @@ function skip(entry: BoardEntry): void {
     )?.focus();
   });
 }
-let answer = $state("");
-/** The answer's field and its files (dropped, pasted or picked with @, as in the composer). */
-let answerField = $state<HTMLTextAreaElement>();
-let answerFiles = $state<ContextInput>();
-/** The question whose details are open, and the one being answered in words. */
+/** Each card's answer field and its files (dropped, pasted or picked with @, as in the composer). */
+const fields = $state<Record<string, HTMLTextAreaElement | undefined>>({});
+const files = $state<Record<string, ContextInput | undefined>>({});
+/** The question whose details are open. */
 let opened = $state<string | null>(null);
-let wording = $state<string | null>(null);
+
+const keyOf = (entry: BoardEntry) => `${session.id}:${entry.id}`;
+const wordsOf = (entry: BoardEntry) => typed.get(keyOf(entry)) ?? "";
 
 /** Which part asks, when a part does: the task's own agent goes unnamed. */
 function askerName(entry: BoardEntry): string | null {
@@ -75,13 +87,14 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
   await task.run(async () => {
     // The board carries words only: an answer in words with files goes as the person's message, right
     // after the board's answer that points at it, so the lead's report counts it as this card's answer.
+    const answerFiles = files[entry.id];
     const withFiles = words && (answerFiles?.hasFiles() ?? false);
     await boards.answer(task.board as string, entry.id, withFiles ? ANSWER_IN_MESSAGE : body);
     if (withFiles) await answerFiles?.sendWithFiles(session.id, body);
   });
   if (!task.error) {
-    answer = "";
-    if (wording === entry.id) wording = null;
+    typed.delete(keyOf(entry));
+    wording.delete(keyOf(entry));
     // No "Answered" line above the reply box: the answered card in the conversation says it (owner, 2026-12-08).
     // The answered card went: the focus goes to the next one that asks, else to the reply box (SR-2).
     void tick().then(() => {
@@ -139,16 +152,15 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
           {#if told.why}<p class="ask-more" data-testid="task-ask-why">{told.why}</p>{/if}
           {#if told.rest && opened === entry.id}<p class="ask-more">{told.rest}</p>{/if}
           {#snippet other()}
-            {#if wording !== entry.id}
+            {#if !wording.has(keyOf(entry))}
               <button
                 type="button"
                 class="btn quiet sm"
                 data-testid="task-ask-words"
                 data-need-reply
                 onclick={() => {
-                  wording = entry.id;
-                  answer = "";
-                  void tick().then(() => answerField?.focus());
+                  wording.add(keyOf(entry));
+                  void tick().then(() => fields[entry.id]?.focus());
                 }}><Icon name="reply" small />{body?.options?.length || body?.done || body?.settings?.length ? "Other" : "Answer"}</button
               >
             {/if}
@@ -207,49 +219,50 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
             {/if}
           </span>
           {/if}
-          {#if wording === entry.id}
+          {#if wording.has(keyOf(entry))}
             <form
               class="buttons"
               onsubmit={(event) => {
                 event.preventDefault();
-                void reply(entry, answer, true);
+                void reply(entry, wordsOf(entry), true);
               }}
             >
-              <label for="task-answer" class="visually-hidden">Answer {i + 1}</label>
+              <label for="task-answer-{entry.id}" class="visually-hidden">Answer {i + 1}</label>
               <textarea
-                id="task-answer"
+                id="task-answer-{entry.id}"
                 class="field"
                 rows="1"
                 placeholder="Answer in your words"
                 autocorrect="off"
-                bind:this={answerField}
-                bind:value={answer}
-                oninput={() => answerFiles?.refresh()}
-                onclick={() => answerFiles?.refresh()}
+                bind:this={fields[entry.id]}
+                bind:value={() => wordsOf(entry), (value) => typed.set(keyOf(entry), value)}
+                oninput={() => files[entry.id]?.refresh()}
+                onclick={() => files[entry.id]?.refresh()}
                 onkeydown={(event) => {
-                  if (answerFiles?.keydown(event)) return;
+                  if (files[entry.id]?.keydown(event)) return;
                   if (event.code === "Escape") {
                     const card = event.currentTarget.closest<HTMLElement>(".ask-card");
-                    wording = null;
+                    // Closed, not thrown away: "Other" opens it again with the words in it.
+                    wording.delete(keyOf(entry));
                     // Back to "Other", never the page (SR-2).
                     void tick().then(() => card?.querySelector<HTMLElement>("[data-testid=task-ask-words]")?.focus());
                     return;
                   }
                   if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
                     event.preventDefault();
-                    if (answer.trim()) void reply(entry, answer, true);
+                    if (wordsOf(entry).trim()) void reply(entry, wordsOf(entry), true);
                   }
                 }}
               ></textarea>
-              <button type="submit" class="btn sm" disabled={task.busy || !answer.trim()}>Answer</button>
+              <button type="submit" class="btn sm" disabled={task.busy || !wordsOf(entry).trim()}>Answer</button>
             </form>
             <ContextInput
-              bind:this={answerFiles}
-              field={answerField}
-              bind:value={answer}
+              bind:this={files[entry.id]}
+              field={fields[entry.id]}
+              bind:value={() => wordsOf(entry), (value) => typed.set(keyOf(entry), value)}
               project={session.project}
-              target="answer:{session.id}"
-              id="task-answer-context"
+              target="answer:{session.id}:{entry.id}"
+              id="task-answer-{entry.id}-context"
             />
           {/if}
           <!-- A question that no longer matters goes with one press, with Undo (owner, 2026-12-08; round 13, 5A).
