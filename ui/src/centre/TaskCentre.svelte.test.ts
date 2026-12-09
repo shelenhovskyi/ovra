@@ -120,7 +120,7 @@ it("says Writing in the live line while the agent streams its answer", async () 
   workspace.openTask("s1");
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
   await settle();
-  core.emit({ type: "agents.text_delta", data: { session: "s1", text: "The export" } });
+  core.emit({ type: "agents.text_delta", data: { session: "s1", text: "The export", seq: 1 } });
   await settle();
   expect(document.querySelector("[data-testid=task-live]")?.textContent).toContain("Writing");
 });

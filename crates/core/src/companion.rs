@@ -107,6 +107,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::StopBackground { .. }
             // Edits go into the computer's editor.
             | AgentsRequest::Edit { .. }
+            // The phone never hears text as it is written.
+            | AgentsRequest::WatchText { .. }
             | AgentsRequest::Resume { .. }
             | AgentsRequest::ResumeInterrupted { .. }
             // The computer's own conversations and terminals stay there.

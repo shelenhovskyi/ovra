@@ -99,6 +99,7 @@ expression: samples
     },
     {
       "data": {
+        "seq": 1,
         "session": "s1",
         "text": "Look"
       },

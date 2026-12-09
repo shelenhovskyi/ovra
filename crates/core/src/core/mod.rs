@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -8,6 +8,7 @@ use crate::agents::{self, Sessions};
 use crate::cloning::Clones;
 use crate::orchestration::{self, Orchestration};
 use crate::path::RelPath;
+use crate::protocol::agents::{AgentsEvent, AgentsRequest, SessionId};
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::fs::{
     DirListing, EntryKind, FilePart, FsRequest, FsResponse, MAX_FILES_PAGE, MAX_PART, part_mime,
@@ -452,6 +453,9 @@ pub struct Client {
     held: Mutex<Option<ProjectId>>,
     /// The paired phone's name, for a companion client (ADR 0014).
     phone: Option<String>,
+    /// The sessions whose text it shows as it is written
+    /// (`agents.watch_text`); `None` until it says, and it hears all.
+    watching: Mutex<Option<HashSet<SessionId>>>,
 }
 
 impl Client {
@@ -473,12 +477,26 @@ impl Client {
                 }
             }
         };
+        if let Request::Agents(AgentsRequest::WatchText { sessions }) = &request {
+            // Before the answer reads what was written: a piece after it
+            // reaches this client.
+            *lock(&self.watching) = Some(sessions.iter().cloned().collect());
+        }
         self.core.handle_for(request, &self.held, by).await
     }
 
     /// Whether this client gets `event`: a phone only gets
-    /// `companion::shows`.
+    /// `companion::shows`; text being written only for the sessions it
+    /// watches, and the first piece of each message for the others.
     pub fn shows(&self, event: &Event) -> bool {
+        if let Event::Agents(AgentsEvent::TextDelta { session, start, .. }) = event
+            && !start
+            && lock(&self.watching)
+                .as_ref()
+                .is_some_and(|watched| !watched.contains(session))
+        {
+            return false;
+        }
         self.phone.is_none() || crate::companion::shows(event)
     }
 }
@@ -592,6 +610,7 @@ impl Core {
             core: self.clone(),
             held: Mutex::new(None),
             phone: None,
+            watching: Mutex::new(None),
         }
     }
 
@@ -605,6 +624,7 @@ impl Core {
             core: self.clone(),
             held: Mutex::new(None),
             phone: Some(device.into()),
+            watching: Mutex::new(None),
         }
     }
 

@@ -524,4 +524,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                                   ? DebugResponseFor<R["method"]>
                                                                   : R extends ComputerRequest
                                                                     ? ComputerResponseFor<R["method"]>
-                                                                    : never;
+                                                                    : R extends { method: "agents.watch_text" }
+                                                                      ? Extract<Response, { type: "agents.watch_text" }>
+                                                                      : never;

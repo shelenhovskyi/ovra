@@ -5,7 +5,10 @@ use serde_json::json;
 use super::{allows, shows};
 use crate::Core;
 use crate::fakes::{MemoryAudit, MemoryProjects, ScriptedAgent, Step};
-use crate::protocol::agents::{Activity, AgentStatus, AgentsEvent, SessionId, ToolCall, ToolKind};
+use crate::protocol::agents::{
+    Activity, AgentStatus, AgentsEvent, AgentsRequest, AgentsResponse, SessionId, ToolCall,
+    ToolKind,
+};
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::board::{Author, BoardEntry, BoardEvent, EntryBody, EntryId};
 use crate::protocol::ext::ExtEvent;
@@ -213,6 +216,8 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
     assert!(!shows(&Event::from(AgentsEvent::TextDelta {
         session: SessionId("s1".into()),
         text: "secret".into(),
+        seq: 1,
+        start: true,
     })));
     // A phone hears of a review request by push and re-reads on review.changed.
     assert!(!shows(&Event::Review(ReviewEvent::Requested {
@@ -285,9 +290,40 @@ fn a_phone_client_filters_events_and_a_window_client_does_not() {
     let text = Event::from(AgentsEvent::TextDelta {
         session: SessionId("s1".into()),
         text: "x".into(),
+        seq: 1,
+        start: true,
     });
     assert!(!core.connect_phone("Pixel").shows(&text));
     assert!(core.connect().shows(&text));
+}
+
+#[tokio::test]
+async fn a_window_hears_text_as_written_only_of_the_sessions_it_watches() {
+    let core = Core::new("test");
+    let window = core.connect();
+    let delta = |session: &str, start: bool| {
+        Event::from(AgentsEvent::TextDelta {
+            session: SessionId(session.into()),
+            text: "x".into(),
+            seq: 2,
+            start,
+        })
+    };
+    // Until it says which, it hears all.
+    assert!(window.shows(&delta("s2", false)));
+    let watch = Request::Agents(AgentsRequest::WatchText {
+        sessions: vec![SessionId("s1".into())],
+    });
+    assert_eq!(
+        window.handle(watch).await,
+        Ok(Response::Agents(AgentsResponse::WatchText(Vec::new())))
+    );
+    assert!(window.shows(&delta("s1", false)));
+    assert!(!window.shows(&delta("s2", false)));
+    // The first piece says the agent is writing.
+    assert!(window.shows(&delta("s2", true)));
+    // Another window keeps hearing all.
+    assert!(core.connect().shows(&delta("s2", false)));
 }
 
 /// A core whose agent asks to run `ls` in project `p1`, and a phone

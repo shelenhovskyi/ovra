@@ -1362,6 +1362,15 @@ impl ConfigKind {
     }
 }
 
+/// What an agent has written of its current message so far, with the
+/// `seq` of its last `agents.text_delta`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrittenSoFar {
+    pub session: SessionId,
+    pub text: String,
+    pub seq: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params")]
 pub enum AgentsRequest {
@@ -1667,6 +1676,12 @@ pub enum AgentsRequest {
         seq: u64,
         text: String,
     },
+    /// The sessions whose text this client shows as it is written: from now
+    /// on it hears all their `agents.text_delta`, of the others only the
+    /// first of each message. Replaces what it watched before. Answers
+    /// `agents.watch_text` with what each has written so far.
+    #[serde(rename = "agents.watch_text")]
+    WatchText { sessions: Vec<SessionId> },
     /// Ends the current turn; the session then waits for the next message.
     /// Pending permission requests are denied. Answers `ok`.
     #[serde(rename = "agents.interrupt")]
@@ -1761,6 +1776,8 @@ pub struct NotResumed {
 pub enum AgentsResponse {
     #[serde(rename = "agents.providers")]
     Providers(Vec<ProviderInfo>),
+    #[serde(rename = "agents.watch_text")]
+    WatchText(Vec<WrittenSoFar>),
     #[serde(rename = "agents.setup")]
     Setup(AgentSetup),
     #[serde(rename = "agents.accounts")]
@@ -1916,8 +1933,20 @@ pub enum AgentsEvent {
     /// The next piece of the assistant text the agent is writing now, for
     /// display only: the complete `AssistantText` message replaces what
     /// came so far, and the transcript never keeps these.
+    /// `seq` counts the session's pieces: a piece at or below the `seq` of
+    /// what `agents.watch_text` answered is in that text already. A client
+    /// that asked hears every piece of the sessions it watches, and of the
+    /// others only the first of each message (`start`): that one says the
+    /// agent is writing.
     #[serde(rename = "agents.text_delta")]
-    TextDelta { session: SessionId, text: String },
+    TextDelta {
+        session: SessionId,
+        text: String,
+        seq: u64,
+        /// The first piece of a message. Not sent: it decides who hears it.
+        #[serde(skip)]
+        start: bool,
+    },
     /// The session's queue changed (`SessionInfo::queue`).
     #[serde(rename = "agents.queue")]
     Queue {

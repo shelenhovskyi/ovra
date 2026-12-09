@@ -192,6 +192,8 @@ export class FakeAgentCore implements Transport {
   team: TeamSetup = { templates: [], steps: {}, pace: "standard", computer: "balanced" };
   /** The person's own conversations from a terminal, by project (`agents.from_terminal`). */
   fromTerminal = new Map<ProjectId, TerminalConversation[]>();
+  /** What each session has written of its current message (`agents.watch_text`). */
+  readonly written = new Map<SessionId, { text: string; seq: number }>();
   private listeners = new Set<(event: CoreEvent) => void>();
 
   async call<R extends Request>(request: R): Promise<ResponseFor<R>> {
@@ -1065,6 +1067,14 @@ export class FakeAgentCore implements Transport {
         }
         return { type: "ok" };
       }
+      case "agents.watch_text":
+        return {
+          type: "agents.watch_text",
+          data: request.params.sessions.flatMap((session) => {
+            const written = this.written.get(session);
+            return written ? [{ session, ...written }] : [];
+          }),
+        };
       default:
         throw new CoreError({ code: "unavailable", message: `${request.method} is not faked` });
     }

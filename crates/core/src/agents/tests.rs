@@ -9,7 +9,9 @@ use crate::protocol::agents::{
     AgentMessage, AgentModel, AgentStatus, AgentsEvent, AgentsResponse, MessageFrom, SessionInfo,
     SessionMode, Stuck, ToolCall, ToolKind, TurnUsage,
 };
-use crate::protocol::agents::{ProjectAgentConfig, ProjectConfigReview, SetupState};
+use crate::protocol::agents::{
+    ProjectAgentConfig, ProjectConfigReview, SessionId, SetupState, WrittenSoFar,
+};
 use crate::protocol::permissions::{
     PermissionAnswer, PermissionId, PermissionsEvent, PermissionsResponse,
 };
@@ -1800,14 +1802,44 @@ async fn streamed_text_is_kept_only_when_complete_or_when_the_person_stops_it() 
     let mut rx = core.subscribe();
     ok(&core, start("look")).await;
     let mut deltas = Vec::new();
+    let mut pieces = Vec::new();
     while deltas.concat() != "Reading the code.Now the tests" {
         match Core::next_event(&mut rx).await {
-            Some(Event::Agents(AgentsEvent::TextDelta { text, .. })) => deltas.push(text),
+            Some(Event::Agents(AgentsEvent::TextDelta {
+                text, seq, start, ..
+            })) => {
+                pieces.push((seq, start, text.clone()));
+                deltas.push(text);
+            }
             Some(_) => {}
             None => panic!("core closed"),
         }
     }
     assert!(deltas.len() > 2, "{deltas:?} came in one piece");
+    // Pieces count up; the first of each message says the agent is writing.
+    let seqs: Vec<u64> = pieces.iter().map(|p| p.0).collect();
+    assert_eq!(seqs, (1..=pieces.len() as u64).collect::<Vec<_>>());
+    let starts: Vec<&str> = pieces
+        .iter()
+        .filter(|p| p.1)
+        .map(|p| p.2.as_str())
+        .collect();
+    assert_eq!(starts.len(), 2, "{pieces:?}");
+    assert!("Now the tests".starts_with(starts[1]), "{pieces:?}");
+    // A window that opens the conversation now reads what was written of
+    // the current message, and the seq its next piece goes on from.
+    assert_eq!(
+        ok(
+            &core,
+            json!({"method": "agents.watch_text", "params": {"sessions": ["s1", "gone"]}}),
+        )
+        .await,
+        Response::Agents(AgentsResponse::WatchText(vec![WrittenSoFar {
+            session: SessionId("s1".into()),
+            text: "Now the tests".into(),
+            seq: pieces.len() as u64,
+        }]))
+    );
     // Only the complete message is kept; the one still being written
     // waits until the turn is interrupted, and then stays where it stopped.
     let said = |t: &[AgentMessage]| {

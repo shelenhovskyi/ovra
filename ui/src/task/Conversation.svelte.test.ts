@@ -127,7 +127,7 @@ it("says Thinking in the conversation until the turn shows something, and once",
   expect(thinking()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Thinking");
   // Said once: the line above the reply box waits for a step.
   expect(document.querySelector("[data-testid=task-live]")).toBeNull();
-  core.emit({ type: "agents.text_delta", data: { session: "s1", text: "The export" } });
+  core.emit({ type: "agents.text_delta", data: { session: "s1", text: "The export", seq: 1 } });
   await settle();
   expect(thinking()).toBeNull();
   expect(document.querySelector("[data-testid=streaming-text]")).not.toBeNull();

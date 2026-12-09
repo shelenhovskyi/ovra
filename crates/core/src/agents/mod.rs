@@ -226,6 +226,8 @@ struct Session {
     /// The assistant text streamed since its last complete message: kept
     /// in the transcript when the person stops the turn mid-sentence.
     partial: String,
+    /// How many pieces of text it streamed (`agents.text_delta`'s `seq`).
+    partial_seq: u64,
     /// Why Ovra stopped a program of the running tool call
     /// (`resources::prompting`), for the agent once the call ends.
     stopped_note: Option<String>,
@@ -398,6 +400,7 @@ impl Sessions {
                 about: None,
                 screen: screen::Screen::default(),
                 partial: String::new(),
+                partial_seq: 0,
                 stopped_note: None,
                 asked_folders: Vec::new(),
                 classified: std::collections::VecDeque::new(),
@@ -531,6 +534,7 @@ impl Sessions {
             about: None,
             screen: screen::Screen::default(),
             partial: String::new(),
+            partial_seq: 0,
             stopped_note: None,
             asked_folders: Vec::new(),
             classified: std::collections::VecDeque::new(),
@@ -578,6 +582,20 @@ impl Sessions {
             .collect();
         drop(list);
         history::search(candidates, query, project, names)
+    }
+
+    /// What each of `ids` has written of its current message so far;
+    /// sessions it does not know are left out.
+    pub(crate) fn written(&self, ids: &[SessionId]) -> Vec<crate::protocol::agents::WrittenSoFar> {
+        lock(&self.list)
+            .iter()
+            .filter(|s| ids.contains(&s.info.id))
+            .map(|s| crate::protocol::agents::WrittenSoFar {
+                session: s.info.id.clone(),
+                text: s.partial.clone(),
+                seq: s.partial_seq,
+            })
+            .collect()
     }
 
     pub(crate) fn list(&self, project: &ProjectId) -> Vec<SessionInfo> {
@@ -2199,17 +2217,23 @@ impl AgentHost {
     /// Shows the next piece of the assistant text the agent is writing. Not
     /// kept: the complete message comes through [`Self::message`].
     pub fn text_delta(&self, text: String) {
-        let stuck = self.sessions.find(&self.session, |s| {
+        let Ok((start, seq, stuck)) = self.sessions.find(&self.session, |s| {
             s.session.watch.active();
+            let start = s.session.partial.is_empty();
             s.session.partial.push_str(&text);
-            s.stuck_changed()
-        });
-        if let Ok(Some(stuck)) = stuck {
+            s.session.partial_seq += 1;
+            (start, s.session.partial_seq, s.stuck_changed())
+        }) else {
+            return;
+        };
+        if let Some(stuck) = stuck {
             self.stuck(stuck);
         }
         self.sink.emit(AgentsEvent::TextDelta {
             session: self.session.clone(),
             text,
+            seq,
+            start,
         });
     }
 

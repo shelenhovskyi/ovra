@@ -544,6 +544,10 @@ pub(crate) async fn agents(
             stop(ctx, session)?;
             Ok(OK)
         }
+        // Who hears the pieces is the client's (`Client::shows`).
+        AgentsRequest::WatchText { sessions: ids } => Ok(Response::Agents(
+            AgentsResponse::WatchText(sessions.written(&ids)),
+        )),
         AgentsRequest::Transcript { session } => {
             let (messages, seq) = sessions.find(&session, |s| (s.transcript(), s.seq()))?;
             Ok(Response::Agents(AgentsResponse::Transcript(

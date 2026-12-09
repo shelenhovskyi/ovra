@@ -754,6 +754,8 @@ fn wire_format_is_stable() {
             Event::Agents(AgentsEvent::TextDelta {
                 session: SessionId("s1".into()),
                 text: "Look".into(),
+                seq: 1,
+                start: true,
             }),
             Event::Permissions(PermissionsEvent::Requested(Box::new(PermissionRequest {
                 id: PermissionId("perm1".into()),

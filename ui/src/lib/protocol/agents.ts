@@ -562,6 +562,13 @@ export type ConfigKind =
   | "skills"
   | "unreadable";
 
+/** What an agent has written of its current message so far, with the `seq` of its last piece. */
+export interface WrittenSoFar {
+  session: SessionId;
+  text: string;
+  seq: number;
+}
+
 export type AgentsRequest =
   | { method: "agents.providers" }
   | { method: "agents.setup"; params: { agent: AgentKind } }
@@ -662,6 +669,11 @@ export type AgentsRequest =
   | { method: "agents.react"; params: { session: SessionId; seq: number; emoji: string; on: boolean } }
   /** The person edits their own message `seq` to `text`; the agent gets a note (docs/specs/edit-message.md). */
   | { method: "agents.edit_sent"; params: { session: SessionId; seq: number; text: string } }
+  /**
+   * The sessions whose text this window shows as it is written: it then hears all their
+   * `agents.text_delta`, of the others only the first of each message. Replaces what it watched.
+   */
+  | { method: "agents.watch_text"; params: { sessions: SessionId[] } }
   | { method: "agents.interrupt"; params: { session: SessionId } }
   /**
    * Sets the level of the session's task: its coordinator and every part (ADR 0019). Computer only.
@@ -713,6 +725,7 @@ export type AgentsRequest =
 
 export type AgentsResponse =
   | { type: "agents.providers"; data: ProviderInfo[] }
+  | { type: "agents.watch_text"; data: WrittenSoFar[] }
   | { type: "agents.setup"; data: AgentSetup }
   | { type: "agents.accounts"; data: AccountsOverview }
   | { type: "agents.project_config"; data: ProjectConfigReview }
@@ -825,7 +838,8 @@ export type AgentsEvent =
    * The next piece of the assistant text the agent is writing now, for display
    * only: the complete `assistant_text` message replaces it.
    */
-  | { type: "agents.text_delta"; data: { session: SessionId; text: string } }
+  /** `seq` counts the session's pieces: one at or below what `agents.watch_text` answered is in that text. */
+  | { type: "agents.text_delta"; data: { session: SessionId; text: string; seq: number } }
   /** The session's queue changed (`SessionInfo.queue`). */
   | { type: "agents.queue"; data: { session: SessionId; queue: QueuedMessage[] } }
   /** The session entered or left plan first (`SessionInfo.planning`). */

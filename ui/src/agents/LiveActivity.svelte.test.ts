@@ -14,7 +14,8 @@ describe("LiveActivity", () => {
   it("keeps streamed text until its message comes, and drops it when the turn ends", () => {
     const core = new FakeAgentCore();
     const sessions = new AgentSessions(core);
-    const delta = (text: string) => core.emit({ type: "agents.text_delta", data: { session: "s1", text } });
+    let seq = 0;
+    const delta = (text: string) => core.emit({ type: "agents.text_delta", data: { session: "s1", text, seq: ++seq } });
     delta("Read");
     delta("ing.");
     expect(sessions.partial.get("s1")).toBe("Reading.");
