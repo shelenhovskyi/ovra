@@ -80,6 +80,9 @@ import { ideResult, shotIds, spawnedAgent } from "./tool-results";
  * `undone`: the turns a go-back undid, shown greyed under a divider.
  * `onlink`: a link the person clicked in what the agent said.
  * `tail`: what follows the last answer, such as its items to start as tasks.
+ * `waits`: what waits for the person (a task's question cards), drawn where it began to wait (`waitsSince`, ms):
+ *   before the first message after then, else after the last entry; the person's later lines go under it
+ *   (owner, 2026-12-09, variant A).
  * `onanswer`, `onstartitems`: what the last answer's report sections offer (Answer in reply,
  *   Start as tasks); `onsendanswers`: the answers written on the latest answer's Needs you cards that
  *   still wait. Left out, they offer nothing. An earlier answer's Needs you, and every one once
@@ -114,6 +117,8 @@ let {
   ongoback,
   onlink,
   tail,
+  waits,
+  waitsSince = null,
   onanswer,
   onsendanswers,
   onstartitems,
@@ -150,6 +155,8 @@ let {
   ongoback?: (turn: number, text: string) => void;
   onlink?: (href: string) => void;
   tail?: Snippet;
+  waits?: Snippet;
+  waitsSince?: number | null;
   onanswer?: () => void;
   /** Sends the answers written on an answer's Needs you cards, as the person's message. */
   onsendanswers?: (text: string) => void;
@@ -357,6 +364,18 @@ const from = $derived(
   Math.min(Math.max(0, start - FIRST - (older.head === head ? older.count : 0)), Math.max(0, shown.length - FIRST)),
 );
 const drawn = $derived(from > 0 ? shown.slice(from) : shown);
+/** The entry what waits goes before: the first message after it began to wait; -1 after them all. */
+const waitsAt = $derived.by(() => {
+  if (!waits) return -1;
+  if (waitsSince === null) return -1;
+  const at = shown.findIndex(
+    (e) =>
+      e.kind === "message" &&
+      (e.message.kind === "user_text" || e.message.kind === "assistant_text") &&
+      (e.message.at_ms ?? 0) > waitsSince,
+  );
+  return at < 0 ? -1 : Math.max(at, from);
+});
 /** The Markdown the message at `key` (its index in `shown`) was written in, for Copy as Markdown. */
 function sourceOf(key: string): string | null {
   const entry = shown[Number(key)];
@@ -572,7 +591,7 @@ const end = $derived(`${messages.length} ${partial.length} ${status?.state ?? ""
 let lastSent: { head: AgentMessage | undefined; at: number } = { head: undefined, at: -1 };
 // Runs after the follower's effect above, which `bind:this` has given the log by then.
 $effect(() => {
-  void [end, tail];
+  void [end, tail, waits, waitsAt];
   const at = messages.length - 1;
   const last = messages[at];
   const sent = last?.kind === "user_text" && last.from === "person" && (lastSent.head !== head || lastSent.at !== at);
@@ -898,6 +917,7 @@ const PICK_CHARS = 60;
   {#each drawn as entry, n (from + n)}
     {@const i = from + n}
     {@const turn = turnAt[i] ?? 0}
+    {#if i === waitsAt && waits}<li class="waits-at">{@render waits()}</li>{/if}
     {#if i === newAt}
       <NewLine />
     {/if}
@@ -1152,6 +1172,7 @@ const PICK_CHARS = 60;
     </li>
   {/if}
   {#if status}<LiveActivity {agent} {status} {messages} {partial} {root} {stuck} {onlink} line={live} />{/if}
+  {#if waits && waitsAt < 0}<li class="waits-at">{@render waits()}</li>{/if}
   {#if tail}<li class="tail">{@render tail()}</li>{/if}
 </ol>
 </div>
@@ -1168,6 +1189,10 @@ const PICK_CHARS = 60;
 </div>
 
 <style>
+  /* Nothing waits (AskCards drew nothing): no room for it. */
+  .waits-at:empty {
+    display: none;
+  }
   /* Never squeezed to nothing by the cards under it: they scroll instead. */
   .frame {
     position: relative;

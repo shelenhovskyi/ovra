@@ -11,10 +11,10 @@ const wording = new SvelteSet<string>();
 
 <script lang="ts">
 // The questions a task's board holds for the person, as numbered cards at
-// the end of its conversation (docs/specs/readable-chat.md, "cards in
-// place"): they scroll with it like its last message, and new lines push
-// them to the end again until they are answered (as the Coordinator's
-// "These wait for you", owner 2026-12-06). Never pinned above the reply
+// in its conversation where they were asked (docs/specs/readable-chat.md,
+// "cards in place"): they scroll with it and stay there while new lines come
+// under them, until they are answered, as the Coordinator's do (owner,
+// 2026-12-09, variant A). Never pinned above the reply
 // box, which stays free (owner, 2026-12-08). Each is answered in place: an
 // option, Done, or the person's own words with files.
 import { tick } from "svelte";
@@ -402,7 +402,8 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
     flex: 1;
     min-width: 0;
     min-height: var(--ctl);
-    max-height: 30vh;
+    /* Six lines at most: a long answer scrolls inside, the card never outgrows the window (owner, 2026-12-09). */
+    max-height: calc(6lh + var(--ctl) - 1lh);
     /* One line until the answer wraps: then the field grows with it. */
     field-sizing: content;
     resize: none;

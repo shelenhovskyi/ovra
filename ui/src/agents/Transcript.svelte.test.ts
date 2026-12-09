@@ -1327,3 +1327,23 @@ it("draws the pictures the agent showed you under its answer, with their caption
   expect([peeking.list.map((p) => p.path), peeking.at]).toEqual([["look.png", "Before", "After"], 2]);
   peeking.close();
 });
+
+it("draws what waits where it began to wait: later lines go under it, and with no time it ends the conversation", () => {
+  const waits = createRawSnippet(() => ({ render: () => `<p data-testid="waits">Which icons?</p>` }));
+  const messages: AgentMessage[] = [
+    { kind: "assistant_text", text: "I need your pick on the icons.", at_ms: 1_000 },
+    { kind: "user_text", text: "And the docs?", from: "person", at_ms: 3_000 },
+    { kind: "assistant_text", text: "Updating them now.", at_ms: 4_000 },
+  ];
+  const props = $state({ messages, waits, waitsSince: 2_000 as number | null });
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
+  const order = () =>
+    [...document.querySelectorAll(".entries > li")].map((li) =>
+      li.classList.contains("waits-at") ? "waits" : li.classList.contains("mine") ? "you" : "agent",
+    );
+  expect(order()).toEqual(["agent", "waits", "you", "agent"]);
+  props.waitsSince = null;
+  flushSync();
+  expect(order().at(-1)).toBe("waits");
+});

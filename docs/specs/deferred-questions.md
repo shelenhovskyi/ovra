@@ -56,7 +56,9 @@ person from the project's tasks:
   shows up to four lines, then **Show all**; never a tooltip with its whole
   text. The first question opens at once. The answer field grows to six
   lines and scrolls inside. An answer leaves the card and stays as one quiet
-  line in its place: the question and the answer, with **Change**.
+  line in its place: the question and the answer, with **Change**. A
+  task's own question cards stand the same way in its conversation: before
+  the first message after they were asked.
 - Rows do not move while the pointer or the focus is in the block; new
   questions join at the end of their group.
 

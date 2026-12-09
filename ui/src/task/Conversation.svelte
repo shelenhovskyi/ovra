@@ -5,8 +5,9 @@
 // output (the one the agent is in stays open while it works), "Go back to here" under
 // the person's messages with its result and Undo, and the items of a
 // numbered answer under it, then the person's `!` commands that have not gone
-// to the agent, then the questions its board holds for the person (AskCards),
-// last like a message. What the agent does now sits above the composer.
+// to the agent. The questions its board holds for the person (AskCards) stand
+// where they were asked, before the first message after them, and stay there
+// (owner, 2026-12-09, variant A). What the agent does now sits above the composer.
 // Mod+F finds words in it (find.svelte.ts), with the bar at the column's top right.
 
 import { untrack } from "svelte";
@@ -177,6 +178,11 @@ const partEnded = $derived(isPart && ENDED.has(session.status.state));
 /** Places free under the agent limit; agents already in line take theirs first. */
 const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working - capacity.queued) : undefined);
 const questions = $derived(waits?.questions ?? []);
+/** When the first question that waits was asked: its cards stand there in the conversation. */
+const asksSince = $derived.by(() => {
+  const times = questions.flatMap((q) => (q.at_ms === undefined ? [] : [q.at_ms]));
+  return times.length > 0 ? Math.min(...times) : null;
+});
 /** The work waits for the person's look: the card that opens the Look window, last (owner, 2026-12-08). */
 const ready = $derived(
   review !== null &&
@@ -206,7 +212,9 @@ const ready = $derived(
     undone={task.undone}
     ongoback={task.goesBack ? (turn, text) => void task.goBack(turn, text) : undefined}
     {onlink}
-    tail={task.items.length > 0 || runs.length > 0 || thinking || questions.length > 0 || ready ? after : undefined}
+    tail={task.items.length > 0 || runs.length > 0 || thinking || ready ? after : undefined}
+    waits={waits ? asks : undefined}
+    waitsSince={asksSince}
     onanswer={task.canAnswer ? () => void task.answerInReply() : undefined}
     onsendanswers={(text) => void task.sendAnswers(text)}
     settled={partEnded}
@@ -248,11 +256,11 @@ const ready = $derived(
         <Pulse word="Thinking" />
       </div>
     {/if}
-    {#if waits}
-      <!-- Draws nothing unless a question waits, or one skipped a moment ago still has its Undo. -->
-      <AskCards {task} {session} entries={questions} {onlast} />
-    {/if}
     {#if ready && review}<ReadyCard {review} session={session.id} />{/if}
+  {/snippet}
+  {#snippet asks()}
+    <!-- Draws nothing unless a question waits, or one skipped a moment ago still has its Undo. -->
+    <AskCards {task} {session} entries={questions} {onlast} />
   {/snippet}
   {#snippet items()}
     {#key session.id}

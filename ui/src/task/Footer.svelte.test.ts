@@ -354,8 +354,8 @@ it("numbers each question for the person at the end of the conversation, answers
     ["Command line", false],
   ]);
   expect(cards[0]?.querySelector(".asker")?.textContent).toBe("manual-run");
-  // Not pinned above the reply box (owner, 2026-12-08): they end the conversation, which scrolls with them.
-  expect(cards.every((c) => c.closest("[data-testid=task-conversation] li.tail"))).toBe(true);
+  // Not pinned above the reply box (owner, 2026-12-08): they stand in the conversation where they were asked (owner, 2026-12-09).
+  expect(cards.every((c) => c.closest("[data-testid=task-conversation] li.waits-at"))).toBe(true);
   expect(document.querySelector("[data-testid=task-footer] [data-testid=task-ask]")).toBeNull();
   // The field to talk to the agent stays under the questions.
   expect(document.querySelector("#task-message")).not.toBeNull();
