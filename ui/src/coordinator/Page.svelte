@@ -223,7 +223,16 @@ const placed = $derived.by(() => {
     }
     at(anchor).rows.push(row);
   }
-  for (const need of asked) at(anchorOf(need.since)).asked.push(need);
+  // A task's questions are one card, where its first one was asked: never split by a line that came between them.
+  const first = new Map<string, number | null>();
+  for (const need of asked) {
+    const was = first.get(need.lead);
+    first.set(
+      need.lead,
+      was === undefined ? need.since : was === null || need.since === null ? null : Math.min(was, need.since),
+    );
+  }
+  for (const need of asked) at(anchorOf(first.get(need.lead) ?? null)).asked.push(need);
   return out;
 });
 /** The reports whose tasks hang under the Coordinator's words after them, by the reply's id (owner, 2026-12-09). */
