@@ -369,6 +369,32 @@ fn ovra_data_inside_the_project_stays_hidden() {
 }
 
 #[test]
+fn ovra_data_inside_a_folder_read_besides_stays_hidden() {
+    let root = Root::new("data-in-read");
+    let project = root.dir("project");
+    let other = root.dir("other");
+    root.file("other/data/store.db");
+    let mut setup = root.setup("/usr/bin");
+    setup.hidden = vec![other.join("data")];
+    let mut read = profile(&project);
+    read.read.push(other.clone());
+    let plan = Plan::new(&setup, &read).unwrap();
+    let bound = plan
+        .mounts
+        .iter()
+        .position(|m| *m == Mount::Ro(other.clone()));
+    let hidden = plan
+        .mounts
+        .iter()
+        .rposition(|m| *m == Mount::Tmpfs(other.join("data")));
+    assert!(
+        matches!((bound, hidden), (Some(b), Some(h)) if h > b),
+        "{:?}",
+        plan.mounts
+    );
+}
+
+#[test]
 fn a_mount_that_would_cover_an_earlier_one_fails_the_plan() {
     let secret = Mount::Null("/h/.cargo/credentials".into());
     let cover = Mount::Ro("/h/.cargo".into());

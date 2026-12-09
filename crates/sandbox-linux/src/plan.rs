@@ -502,7 +502,11 @@ impl Plan {
                 .iter()
                 .any(|m| matches!(m, Mount::Tmpfs(t) if hidden.starts_with(t)));
             let shown = plan.under_writable(&hidden).is_some()
-                || (read_only && hidden.starts_with(&work_dir));
+                || (read_only && hidden.starts_with(&work_dir))
+                || plan
+                    .mounts
+                    .iter()
+                    .any(|m| matches!(m, Mount::Ro(r) if hidden.starts_with(r)));
             if !work_dir.starts_with(&hidden) && shown && !covered {
                 plan.mounts.push(Mount::Tmpfs(hidden));
             }
