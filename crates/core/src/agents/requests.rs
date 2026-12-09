@@ -2499,13 +2499,43 @@ pub(crate) fn permissions(
 /// spaces that mark a file's name in the box (`ui/src/agents/inline.ts`):
 /// in a title they read as a gap.
 pub(super) fn title(prompt: &str) -> String {
-    let line = prompt.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    let line = first_own_line(prompt);
     let line = line.replace('\u{2003}', "");
     let line = line.trim();
     match line.char_indices().nth(80) {
         Some((cut, _)) => format!("{}…", &line[..cut]),
         None => line.to_owned(),
     }
+}
+
+/// The prompt's first non-empty line outside Ovra's own notes (`<ovra-note>` and the like, which Ovra adds to
+/// what the person wrote); a note's first line when the prompt holds nothing else; never a tag line.
+fn first_own_line(prompt: &str) -> &str {
+    let tag = |l: &str| {
+        let l = l.trim();
+        l.starts_with("<ovra-") || l.starts_with("</ovra-")
+    };
+    let mut depth = 0usize;
+    let mut noted = None;
+    for line in prompt.lines() {
+        let t = line.trim();
+        if tag(t) {
+            if t.starts_with("</") {
+                depth = depth.saturating_sub(1);
+            } else if !t.ends_with("/>") && !t.contains("</") {
+                depth += 1;
+            }
+            continue;
+        }
+        if t.is_empty() {
+            continue;
+        }
+        if depth == 0 {
+            return line;
+        }
+        noted.get_or_insert(line);
+    }
+    noted.unwrap_or("")
 }
 
 /// How long a task's first title may be, in characters.
@@ -2586,6 +2616,17 @@ mod tests {
             "Why does login fail?"
         );
         assert_eq!(task_title("Fix the build"), "Fix the build");
+        // Ovra's own notes around what the person wrote are never the title.
+        assert_eq!(
+            task_title(
+                "<ovra-note>\nThe person edited their message.\n</ovra-note>\n\nAdd dark mode"
+            ),
+            "Add dark mode"
+        );
+        assert_eq!(
+            task_title("<ovra-note>\nThe person edited their message: Add dark mode\n</ovra-note>"),
+            "The person edited their message: Add dark mode"
+        );
         assert_eq!(
             task_title("Look at \u{2003}Screenshot 10.33 and fix it"),
             "Look at Screenshot 10.33 and fix it"
