@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { BoardEntry } from "../lib/protocol";
 import type { Need } from "../needs/queue";
-import { answeredByYou, changeNote, decided, groups, toSend, undoNote } from "./questions";
+import { answeredByYou, askedLine, changeNote, decided, groups, toSend, undoNote } from "./questions";
 
 function question(
   lead: string,
@@ -174,4 +174,22 @@ it("traces the person's own answers for a day: an Apply of sites alone can be un
   expect(
     answeredByYou(new Map([["t1", [ask, said, site, applied, undone]]]), tasks, new Set(["answered:t1:b2"]), 2_000),
   ).toEqual([]);
+});
+
+it("an answered line names the question by its title, else its text on one short line", () => {
+  const entry = (extra: object): BoardEntry => ({
+    id: "b4",
+    author: { kind: "coordinator" },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: `Backend is not there.\n\n${"Long context. ".repeat(20)}`,
+      ...extra,
+    },
+  });
+  expect(askedLine(entry({ title: "Build ahead of the backend?" }))).toBe("Build ahead of the backend?");
+  const line = askedLine(entry({}));
+  expect(line.length).toBe(120);
+  expect(line.startsWith("Backend is not there. Long context.")).toBe(true);
+  expect(line.endsWith("…")).toBe(true);
 });

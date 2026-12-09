@@ -11,7 +11,7 @@ import { taskBoards } from "../board/boards.svelte";
 import type { ProjectId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { type Answered, changeNote, undoNote } from "./questions";
+import { type Answered, askedLine, changeNote, undoNote } from "./questions";
 
 let { rows, project, onseen }: { rows: readonly Answered[]; project: ProjectId; onseen: (keys: string[]) => void } =
   $props();
@@ -21,15 +21,12 @@ const boards = taskBoards(transport);
 const open = new SvelteSet<string>();
 let failed = $state<string | null>(null);
 
-/** The question a line answers, in its own words. */
-const asked = (row: Answered): string => (row.question.body.kind === "question" ? row.question.body.text : "");
-
 /** What the line says before the answer: the sites allowed, a setting applied, else the question itself. */
 function said(row: Answered): string {
   if (row.sites)
     return `Allowed ${row.sites.map((s) => (s.port === undefined ? s.host : `${s.host}:${s.port}`)).join(", ")}`;
   if (row.answer.startsWith("Applied:")) return `Applied: ${row.answer.slice("Applied:".length).trim()}`;
-  return asked(row);
+  return askedLine(row.question);
 }
 /** The answer, where the line is a question. */
 const answerOf = (row: Answered): string | null => (row.sites || row.answer.startsWith("Applied:") ? null : row.answer);
@@ -77,7 +74,7 @@ function changeRow(row: Answered): void {
         <li data-testid="coordinator-answered-row">
           <div class="row">
             <Icon name="check" small />
-            <span class="a" title={asked(row)}>{said(row)}{#if answerOf(row) !== null}{" "}<b>{answerOf(row)}</b>{/if}</span>
+            <span class="a">{said(row)}{#if answerOf(row) !== null}{" "}<b>{answerOf(row)}</b>{/if}</span>
             {#if row.sites}
               <button type="button" class="btn quiet sm" onclick={() => void undo(row)}>Undo</button>
             {:else}

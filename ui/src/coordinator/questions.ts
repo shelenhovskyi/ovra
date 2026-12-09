@@ -153,6 +153,21 @@ export type Answered = {
   at: number;
 };
 
+/** The longest question an answered line shows: the task holds the rest. */
+const ASKED_MAX = 120;
+
+/**
+ * A question as its answered line names it: its short title when the agent gave one, else its text on
+ * one line, cut with an ellipsis. Never the agent's whole report (owner, 2026-12-09: long grey blocks).
+ */
+export function askedLine(question: BoardEntry): string {
+  if (question.body.kind !== "question") return "";
+  const title = question.body.title?.trim();
+  if (title) return title;
+  const line = question.body.text.replace(/\s+/g, " ").trim();
+  return line.length > ASKED_MAX ? `${line.slice(0, ASKED_MAX - 1).trimEnd()}…` : line;
+}
+
 /** The person's note that takes back the sites an Apply allowed; its start names the question. */
 export function undoNote(question: BoardEntry, sites: readonly AllowedHost[]): string {
   const names = sites.map((s) => (s.port === undefined ? s.host : `${s.host}:${s.port}`)).join(", ");
