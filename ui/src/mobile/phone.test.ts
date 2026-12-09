@@ -65,6 +65,8 @@ function fake(
         switch (request.method) {
           case "projects.list":
             return projects;
+          case "projects.groups":
+            return [{ id: "g1", name: "spark", projects: ["p1"] }];
           case "projects.shown":
             return null;
           case "power.get":
@@ -179,6 +181,8 @@ it("lists what the computer's window shows, finished tasks folded into N done", 
   );
   const phone = new Phone(transport);
   await vi.waitFor(() => expect(phone.loaded).toBe(true));
+  // Groups load with the projects: the Coordinator tab offers Home and each group.
+  expect(phone.groups.map((g) => g.name)).toEqual(["spark"]);
   emit({ type: "projects.shown", data: { projects: ["p1"], hidden: ["gone"] } });
   const target = document.createElement("div");
   document.body.append(target);

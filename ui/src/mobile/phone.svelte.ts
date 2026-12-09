@@ -14,6 +14,7 @@ import type {
   AgentMessage,
   BoardEntry,
   CoreEvent,
+  Group,
   KeepAwakeMode,
   PowerState,
   Project,
@@ -70,6 +71,8 @@ export function errorText(err: unknown): string {
 export class Phone {
   status = $state<ConnectionStatus>("connecting");
   projects = $state<Project[]>([]);
+  /** The person's groups of projects, each with its own Coordinator (ADR 0038). */
+  groups = $state<Group[]>([]);
   sessions = $state<SessionInfo[]>([]);
   tasks = $state<Task[]>([]);
   reviews = $state<ReviewItem[]>([]);
@@ -130,6 +133,11 @@ export class Phone {
         ),
       ]);
       this.projects = projects;
+      // An older computer has no groups: none.
+      this.groups = await this.transport.call({ method: "projects.groups" }).then(
+        (r) => r.data,
+        () => [],
+      );
       this.power = power;
       this.shown = shown;
       // One project that cannot load (its folder moved, git missing) hides

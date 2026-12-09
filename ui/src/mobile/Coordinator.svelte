@@ -23,6 +23,8 @@ import Screen from "./Screen.svelte";
 let { phone, project: asked }: { phone: Phone; project?: string } = $props();
 
 const project = $derived(phone.project(asked ?? "")?.id ?? asked ?? phone.projects[0]?.id ?? "");
+/** Home's or a group's Coordinator: it hands asks on and has no tasks or settings of its own. */
+const over = $derived(project === "home" || project.startsWith("group:"));
 const now = $derived(sinceFresh(phone.coordinator.entries(project)).now);
 const rows = $derived(coordinatorRows(now, (s) => phone.session(s)?.title || "Task"));
 const proposals = $derived(new Set(openProposals(now).map((p) => p.reply_to)));
@@ -76,8 +78,13 @@ let picking = $state<number | null>(null);
   <Header title="Coordinator" status={phone.status}>
     {#snippet sub()}
       {#if phone.projects.length > 1}
-        <Mark projects={phone.projects} id={project} />
+        {#if !over}<Mark projects={phone.projects} id={project} />{/if}
         <select class="project bare" aria-label="Project" value={project} onchange={pick}>
+          <!-- Home and each group have a Coordinator over their projects (ADR 0038). -->
+          <option value="home">Home</option>
+          {#each phone.groups as g (g.id)}
+            <option value="group:{g.id}">{g.name}</option>
+          {/each}
           {#each phone.projects as p (p.id)}
             <option value={p.id}>{p.name}</option>
           {/each}
@@ -85,7 +92,7 @@ let picking = $state<number | null>(null);
       {:else if phone.project(project)}
         <Mark projects={phone.projects} id={project} />{phone.project(project)?.name}
       {/if}
-      {#if project}
+      {#if project && !over}
         {" · "}<select
           class="bare decides"
           aria-label="Decides"
