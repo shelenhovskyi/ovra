@@ -76,8 +76,12 @@ pub(crate) fn real(path: &str) -> Result<RealPath> {
         None => PathBuf::from(path),
     };
     let real = plain(fs::canonicalize(&given).map_err(|e| error(&given, &e))?);
-    let folder = real.is_dir();
-    Ok(RealPath { path: real, folder })
+    let (folder, file) = (real.is_dir(), real.is_file());
+    Ok(RealPath {
+        path: real,
+        folder,
+        file,
+    })
 }
 
 /// A folder the person may not read is theirs to fix, not an internal error.
@@ -110,9 +114,13 @@ mod tests {
         fs::write(base.join("keys/id"), "k").expect("file");
         std::os::unix::fs::symlink(base.join("keys/id"), base.join("notes.md")).expect("link");
         let file = real(&base.join("notes.md").display().to_string()).expect("real");
-        assert_eq!((file.path, file.folder), (base.join("keys/id"), false));
+        assert_eq!(
+            (file.path, file.folder, file.file),
+            (base.join("keys/id"), false, true)
+        );
         let folder = real(&base.join("keys").display().to_string()).expect("real");
         assert!(folder.folder);
+        assert!(!real("/dev/null").expect("real").file);
         let missing = real(&base.join("gone").display().to_string()).err();
         assert_eq!(missing.map(|e| e.code), Some(ErrorCode::NotFound));
     }

@@ -27,13 +27,14 @@ pub(crate) fn mtime_ms(meta: &fs::Metadata) -> u64 {
 }
 
 fn not_a_file(path: &RelPath) -> ProtocolError {
-    ProtocolError::new(ErrorCode::BadRequest, format!("{path} is a directory"))
+    ProtocolError::new(ErrorCode::BadRequest, format!("{path} is not a plain file"))
 }
 
 pub(crate) fn read(root: &Path, path: &RelPath) -> Result<FileContent> {
     let (_, real) = resolve::existing(root, path)?;
     let meta = fs::metadata(&real).map_err(|e| io_error(path, &e))?;
-    if meta.is_dir() {
+    // A device or pipe reports no size and may never end (`/dev/zero`).
+    if !meta.is_file() {
         return Err(not_a_file(path));
     }
     let body = if meta.len() > MAX_FILE_BYTES {
@@ -59,10 +60,11 @@ pub(crate) fn read_part(
 ) -> Result<(Vec<u8>, u64)> {
     use std::io::{Read as _, Seek as _, SeekFrom};
     let (_, real) = resolve::existing(root, path)?;
-    // Asked before opening: Windows refuses to open a folder as a file.
-    if fs::metadata(&real)
+    // Asked before opening: Windows refuses to open a folder as a file, and
+    // a pipe would never answer.
+    if !fs::metadata(&real)
         .map_err(|e| io_error(path, &e))?
-        .is_dir()
+        .is_file()
     {
         return Err(not_a_file(path));
     }

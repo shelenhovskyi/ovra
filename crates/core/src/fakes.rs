@@ -413,7 +413,11 @@ impl FsService for MemoryFs {
                     format!("no such file: {path}"),
                 ));
             }
-            Ok(crate::services::RealPath { path: real, folder })
+            Ok(crate::services::RealPath {
+                path: real,
+                folder,
+                file: !folder,
+            })
         })
     }
     /// A path leaves `root` when it is, or is below, one of `links_out`.

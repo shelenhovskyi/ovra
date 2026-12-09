@@ -1400,6 +1400,7 @@ impl Core {
                     }))
                 } else {
                     let mut file = fs.read_file(folder, name).await?;
+                    self.still_shown(&path).await?;
                     file.path = path;
                     Ok(FsResponse::File(file))
                 }
@@ -1412,8 +1413,8 @@ impl Core {
                 let mime = video_mime(&path).ok_or_else(|| {
                     ProtocolError::new(ErrorCode::BadRequest, "only a video is read in parts")
                 })?;
-                let (root, name) = match project {
-                    Some(project) => (self.root(&project)?, file_path(&path)?),
+                let (root, name) = match &project {
+                    Some(project) => (self.root(project)?, file_path(&path)?),
                     None => match self.outside(&path).await? {
                         (_, _, true) => {
                             return Err(ProtocolError::new(ErrorCode::BadRequest, "name a file"));
@@ -1422,6 +1423,9 @@ impl Core {
                     },
                 };
                 let (bytes, size) = fs.read_part(root, name, offset, MAX_PART).await?;
+                if project.is_none() {
+                    self.still_shown(&path).await?;
+                }
                 use base64::Engine as _;
                 Ok(FsResponse::Part(FilePart {
                     size,

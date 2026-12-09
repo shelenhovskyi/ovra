@@ -223,7 +223,7 @@ pub trait FsService: Send + Sync + Debug {
     /// (`docs/specs/unsandboxed-rules.md`).
     fn stay_inside(&self, root: PathBuf, paths: Vec<RelPath>) -> BoxFuture<'_, Result<bool>>;
     /// Where the absolute `path` (`~/` for the home folder) leads, followed
-    /// through every link, and whether a folder is there: for a link
+    /// through every link, and what is there: for a link
     /// outside every project that the person pressed. `not_found` when
     /// nothing is there.
     fn real_path(&self, path: String) -> BoxFuture<'_, Result<RealPath>>;
@@ -235,6 +235,8 @@ pub struct RealPath {
     /// Absolute, with no link left in it.
     pub path: PathBuf,
     pub folder: bool,
+    /// A regular file: not a folder, device, pipe or socket.
+    pub file: bool,
 }
 
 /// Set by the core when a client cancels a search; the search stops soon

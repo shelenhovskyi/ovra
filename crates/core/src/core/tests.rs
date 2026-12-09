@@ -367,7 +367,7 @@ async fn a_video_is_read_in_parts_and_nothing_else_is() {
     let f = fixture();
     let p = add(&f.core, crate::test_path!("/work/a")).await;
     f.fs.put(Path::new(crate::test_path!("/work/a")), "out/v.mp4", "mp4");
-    f.fs.put(Path::new("/tmp"), "r/n1.mov", "mov");
+    f.fs.put(Path::new("/tmp/r"), "n1.mov", "mov");
     f.fs.put(Path::new(crate::test_path!("/work/a")), "notes.txt", "x");
     let part = |project: Option<ProjectId>, path: &str| {
         f.core.handle(Request::Fs(FsRequest::ReadPart {
@@ -400,8 +400,9 @@ async fn a_video_is_read_in_parts_and_nothing_else_is() {
         code(part(Some(p.id), "../b/v.mp4").await),
         Some(ErrorCode::Forbidden)
     );
+    // Outside the project, keys stay shut as for any read.
     assert_eq!(
-        code(part(None, "/Users/a/v.mp4").await),
+        code(part(None, "/Users/a/.ssh/v.mp4").await),
         Some(ErrorCode::Forbidden)
     );
 }
@@ -1184,6 +1185,27 @@ async fn a_link_outside_the_project_opens_anywhere_but_keys_and_ovras_data() {
     fs.put(Path::new("/Users/a/.aws"), "credentials", "KEY");
     fs.put(Path::new("/srv/app"), ".env", "KEY");
     fs.put(&data, "ovra.db", "DATA");
+    fs.put(
+        Path::new("/users/A/library/application support/DEV.OVRA.APP"),
+        "ovra.db",
+        "DATA",
+    );
+    fs.put(Path::new("/proc/self"), "environ", "KEY=1");
+    fs.put(Path::new("/dev"), "zero", "");
+    fs.put(home, ".claude.json", "{}");
+    fs.put(
+        &home.join("Library/Application Support/BraveSoftware/Brave-Browser/Default"),
+        "Cookies",
+        "",
+    );
+    // A folder beside Ovra's own data, whose name starts the same, opens.
+    fs.put(
+        Path::new("/Users/a/Library/Application Support/dev.ovra.app-old"),
+        "a.md",
+        "old",
+    );
+    let beside = "/Users/a/Library/Application Support/dev.ovra.app-old/a.md";
+    assert!(read(beside).await.is_ok());
     fs.leads
         .lock()
         .expect("lock")
@@ -1194,6 +1216,12 @@ async fn a_link_outside_the_project_opens_anywhere_but_keys_and_ovras_data() {
         "/Users/a/.aws/credentials",
         "/srv/app/.env",
         "/Users/a/Library/Application Support/dev.ovra.app/ovra.db",
+        // Compared by whole names, in any letter case.
+        "/users/A/library/application support/DEV.OVRA.APP/ovra.db",
+        "/proc/self/environ",
+        "/dev/zero",
+        "~/.claude.json",
+        "~/Library/Application Support/BraveSoftware/Brave-Browser/Default/Cookies",
     ] {
         assert_eq!(
             read(refused).await.err().map(|e| e.code),
