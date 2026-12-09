@@ -10,7 +10,8 @@ scripts/test-cpu.sh, a nextest wrapper script), ui from `meta.cpuMs` (written
 by ui/src/test-setup.ts). The e2e suite is measured in wall time. A budget
 with `reports` takes each test's median over several runs (ui-budget), and a
 `warn_only` budget only warns (ui, e2e-parallel): `strict` names the recipe
-that checks it for real. A budget with `less_start` counts each test's CPU
+that checks it for real. A `whole_run` budget (e2e-parallel) holds the run's
+own duration, not the sum of its tests. A budget with `less_start` counts each test's CPU
 time less what starting an empty process costs on this machine (rust: one
 process per test), so the sum measures the tests, not the machine's process
 start or how many tests there are.
@@ -132,8 +133,15 @@ def check(suite):
         many += f", less {start:.2f} ms process start each"
     total = sum(ms for _, ms in tests)
     clock = CLOCKS.get(suite, "wall time")
+    # A run on parallel workers (e2e-parallel) is held to how long the run
+    # took: the sum of its tests counts each worker's wait for the others
+    # (owner, 2026-12-09: 112 tests summed 134 s in a 70 s run).
+    if budget.get("whole_run"):
+        report = ROOT / budget["report"]
+        total = json.loads(report.read_text())["stats"]["duration"]
     ok = True
-    print(f"test-budget[{suite}]: {len(tests)} tests, {total:.0f} ms {clock}{many} of {budget['total_ms']} ms budget")
+    whole = " for the whole run" if budget.get("whole_run") else ""
+    print(f"test-budget[{suite}]: {len(tests)} tests, {total:.0f} ms {clock}{whole}{many} of {budget['total_ms']} ms budget")
     print(f"  slowest ({clock}):")
     for name, ms in sorted(tests, key=lambda t: -t[1])[:5]:
         print(f"  {ms:8.0f} ms  {name}")
@@ -141,7 +149,7 @@ def check(suite):
     # run's sum depends on the machine; `strict` names the recipe that checks.
     level = "warning" if budget.get("warn_only") else "error"
     if total > budget["total_ms"]:
-        print(f"{level}: {suite} suite took {total:.0f} ms {clock}, budget {budget['total_ms']} ms", file=sys.stderr)
+        print(f"{level}: {suite} suite took {total:.0f} ms {clock}{whole}, budget {budget['total_ms']} ms", file=sys.stderr)
         ok = False
     for name, ms in tests:
         if ms > budget["per_test_ms"]:
