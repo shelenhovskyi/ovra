@@ -33,7 +33,10 @@ afterEach(() => {
 
 const A = "ovra:///src/a%20b.ts";
 
-function setup(core = new FakeLspCore()) {
+/** Sets up the editor's clients over `core`, with code navigation on for `on`. */
+function setup(core = new FakeLspCore(), on = ["typescript", "rust", "zig"]) {
+  localStorage.removeItem("ovra.lsp.on");
+  for (const language of on) languageServers(core).turnOn(language);
   core.put("src/a b.ts", "const x = 1;\nx;\n");
   core.put("src/b.ts", "export const y = 2;\n  y;\n");
   core.put("src/c.tsx", "<p/>;\n");
@@ -116,6 +119,29 @@ test("starts a server only for a trusted project with the server installed", asy
   expect(core.got("s1", "textDocument/didOpen")[0]?.params).toMatchObject({
     textDocument: { uri: "ovra:///src/c.tsx", languageId: "typescriptreact", text: "<p/>;\n" },
   });
+});
+
+test("an installed server starts only once code navigation is turned on for its language", async () => {
+  const { core, show } = setup(new FakeLspCore(), []);
+  core.trusted = true;
+  const status = languageServers(core);
+  await show("src/a b.ts");
+  await until(() => expect(status.needed).toContain("typescript"));
+  await settle();
+  expect(methods(core)).not.toContain("lsp.start");
+  // Turned on: the shown file connects without being shown again.
+  status.turnOn("typescript");
+  await until(() => expect(core.got("s1", "textDocument/didOpen")).toHaveLength(1));
+});
+
+test("an action asked from the read-only view waits for the file and its server, at the asked spot", async () => {
+  const { core, show, clients, view } = setup();
+  core.trusted = true;
+  const done = clients.actionAt("src/a b.ts", { line: 2, from: 0 }, "hover");
+  await show("src/a b.ts");
+  await done;
+  expect(view.state.selection.main.head).toBe("const x = 1;\n".length);
+  await until(() => expect(core.got("s1", "textDocument/hover")).toHaveLength(1));
 });
 
 test("a server that is known but missing or not allowed asks the footer for a hint", async () => {

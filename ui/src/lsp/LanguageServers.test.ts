@@ -11,6 +11,7 @@ let app: Record<string, unknown> | null = null;
 let target: HTMLElement;
 
 beforeEach(() => {
+  localStorage.removeItem("ovra.lsp.on");
   target = document.createElement("div");
   document.body.append(target);
 });
@@ -152,8 +153,9 @@ describe("LanguageServers", () => {
     ]);
     expect(document.activeElement?.id).toBe("lsp-title");
     expect($("[role=status]")?.textContent).toBe(
-      "Stopped tsserver. It starts again the next time you open a typescript file.",
+      "Stopped tsserver. Code navigation for typescript files is off until you turn it on again.",
     );
+    expect(languageServers(core).on.has("typescript")).toBe(false);
   });
 
   it("closes when a click lands elsewhere, without taking focus", async () => {
@@ -266,13 +268,15 @@ describe("LanguageServers", () => {
       await settle();
       expect(opened).toEqual([["", { run: "go install golang.org/x/tools/gopls@latest" }]]);
       expect(workspace.side).toMatchObject({ open: true, tab: "terminal" });
+      // Installing turns navigation on for the language; the editor hears it again once the server is found.
+      expect(installed).toEqual(["go"]);
       await vi.advanceTimersByTimeAsync(INSTALL_CHECK_MS);
-      expect(installed).toEqual([]);
+      expect(installed).toEqual(["go"]);
       const [go] = core.known;
       if (go) go.path = "/home/me/go/bin/gopls";
       await vi.advanceTimersByTimeAsync(INSTALL_CHECK_MS);
       await settle();
-      expect(installed).toEqual(["go"]);
+      expect(installed).toEqual(["go", "go"]);
       expect(languageServers(core).installing.size).toBe(0);
     } finally {
       stop();
@@ -306,7 +310,9 @@ describe("LanguageServers", () => {
       await settle();
       expect(opened).toEqual([["", { run: "xcode-select --install" }]]);
       expect(offer()?.textContent?.trim()).toBe("Installing sourcekit-lsp…");
+      // Turned off again (Stop in the panel): offered again, until the person says not to.
       languageServers(core).installing.clear();
+      await languageServers(core).turnOff("swift");
       flushSync();
       $<HTMLButtonElement>("[data-testid=lsp-offer-dismiss]")?.click();
       flushSync();
@@ -316,6 +322,37 @@ describe("LanguageServers", () => {
       stop();
       languageServers(core).declined.clear();
       localStorage.removeItem("ovra.lsp.declined");
+    }
+  });
+
+  it("offers an installed server too, and one press starts it without a terminal", async () => {
+    const core = new FakeLspCore();
+    core.known = [
+      {
+        language: "swift",
+        name: "sourcekit-lsp",
+        path: "/usr/bin/sourcekit-lsp",
+        install: "",
+        builtin: true,
+        files: [],
+      },
+    ];
+    const workspace = await mountWith(core);
+    const opened: [string, OpenIn | undefined][] = [];
+    const stop = handleOpenTerminalIn((cwd, more) => void opened.push([cwd, more]));
+    const turned: string[] = [];
+    const forget = languageServers(core).onInstalled((language) => turned.push(language));
+    try {
+      workspace.openPath = "App/Screen.swift";
+      languageServers(core).needServer("swift");
+      flushSync();
+      $("[data-testid=lsp-offer]")?.querySelector<HTMLButtonElement>("button")?.click();
+      await settle();
+      expect([opened, turned, $("[data-testid=lsp-offer]")]).toEqual([[], ["swift"], null]);
+      expect(JSON.parse(localStorage.getItem("ovra.lsp.on") ?? "[]")).toEqual(["swift"]);
+    } finally {
+      stop();
+      forget();
     }
   });
 

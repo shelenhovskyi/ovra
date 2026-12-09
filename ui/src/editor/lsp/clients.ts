@@ -1,7 +1,7 @@
 // Language servers for one project's editor buffers (docs/specs/lsp.md,
 // ADR 0007). A server starts only because a person showed a file of its
 // language in the editor, and only for a trusted project with the server
-// installed. One LSPClient per running server; a server that stops or fails
+// installed and code navigation turned on for its language. One LSPClient per running server; a server that stops or fails
 // drops its client, and the next file shown starts a new one.
 
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
@@ -50,14 +50,6 @@ const LANGUAGES: Record<string, { server: string; languageId: string }> = {
 export function serverLanguageFor(path: string): string | null {
   const language = languageFor(path);
   return (language && LANGUAGES[language.id]?.server) ?? null;
-}
-
-/** The installed server that would serve `path` in a trusted project, or null. */
-export function serverFor(path: string, status: Pick<LspStatus, "trusted" | "known"> | null): KnownServer | null {
-  const language = languageFor(path);
-  const server = language ? LANGUAGES[language.id]?.server : undefined;
-  if (!server || !status?.trusted) return null;
-  return status.known.find((k) => k.language === server && k.path !== null) ?? null;
 }
 
 /** Files not shown in the editor whose text is read to list references in them. */
@@ -119,6 +111,8 @@ export class LanguageClients {
   private status: Promise<LspStatus | null> | null = null;
   private stopping: Promise<unknown> = Promise.resolve();
   private shown: { buffer: Buffer; view: EditorView } | null = null;
+  /** The shown buffer's connection to its server, done or not. */
+  private connecting: Promise<void> = Promise.resolve();
   private waiters: { path: string; resolve: (view: EditorView | null) => void }[] = [];
   private closed = false;
   private toldUntrusted = false;
@@ -143,7 +137,7 @@ export class LanguageClients {
     // (whichever language it was: connecting asks the status again and starts only what is found).
     this.forgetInstalls = languageServers(options.transport).onInstalled(() => {
       this.status = null;
-      if (this.shown?.buffer.status === "ready") void this.connect(this.shown.buffer);
+      if (this.shown?.buffer.status === "ready") this.connecting = this.connect(this.shown.buffer);
     });
   }
 
@@ -152,7 +146,7 @@ export class LanguageClients {
     this.shown = { buffer, view };
     const ready = buffer.status === "ready";
     for (const waiter of this.waiters.splice(0)) waiter.resolve(ready && waiter.path === buffer.path ? view : null);
-    if (ready) void this.connect(buffer);
+    if (ready) this.connecting = this.connect(buffer);
   }
 
   /** `buffer` was renamed or moved: its server forgets the old path, and the shown buffer connects again. */
@@ -168,8 +162,13 @@ export class LanguageClients {
     if (this.shown?.buffer === buffer && (!view || this.shown.view === view)) this.shown = null;
   }
 
-  /** Runs a language-server action in the shown file, or says why it cannot. */
-  action(action: LspAction): void {
+  /**
+   * Runs a language-server action in the shown file once it is connected to
+   * its server (a file just switched to Edit may still be starting one), or
+   * says why it cannot.
+   */
+  async action(action: LspAction): Promise<void> {
+    await this.connecting;
     const view = this.shown?.view;
     const language = this.shown?.buffer.language;
     // Without a server, the formatters installed for the file format it.
@@ -191,6 +190,23 @@ export class LanguageClients {
           : "Open a file for editing (Alt+Mod+E) to use language features.",
       );
     }
+  }
+
+  /**
+   * Runs `action` at `spot` of `path` once the editor shows that file (the
+   * read-only view switched to Edit for it): the cursor goes to the spot first.
+   */
+  async actionAt(path: string, spot: { line: number; from: number }, action: LspAction): Promise<void> {
+    const view =
+      this.shown?.buffer.path === path
+        ? this.shown.view
+        : await new Promise<EditorView | null>((resolve) => this.waiters.push({ path, resolve }));
+    if (!view || this.closed) return;
+    const doc = view.state.doc;
+    const line = doc.line(Math.min(Math.max(spot.line, 1), doc.lines));
+    const at = Math.min(line.from + Math.max(spot.from, 0), line.to);
+    view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
+    await this.action(action);
   }
 
   private async formatWithTool(view: EditorView, path: string): Promise<void> {
@@ -265,9 +281,10 @@ export class LanguageClients {
     await this.stopping;
     const status = await this.lspStatus();
     const known = status?.known.find((k) => k.language === language);
-    // A known server that cannot start gets the footer's hint.
-    if (status && known && (!status.trusted || !known.path))
-      languageServers(this.options.transport).needServer(language);
+    const lsp = languageServers(this.options.transport);
+    // A known server that cannot start gets the footer's hint or offer.
+    if (status && known && (!status.trusted || !known.path || !lsp.on.has(language))) lsp.needServer(language);
+    if (!lsp.on.has(language)) return null;
     if (status && known?.path && !status.trusted && !this.toldUntrusted) {
       this.toldUntrusted = true;
       this.options.note(

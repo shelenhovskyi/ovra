@@ -317,7 +317,7 @@ describe("Viewer", () => {
     expect(status()).toBe("Change 2 of 2 in b.txt: removed line 4: x");
   });
 
-  it("wraps a text file's long lines under their indentation, and says which language server it could use", async () => {
+  it("wraps a text file's long lines under their indentation, and asks for its language's server", async () => {
     const { target, transport } = show(
       { "A.swift": { kind: "text", text: "struct A {\n    let x = 1\n}" } },
       "A.swift",
@@ -331,6 +331,68 @@ describe("Viewer", () => {
       ["2ch", "6ch", "2ch"],
     ]);
     expect(languageServers(transport).needed.has("swift")).toBe(true);
+  });
+
+  it("goes to a definition on Mod+click and from its menu once code navigation is on for the language", async () => {
+    const { target, transport, workspace } = show(
+      { "A.swift": { kind: "text", text: "struct A {\n    let x = B()\n}" } },
+      "A.swift",
+    );
+    await settle();
+    const asked: [string, { line: number; from: number }, string][] = [];
+    const before = tabs.current;
+    tabs.current = {
+      lsp: {
+        actionAt: async (path: string, spot: { line: number; from: number }, action: string) =>
+          void asked.push([path, spot, action]),
+      },
+    } as unknown as OpenFiles;
+    // The point lands in `B` on line 2 (its text node starts after the indentation and `l`).
+    const line = [...target.querySelectorAll(".text-line .text")][1];
+    const walker = line && document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    let node: Node | null | undefined = walker?.nextNode();
+    while (node && !node.textContent?.includes("B")) node = walker?.nextNode();
+    const offset = node?.textContent?.indexOf("B") ?? 0;
+    document.caretPositionFromPoint = () => (node ? ({ offsetNode: node, offset } as CaretPosition) : null);
+    const modClick = () =>
+      target.querySelector(".content")?.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          metaKey: isApple(),
+          ctrlKey: !isApple(),
+        }),
+      );
+    try {
+      // Off for the language: a click is only a click.
+      modClick();
+      await settle();
+      expect([asked, workspace.mode]).toEqual([[], "view"]);
+      const lsp = languageServers(transport);
+      lsp.status = { trusted: true, sandbox: null, known: [] };
+      lsp.on.add("swift");
+      modClick();
+      await settle();
+      expect([asked, workspace.mode, workspace.reveal]).toEqual([
+        [["A.swift", { line: 2, from: 12 }, "definition"]],
+        "edit",
+        { path: "A.swift", line: 2, from: 12, to: 12 },
+      ]);
+      workspace.mode = "view";
+      flushSync();
+      target
+        .querySelector(".content")
+        ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      const labels = contextMenu.open?.entries.map((e) => (e === "separator" ? "|" : e.label)) ?? [];
+      expect(labels.slice(0, 3)).toEqual(["Go to definition", "Find references", "|"]);
+      closeContextMenu(false);
+    } finally {
+      tabs.current = before;
+      languageServers(transport).on.delete("swift");
+      // @ts-expect-error jsdom has none; the test gave it one.
+      delete document.caretPositionFromPoint;
+    }
   });
 
   it("keeps a huge patch and a huge text file to a window of rows", async () => {

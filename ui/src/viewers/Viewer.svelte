@@ -1,12 +1,15 @@
 <script lang="ts">
 // Shows workspace.openPath in view mode: markdown, images, diffs, plain text.
 // The bar above the file has Edit, so it is always in sight; typing into the
-// view says that it is read-only and how to edit.
+// view says that it is read-only and how to edit. With code navigation on for
+// the file's language, Mod+click on a word (or its menu) goes to its
+// definition or lists its references: the file opens in Edit at that word.
 import { toggle } from "../editor/commands";
 import { pathEntries } from "../editor/context-menu";
 import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
-import { serverFor, serverLanguageFor } from "../editor/lsp/clients";
+import type { LspAction } from "../editor/lsp/actions";
+import { serverLanguageFor } from "../editor/lsp/clients";
 import { forgetTabs, requestClose, tabs, unsavedText } from "../editor/open-files.svelte";
 import { editorPrefs } from "../editor/prefs.svelte";
 import { clearFacts, detectIndent, lineEndingOf, publishFacts } from "../editor/status.svelte";
@@ -29,8 +32,11 @@ import TextLine from "./TextLine.svelte";
 
 const { transport, workspace } = useOvra();
 const lsp = languageServers(transport);
-// The viewer has no language features: say where they are.
-const lspHint = $derived(workspace.openPath ? serverFor(workspace.openPath, lsp.status)?.name : undefined);
+/** Whether code navigation is on for the open file: its language's server may start in a trusted project. */
+const navigable = $derived.by(() => {
+  const language = workspace.openPath ? serverLanguageFor(workspace.openPath) : null;
+  return !!language && lsp.on.has(language) && lsp.status?.trusted === true;
+});
 const editKeys = formatShortcut(liveKeys("Alt+Mod+E", inBrowserTab()), isApple());
 
 /** The editor's text size and line height (1.65, editor/theme.ts). */
@@ -228,7 +234,11 @@ function openMenu(event: MouseEvent | KeyboardEvent): void {
   if (!path || !area) return;
   const text = window.getSelection()?.toString() ?? "";
   const board = navigator.clipboard;
+  const spot = navigable && event instanceof MouseEvent ? spotAt(event.clientX, event.clientY) : null;
   openContextMenu(event, [
+    spot && { label: "Go to definition", keys: "F12", run: () => navigate(spot, "definition") },
+    spot && { label: "Find references", keys: "Shift+F12", run: () => navigate(spot, "references") },
+    spot && "separator",
     board && text !== "" && { label: "Copy", keys: "Mod+C", run: () => board.writeText(text) },
     { label: "Select all", keys: "Mod+A", run: () => window.getSelection()?.selectAllChildren(area) },
     "separator",
@@ -237,6 +247,46 @@ function openMenu(event: MouseEvent | KeyboardEvent): void {
     "separator",
     ...pathEntries(workspace.project?.root ?? null, path),
   ]);
+}
+
+/** The line and column of the file text under a point of the screen, or null off the text. */
+function spotAt(x: number, y: number): { line: number; from: number } | null {
+  const caret = caretAt(x, y);
+  const text = (caret?.node instanceof Element ? caret.node : caret?.node.parentElement)?.closest<HTMLElement>(
+    "[data-line] .text",
+  );
+  const line = Number(text?.parentElement?.dataset.line);
+  if (!caret || !text || !Number.isInteger(line)) return null;
+  const before = document.createRange();
+  before.setStart(text, 0);
+  before.setEnd(caret.node, caret.offset);
+  return { line, from: before.toString().length };
+}
+
+/** The text position under a point: WebKit has `caretRangeFromPoint`, others `caretPositionFromPoint`. */
+function caretAt(x: number, y: number): { node: Node; offset: number } | null {
+  const position = document.caretPositionFromPoint?.(x, y);
+  if (position) return { node: position.offsetNode, offset: position.offset };
+  const range = document.caretRangeFromPoint?.(x, y);
+  return range ? { node: range.startContainer, offset: range.startOffset } : null;
+}
+
+/** Opens the file in Edit at `spot` and runs `action` there once its language server is connected. */
+async function navigate(spot: { line: number; from: number }, action: LspAction): Promise<void> {
+  const path = workspace.openPath;
+  const lspClients = tabs.current?.lsp;
+  if (!path || !lspClients) return;
+  workspace.openFile(path, "edit", { line: spot.line, from: spot.from, to: spot.from });
+  await lspClients.actionAt(path, spot, action);
+}
+
+/** Mod+click on a word goes to its definition, as in the editor. */
+function onclick(event: MouseEvent): void {
+  if (!navigable || event.button !== 0 || !(isApple() ? event.metaKey : event.ctrlKey)) return;
+  const spot = spotAt(event.clientX, event.clientY);
+  if (!spot) return;
+  event.preventDefault();
+  void navigate(spot, "definition");
 }
 
 async function openExternal() {
@@ -272,7 +322,6 @@ async function openExternal() {
     <div class="bar">
       <!-- The tab names the file: the path says more only for a file in a folder. -->
       <span class="path" title={workspace.openPath}>{workspace.openPath.includes("/") ? workspace.openPath : ""}</span>
-      {#if lspHint}<span class="lsp-hint" data-testid="lsp-edit-hint">{lspHint} in Edit</span>{/if}
       {#if viewers.length > 0 && textual}
         <div class="seg" role="radiogroup" aria-label="Show as">
           {#each viewers as viewer (viewer.ext)}
@@ -322,6 +371,7 @@ async function openExternal() {
       data-page-keys="a"
       onkeydown={(event) => (isMenuKey(event) ? openMenu(event) : selectAll(event) || ontyping(event))}
       oncontextmenu={openMenu}
+      {onclick}
     >
       {#if unsaved !== null}
         <p class="note unsaved" data-testid="unsaved-preview">Showing unsaved changes from the editor.</p>
@@ -413,16 +463,6 @@ async function openExternal() {
   }
   .notice:empty {
     display: none;
-  }
-  /* A narrow editor group (a split at 1280 px): the bar keeps one line. */
-  @container (max-width: 520px) {
-    .lsp-hint {
-      display: none;
-    }
-  }
-  .lsp-hint {
-    color: var(--text-2);
-    white-space: nowrap;
   }
   .content {
     flex: 1;

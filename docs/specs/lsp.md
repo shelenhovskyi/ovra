@@ -6,18 +6,28 @@ Status: approved by the owner on 2026-11-25 (research
 
 ## What the person gets
 
-Opening a file in a trusted project starts the language server for its
-language, if one is installed: diagnostics in the gutter, hover, completion,
-signature help, go-to-definition (also into other files of the project),
-find references, rename, quick fixes and formatting. The status bar shows each running
-server, whether it is sandboxed, and lets the person stop it. A missing
-server shows its name and how to install it, once per language. When the
-file on screen (in the editor or a read-only view) is of a language whose
-missing server is one of Ovra's own with a one-command install, the status
-bar says "Turn on code navigation" instead: one press types the install
-into a terminal, and the server starts once it is found; "Don't offer
-again" stops the offer for that language. Syntax colours need no server: tree-sitter
-grammars ship for 20 languages (`languages/`).
+Code navigation is off for every language until the person turns it on
+for that language, as Zed offers a language's extension: Ovra ships syntax
+colours (tree-sitter grammars for 20 languages, `languages/`), not servers.
+When the file on screen (in the editor or a read-only view) is of a
+language whose server is installed, or is one of Ovra's own with a
+one-command install, the status bar says "Turn on code navigation": one
+press starts the server, typing the install into a terminal first when it
+is missing, and the server starts once it is found; "Don't offer again"
+stops the offer for that language. The choice is kept per language
+(`ovra.lsp.on` in the window's storage); Stop in the status panel turns the
+language off again.
+
+With navigation on, opening a file in a trusted project starts its
+language's server: diagnostics in the gutter, hover, completion, signature
+help, go-to-definition (also into other files of the project), find
+references, rename, quick fixes and formatting. In the read-only view,
+Mod+click on a word goes to its definition and the view's menu has Go to
+definition and Find references: the file opens in Edit at that word, and
+the action runs once its server is connected. The status bar shows each
+running server, whether it is sandboxed, and lets the person stop it. A
+missing server that no one command installs shows its name and how to
+install it, once per language.
 
 Untrusted projects get no language servers; the editor says why and links
 to trust.

@@ -25,12 +25,14 @@ async function trustedProject(page: Page, files: Record<string, string>): Promis
   await clickWhenArmed(page, trust.getByRole("button", { name: "Trust project" }));
   await expect(trust).toHaveCount(0);
   // The card is on the Coordinator page: the side stepped back to show it; widened again,
-  // the server has started; then back to the viewer, where each test starts.
+  // code navigation is offered for rust, and one press starts its server (it is installed);
+  // then back to the viewer, where each test starts.
   await openSide(page, { tab: "files", width: "full" });
+  await page.getByRole("button", { name: "Turn on code navigation" }).click();
   await expect(page.getByRole("button", { name: /fake-lsp/ })).toBeVisible();
   await page.getByRole("treeitem", { name: /main\.rs/ }).click();
   await page.keyboard.press("ControlOrMeta+Alt+E");
-  await expect(page.getByTestId("lsp-edit-hint")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
   return dir;
 }
 
@@ -38,8 +40,6 @@ async function trustedProject(page: Page, files: Record<string, string>): Promis
 // (crates/lsp/src/bin/fake-lsp.rs): one error on every line with TODO.
 test("a trusted project's rust file gets diagnostics and hover from its language server", async ({ page }) => {
   await trustedProject(page, { "main.rs": "fn main() {\n    // TODO: greet\n}\n" });
-  // The viewer has no language features and says where they are.
-  await expect(page.getByTestId("lsp-edit-hint")).toHaveText("fake-lsp in Edit");
   await page.keyboard.press("ControlOrMeta+Alt+E");
   const editor = page.getByTestId("side-over");
   await expect(editor.locator(".cm-lintRange-error")).toHaveCount(1);
@@ -126,6 +126,18 @@ test("references and rename reach files that are not open; renamed files wait un
   await expect(editor.locator(".cm-content")).toContainText("use crate::hello;");
   expect(readFileSync(join(dir, "other.rs"), "utf8")).toBe("use crate::greet;\n");
   // Servers are capped per daemon, which every test shares.
+  await page.getByRole("button", { name: /fake-lsp/ }).click();
+  await page.getByRole("button", { name: "Stop fake-lsp" }).click();
+});
+
+test("Mod+click in the read-only view goes to the definition in Edit", async ({ page }) => {
+  await trustedProject(page, { "main.rs": "fn greet() {}\nfn main() { greet(); }\n" });
+  const word = page.getByTestId("text-view").locator('.text-line[data-line="2"] .text');
+  // The fake server answers a definition with the file's first character.
+  await word.click({ modifiers: ["ControlOrMeta"], position: { x: 4, y: 4 } });
+  const editor = page.getByTestId("side-over");
+  await expect(editor.locator(".cm-content")).toBeFocused();
+  await expect(page.getByText("Ln 1, Col 1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /fake-lsp/ }).click();
   await page.getByRole("button", { name: "Stop fake-lsp" }).click();
 });

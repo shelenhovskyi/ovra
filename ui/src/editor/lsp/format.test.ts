@@ -3,6 +3,7 @@ import { Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { CoreError } from "../../lib/transport";
+import { languageServers } from "../../lsp/servers.svelte";
 import { Buffers } from "../buffers.svelte";
 import { Drafts } from "../drafts.svelte";
 import { MemoryStorage } from "../fake-core";
@@ -28,6 +29,7 @@ const until = (check: () => void) => vi.waitFor(check, { interval: 1, timeout: 5
 /** Shows an edited `a.ts` with a server that can format; returns the buffer and what the disk holds. */
 async function edited(configure: (core: FakeLspCore) => void = () => {}) {
   const core = new FakeLspCore();
+  languageServers(core).turnOn("typescript");
   core.capabilities = { documentFormattingProvider: true };
   core.answers["textDocument/formatting"] = [
     { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 9 } }, newText: "let x = 1;" },

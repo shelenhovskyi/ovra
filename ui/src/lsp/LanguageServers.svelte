@@ -3,9 +3,11 @@
 // hidden while there is nothing to say, otherwise a button that opens a small
 // panel with each server, whether it is sandboxed, why it failed, a Stop
 // button, and the servers that are not installed. Escape closes it.
-// When the shown file's language has one of Ovra's own servers that is not
-// installed, one press installs it in a terminal ("Turn on code navigation"),
-// with "Don't offer again" for that language. A failed or unsandboxed server
+// Code navigation is off for a language until the person turns it on: when
+// the shown file's language has a server that is installed, or one of Ovra's
+// own that one command installs, "Turn on code navigation" starts it (typing
+// the install into a terminal first if needed), with "Don't offer again" for
+// that language. Stopping a server turns its language off again. A failed or unsandboxed server
 // still shows its item next to the offer.
 import { tick, untrack } from "svelte";
 import { serverLanguageFor } from "../editor/lsp/clients";
@@ -36,9 +38,13 @@ const shownHint = $derived(
   shownLanguage ? lsp.hints.find((k) => k.language === shownLanguage) : servers.length === 0 ? lsp.hints[0] : undefined,
 );
 const shownServer = $derived(servers.find((s) => s.language === shownLanguage));
-/** The shown file's missing server, when one press can install it. */
+/** The shown file's server, when one press can turn its navigation on (or it is being installed). */
 const offer = $derived(
-  !untrusted && shownLanguage && shownHint?.language === shownLanguage && runnableInstall(shownHint) ? shownHint : null,
+  untrusted || !shownLanguage
+    ? null
+    : (lsp.offers.find((k) => k.language === shownLanguage) ??
+        (lsp.installing.has(shownLanguage) ? lsp.status?.known.find((k) => k.language === shownLanguage) : null) ??
+        null),
 );
 // The "!" means a server that failed or runs unsandboxed; a missing one says "not installed" instead.
 const attention = $derived.by(() => {
@@ -96,9 +102,9 @@ function close(): void {
 
 async function stop(server: ServerInfo): Promise<void> {
   try {
-    await lsp.stop(server.id);
+    await lsp.turnOff(server.language);
     stopError = null;
-    stopped = `Stopped ${server.name}. It starts again the next time you open a ${server.language} file.`;
+    stopped = `Stopped ${server.name}. Code navigation for ${server.language} files is off until you turn it on again.`;
   } catch (err) {
     stopError = `Could not stop ${server.name}: ${err instanceof Error ? err.message : String(err)}`;
   }
@@ -107,6 +113,12 @@ async function stop(server: ServerInfo): Promise<void> {
   if (panel?.isConnected) panel.querySelector<HTMLElement>("h2")?.focus();
   else if (button?.isConnected) button.focus();
   else await focusMain();
+}
+
+/** Turns code navigation on for `known`'s language, installing its server first when it is missing. */
+function turnOn(known: KnownServer): void {
+  lsp.turnOn(known.language);
+  if (known.path === null) install(known);
 }
 
 /** Types the server's install command into a terminal of the project; the server starts once it is found. */
@@ -168,8 +180,10 @@ function onKeydown(event: KeyboardEvent): void {
       <button
         type="button"
         class="item turn-on"
-        title={`Installs ${offer.name} (${offer.install}) for Go to definition, hover and Find references`}
-        onclick={() => install(offer)}>Turn on code navigation</button
+        title={offer.path
+          ? `Starts ${offer.name} for Go to definition, hover and Find references`
+          : `Installs ${offer.name} (${offer.install}) for Go to definition, hover and Find references`}
+        onclick={() => turnOn(offer)}>Turn on code navigation</button
       >
       <button
         type="button"
@@ -271,7 +285,7 @@ function onKeydown(event: KeyboardEvent): void {
                   {#if !untrusted && runnableInstall(known)}
                     {#if lsp.installing.has(known.language)}<span class="muted" role="status">Installing…</span>{/if}
                     <!-- Stays while it waits: a failed install is pressed again, never typed by hand. -->
-                    <button class="btn sm" type="button" aria-label={`Install ${known.name}`} onclick={() => install(known)}
+                    <button class="btn sm" type="button" aria-label={`Install ${known.name}`} onclick={() => turnOn(known)}
                       >Install</button
                     >
                   {/if}

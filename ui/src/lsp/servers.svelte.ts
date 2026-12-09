@@ -1,7 +1,9 @@
 // The open project's language servers (ADR 0007, docs/specs/lsp.md): loaded
 // with `lsp.status`, kept current from `lsp.changed`. One instance per
 // transport (`languageServers(transport)`), so the editor's client can report
-// which languages it needed a server for.
+// which languages it needed a server for. Code navigation is off for every
+// language until the person turns it on for that language (as Zed offers an
+// extension): a server, even one that is installed, starts only then.
 
 import { SvelteSet } from "svelte/reactivity";
 import { unowned } from "../kit/unowned.svelte";
@@ -14,13 +16,23 @@ export const INSTALL_CHECK_MS = 3000;
 const INSTALL_GIVE_UP_MS = 10 * 60 * 1000;
 /** Where the languages whose code navigation offer the person turned down are kept. */
 const DECLINED_KEY = "ovra.lsp.declined";
+/** Where the languages the person turned code navigation on for are kept. */
+const ON_KEY = "ovra.lsp.on";
 
-function readDeclined(): string[] {
+function readList(key: string): string[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(DECLINED_KEY) ?? "[]");
+    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(stored) ? stored.filter((l): l is string => typeof l === "string") : [];
   } catch {
     return [];
+  }
+}
+
+function writeList(key: string, list: Iterable<string>): void {
+  try {
+    localStorage.setItem(key, JSON.stringify([...list]));
+  } catch {
+    // Storage off: the choice holds until the window closes.
   }
 }
 
@@ -50,7 +62,9 @@ export class LanguageServerStatus {
   /** Languages whose server the person is installing in a terminal: checked again until it is found. */
   readonly installing = new SvelteSet<string>();
   /** Languages whose missing server the person said not to offer again (kept across restarts). */
-  readonly declined = new SvelteSet<string>(readDeclined());
+  readonly declined = new SvelteSet<string>(readList(DECLINED_KEY));
+  /** Languages the person turned code navigation on for (kept across restarts): only their servers start. */
+  readonly on = new SvelteSet<string>(readList(ON_KEY));
   private latest = 0;
   private readonly installed = new Set<(language: string) => void>();
 
@@ -58,6 +72,19 @@ export class LanguageServerStatus {
   readonly missing = $derived<KnownServer[]>(this.status?.known.filter((k) => k.path === null) ?? []);
   /** Missing servers for languages a file view or the editor needed, unless the person turned the offer down. */
   readonly hints = $derived(this.missing.filter((k) => this.needed.has(k.language) && !this.declined.has(k.language)));
+  /**
+   * Languages a file view or the editor needed whose navigation is off and
+   * one press can turn on: the server is installed, or one command installs it.
+   */
+  readonly offers = $derived<KnownServer[]>(
+    this.status?.known.filter(
+      (k) =>
+        this.needed.has(k.language) &&
+        !this.on.has(k.language) &&
+        !this.declined.has(k.language) &&
+        (k.path !== null || runnableInstall(k)),
+    ) ?? [],
+  );
 
   constructor(private readonly transport: Transport) {
     transport.onEvent((event) => this.apply(event));
@@ -112,7 +139,7 @@ export class LanguageServerStatus {
     setTimeout(() => void check(), INSTALL_CHECK_MS);
   }
 
-  /** Calls `call` with each language whose server was just installed; returns a function that stops it. */
+  /** Calls `call` with each language whose server was just installed or turned on; returns a function that stops it. */
   onInstalled(call: (language: string) => void): () => void {
     this.installed.add(call);
     return () => this.installed.delete(call);
@@ -123,14 +150,24 @@ export class LanguageServerStatus {
     this.needed.add(language);
   }
 
-  /** The person does not want `language`'s missing server offered again. */
+  /** The person does not want code navigation for `language` offered again. */
   decline(language: string): void {
     this.declined.add(language);
-    try {
-      localStorage.setItem(DECLINED_KEY, JSON.stringify([...this.declined]));
-    } catch {
-      // Storage off: the offer stays away until the window closes.
-    }
+    writeList(DECLINED_KEY, this.declined);
+  }
+
+  /** The person turned code navigation on for `language`: its server starts for the shown file, if it is installed. */
+  turnOn(language: string): void {
+    this.on.add(language);
+    writeList(ON_KEY, this.on);
+    for (const call of this.installed) call(language);
+  }
+
+  /** The person turned code navigation off for `language`: its running servers stop. */
+  async turnOff(language: string): Promise<void> {
+    this.on.delete(language);
+    writeList(ON_KEY, this.on);
+    await Promise.all(this.servers.filter((s) => s.language === language).map((s) => this.stop(s.id)));
   }
 
   async stop(server: ServerId): Promise<void> {
