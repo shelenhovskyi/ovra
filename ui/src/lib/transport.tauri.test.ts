@@ -83,7 +83,14 @@ describe("the Tauri transport", () => {
     send({ frame: JSON.stringify({ event: { type: "info.ready" } }) });
     // A status for the window is not a frame.
     send({ sshStatus: { id: "abc", state: "open" } });
-    expect(seen).toEqual([{ type: "info.ready" }]);
+    // Events that came within one frame arrive as one message, in order.
+    const resync = (skipped: number) => JSON.stringify({ event: { type: "info.resync", data: { skipped } } });
+    send({ frames: [resync(1), resync(2)] });
+    expect(seen).toEqual([
+      { type: "info.ready" },
+      { type: "info.resync", data: { skipped: 1 } },
+      { type: "info.resync", data: { skipped: 2 } },
+    ]);
   });
 
   it("follows a drag from outside as the app reports it, and its end", async () => {

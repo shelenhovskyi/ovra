@@ -23,6 +23,7 @@ sha2 = "=0.10.9"
 [dev-dependencies]
 insta.workspace = true
 tempfile = "=3.27.0"
+tokio = { workspace = true, features = ["test-util"] }
 
 [dependencies]
 ovra-core.workspace = true

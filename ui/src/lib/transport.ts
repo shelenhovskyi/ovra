@@ -372,6 +372,8 @@ function inTauri(): boolean {
 /** What the app sends on a window's channel (`app/src/mailbox.rs`). */
 type AppMessage =
   | { frame: string }
+  /** Core events that came within one frame, in order. */
+  | { frames: string[] }
   | { menu: string }
   | { need: string }
   | { answer: { key: string; allow: boolean } }
@@ -461,7 +463,8 @@ export function connectTauri(): Transport {
   // app events would reach every window, a remote machine's too.
   const ready = import("@tauri-apps/api/core").then(async (core) => {
     const channel = new core.Channel<AppMessage>((message) => {
-      if ("frame" in message) router.deliver(message.frame);
+      if ("frames" in message) for (const frame of message.frames) router.deliver(frame);
+      else if ("frame" in message) router.deliver(message.frame);
       else if ("menu" in message) for (const listener of menuListeners) listener(message.menu);
       else if ("need" in message && !machine) for (const listener of needListeners) listener(message.need);
       else if ("answer" in message && !machine)

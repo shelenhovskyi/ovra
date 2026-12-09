@@ -616,25 +616,37 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     security_test::start(app.handle());
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
-        // A lagging window gets `info.resync` and keeps receiving.
-        while let Some(event) = Core::next_event(&mut events).await {
-            // A screen whose extension went off closes.
-            if matches!(
-                event,
-                ovra_core::protocol::Event::Ext(ovra_core::protocol::ext::ExtEvent::Changed)
-            ) {
-                let app = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Some(screens) = app.try_state::<screens::Screens>() {
-                        screens.close_gone(&app).await;
-                    }
-                });
+        // A lagging window gets `info.resync` and keeps receiving. Events
+        // go at most once a frame, a burst as one message (`mailbox`).
+        let mut last = None;
+        while let Some(batch) = mailbox::next_batch(&mut events, last).await {
+            let client = handle.state::<Client>();
+            let mut frames = Vec::with_capacity(batch.len());
+            for event in batch {
+                // A screen whose extension went off closes.
+                if matches!(
+                    event,
+                    ovra_core::protocol::Event::Ext(ovra_core::protocol::ext::ExtEvent::Changed)
+                ) {
+                    let app = handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(screens) = app.try_state::<screens::Screens>() {
+                            screens.close_gone(&app).await;
+                        }
+                    });
+                }
+                if client.shows(&event) {
+                    frames.push(ovra_transport::event_frame(event));
+                }
             }
+            if frames.is_empty() {
+                continue;
+            }
+            last = Some(tokio::time::Instant::now());
             // The laptop's events reach its own window only.
-            let frame = ovra_transport::event_frame(event);
             handle
                 .state::<mailbox::Mailboxes>()
-                .send("main", json!({ "frame": frame }));
+                .send("main", json!({ "frames": frames }));
         }
     });
     Ok(())
