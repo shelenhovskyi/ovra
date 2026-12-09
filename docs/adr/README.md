@@ -44,3 +44,5 @@ layout of `docs/specs/redesign-board.md`):
   through Monty (accepted).
 - [0037](0037-notes-by-subject-and-lessons.md) Notes by subject, and
   lessons the person can discard (accepted).
+- [0038](0038-groups-of-projects-and-home.md) Groups of projects, read
+  only projects, and Home (accepted).
