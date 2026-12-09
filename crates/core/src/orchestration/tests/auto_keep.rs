@@ -834,3 +834,28 @@ async fn at_auto_protected_files_are_kept_with_the_rest() {
         Some("{}\n")
     );
 }
+
+#[tokio::test]
+async fn ovra_keeps_nothing_into_a_read_only_project() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    ask_for_review(&f).await;
+    // Marked read only with its review open (as left from before).
+    let groups = crate::protocol::projects::Groups {
+        next: 1,
+        list: vec![crate::protocol::projects::Group {
+            id: crate::protocol::projects::GroupId("g0".into()),
+            name: "work".into(),
+            projects: vec![ProjectId("p1".into())],
+            read_only: vec![ProjectId("p1".into())],
+        }],
+    };
+    f.core
+        .project_store()
+        .set_groups(&groups)
+        .unwrap_or_else(|e| panic!("{e}"));
+    auto_keep::run(&f.core, &sid("s2")).await;
+    assert_eq!(first(&f.core).await.state, ReviewState::Open);
+    assert_eq!(f.wt.files(ROOT).get("b.rs"), None);
+}

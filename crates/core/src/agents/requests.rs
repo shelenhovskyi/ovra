@@ -1473,8 +1473,10 @@ pub(crate) fn not_read_only(ctx: &Ctx<'_>, project: &ProjectId) -> Result<()> {
 }
 
 /// The folders of the projects agents only read (ADR 0038).
-fn read_only_roots(ctx: &Ctx<'_>) -> Vec<String> {
-    let Ok(groups) = ctx.projects.groups() else {
+/// As [`crate::Core::read_only_roots`], from the store alone: where a
+/// session starts there may be no core.
+pub(super) fn read_only_roots(projects: &dyn crate::services::ProjectStore) -> Vec<String> {
+    let Ok(groups) = projects.groups() else {
         tracing::warn!("the groups could not be read: no project counts as read only");
         return Vec::new();
     };
@@ -1482,7 +1484,7 @@ fn read_only_roots(ctx: &Ctx<'_>) -> Vec<String> {
         .list
         .iter()
         .flat_map(|g| &g.read_only)
-        .filter_map(|id| ctx.projects.get(id).ok().map(|p| p.root))
+        .filter_map(|id| projects.get(id).ok().map(|p| p.root))
         .collect()
 }
 
@@ -1924,7 +1926,7 @@ async fn run(
         let policy = ctx.projects.policy(&project)?;
         Some(crate::policy::folders::with_read_only(
             policy,
-            &read_only_roots(ctx),
+            &read_only_roots(ctx.projects),
         ))
     } else {
         None
@@ -2632,6 +2634,52 @@ pub(super) fn task_title(prompt: &str) -> String {
 
 fn shutting_down() -> ProtocolError {
     ProtocolError::new(ErrorCode::Unavailable, "Ovra is shutting down")
+}
+
+#[cfg(test)]
+mod read_only_tests {
+    use crate::protocol::projects::{Group, GroupId, Groups};
+    use crate::services::ProjectStore;
+
+    #[test]
+    fn a_terminal_session_s_policy_refuses_writes_into_a_read_only_project() {
+        let store = crate::fakes::MemoryProjects::default();
+        let a = store
+            .add(std::path::Path::new(crate::test_path!("/spark/app")))
+            .expect("add");
+        let b = store
+            .add(std::path::Path::new(crate::test_path!("/spark/api")))
+            .expect("add");
+        let groups = Groups {
+            next: 1,
+            list: vec![Group {
+                id: GroupId("g0".into()),
+                name: "spark".into(),
+                projects: vec![a.id.clone(), b.id.clone()],
+                read_only: vec![b.id.clone()],
+            }],
+        };
+        store.set_groups(&groups).expect("groups");
+        assert_eq!(
+            super::read_only_roots(&store),
+            std::slice::from_ref(&b.root)
+        );
+        let policy = crate::policy::folders::with_read_only(
+            store.policy(&a.id).expect("policy"),
+            &super::read_only_roots(&store),
+        );
+        let call = crate::fakes::tool(
+            "Write",
+            serde_json::json!({"file_path": format!("{}/x.rs", b.root), "content": "x"}),
+        )
+        .call;
+        let decided =
+            crate::policy::folders::decide(&policy, &call, std::path::Path::new(&a.root), true);
+        assert!(matches!(
+            decided,
+            Some((crate::protocol::policy::PolicyAction::Deny, _))
+        ));
+    }
 }
 
 #[cfg(test)]
