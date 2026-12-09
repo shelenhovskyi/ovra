@@ -4,6 +4,10 @@
 // too; "Open beside" moves it into the side. Focus goes back where it was.
 // With several (what an agent looked at), ← and → or the arrows in its header
 // page through them, "2 of 9" says where; a video plays in it.
+// The sheet takes its file's size (owner picked variant A, 2026-12-09): text
+// as tall as it is up to most of the window, a picture as large as it is; a
+// list of pictures and a video get one steady stage, so the arrows at its
+// sides stay put while it pages.
 import { tick } from "svelte";
 import { showCode } from "../code/show";
 import { highlightLines, type Segment } from "../editor/highlight/static";
@@ -78,6 +82,28 @@ $effect(() => {
   };
 });
 const rowHeight = $derived(editorPrefs.fontSize * 1.65);
+
+const view = $derived(loaded && "view" in loaded ? loaded.view : null);
+/** How the sheet takes its size: a steady stage while paging or playing, a picture's own size, or its text's height. */
+const shape = $derived(
+  peek?.video || (peeking.list.length > 1 && view?.kind === "image")
+    ? "stage"
+    : view?.kind === "image"
+      ? "picture"
+      : "text",
+);
+/** The file's kind beside its name. */
+const glyph = $derived(
+  peek?.video
+    ? "play"
+    : view?.kind === "image"
+      ? "image"
+      : view?.kind === "markdown"
+        ? "text"
+        : view?.kind === "patch"
+          ? "changes"
+          : "file",
+);
 
 // Opens as a modal dialog while there is a file, and remembers what had the focus to give it back.
 let before: HTMLElement | null = null;
@@ -166,8 +192,8 @@ function openLinked(path: string): void {
 </script>
 
 <dialog
-  class="quick-look"
-  class:missing
+  class="quick-look {shape}"
+  class:paging={peeking.list.length > 1}
   aria-labelledby="quick-look-title"
   data-testid="quick-look"
   bind:this={dialog}
@@ -177,39 +203,51 @@ function openLinked(path: string): void {
 >
   {#if peek}
     <header>
+      <span class="kind" aria-hidden="true"><Icon name={glyph} small /></span>
       <h2 id="quick-look-title"><span class="name">{name}</span>{#if folder}<span class="folder">{folder}</span>{/if}</h2>
       {#if peeking.list.length > 1}
         <span class="count" data-testid="quick-look-count">{peeking.at + 1} of {peeking.list.length}</span>
-        <button
-          type="button"
-          class="btn icon quiet sm"
-          aria-label="Previous"
-          title="Previous (←)"
-          disabled={peeking.at === 0}
-          onclick={() => peeking.move(-1)}><Icon name="chevron-left" small /></button
-        >
-        <button
-          type="button"
-          class="btn icon quiet sm"
-          aria-label="Next"
-          title="Next (→)"
-          disabled={peeking.at >= peeking.list.length - 1}
-          onclick={() => peeking.move(1)}><Icon name="chevron-right" small /></button
-        >
       {/if}
-      {#if !missing && peek.beside}<button type="button" class="btn sm" onclick={() => peeking.openBeside()}>Open beside</button>{/if}
+      {#if !missing && peek.beside}<button type="button" class="btn quiet" onclick={() => peeking.openBeside()}
+          ><Icon name="panel-right" small />Open beside</button
+        >{/if}
       {#if peek.outside && loaded && "view" in loaded}
         {@const outside = peek.outside}
-        <button type="button" class="btn sm" onclick={() => act(outside.open)}>Open</button>
-        <button type="button" class="btn sm" onclick={() => act(outside.reveal)}>{revealLabel()}</button>
+        <button type="button" class="btn quiet" onclick={() => act(outside.open)}>Open</button>
+        <button type="button" class="btn quiet" onclick={() => act(outside.reveal)}>{revealLabel()}</button>
       {/if}
-      <button type="button" class="btn quiet sm icon" aria-label="Close" title="Close (Space)" onclick={() => dialog?.close()}
+      <button type="button" class="btn quiet icon" aria-label="Close" title="Close (Space)" onclick={() => dialog?.close()}
         ><Icon name="close" small /></button
       >
     </header>
+    {#if peeking.list.length > 1}
+      <button
+        type="button"
+        class="btn icon lg page before"
+        aria-label="Previous"
+        title="Previous (←)"
+        disabled={peeking.at === 0}
+        onclick={() => peeking.move(-1)}><Icon name="chevron-left" /></button
+      >
+      <button
+        type="button"
+        class="btn icon lg page after"
+        aria-label="Next"
+        title="Next (→)"
+        disabled={peeking.at >= peeking.list.length - 1}
+        onclick={() => peeking.move(1)}><Icon name="chevron-right" /></button
+      >
+    {/if}
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="content" bind:this={content} tabindex="0" role="document" aria-label="{name}, read-only">
+    <div
+      class="content"
+      bind:this={content}
+      tabindex="0"
+      role="document"
+      aria-label="{name}, read-only"
+      style:height={view?.kind === "text" ? `calc(${textLines.length * rowHeight}px + var(--sp-3))` : null}
+    >
       {#if peek.video}
         <VideoView path={peek.path} read={peek.video} />
       {:else if !loaded}
@@ -246,23 +284,38 @@ function openLinked(path: string): void {
 
 <style>
   /* Raised well clear of the window under it (owner: floating panels must not
-     blend into the background): the editor's sheet, the strongest shadow and
-     a dimmed window around it. */
+     blend into the background): one sheet, the strongest shadow with an edge,
+     and the window around it dimmed and blurred. Its size follows its file
+     (variant A, 2026-12-09): text up to the reading width and as tall as it
+     is, a picture its own size, a stage while paging. */
   dialog {
-    width: min(880px, calc(100vw - 2 * var(--sp-6)));
-    height: min(820px, calc(100vh - 2 * var(--sp-6)));
+    --look-room: calc(100vw - 2 * var(--sp-6));
+    width: min(760px, var(--look-room));
+    /* A modal dialog stretches between the window's top and bottom unless it fits its content. */
+    height: fit-content;
     max-width: none;
-    max-height: none;
+    max-height: min(880px, calc(100vh - 2 * var(--sp-6)));
     padding: 0;
     color: var(--text);
     background: var(--s2);
     border: 0;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow);
-    overflow: hidden;
+    border-radius: var(--r-xl);
+    box-shadow: var(--shadow), 0 0 0 1px var(--separator);
+    /* The arrows sit beside the sheet, outside it. */
+    overflow: visible;
   }
-  dialog.missing {
-    height: auto;
+  dialog.paging {
+    /* Room for the arrows on both sides. */
+    --look-room: calc(100vw - 2 * (var(--ctl-lg) + 2 * var(--sp-4)));
+  }
+  dialog.picture {
+    width: fit-content;
+    min-width: min(420px, var(--look-room));
+    max-width: min(1040px, var(--look-room));
+  }
+  dialog.stage {
+    width: min(1040px, var(--look-room));
+    height: min(760px, calc(100vh - 2 * var(--sp-6)));
   }
   dialog[open] {
     display: flex;
@@ -270,23 +323,32 @@ function openLinked(path: string): void {
   }
   dialog::backdrop {
     background: var(--scrim);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
   }
   header {
     display: flex;
     align-items: center;
     gap: var(--btn-gap);
-    padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-5);
-    background: var(--s1);
+    padding: var(--sp-3) var(--sp-3) var(--sp-2) var(--sp-4);
+  }
+  .kind {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: var(--ctl);
+    height: var(--ctl);
+    border-radius: var(--r-sm);
+    background: var(--s3);
+    color: var(--text-2);
   }
   h2 {
     flex: 1;
     min-width: 0;
-    margin: 0;
+    margin: 0 0 0 var(--sp-1);
     display: flex;
-    align-items: baseline;
-    gap: var(--sp-2);
-    font-size: var(--fs-ui);
-    font-weight: 600;
+    flex-direction: column;
+    font: var(--t-headline);
     white-space: nowrap;
   }
   .name {
@@ -297,6 +359,7 @@ function openLinked(path: string): void {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    font: var(--t-caption);
     font-weight: 400;
     color: var(--text-2);
   }
@@ -306,6 +369,28 @@ function openLinked(path: string): void {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  /* Previous and Next: round, raised, at the middle of the sheet's sides. */
+  .page {
+    position: absolute;
+    top: 50%;
+    translate: 0 -50%;
+    border-radius: var(--r-pill);
+    background: var(--s2);
+    box-shadow: var(--shadow), 0 0 0 1px var(--separator);
+  }
+  .page:hover:not(:disabled) {
+    background: var(--s3);
+  }
+  .page:disabled {
+    opacity: 0.5;
+    background: var(--s2);
+  }
+  .before {
+    right: calc(100% + var(--sp-4));
+  }
+  .after {
+    left: calc(100% + var(--sp-4));
+  }
   .notice {
     margin: 0;
     padding: var(--sp-1) var(--sp-5);
@@ -313,14 +398,26 @@ function openLinked(path: string): void {
     color: var(--text-2);
   }
   .content {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
     outline: none;
+    /* The sheet does not clip (its arrows sit outside), so its content keeps to its corners. */
+    border-radius: 0 0 var(--r-xl) var(--r-xl);
+  }
+  .text .content {
+    padding-bottom: var(--sp-3);
+  }
+  /* A picture its own size, up to the window; a stage fills the sheet. */
+  .picture .content :global(.image) {
+    height: auto;
+  }
+  .picture .content :global(.image img) {
+    max-height: calc(100vh - 2 * var(--sp-6) - 7rem);
   }
   .note {
     margin: 0;
-    padding: var(--sp-3) var(--sp-5);
+    padding: var(--sp-2) var(--sp-5) var(--sp-4);
     color: var(--text-2);
   }
   .error {
@@ -334,7 +431,8 @@ function openLinked(path: string): void {
     font-size: var(--editor-font-size, 13.5px);
   }
   @media (forced-colors: active) {
-    dialog {
+    dialog,
+    .page {
       border: 1px solid CanvasText;
     }
   }

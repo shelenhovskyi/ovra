@@ -153,3 +153,29 @@ it("pages with ← and → and its arrows, says where it is, and plays a video r
   unmount(app);
   target.remove();
 });
+
+it("takes its file's size: text by its height, a picture its own, a stage while paging pictures", async () => {
+  const transport = { call: () => new Promise(() => {}), onEvent: () => () => {} } as unknown as Transport;
+  const target = document.body.appendChild(document.createElement("div"));
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), quick: true } });
+  const png = { kind: "binary", mime: "image/png", base64: "iVBORw0KGgo=" } as const;
+  const picture = (path: string) => ({
+    path,
+    line: null,
+    read: async () => ({ path, size: 8, mtime_ms: 0, body: png }),
+  });
+  const look = () => target.querySelector<HTMLElement>("[data-testid=quick-look]");
+  const text = { kind: "text", text: "# Notes" } as const;
+  peeking.show({ path: "a.md", line: null, read: async () => ({ path: "a.md", size: 7, mtime_ms: 0, body: text }) });
+  await vi.waitFor(() => expect(look()?.querySelector("[data-testid=markdown-view]")).not.toBeNull());
+  expect(look()?.classList.contains("text")).toBe(true);
+  peeking.show(picture("a.png"));
+  await vi.waitFor(() => expect(look()?.classList.contains("picture")).toBe(true));
+  expect(look()?.querySelector("[aria-label=Next]")).toBeNull();
+  peeking.showAll([picture("a.png"), picture("b.png")], 0);
+  await vi.waitFor(() => expect(look()?.classList.contains("stage")).toBe(true));
+  expect(look()?.classList.contains("paging")).toBe(true);
+  peeking.close();
+  unmount(app);
+  target.remove();
+});
