@@ -20,6 +20,25 @@ function save(): void {
   else oncancel();
 }
 
+/**
+ * Focus the field; once it goes (saved or cancelled) and focus fell to the page, give it back to the message's Edit
+ * button, or the message itself, found again by its key as the line is drawn anew (round 13, KEY-3).
+ */
+function field(el: HTMLTextAreaElement): () => void {
+  el.focus();
+  const line = el.closest<HTMLElement>("[data-entry], [data-copy-message]");
+  const name = line?.hasAttribute("data-entry") ? "data-entry" : "data-copy-message";
+  const key = line?.getAttribute(name);
+  const root = line?.parentElement;
+  return () =>
+    requestAnimationFrame(() => {
+      const now = document.activeElement;
+      if ((now && now !== document.body) || !root || key == null) return;
+      const again = root.querySelector<HTMLElement>(`:scope > [${name}="${CSS.escape(key)}"]`);
+      (again?.querySelector<HTMLElement>('[data-testid="edit-message"]') ?? again)?.focus();
+    });
+}
+
 function keys(event: KeyboardEvent): void {
   if (event.isComposing) return;
   if ((event.code === "Enter" || event.code === "NumpadEnter") && !event.shiftKey) {
@@ -40,7 +59,7 @@ function keys(event: KeyboardEvent): void {
   rows={Math.min(12, draft.split("\n").length)}
   bind:value={draft}
   onkeydown={keys}
-  {@attach (el) => el.focus()}
+  {@attach field}
 ></textarea>
 <span class="edit-acts">
   <button type="button" class="btn quiet sm" onclick={oncancel}>Cancel</button>

@@ -12,6 +12,7 @@
 // "To look at": a task whose changes wait for Keep, and one Ovra kept on its
 // own that the person has not seen, each with Look, then "Look at all N".
 
+import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { SKIPPED, taskBoards } from "../board/boards.svelte";
@@ -92,9 +93,32 @@ $effect(() => {
 });
 let failed = $state<string | null>(null);
 
+/**
+ * Where focus goes once an answered row leaves the list: the row now in its place, else the one above, else the list's
+ * first button, never the page (round 13, KEY-3). Call before the answer goes; await what it returns after.
+ */
+function holdFocus(): () => Promise<void> {
+  const from = document.activeElement;
+  const row = from instanceof HTMLElement ? from.closest("li.task") : null;
+  const list = row?.parentElement;
+  const box = list?.parentElement;
+  const at = list ? [...list.children].indexOf(row as Element) : -1;
+  return async () => {
+    await tick();
+    requestAnimationFrame(() => {
+      const now = document.activeElement;
+      if (!box || (now && now !== document.body && now.isConnected)) return;
+      const rows = [...(list?.isConnected ? list.children : [])];
+      const next = rows[Math.min(at, rows.length - 1)] ?? box;
+      next.querySelector<HTMLElement>("button:not([disabled])")?.focus();
+    });
+  };
+}
+
 async function answer(need: Need, allow: boolean): Promise<void> {
   if (!armed) return;
   failed = null;
+  const back = holdFocus();
   if (need.what === "tool") {
     if (!(await queue.answer(need.request.id, allow ? "allow" : "deny"))) failed = queue.error;
   } else if (need.what === "site") {
@@ -104,6 +128,7 @@ async function answer(need: Need, allow: boolean): Promise<void> {
       failed = `Could not send the answer: ${err instanceof Error ? err.message : String(err)}`;
     }
   }
+  await back();
 }
 
 type Question = Extract<BoardEntry["body"], { kind: "question" }>;
@@ -123,6 +148,7 @@ async function pick(need: Need, text: string): Promise<void> {
   if (!armed || sending.has(need.key) || need.what !== "question" || need.task === null) return;
   failed = null;
   sending.add(need.key);
+  const back = holdFocus();
   try {
     await boards.answer(need.task, need.entry.id, text);
     announce(`Answered: ${text}`);
@@ -131,6 +157,7 @@ async function pick(need: Need, text: string): Promise<void> {
   } finally {
     sending.delete(need.key);
   }
+  await back();
 }
 
 /** What the menu answers itself: a request with Deny and Allow, or a question with choices; not while its task's sheet is open. */

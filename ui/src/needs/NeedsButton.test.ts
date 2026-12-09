@@ -76,11 +76,15 @@ it("counts what waits, answers an approval in its one-line row, which then leave
   await settle(1000);
   const before = announced.count;
   const allow = [...(rows()[0]?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => words(b) === "Allow");
+  allow?.focus();
   allow?.click();
   await settle();
   expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([{ id: "q1", decision: "allow" }]);
   // The answered row leaves the list at once, and the count drops with it.
   expect(rows()).toHaveLength(0);
+  // Focus stays in the menu, on what is left in it, not on the page (round 13, KEY-3).
+  await settle(20);
+  expect(words(document.activeElement as HTMLElement)).toBe("Upgrade sqlx Waits for you");
   expect(words(button)).toBe("Needs you · 1");
   // A count that drops is the person's own answer: not read out again.
   await settle(1000);
