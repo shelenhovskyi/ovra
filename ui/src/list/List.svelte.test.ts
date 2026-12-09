@@ -286,7 +286,7 @@ it("shows a group as one block whose head opens the group's Coordinator", async 
   expect(group?.querySelector(".ghead .name")?.textContent).toBe("spark");
   expect([...(group?.querySelectorAll(".block .name") ?? [])].map((n) => n.textContent)).toEqual(["ios", "api"]);
   // Read only shows as a muted name and a quiet eye alone.
-  core.groups[0].read_only = ["p2"];
+  core.groups.splice(0, 1, { id: "g1", name: "spark", projects: ["p1", "p2"], read_only: ["p2"] });
   await groups(core).load();
   await settle();
   expect(target.querySelector('[data-project="p2"] .name.muted .ro')?.getAttribute("title")).toBe(
