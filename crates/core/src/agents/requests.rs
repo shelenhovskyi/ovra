@@ -549,7 +549,7 @@ pub(crate) async fn agents(
             AgentsResponse::WatchText(sessions.written(&ids)),
         )),
         AgentsRequest::Transcript { session } => {
-            let (messages, seq) = sessions.find(&session, |s| (s.transcript(), s.seq()))?;
+            let (messages, seq) = sessions.messages(&session)?;
             Ok(Response::Agents(AgentsResponse::Transcript(
                 SessionTranscript { messages, seq },
             )))

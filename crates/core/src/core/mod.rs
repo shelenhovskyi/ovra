@@ -288,7 +288,7 @@ impl CoreBuilder {
                     self.sessions,
                     self.worktrees.clone(),
                     self.netproxy,
-                    &*runtime,
+                    runtime.clone(),
                 )),
                 worktrees: self.worktrees,
                 git: self.git,

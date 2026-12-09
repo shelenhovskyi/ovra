@@ -1,6 +1,7 @@
 //! `agents.history`: past sessions of every project, searched by what their
 //! title, project and conversation say (`docs/specs/task-history.md`). It
-//! reads the transcripts the registry keeps in memory; there is no index.
+//! reads each session's texts only when its title and project name lack a
+//! word of the query; there is no index.
 
 use std::collections::BTreeMap;
 
@@ -12,16 +13,12 @@ const SNIPPET_CHARS: usize = 160;
 /// Characters a snippet keeps before the match when it has to be cut.
 const BEFORE_CHARS: usize = 50;
 
-/// What the history search needs of one session.
-pub(super) struct Candidate<'a> {
-    pub(super) info: SessionInfo,
-    pub(super) messages: Vec<&'a AgentMessage>,
-}
-
 /// The sessions among `candidates` of a project named in `names` (and of
 /// `project`, if given) with every word of `query`, newest activity first.
+/// `texts` reads a session's texts, oldest first, one session at a time.
 pub(super) fn search(
-    candidates: Vec<Candidate<'_>>,
+    candidates: Vec<SessionInfo>,
+    mut texts: impl FnMut(&SessionInfo) -> Vec<AgentMessage>,
     query: &str,
     project: Option<&ProjectId>,
     names: &BTreeMap<ProjectId, String>,
@@ -29,11 +26,11 @@ pub(super) fn search(
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
     let mut found: Vec<HistoryEntry> = candidates
         .into_iter()
-        .filter(|c| project.is_none_or(|p| &c.info.project == p))
-        .filter_map(|c| {
-            let name = names.get(&c.info.project)?;
-            matches(&c, name, &words).map(|snippet| HistoryEntry {
-                session: c.info,
+        .filter(|c| project.is_none_or(|p| &c.project == p))
+        .filter_map(|info| {
+            let name = names.get(&info.project)?;
+            matches(&info, name, &words, &mut texts).map(|snippet| HistoryEntry {
+                session: info,
                 snippet,
             })
         })
@@ -46,15 +43,25 @@ pub(super) fn search(
 
 /// `None` when some word is nowhere; else the snippet of the first message
 /// that has a word the title and project name lack.
-fn matches(c: &Candidate<'_>, name: &str, words: &[String]) -> Option<Option<Snippet>> {
-    let heading = format!("{}\n{name}", c.info.title).to_lowercase();
-    let texts: Vec<&str> = c.messages.iter().filter_map(|m| text(m)).collect();
+fn matches(
+    info: &SessionInfo,
+    name: &str,
+    words: &[String],
+    read: &mut impl FnMut(&SessionInfo) -> Vec<AgentMessage>,
+) -> Option<Option<Snippet>> {
+    let heading = format!("{}\n{name}", info.title).to_lowercase();
+    let rest: Vec<&String> = words
+        .iter()
+        .filter(|w| !heading.contains(w.as_str()))
+        .collect();
+    if rest.is_empty() {
+        return Some(None);
+    }
+    let messages = read(info);
+    let texts: Vec<&str> = messages.iter().filter_map(text).collect();
     let lowered: Vec<String> = texts.iter().map(|t| t.to_lowercase()).collect();
     let mut snippet = None;
-    for word in words {
-        if heading.contains(word.as_str()) {
-            continue;
-        }
+    for word in rest {
         let at = lowered.iter().position(|t| t.contains(word.as_str()))?;
         if snippet.is_none() {
             snippet = cut(texts[at], word);

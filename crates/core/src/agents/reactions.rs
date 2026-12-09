@@ -124,7 +124,7 @@ impl SessionView<'_> {
         on: bool,
         may_wake: bool,
     ) -> Result<(Then, Option<(AgentMessage, u64)>)> {
-        let messages = self.session.transcript.messages();
+        let messages = self.all_messages();
         let last = self.session.transcript.seq();
         let first = last + 1 - messages.len() as u64;
         let at = seq
@@ -247,7 +247,7 @@ impl SessionView<'_> {
         emoji: &str,
         words: Option<&str>,
     ) -> Result<Option<(AgentMessage, u64)>> {
-        let messages = self.session.transcript.messages();
+        let messages = self.all_messages();
         let words = words.map(str::trim).filter(|w| !w.is_empty());
         let at = messages
             .iter()

@@ -77,7 +77,10 @@ searched.
   projects or one. `snippet` is a line of the conversation around the first
   match, at most 160 characters, with the match's UTF-16 range; `null` when
   the title or project name matched, or the query is empty. The search
-  runs over what the core already keeps in memory; no index.
+  reads a session's texts (the person's and the agent's, without tool
+  output) from the store, one session at a time, and only when its title
+  and project name lack a word; no index. The core keeps only each
+  transcript's end in memory.
 - Ended sessions kept per project go up from 20 to 50: history is only
   useful if it reaches back a few days. The oldest ended ones still go
   first.

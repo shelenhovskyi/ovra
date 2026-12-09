@@ -226,7 +226,7 @@ impl Core {
         query: &OutputQuery,
     ) -> Result<Output> {
         let worker = self.worker_of(caller, agent)?;
-        let transcript = self.sessions().find(&worker.session, |s| s.transcript())?;
+        let (transcript, _) = self.sessions().messages(&worker.session)?;
         Ok(window(&transcript, query))
     }
 

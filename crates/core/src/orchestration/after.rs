@@ -410,15 +410,19 @@ async fn again(core: &Core, entry: &tasks::Entry) -> Result<Task> {
 
 /// The person's first message to `session`.
 fn first_prompt(core: &Core, session: &SessionId) -> Option<String> {
-    let transcript = core.sessions().find(session, |s| s.transcript()).ok()?;
-    transcript.into_iter().find_map(|m| match m {
-        AgentMessage::UserText {
-            text,
-            from: MessageFrom::Person,
-            ..
-        } => Some(text),
-        _ => None,
-    })
+    core.sessions()
+        .find(session, |s| {
+            s.first_message(|m| match m {
+                AgentMessage::UserText {
+                    text,
+                    from: MessageFrom::Person,
+                    ..
+                } => Some(text.clone()),
+                _ => None,
+            })
+        })
+        .ok()
+        .flatten()
 }
 
 /// Stops the task and discards what its copy changed; its link is done.

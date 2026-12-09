@@ -1113,18 +1113,21 @@ fn started_again(core: &Core, session: &SessionId) -> bool {
 /// `session` as a new task: the person's first message to it, with its
 /// agent, model and access level.
 fn again(core: &Core, session: &SessionId, access: AccessLevel) -> Option<Again> {
-    let (info, transcript) = core
+    let (info, prompt) = core
         .sessions()
-        .find(session, |s| (s.info(), s.transcript()))
+        .find(session, |s| {
+            let prompt = s.first_message(|m| match m {
+                AgentMessage::UserText {
+                    text,
+                    from: MessageFrom::Person,
+                    ..
+                } if !text.trim().is_empty() => Some(text.clone()),
+                _ => None,
+            });
+            (s.info(), prompt)
+        })
         .ok()?;
-    let prompt = transcript.iter().find_map(|m| match m {
-        AgentMessage::UserText {
-            text,
-            from: MessageFrom::Person,
-            ..
-        } if !text.trim().is_empty() => Some(text.clone()),
-        _ => None,
-    })?;
+    let prompt = prompt?;
     let levels = crate::protocol::levels::TaskLevels {
         fixed: crate::agents::level_of(&info),
         ..Default::default()

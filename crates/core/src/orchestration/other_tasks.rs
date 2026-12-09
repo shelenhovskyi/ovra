@@ -79,7 +79,7 @@ impl Core {
         query: &OutputQuery,
     ) -> Result<(String, Output)> {
         let info = target(self, caller, task)?;
-        let transcript = self.sessions().find(task, |s| s.transcript())?;
+        let (transcript, _) = self.sessions().messages(task)?;
         Ok((info.title, window(&transcript, query)))
     }
 

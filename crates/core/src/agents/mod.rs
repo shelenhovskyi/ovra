@@ -121,6 +121,58 @@ const UNREADABLE_POLICY: &str = "the policy could not be read";
 /// forgotten when a new session starts. History reaches back this far.
 const MAX_ENDED_PER_PROJECT: usize = 50;
 
+/// Up to `room` of `id`'s messages from the store, the last before message
+/// number `before` (the first that memory keeps), oldest first.
+fn older(store: &dyn SessionStore, id: &SessionId, before: u64, room: usize) -> Vec<AgentMessage> {
+    let stored = before.saturating_sub(1);
+    let take = usize::try_from(stored).unwrap_or(usize::MAX).min(room);
+    if take == 0 {
+        return Vec::new();
+    }
+    store
+        .messages(id, stored - take as u64, take)
+        .unwrap_or_default()
+}
+
+/// `messages` with their tool calls' shared terms, for calls saved before
+/// transcripts carried them.
+fn with_calls(
+    runtime: &dyn AgentRuntime,
+    agent: AgentKind,
+    messages: Vec<AgentMessage>,
+) -> Vec<AgentMessage> {
+    messages
+        .into_iter()
+        .map(|m| transcript::with_call(m, |name, input| runtime.tool_call(agent, name, input)))
+        .collect()
+}
+
+/// A loaded transcript's end, `end`, reaching back to its latest turn's
+/// start, which the turn logic reads: older messages from the store until
+/// a message to the agent, or [`transcript::MAX_MESSAGES`] in all. `total`
+/// counts the store's messages.
+fn from_latest_turn(
+    store: &dyn SessionStore,
+    id: &SessionId,
+    end: Vec<AgentMessage>,
+    total: u64,
+) -> Vec<AgentMessage> {
+    let asks = |m: &AgentMessage| matches!(m, AgentMessage::UserText { .. });
+    let mut all = end;
+    let mut first = (total + 1).saturating_sub(all.len() as u64).max(1);
+    while !all.iter().any(asks) && first > 1 && all.len() < transcript::MAX_MESSAGES {
+        let room = (transcript::MAX_MESSAGES - all.len()).min(transcript::KEPT);
+        let mut page = older(store, id, first, room);
+        if page.is_empty() {
+            break;
+        }
+        first -= page.len() as u64;
+        page.append(&mut all);
+        all = page;
+    }
+    all
+}
+
 /// Unix time in milliseconds; 0 for a clock before 1970.
 pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -324,6 +376,9 @@ pub(crate) struct Sessions {
     /// Whether an account's sign-in runs (`agents.sign_in`): one at a
     /// time, as they share the sandbox's sign-in folder.
     pub(crate) signing_in: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Gives tool calls read from the store their shared terms
+    /// ([`transcript::with_call`]).
+    runtime: Arc<dyn AgentRuntime>,
 }
 
 /// Where sessions' IDE tool calls go; set once when the core is built.
@@ -342,13 +397,14 @@ impl Sessions {
         store: Arc<dyn SessionStore>,
         worktrees: Arc<dyn Worktrees>,
         net: Option<Arc<dyn NetProxy>>,
-        runtime: &dyn AgentRuntime,
+        runtime: Arc<dyn AgentRuntime>,
     ) -> Self {
         let mut started = 0;
         let mut list = Vec::new();
         let mut cut_at_load = Vec::new();
         let direct = Direct::new(worktrees, store.clone());
-        for (stored, messages) in store.load(transcript::MAX_MESSAGES).unwrap_or_default() {
+        // Only each transcript's end: the rest is read when asked for.
+        for (stored, messages) in store.load(transcript::KEPT).unwrap_or_default() {
             let number = stored
                 .info
                 .id
@@ -356,16 +412,17 @@ impl Sessions {
                 .strip_prefix('s')
                 .and_then(|n| n.parse().ok());
             started = started.max(number.unwrap_or(0));
-            let agent = stored.info.agent;
-            let messages = messages
-                .into_iter()
-                .map(|m| {
-                    transcript::with_call(m, |name, input| runtime.tool_call(agent, name, input))
-                })
-                .collect();
+            let total = store.count(&stored.info.id).unwrap_or(0);
+            let messages = from_latest_turn(store.as_ref(), &stored.info.id, messages, total);
+            let messages = with_calls(runtime.as_ref(), stored.info.agent, messages);
             let numbered = direct.last_turn(&stored.info.id);
             let mut session = Session {
-                transcript: Transcript::restore(messages, stored.info.usage.clone(), numbered),
+                transcript: Transcript::restore(
+                    messages,
+                    total,
+                    stored.info.usage.clone(),
+                    numbered,
+                ),
                 info: stored.info,
                 process: None,
                 stopping: false,
@@ -459,6 +516,7 @@ impl Sessions {
             net,
             allowlists: Mutex::new(()),
             signing_in: std::sync::Arc::default(),
+            runtime,
             asking_keys: Mutex::default(),
             silence_watch: Mutex::new(false),
             taking: tokio::sync::Mutex::new(()),
@@ -500,7 +558,7 @@ impl Sessions {
         let project = info.project.clone();
         let session = Session {
             info,
-            transcript: Transcript::default(),
+            transcript: Transcript::new(),
             process: None,
             stopping: false,
             stopped_by_lead: false,
@@ -570,18 +628,25 @@ impl Sessions {
         names: &std::collections::BTreeMap<ProjectId, String>,
     ) -> Vec<crate::protocol::agents::HistoryEntry> {
         let list = lock(&self.list);
-        let messages: Vec<Vec<AgentMessage>> =
-            list.iter().map(|s| s.transcript.messages()).collect();
-        let candidates = list
-            .iter()
-            .zip(&messages)
-            .map(|(s, m)| history::Candidate {
-                info: s.info(),
-                messages: m.iter().collect(),
-            })
-            .collect();
+        let candidates: Vec<SessionInfo> = list.iter().map(Session::info).collect();
         drop(list);
-        history::search(candidates, query, project, names)
+        // One session's texts at a time, from the store: memory keeps only
+        // each transcript's end, and the store reads texts without the
+        // tool output around them.
+        let texts = |info: &SessionInfo| {
+            let skip = self.store.count(&info.id).unwrap_or(0);
+            let skip = skip.saturating_sub(transcript::MAX_MESSAGES as u64);
+            let mut texts = self
+                .store
+                .texts(&info.id, skip, transcript::MAX_MESSAGES)
+                .unwrap_or_default();
+            if texts.is_empty() {
+                // A store that keeps nothing: what memory has.
+                texts = self.find(&info.id, |s| s.transcript()).unwrap_or_default();
+            }
+            texts
+        };
+        history::search(candidates, texts, query, project, names)
     }
 
     /// What each of `ids` has written of its current message so far;
@@ -628,7 +693,27 @@ impl Sessions {
             session,
             permissions: &self.permissions,
             store: self.store.as_ref(),
+            runtime: self.runtime.as_ref(),
         }))
+    }
+
+    /// `id`'s transcript, its last [`transcript::MAX_MESSAGES`] messages,
+    /// and the number of the last one (`agents.transcript`). What memory no
+    /// longer keeps is read from the store, outside the registry's lock:
+    /// the store never changes a message once added.
+    pub(crate) fn messages(
+        &self,
+        id: &SessionId,
+    ) -> Result<(Vec<AgentMessage>, u64), ProtocolError> {
+        let (kept, first, seq, agent) = self.find(id, |s| {
+            let t = &s.session.transcript;
+            (t.messages(), t.first_seq(), t.seq(), s.session.info.agent)
+        })?;
+        let room = transcript::MAX_MESSAGES - kept.len();
+        let mut all = older(self.store.as_ref(), id, first, room);
+        all = with_calls(self.runtime.as_ref(), agent, all);
+        all.extend(kept);
+        Ok((all, seq))
     }
 
     /// Makes a request taken for "Always allow" pending again, and says so
@@ -911,6 +996,7 @@ pub(crate) struct SessionView<'a> {
     session: &'a mut Session,
     permissions: &'a Permissions,
     store: &'a dyn SessionStore,
+    runtime: &'a dyn AgentRuntime,
 }
 
 impl SessionView<'_> {
@@ -929,8 +1015,47 @@ impl SessionView<'_> {
     pub(crate) fn status(&self) -> &AgentStatus {
         &self.session.info.status
     }
+    /// The transcript's end that memory keeps: at least the latest turn
+    /// whole. [`Self::all_messages`] or [`Sessions::messages`] reads all.
     pub(crate) fn transcript(&self) -> Vec<AgentMessage> {
         self.session.transcript.messages()
+    }
+    /// The transcript's last [`transcript::MAX_MESSAGES`] messages, with
+    /// what memory no longer keeps read from the store under the lock: for
+    /// rare steps that need a message from any time.
+    pub(crate) fn all_messages(&self) -> Vec<AgentMessage> {
+        let t = &self.session.transcript;
+        let kept = t.messages();
+        let room = transcript::MAX_MESSAGES - kept.len();
+        let mut all = older(self.store, &self.session.info.id, t.first_seq(), room);
+        all = with_calls(self.runtime, self.session.info.agent, all);
+        all.extend(kept);
+        all
+    }
+    /// The first of the transcript's messages, oldest first, that `f`
+    /// answers for, reading from the store what memory no longer keeps.
+    pub(crate) fn first_message<T>(
+        &self,
+        mut f: impl FnMut(&AgentMessage) -> Option<T>,
+    ) -> Option<T> {
+        const PAGE: usize = 100;
+        let t = &self.session.transcript;
+        let mut skip = 0;
+        while skip + 1 < t.first_seq() {
+            let take = PAGE.min(usize::try_from(t.first_seq() - 1 - skip).unwrap_or(PAGE));
+            let page = self
+                .store
+                .messages(&self.session.info.id, skip, take)
+                .unwrap_or_default();
+            if page.is_empty() {
+                break;
+            }
+            if let Some(found) = page.iter().find_map(&mut f) {
+                return Some(found);
+            }
+            skip += page.len() as u64;
+        }
+        t.kept().find_map(f)
     }
     /// The number of the last message in [`Self::transcript`].
     pub(crate) fn seq(&self) -> u64 {
@@ -1147,12 +1272,16 @@ impl SessionView<'_> {
     /// terminal. Returns what to ask with: the run's spec, the first message
     /// and what its Coordinator says it is for.
     fn wants_name(&mut self) -> Option<(AgentSpec, String, Option<String>)> {
-        let session = &mut *self.session;
-        let has_kind = session.info.kind.is_some() || session.info.kind_chosen;
-        if (session.info.named && has_kind) || session.info.terminal || session.asked_name {
+        let info = &self.session.info;
+        let has_kind = info.kind.is_some() || info.kind_chosen;
+        if (info.named && has_kind) || info.terminal || self.session.asked_name {
             return None;
         }
-        let ask = session.transcript.first_ask()?.trim().to_owned();
+        let ask = self.first_message(|m| match m {
+            AgentMessage::UserText { text, .. } => Some(text.trim().to_owned()),
+            _ => None,
+        })?;
+        let session = &mut *self.session;
         let spec = session.spec.clone()?;
         session.asked_name = true;
         (!ask.is_empty()).then(|| (spec, ask, session.about.clone()))
@@ -1185,6 +1314,19 @@ impl SessionView<'_> {
     fn turn_started(&mut self) -> u32 {
         if std::mem::take(&mut self.session.info.can_undo_go_back) {
             self.save();
+        }
+        if !self.session.transcript.turns_known() {
+            // Restored from its end: once, the turns before it are counted.
+            let all = self.store.messages(&self.session.info.id, 0, usize::MAX);
+            let all = all.unwrap_or_default();
+            let t = &mut self.session.transcript;
+            if all.len() as u64 >= t.seq() {
+                t.count_turns(&all);
+            } else {
+                // The store lost some: what memory has must do.
+                let end = t.messages();
+                t.count_turns(&end);
+            }
         }
         self.session.transcript.turns()
     }

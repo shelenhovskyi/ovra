@@ -34,7 +34,7 @@ impl SessionView<'_> {
         seq: u64,
         text: &str,
     ) -> Result<Option<((AgentMessage, u64), String)>> {
-        let messages = self.session.transcript.messages();
+        let messages = self.all_messages();
         let last = self.session.transcript.seq();
         let first = last + 1 - messages.len() as u64;
         let at = seq
