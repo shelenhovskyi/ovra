@@ -1571,6 +1571,31 @@ pub(super) async fn prompt(
     ))
 }
 
+/// The group the person put the project in, with the other projects in
+/// it (ADR 0038); empty when it is in none.
+fn group(core: &Core, project: &ProjectId) -> String {
+    let Ok(groups) = core.groups() else {
+        return String::new();
+    };
+    let Some(group) = groups.list.iter().find(|g| g.projects.contains(project)) else {
+        return String::new();
+    };
+    let mut out = format!(
+        "Group: {} (the person's group of projects; work in another one of them belongs to that project's Coordinator: say which), with:\n",
+        escaped(&group.name)
+    );
+    for id in group.projects.iter().filter(|id| *id != project) {
+        if let Ok(other) = core.project_store().get(id) {
+            out.push_str(&format!(
+                "- {}: {}\n",
+                escaped(&other.name),
+                escaped(&other.root)
+            ));
+        }
+    }
+    out
+}
+
 /// The project, its git state and its tasks, in lines, with what the
 /// labels name.
 async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
@@ -1584,6 +1609,7 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
         escaped(&found.name),
         escaped(&found.root)
     ));
+    out.push_str(&group(core, project));
     let status = core
         .git_service()
         .status(std::path::PathBuf::from(&found.root))

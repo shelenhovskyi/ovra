@@ -174,6 +174,53 @@ async fn next_line(events: &mut tokio::sync::broadcast::Receiver<Event>) -> (Sai
 }
 
 #[tokio::test]
+async fn the_coordinator_knows_its_group_and_the_projects_in_it() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(Arc::new(MemoryWorktrees::default()))
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    for root in [
+        ROOT,
+        crate::test_path!("/spark/api"),
+        crate::test_path!("/other"),
+    ] {
+        ok(
+            &core,
+            json!({"method": "projects.add", "params": {"root": root}}),
+        )
+        .await;
+    }
+    ok(
+        &core,
+        json!({"method": "projects.group", "params": {"name": "spark", "projects": ["p1", "p2"]}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "What is in the group?"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let asked = agent
+        .answered_once
+        .lock()
+        .map(|a| a.clone())
+        .unwrap_or_default();
+    let prompt = &asked[0].prompt;
+    let api = crate::test_path!("/spark/api");
+    assert!(prompt.contains("Group: spark (the person's group"));
+    assert!(prompt.contains(&format!(
+        "belongs to that project's Coordinator: say which), with:\n- api: {api}\n"
+    )));
+    assert!(!prompt.contains(crate::test_path!("/other")));
+}
+
+#[tokio::test]
 async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");

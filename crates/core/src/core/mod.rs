@@ -1283,7 +1283,7 @@ impl Core {
     }
 
     /// The groups, without projects no longer known (ADR 0038).
-    fn groups(&self) -> Result<crate::protocol::projects::Groups, ProtocolError> {
+    pub(crate) fn groups(&self) -> Result<crate::protocol::projects::Groups, ProtocolError> {
         let store = &self.inner.projects;
         let known: Vec<ProjectId> = store.list()?.into_iter().map(|p| p.id).collect();
         Ok(crate::groups::pruned(store.groups()?, &known))
