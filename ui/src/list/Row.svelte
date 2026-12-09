@@ -191,7 +191,7 @@ $effect.pre(() => {
     color: var(--text-2);
     opacity: 0.7;
   }
-  /* The agents' fold, last on the row: "<" folded, turning down to "˅" as they show. */
+  /* The agents' fold, last on the row: "›" folded, as the project fold, turning down to "˅" as they show. */
   .fold {
     display: inline-grid;
     flex: none;
@@ -199,7 +199,7 @@ $effect.pre(() => {
     width: var(--glyph);
     margin-inline-start: auto;
     color: var(--text-3);
-    rotate: 90deg;
+    rotate: -90deg;
   }
   .fold.open {
     rotate: none;
