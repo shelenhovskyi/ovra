@@ -10,7 +10,7 @@ use crate::agents::now_ms;
 use crate::protocol::agents::{AgentKind, AgentModel, AgentStatus, MessageFrom, SessionId};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
-use crate::protocol::coordinator::{Decides, Entry, MemoryKind, QuestionAnswer, Said};
+use crate::protocol::coordinator::{Decides, Entry, MemoryKind, Outcome, QuestionAnswer, Said};
 use crate::protocol::levels::{Level, TaskLevels};
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
@@ -2027,7 +2027,15 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
                 let title = labels_title(core, &item.task);
                 let state = lead::words(&item.outcome, None);
                 said.push_str(&format!("\n\"{title}\": {state}"));
-                if let Some(text) = &item.text {
+                // A reply to the person's words is said whole: what it made
+                // for them goes into the Coordinator's note.
+                let reply = matches!(item.outcome, Outcome::Replied)
+                    .then_some(item.answer.as_ref())
+                    .flatten();
+                if let Some(reply) = reply {
+                    let reply = untrusted("agent", reply);
+                    said.push_str(&format!(":\n{reply}"));
+                } else if let Some(text) = &item.text {
                     let text = untrusted("agent", text);
                     said.push_str(&format!(" {text}"));
                 }

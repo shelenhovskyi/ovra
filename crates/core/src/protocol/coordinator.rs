@@ -336,6 +336,9 @@ pub enum Outcome {
     },
     /// Its changes wait for Keep or Discard.
     Review,
+    /// Its lead answered the person's words (an answer on a card, a line
+    /// passed on) while its parts still work: `answer` is that reply.
+    Replied,
     /// One of its sessions waits for an approval.
     Approval,
     /// A question to the person is open on its board.

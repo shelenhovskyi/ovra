@@ -25,6 +25,10 @@ task can do now: never one a working task does or that waits on its result.
 When it failed or missed the ask, add at most one `LESSON: <what to do
 differently>` line.
 
+When a task answered the person's words with something made for them to use
+(a message to send, a text, a list), put it in your note whole and unchanged
+after your sentence: they read it here, not in the task.
+
 Reply with exactly `QUIET` only when your last word already said these
 results and nothing new happened since.
 

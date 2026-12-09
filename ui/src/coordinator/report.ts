@@ -23,7 +23,8 @@ const ORDER: Group[] = ["needs", "failed", "done"];
 
 function groupOf(outcome: Outcome): Group {
   if (outcome.state === "failed") return "failed";
-  return outcome.state === "done" ? "done" : "needs";
+  // A reply to the person's words is news, not a wait: its line stays.
+  return outcome.state === "done" || outcome.state === "replied" ? "done" : "needs";
 }
 
 /**
@@ -41,6 +42,8 @@ function outcomeWord(outcome: Outcome): Word {
       return "ready-for-review";
     case "failed":
       return "failed";
+    case "replied":
+      return "working";
     case "done":
       return doneWord(outcome.decided);
   }
@@ -72,6 +75,8 @@ function alone(title: string, outcome: Outcome): string {
       return `"${title}" is ready for review.`;
     case "failed":
       return outcome.retried ? `"${title}" failed again after I retried it.` : `"${title}" failed.`;
+    case "replied":
+      return `"${title}" answered you.`;
     case "done":
       return `"${title}" is done.`;
   }

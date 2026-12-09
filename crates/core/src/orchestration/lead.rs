@@ -59,6 +59,10 @@ struct Inner {
     /// Parts Ovra went on with after a restart cut them off: their turn's
     /// end tells the lead, although only Ovra's note started it.
     went_on: BTreeSet<SessionId>,
+    /// Leads the person's own words reached (an answer on a card, a line
+    /// passed on): the end of their turn is said even while parts work, as
+    /// what it made may be for the person (a message to send).
+    owe_reply: BTreeSet<SessionId>,
     /// Sessions the Coordinator went on with by itself after a report.
     followed: BTreeSet<SessionId>,
     /// Parts whose lead heard they ended a turn with changes but without
@@ -270,6 +274,9 @@ async fn settle(core: &Core, task: &TaskId) {
 /// it works again.
 async fn look(core: &Core, task: &Followed) {
     let lead = &core.orchestration_state().lead;
+    if replied(core, task) {
+        return;
+    }
     if working(core, task) {
         // Its earlier result no longer holds. What needs the person is
         // remembered: a task that wants one approval after another says so
@@ -290,6 +297,8 @@ async fn look(core: &Core, task: &Followed) {
     let Some((outcome, text)) = outcome(core, task).await else {
         return;
     };
+    // The report of the settled task carries the lead's reply.
+    lead.with(|i| i.owe_reply.remove(&task.lead));
     let kept = match &outcome {
         Outcome::Done {
             decided: Some(ReviewState::Approved),
@@ -335,6 +344,45 @@ async fn look(core: &Core, task: &Followed) {
     if new && !still_working(core, &task.project).is_empty() {
         hold(core, &task.project);
     }
+}
+
+/// Says the lead's reply to the person's words at once when its turn
+/// ended while `task`'s parts still work, so nothing it made for them
+/// waits on the parts (or is lost). `false` when there is none to say.
+fn replied(core: &Core, task: &Followed) -> bool {
+    let lead = &core.orchestration_state().lead;
+    let idle =
+        status(core, &task.lead).is_some_and(|s| !busy(&s) && s != AgentStatus::WaitingForApproval);
+    if !idle || !working(core, task) || !lead.with(|i| i.owe_reply.contains(&task.lead)) {
+        return false;
+    }
+    let Some(said) = last_message(core, &task.lead) else {
+        return false;
+    };
+    lead.with(|i| i.owe_reply.remove(&task.lead));
+    let item = ReportItem {
+        task: task.id.clone(),
+        session: task.lead.clone(),
+        outcome: Outcome::Replied,
+        text: Some(outcome_text(&said)),
+        kept: Vec::new(),
+        by_you: false,
+        answer: Some(answer_text(&said)),
+    };
+    lead.with(|i| {
+        let held = i.held.entry(task.project.clone()).or_default();
+        held.retain(|h| h.task != task.id);
+        held.push(item);
+    });
+    flush(core, &task.project, still_working(core, &task.project));
+    true
+}
+
+/// The person's own words reached `session`: when it is a task's lead,
+/// the end of its turn is said even while the task's parts work.
+pub(super) fn owes_reply(core: &Core, session: &SessionId) {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.owe_reply.insert(session.clone()));
 }
 
 /// What the settled `task` came to, or `None` when there is nothing to say
@@ -812,6 +860,7 @@ pub(super) fn facts(core: &Core, project: &ProjectId) -> Vec<(TaskId, String)> {
 pub(super) fn words(outcome: &Outcome, text: Option<&str>) -> String {
     match outcome {
         Outcome::Done { .. } => "done".to_owned(),
+        Outcome::Replied => "answered the person's words while its parts still work".to_owned(),
         Outcome::Review => "needs the person: its changes wait for Keep or Discard".to_owned(),
         Outcome::Approval => "needs the person: waits for an approval".to_owned(),
         Outcome::Question => match text {
@@ -864,7 +913,9 @@ pub(super) fn part_target(core: &Core, session: &SessionId) -> Option<(TaskId, S
 /// idle, after its turn if it works.
 pub(super) fn pass_on(core: &Core, lead: &SessionId, text: String) -> super::Result<()> {
     let parts = vec![(text, MessageFrom::Person)];
-    crate::agents::queue_parts(&core.agents_ctx(), lead, parts)
+    crate::agents::queue_parts(&core.agents_ctx(), lead, parts)?;
+    owes_reply(core, lead);
+    Ok(())
 }
 
 /// What a session the person asks to go on with is told, in Ovra's words:

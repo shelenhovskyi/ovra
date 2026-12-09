@@ -1641,3 +1641,78 @@ async fn a_one_line_ask_keeps_the_person_s_language_over_ovra_s_english() {
         "{prompt}"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_lead_s_reply_to_the_person_s_answer_is_said_while_its_part_works() {
+    // Owner 2026-12-09: the person answered a lead's question with a new
+    // ask ("write me a message for the manager"); the lead wrote it, but a
+    // part still worked, so the reply never left the task.
+    let agent = Arc::new(
+        ScriptedAgent::new(Vec::new())
+            .for_role(
+                ToolRole::Coordinator,
+                vec![
+                    vec![Step::Say(
+                        "The story and the backend disagree.\n\n## Needs you\n- Build ahead of the backend?",
+                    )],
+                    vec![Step::Say("Here is the message:\n\nHi! Who builds the backend part?")],
+                ],
+            )
+            .for_role(ToolRole::Worker, vec![vec![Step::Partial("Upgrading Flutter")]]),
+    );
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent)
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "orchestration.start", "params": {
+            "project": "p1", "prompt": "Take story 11.1", "from_coordinator": true}}),
+    )
+    .await;
+    let (items, _) = next_report(&mut rx).await;
+    assert_eq!(items[0].outcome, Outcome::Question);
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = core
+        .spawn_agent(&boss, "flutter", "Upgrade Flutter.", false)
+        .await;
+    assert!(worker.is_ok(), "{worker:?}");
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    let asked = crate::orchestration::board::open_questions(&core, &ProjectId("p1".into()));
+    let first = asked.first().unwrap_or_else(|| panic!("no question"));
+    ok(
+        &core,
+        json!({"method": "board.answer", "params": {
+            "task": first.task.0, "question": first.id.0,
+            "text": "write me a message for the manager"}}),
+    )
+    .await;
+    // Said at once, not after the part or a ten-minute hold.
+    let (items, working) = next_report(&mut rx).await;
+    assert_eq!(items[0].outcome, Outcome::Replied);
+    assert!(
+        items[0]
+            .answer
+            .as_deref()
+            .is_some_and(|a| a.contains("Hi! Who builds the backend part?")),
+        "{items:?}"
+    );
+    assert_eq!(working, [SessionId("s1".into())]);
+    // The Coordinator's follow-up reads the reply whole.
+    let conversation =
+        crate::orchestration::answer::conversation(&core, &ProjectId("p1".into()), u64::MAX);
+    assert!(
+        conversation.contains("Who builds the backend part?"),
+        "{conversation}"
+    );
+}

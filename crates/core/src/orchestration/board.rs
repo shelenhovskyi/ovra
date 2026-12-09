@@ -671,11 +671,16 @@ fn answer_said(
         // The board's answer, held above, goes with these words.
         let sent = agents::send(
             &core.agents_ctx(),
-            asker,
+            asker.clone(),
             vec![(words.clone(), MessageFrom::Person)],
         );
         if lead && sent.is_err() {
             by_card(core, &seat.task.id, question, &words, false);
+        }
+        // What the lead makes of the answer reaches the person where the
+        // question did, even while the task's parts work.
+        if lead && sent.is_ok() {
+            super::lead::owes_reply(core, &asker);
         }
     }
     Ok(entry)

@@ -48,6 +48,12 @@ before.
    for review without changing anything has nothing to review: No changes
    in the list too. A task reported once is not
    reported again until it works again.
+   - _Replied_ (owner, 2026-12-09): the person's own words reached the lead
+     (an answer on a question's card, a line passed on) and the lead ended
+     the turn they started while its parts still work. It is said at once,
+     with `answer` (the lead's whole reply) and the tasks still working,
+     without waiting for the parts or a hold: what the lead made for the
+     person (a message to send, a text) is in the Coordinator's note, whole.
 3. **Batching.** A settled item is held while another followed task of the
    project still works. All held items go out as one `report` line when the
    last one settles, or ten minutes after the first was held, with the

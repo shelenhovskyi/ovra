@@ -128,6 +128,8 @@ export type Outcome =
   /** Nothing to decide; `decided`: what the person did with its changes (none: it changed nothing). */
   | { state: "done"; decided?: ReviewState }
   | { state: "review" | "approval" | "question" }
+  /** Its lead answered the person's words (an answer on a card, a line passed on) while its parts still work. */
+  | { state: "replied" }
   /** Its lead failed; `retried` when Ovra had already resumed it once. */
   | { state: "failed"; message: string; retried: boolean };
 
@@ -143,7 +145,7 @@ export type ReportItem = {
   kept?: string[];
   /** The person decided its changes themselves, not Ovra: a report of only these is no news. */
   by_you?: boolean;
-  /** For a task that changed nothing (a question, a look-up): the lead's whole last message, Markdown; written by an agent. */
+  /** For a task that changed nothing (a question, a look-up), or its reply to the person's words: the lead's whole last message, Markdown; written by an agent. */
   answer?: string;
 };
 
