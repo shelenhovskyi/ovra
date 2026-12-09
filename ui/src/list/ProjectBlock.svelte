@@ -12,6 +12,7 @@ import { repliesWords, unreadReplies } from "../agents/unread.svelte";
 import { coordinatorThread, type RowStatus, startedAgain } from "../coordinator/thread.svelte";
 import { finishedAt, known } from "../home/archive";
 import type { Card } from "../home/cards";
+import { formatShortcut, inBrowserTab, isApple } from "../keys/shortcut";
 import { type Place as Drawn, duration, easing, glide, measure } from "../kit/motion";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
@@ -35,6 +36,7 @@ import LaterRows from "./LaterRows.svelte";
 import { later, laterFold } from "./later.svelte";
 import NameField from "./NameField.svelte";
 import Row from "./Row.svelte";
+import { rowKeys } from "./row-keys";
 import { urgent } from "./urgent";
 
 let {
@@ -159,6 +161,12 @@ const inDone = $derived.by(() => {
   return ids;
 });
 const other = $derived(others.filter((c) => !inDone.has(c.id)));
+/** Mod+1…9 for the block that holds the open page (row-keys.ts): its tooltips say each row's. */
+const numbered = $derived(workspace.project?.id === project.id);
+const order = $derived(numbered ? [...needs, ...other].map((c) => c.id) : []);
+function keysOf(n: number): string | undefined {
+  return n >= 1 && n <= 9 ? formatShortcut(`${rowKeys(inBrowserTab())}${n}`, isApple()) : undefined;
+}
 const done = $derived(others.filter((c) => inDone.has(c.id)));
 /** The folded block's one glyph: its most urgent task's. */
 const top = $derived(urgent(all));
@@ -359,7 +367,7 @@ $effect(() => {
         data-row="coordinator:{project.id}"
         aria-current={coordinator?.open ? "page" : undefined}
         tabindex={coordinator?.open || (stop === null && workspace.project?.id === project.id) ? 0 : -1}
-        title="Open the {projectTitle(project)} Coordinator\n{shortPath(project.root)}{replies ? `\n${replies}` : ''}"
+        title="Open the {projectTitle(project)} Coordinator{numbered ? ` · ${keysOf(1)}` : ''}\n{shortPath(project.root)}{replies ? `\n${replies}` : ''}"
         onclick={() => oncoordinator?.()}
         ondblclick={() => onstartrename?.()}
         oncontextmenu={(event) => onheadmenu(event)}
@@ -456,6 +464,7 @@ $effect(() => {
             {onopen}
             {onmenu}
             fold={foldOf(card)}
+            keys={order.includes(card.id) ? keysOf(order.indexOf(card.id) + 2) : undefined}
           />{@render branch(card)}{/each}
       {/if}
       {#if other.length > 0}
@@ -473,6 +482,7 @@ $effect(() => {
             {onopen}
             {onmenu}
             fold={foldOf(card)}
+            keys={order.includes(card.id) ? keysOf(order.indexOf(card.id) + 2) : undefined}
           />{@render branch(card)}{/each}
       {/if}
       <!-- What is kept for later, under the tasks and above "N done"; never in the rail or a quiet line. -->

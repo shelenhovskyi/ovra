@@ -32,6 +32,8 @@ commands and tasks) and **Settings** (Cmd+,).
   Rename, Take out of the group, Close project.
 - At the foot: **Open a folder…** adds a project, **New group…** groups
   projects.
+- Cmd+1 to Cmd+9 open the rows of the open project's block: 1 is its
+  Coordinator, then its tasks in order (Cmd+Alt+1 to 9 in a browser tab).
 - Cmd+B hides the list; dragging its edge narrow folds it to icons.
 
 ## Coordinator page

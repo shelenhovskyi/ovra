@@ -40,9 +40,6 @@ const BROWSER_SAFE: Record<string, string> = {
   "Mod+Shift+T": "Alt+Shift+T",
   // Ctrl+H is the browser's history; Replace in file keeps its other key.
   "Mod+H": "Mod+Alt+F",
-  // Alt+digit switches browser tabs on Linux too.
-  "Mod+1": "Mod+Alt+1",
-  "Mod+2": "Mod+Alt+2",
 };
 
 /** The shortcut that is live where the UI runs: `keys` itself, or its browser-safe stand-in. */

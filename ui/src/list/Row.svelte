@@ -41,6 +41,7 @@ let {
   onlook,
   onmenu,
   fold = null,
+  keys,
 }: {
   card: Card;
   selected: SessionId | "coordinator";
@@ -66,6 +67,8 @@ let {
    * from the keyboard, as in a tree.
    */
   fold?: { open: boolean; onfold: () => void } | null;
+  /** The shortcut that opens it (Mod+1…9, `row-keys.ts`): said in the tooltip, and marks the row as numbered. */
+  keys?: string | undefined;
 } = $props();
 
 const glyph = $derived(WORD_GLYPH[card.word]);
@@ -107,9 +110,10 @@ $effect.pre(() => {
   class:quiet
   data-row={card.id}
   data-need-lead={card.needs ? card.id : undefined}
+  data-keyed={keys ? "" : undefined}
   aria-current={selected === card.id ? "page" : undefined}
   tabindex={stop === card.id ? 0 : -1}
-  title="{card.title} · {kindName}{line}{stepLine}{fresh ? ` · ${fresh}` : ''}{lookWords ? ` · ${lookWords}` : ''}"
+  title="{card.title} · {kindName}{line}{stepLine}{fresh ? ` · ${fresh}` : ''}{lookWords ? ` · ${lookWords}` : ''}{keys ? ` · ${keys}` : ''}"
   onclick={(event) => {
     // The eye is the row's own mark, not a second button in it: a press on it looks, the rest opens.
     const at = event.target as Element | null;

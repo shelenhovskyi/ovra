@@ -472,3 +472,36 @@ it("keeps a plan's progress off the list: it read as a task's progress (owner, 2
   expect(target.textContent).not.toContain("1/2");
   expect(target.querySelector("svg circle.done")).toBeNull();
 });
+
+it("opens the open block's Nth row with Mod+N: the Coordinator first, then its tasks", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the login form", { state: "waiting_for_approval" });
+  core.addSession("p1", "Write the notes", { state: "working" });
+  core.addSession("p1", "Old one", { state: "stopped" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  // A browser tab here: Mod+Alt, as the tooltip says.
+  const press = (code: string) =>
+    window.dispatchEvent(new KeyboardEvent("keydown", { code, ctrlKey: true, altKey: true, bubbles: true }));
+
+  expect(target.querySelector('[data-row="s2"]')?.getAttribute("title")).toMatch(/ · Ctrl\+Alt\+3$/);
+  press("Digit3");
+  await settle();
+  expect(workspace.selected).toBe("s2");
+  press("Digit1");
+  await settle();
+  expect(workspace.selected).toBe("coordinator");
+  // The finished task is under its fold, open or not, and Later's rows are no tasks: no row 4.
+  core.keepLater("p1", "Tidy the readme");
+  await settle();
+  target.querySelector<HTMLElement>('[data-row="done:p1"]')?.click();
+  target.querySelector<HTMLElement>('[data-row="later:p1"]')?.click();
+  await settle();
+  expect(target.querySelector('[data-row="s3"]')).not.toBeNull();
+  expect(target.textContent).toContain("Tidy the readme");
+  press("Digit4");
+  await settle();
+  expect(workspace.selected).toBe("coordinator");
+});

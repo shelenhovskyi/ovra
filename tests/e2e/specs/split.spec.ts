@@ -38,8 +38,8 @@ test("split right shows one text in two groups; an edit on the right saves, a re
   await expect.poll(() => readFileSync(join(dir, "a.txt"), "utf8"), { intervals: [25] }).toBe("alpha\ngamma");
   await expect(strips.getByRole("tab", { name: "a.txt", exact: true })).toHaveCount(2);
 
-  // Mod+1 (Mod+Alt+1 in a browser tab) focuses the left group, where the tree opens files.
-  await page.keyboard.press("ControlOrMeta+Alt+1");
+  // The left group, once focused, is where the tree opens files.
+  await left.locator(".cm-content").click();
   await expect(left.locator(".cm-content")).toBeFocused();
   await page.getByRole("treeitem", { name: /b\.txt/ }).click();
   await expect(strips.first().getByRole("tab", { name: /b\.txt/ })).toHaveAttribute("aria-selected", "true");

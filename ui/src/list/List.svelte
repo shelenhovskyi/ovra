@@ -15,6 +15,7 @@ import { coordinatorBox } from "../coordinator/dock.svelte";
 import type { RowStatus } from "../coordinator/thread.svelte";
 import { type Card, cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
+import { registerContextKeys } from "../keys/context-keys";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
@@ -35,6 +36,7 @@ import { keepSame, underServed } from "./groups";
 import KindPicker from "./KindPicker.svelte";
 import { flashIfOpen } from "./open-agent";
 import ProjectBlock from "./ProjectBlock.svelte";
+import { numberedRows, rowDigit, rowKeys } from "./row-keys";
 
 let {
   coordinator = { text: "", fresh: false, replies: 0 },
@@ -130,6 +132,29 @@ const stop = $derived(
 const openIn = $derived(selected === "coordinator" ? null : (sessions.byId.get(selected)?.project ?? null));
 
 $effect(tickClock);
+
+// Mod+1…9: the Nth row of the block that holds the open page (row-keys.ts).
+let nav = $state<HTMLElement>();
+$effect(() => {
+  const browser = inBrowserTab();
+  const off = registerContextKeys([
+    { keys: `${rowKeys(browser)}1…9`, title: "Open a row of the open project's tasks", where: "Task list" },
+  ]);
+  const onkey = (event: KeyboardEvent) => {
+    const n = rowDigit(event, apple, browser);
+    const project = workspace.project?.id;
+    if (n === null || !project || !nav || event.defaultPrevented) return;
+    const row = numberedRows(nav, project, several)[n - 1];
+    if (!row) return;
+    event.preventDefault();
+    row.click();
+  };
+  window.addEventListener("keydown", onkey);
+  return () => {
+    off();
+    window.removeEventListener("keydown", onkey);
+  };
+});
 
 function run(id: string): void {
   void listCommands()
@@ -482,6 +507,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <nav
+  bind:this={nav}
   class="list"
   class:rail
   aria-label="Tasks"
@@ -499,7 +525,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       data-row="coordinator"
       aria-current={selected === "coordinator" && !workspace.over ? "page" : undefined}
       tabindex={stop === null ? 0 : -1}
-      title="The Coordinator: tell it what to do ({hint('Mod+N')} from anywhere){replies ? ` · ${replies}` : ''}"
+      title="The Coordinator: tell it what to do ({hint('Mod+N')} from anywhere) · {hint(`${rowKeys(inBrowserTab())}1`)}{replies ? ` · ${replies}` : ''}"
       onclick={() => workspace.openCoordinator()}
     >
       <span class="badge"><Icon name="network" />{#if replies}<span class="new"></span>{/if}</span>

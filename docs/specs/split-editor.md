@@ -22,8 +22,8 @@ group beside the first, and nothing more.
   view). Saving from either saves the file.
 - Opening a file (tree, palette, search, agent links) opens it in the
   focused group. Dragging a tab onto the other group moves it there.
-- Mod+1 and Mod+2 focus a group (in a browser tab, which keeps Mod+digit
-  and on Linux Alt+digit for its own tabs, Mod+Alt+1 and Mod+Alt+2). The splitter between them resizes and
+- "Focus first/second editor group" in Search or run focus a group; they
+  have no keys since Mod+1…9 open the task list's rows (2026-12-09). The splitter between them resizes and
   remembers its ratio, as the side panels do (`ui/src/shell/layout.svelte.ts`).
 - The groups and their tabs are restored on reopen, like the open files are
   today.

@@ -306,7 +306,7 @@ export function registerEditorCommands(workspace: Target): () => void {
         if (active) tabs.current?.togglePin(active);
       },
     }),
-    // Mod+\ as in VS Code. Mod+1 and Mod+2 are free in Ovra; a browser tab keeps them, so headless mode uses Mod+Alt.
+    // Mod+\ as in VS Code. Mod+1…9 open the task list's rows (list/row-keys.ts), so the groups have no keys.
     registerCommand({
       id: "editor.split_right",
       title: "Split editor right",
@@ -317,13 +317,11 @@ export function registerEditorCommands(workspace: Target): () => void {
     registerCommand({
       id: "editor.focus_group_1",
       title: "Focus first editor group",
-      keys: "Mod+1",
       run: () => focusGroup(workspace, 0),
     }),
     registerCommand({
       id: "editor.focus_group_2",
       title: "Focus second editor group",
-      keys: "Mod+2",
       run: () => focusGroup(workspace, 1),
     }),
     registerCommand({
