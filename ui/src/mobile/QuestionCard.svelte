@@ -10,6 +10,7 @@
 // make each of them (`phoneApplies`); otherwise it waits for the computer.
 import { onDestroy, type Snippet } from "svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
+import { SKIPPED } from "../board/boards.svelte";
 import PickSeveral from "../kit/PickSeveral.svelte";
 import type { BoardEntry, TaskId } from "../lib/protocol";
 import { askLines } from "../needs/ask";
@@ -31,6 +32,8 @@ let {
 } = $props();
 
 const body = $derived(entry.body.kind === "question" ? entry.body : null);
+/** Which part asks, as on the computer's card; the task's own agent goes unnamed (round 13, PHN-3). */
+const asker = $derived(entry.author.kind === "worker" ? entry.author.name : null);
 const options = $derived(body?.options ?? []);
 const lines = $derived(askLines(body ?? { text: "" }));
 /** An action (sign in, plug in a device): Done once it is, and the fallback. */
@@ -98,6 +101,7 @@ async function send(event: SubmitEvent): Promise<void> {
   <article class="card" aria-labelledby="q-{task}-{entry.id}" data-testid="question">
     {#if head}{@render head()}{/if}
     <h2 id="q-{task}-{entry.id}">{lines.title}</h2>
+    {#if asker}<p class="fine asker" data-testid="question-asker">{asker} asks</p>{/if}
     {#if lines.more}<p class="more">{lines.more}</p>{/if}
     {#if applies}
       <ul class="changes" data-testid="settings-request">
@@ -181,6 +185,14 @@ async function send(event: SubmitEvent): Promise<void> {
     aria-expanded={other}
     bind:this={otherButton}
     onclick={() => (other = !other)}><Icon name="reply" small />Other</button
+  >
+  <!-- A question that no longer matters goes with one tap, as on the computer (round 13, PHN-2). -->
+  <button
+    type="button"
+    class="btn quiet"
+    data-testid="question-skip"
+    aria-disabled={!armed || sending}
+    onclick={() => void pick(SKIPPED)}>Skip</button
   >
 {/snippet}
 

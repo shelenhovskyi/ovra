@@ -297,6 +297,7 @@ it("shows a task's questions for the person and answers one with a tap, after th
     ["Keep Old configs work", false],
     ["Drop Less to test", true],
     ["Other", false],
+    ["Skip", false],
   ]);
   buttons[1]?.click();
   await vi.advanceTimersByTimeAsync(0);
@@ -317,6 +318,30 @@ it("shows a task's questions for the person and answers one with a tap, after th
     },
   });
   expect(phone.boards.get("t1")).toHaveLength(2);
+  target.remove();
+});
+
+it("names the part that asks, and Skip answers a question that no longer matters", async () => {
+  vi.useFakeTimers();
+  const question: BoardEntry = {
+    id: "b3",
+    author: { kind: "worker", name: "apple-button" },
+    body: { kind: "question", to: { kind: "person" }, text: "Black or white?", options: ["Black", "White"] },
+  } as BoardEntry;
+  const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
+  const { transport, sent } = fake([session("c", "idle")], [], tasks, [question]);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.questions.get("t1")).toEqual([question]));
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(QuestionCard, { target, props: { phone, task: "t1", entry: question } });
+  flushSync();
+  expect(target.querySelector("[data-testid=question-asker]")?.textContent).toBe("apple-button asks");
+  await vi.advanceTimersByTimeAsync(500);
+  target.querySelector<HTMLButtonElement>("[data-testid=question-skip]")?.click();
+  await vi.waitFor(() =>
+    expect(sent.at(-1)).toEqual({ method: "board.answer", params: { task: "t1", question: "b3", text: "Skipped" } }),
+  );
   target.remove();
 });
 
@@ -438,6 +463,7 @@ it("shows an action with its title, the text under it and Done with its fallback
     ["Signed in", true],
     ["I can't sign in", false],
     ["Other", false],
+    ["Skip", false],
   ]);
   // The field for words waits under Other, as on the computer's cards.
   expect(target.querySelector("input")).toBeNull();
