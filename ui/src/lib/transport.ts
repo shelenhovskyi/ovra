@@ -298,7 +298,7 @@ export type FilesOut = {
 /** Whether the `ovra` command starts this app, and whether terminals find it. */
 export type ShellCommandState = { installed: boolean; on_path: boolean };
 
-export interface ShellCommand {
+interface ShellCommand {
   status(): Promise<ShellCommandState | null>;
   install(): Promise<ShellCommandState | null>;
   remove(): Promise<ShellCommandState | null>;
