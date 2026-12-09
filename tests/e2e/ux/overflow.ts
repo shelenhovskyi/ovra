@@ -74,6 +74,12 @@ export async function walkScreens(
   const root = join(mkdtempSync(join(tmpdir(), "ovra-ux-")), "customer-portal-billing-template");
   mkdirSync(root);
   writeFileSync(join(root, "README.md"), "notes\n");
+  // A dev server: with the split task's agents, the project's Preview offers where it runs ("Run in").
+  mkdirSync(join(root, ".ovra"));
+  writeFileSync(
+    join(root, ".ovra/servers.json"),
+    JSON.stringify({ servers: [{ name: "web", command: ["ready"], port: 5173 }] }),
+  );
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root });
   git("init", "-q", "-b", "main");
   git("add", ".");
@@ -223,6 +229,21 @@ export async function walkScreens(
           },
         );
         await press("quick-box", () => page.keyboard.press("Alt+KeyN"));
+        // The project's Preview beside the Coordinator: its servers and where they run.
+        await press(
+          "project-preview",
+          async () => {
+            await page.keyboard.press("ControlOrMeta+Alt+KeyB");
+            await page.getByTestId("side-tab-preview").click();
+            await page.getByTestId("servers-work-dir").waitFor({ timeout: 5000 });
+          },
+          async () => {
+            await page.getByTestId("servers-work-dir").focus();
+            await screen("project-preview-run-in-focused");
+          },
+        );
+        const hidePreview = page.getByRole("button", { name: "Hide the side" });
+        if (await hidePreview.isVisible()) await hidePreview.click();
 
         // The split task: its agents under its row, opened beside it.
         await press("task-agents", async () => {

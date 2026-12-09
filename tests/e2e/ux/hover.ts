@@ -7,7 +7,7 @@
 // showed done task rows that changed only the cursor and a Stop button that
 // kept the arrow (2026-12-08). It walks the screens of overflow.ts (every
 // menu, popover, the task, each side tab, the approval box, every Settings
-// page) in dark and light; a thing measured on one screen is not measured
+// page, the project's Preview with its Run in choice) in dark and light; a thing measured on one screen is not measured
 // again in the same theme. Findings go to <out>/findings.json, screenshots
 // beside them. Not part of `just e2e` or its budget. OVRA_UX_SIZES=1100x700
 // changes the window size (default 1280x800).

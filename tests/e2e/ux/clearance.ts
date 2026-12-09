@@ -7,7 +7,8 @@
 // (tests/e2e/clearance.ts). The owner's Mac build showed the git panel's
 // "Upload 10" 4 px under the side header's line (2026-12-08). It walks the
 // screens of overflow.ts (every menu, popover, the task, each side tab, the
-// approval box, every Settings page) and the phone app's screens.
+// approval box, every Settings page, the project's Preview with its Run in
+// choice) and the phone app's screens.
 // Findings go to <out>/findings.json, screenshots beside them. Not part of
 // `just e2e` or its budget. OVRA_UX_SIZES=1100x700 narrows the window sizes
 // (default 1280x800 and 900x600).
