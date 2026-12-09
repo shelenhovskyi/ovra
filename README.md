@@ -23,6 +23,14 @@ think.
   and, at Auto and above, does small work itself as Claude Code would. It
   starts tasks, splits big ones among **agents**, follows them, answers their
   questions and asks you only what it cannot decide.
+- **Groups and Home.** Projects that belong together (an app and its
+  backend) form a **group**, made when you open a folder of repositories or
+  on one press when open projects share a folder; drag, rename and Ungroup
+  in the list. Each keeps its own Coordinator and tasks. The group's
+  Coordinator reads them all and hands each part of an ask to the right
+  project's Coordinator; **Home**, above all blocks, does the same over
+  every project. A project of a group can be **Read only**: agents read it,
+  and nothing starts in it or writes to it at any level.
 - **Agents work in their own copies.** Each agent gets a git worktree in the
   project's `.ovra-copies/` folder, so your files change only when the
   result is kept. A small task can also run **In my folder**, with one agent
@@ -114,6 +122,8 @@ your own plan.
   screens run on Linux only for now.
 - On macOS and Windows, agents' Python scripts are contained by the
   interpreter only, not by the OS sandbox as on Linux.
+- A read only project is held against agents' file tools at every level;
+  without a sandbox, a shell command could still write there.
 - Editing a sent message does not rewind the agent: it gets the old and
   new words as a note and answers what they change.
 

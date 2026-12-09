@@ -13,6 +13,8 @@ Ovra. The rest of the documentation is for people building it.
    asking, and the sandbox on each system.
 4. [Keep, Discard and Undo](keep-and-undo.md): how changes reach your files
    and how to take them back.
+5. [Groups of projects and Home](groups.md): projects that belong together,
+   their shared Coordinator, Home and read only projects.
 
 Ovra is pre-alpha. There are no releases yet, so you build it from source
 (see the [README](../../README.md#try-it)). The screens still change from
