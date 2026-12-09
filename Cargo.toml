@@ -71,6 +71,29 @@ unwrap_used = "warn"
 lto = "thin"
 codegen-units = 1
 strip = true
+# Optimized for size: the daemon went 64 -> 43 MB (2026-12-09). Most of the
+# code waits on agents, git and the person; the crates that walk and read a
+# big project stay at full speed, so `just perf` reads the same as before.
+opt-level = "s"
+
+[profile.release.package.ovra-fs-index]
+opt-level = 3
+[profile.release.package.ovra-worktree]
+opt-level = 3
+[profile.release.package.ignore]
+opt-level = 3
+[profile.release.package.globset]
+opt-level = 3
+[profile.release.package.grep-searcher]
+opt-level = 3
+[profile.release.package.grep-regex]
+opt-level = 3
+[profile.release.package.regex-automata]
+opt-level = 3
+[profile.release.package.memchr]
+opt-level = 3
+[profile.release.package.serde_json]
+opt-level = 3
 
 # Full debuginfo made up most of a checkout's target folder (tens of GB);
 # line tables keep file and line numbers in backtraces and panics.
