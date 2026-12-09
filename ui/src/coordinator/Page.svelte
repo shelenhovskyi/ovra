@@ -34,6 +34,7 @@ import SentText from "../agents/SentText.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import { isEnded } from "../agents/status";
+import { type NamedTask, TASK_LINK } from "../agents/task-links";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import TurnOnAll from "../catalog/TurnOnAll.svelte";
@@ -150,6 +151,14 @@ const thinkingSince = $derived.by(() => {
 /** A task of this project, or one an agent started elsewhere for one of its tasks: its asks show here too. */
 const inProject = (lead: string) => ofProject(project?.id, sessions.byId.get(lead), sessions.roles.get(lead));
 const waiting = $derived(project ? waits(needs.list, inProject) : []);
+/** The project's tasks by title, newest last so it wins: a title in quotes in an answer links to its task. */
+const named = $derived(
+  new Map<string, NamedTask>(
+    (project ? sessions.inProject(project.id) : [])
+      .filter((s) => s.title)
+      .map((s) => [s.title.trim(), { id: s.id, works: sessions.taskWorks(s.id) }]),
+  ),
+);
 /** What answers given in the rows did, by task, until the page goes; a task that waits again drops it. */
 const answered = new SvelteMap<string, Said & { key: string; after: number }>();
 /** Rows the person opened: kept while an answer given in them goes through. */
@@ -505,6 +514,10 @@ async function sendNext(step: string): Promise<void> {
 
 /** A link in an answer: a web page in the browser, a project file in the editor. */
 function openLink(href: string): void {
+  if (href.startsWith(TASK_LINK)) {
+    workspace.openTask(href.slice(TASK_LINK.length));
+    return;
+  }
   const link = chatLink(href, project?.root ?? null, project?.root ?? null);
   if (link?.kind === "web") void transport.call({ method: "open.url", params: { url: link.url } }).catch(() => {});
   else if (link?.kind === "outside") peekOutside(transport, link.path, link.line);
@@ -958,7 +971,7 @@ export function focus(): void {
             {:else if entry.kind === "reply"}
               <li class="said" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" data-testid="coordinator-reply" in:rise>
                 <p class="who" data-copy-skip>Coordinator</p>
-                <AgentText text={entry.text} onlink={openLink} />
+                <AgentText text={entry.text} onlink={openLink} fold tasks={named} />
                 <Reactions
                   reactions={entry.reactions ?? []}
                   agent="Coordinator"

@@ -224,3 +224,29 @@ it("lifts the opening result the same while it streams and once it is a report",
   expect(box()?.classList.contains("lead")).toBe(false);
   unmount(app);
 });
+
+it("folds a Coordinator's status answer: groups by any name, only the first open, tasks and tickets as links", () => {
+  const onlink = vi.fn();
+  const text =
+    'Six tickets can go to testing; "Share hub" still works.\n\n## To test\nFive bugs and one story.\n\n- Bugs [63850](https://tracker.example/issues/63850)\n\n## Still works\n"Share hub": four changes not in dev.\n\n- the contract\n\n## Done\nWaves without jitter.\n\n- tests pass';
+  const tasks = new Map([["Share hub", { id: "s7", works: true }]]);
+  const app = mount(AgentText, { target: document.body, props: { text, onlink, fold: true, tasks } });
+  flushSync();
+  const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-testid=report-sections] h5 button")];
+  expect(rows.map((b) => [b.querySelector(".title")?.textContent, b.getAttribute("aria-expanded")])).toEqual([
+    ["To test", "true"],
+    ["Still works", "false"],
+    ["Done", "false"],
+  ]);
+  expect(document.querySelector("a.ticket")?.textContent).toBe("63850");
+  // The title in the result and in a folded body both link to the task, with its dot while it works.
+  const links = [...document.querySelectorAll<HTMLAnchorElement>("a.task")];
+  expect(links.map((a) => [a.textContent, a.classList.contains("works")])).toEqual([["Share hub", true]]);
+  links[0]?.click();
+  expect(onlink).toHaveBeenCalledWith("task:s7");
+  // Without fold the same answer is plain text: groups alone make no report elsewhere.
+  unmount(app);
+  mount(AgentText, { target: document.body, props: { text } });
+  flushSync();
+  expect(document.querySelector("[data-testid=report-sections]")).toBeNull();
+});

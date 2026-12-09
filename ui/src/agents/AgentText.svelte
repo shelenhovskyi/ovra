@@ -10,6 +10,7 @@ import { renderChat, renderChatKept } from "./markdown";
 import type { QuotedAnswer } from "./quote";
 import ReportSections from "./ReportSections.svelte";
 import { leadsWithResult, reportSections } from "./sections";
+import { linkTasks, type NamedTask } from "./task-links";
 
 /**
  * While the text streams in, it is rendered again at most this often (ms)…
@@ -32,6 +33,8 @@ let {
   onreply,
   asks = [],
   settled = false,
+  fold = false,
+  tasks,
 }: {
   text: string;
   streaming?: boolean;
@@ -52,6 +55,14 @@ let {
   asks?: readonly string[];
   /** Its report's Needs you no longer waits for the person (`ReportSections`). */
   settled?: boolean;
+  /**
+   * A Coordinator's status answer: any two `##` groups make a report, and
+   * each group but the first folds to its line (owner picked "folded
+   * report", 2026-12-09).
+   */
+  fold?: boolean;
+  /** The project's tasks by title: a title in quotes links to its task (`task-links.ts`). */
+  tasks?: ReadonlyMap<string, NamedTask>;
 } = $props();
 
 /** The streamed text as last rendered, and when and how long that took. */
@@ -77,7 +88,7 @@ $effect.pre(() => {
   return () => clearTimeout(timer);
 });
 /** A finished answer in the report shape shows as sections; while it streams it is text. */
-const report = $derived(streaming ? null : reportSections(text, asks));
+const report = $derived(streaming ? null : reportSections(text, asks, fold));
 const lead = $derived(leadsWithResult(text));
 const html = $derived(streaming ? streamed : report ? "" : renderChatKept(text));
 let root = $state<HTMLElement>();
@@ -89,6 +100,12 @@ $effect(() => {
   paintCodeBlocks(root);
   addCopyButtons(root);
   drawDiagrams(root);
+});
+
+$effect(() => {
+  void html;
+  void report;
+  if (root && tasks && !streaming) linkTasks(root, tasks);
 });
 
 function onclick(event: MouseEvent): void {
@@ -115,7 +132,7 @@ function onclick(event: MouseEvent): void {
   }}
 >
   {#if report}
-    <ReportSections {report} {onanswer} {onstart} {answered} {typed} {onsend} {onreply} {settled} />
+    <ReportSections {report} {fold} {onanswer} {onstart} {answered} {typed} {onsend} {onreply} {settled} />
   {:else}
     <!-- Safe: renderChat escapes raw HTML and keeps only an allowlist of tags and attributes. -->
     {@html html}
@@ -356,6 +373,33 @@ function onclick(event: MouseEvent): void {
   }
   .md :global(.file .line) {
     color: var(--text-2);
+  }
+  /* A ticket's number as a link: a small tinted chip in the code font, a row of them reads as tickets. */
+  .md :global(a.ticket) {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    text-decoration: none;
+    white-space: nowrap;
+    padding: 0 var(--sp-1);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  /* A task named by its title: the link in the text's own colour, a dot in front while it works. */
+  .md :global(a.task) {
+    color: inherit;
+    text-decoration-color: color-mix(in srgb, var(--text) 30%, transparent);
+  }
+  .md :global(a.task.works)::before {
+    content: "";
+    display: inline-block;
+    width: var(--sp-2);
+    height: var(--sp-2);
+    margin: 0 var(--sp-1) 1px 0;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+  .md :global(a.ticket:hover) {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
   }
   .md :global(hr) {
     margin: var(--sp-5) 0;

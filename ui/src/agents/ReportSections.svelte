@@ -26,8 +26,11 @@ let {
   onsend,
   onreply,
   settled = false,
+  fold = false,
 }: {
   report: Report;
+  /** Every section but Needs you and the first after it starts folded, its title a quiet label (`AgentText`). */
+  fold?: boolean;
   /**
    * Its Needs you no longer waits for the person: a later answer came, or
    * the part ended and its lead goes on. The questions fold under "Asked",
@@ -77,9 +80,13 @@ function actionOf(section: Section): { label: string; run: () => void; testid: s
 const REFERENCE = /^(all\b|details$|reference|appendix|sources$)/i;
 const foldsByDefault = (section: Section | undefined) =>
   !waits(section) && (!!section?.needs || REFERENCE.test(section?.title ?? ""));
+/** In a folded report, the one section that starts open: the first after Needs you. */
+const firstOpen = $derived(report.sections.findIndex((s) => !s.needs));
 /** Sections the person opened, and the open ones they closed, by place. */
 const toggled = new SvelteSet<number>();
-const isOpen = (n: number) => !foldsByDefault(report.sections[n]) !== toggled.has(n);
+const startsOpen = (n: number) =>
+  fold ? waits(report.sections[n]) || n === firstOpen : !foldsByDefault(report.sections[n]);
+const isOpen = (n: number) => startsOpen(n) !== toggled.has(n);
 const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(n));
 </script>
 
@@ -114,7 +121,7 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
   {#if section.line}<span class="line">{plainChat(section.line)}</span>{/if}
 {/snippet}
 
-{#if report.sections.length > 0}<div class="sections" data-testid="report-sections">
+{#if report.sections.length > 0}<div class="sections" class:fold data-testid="report-sections">
   {#each report.sections as section, n (n)}
     {@const action = actionOf(section)}
     <section class="section" class:needs={waits(section)}>
@@ -285,6 +292,39 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
   }
   .needs .title {
     color: var(--waits);
+  }
+  /* A folded report's titles: quiet grey pills in a column of their own, so the eye runs down the lines. */
+  .fold .section:not(.needs) .head :is(button, .row) {
+    display: grid;
+    grid-template-columns: auto 7rem minmax(0, 1fr);
+  }
+  .fold .section:not(.needs) .title {
+    justify-self: start;
+    max-width: 100%;
+    padding: 0 var(--sp-2);
+    border-radius: var(--r-control);
+    background: var(--btn);
+    font: 500 var(--fs-ui-sm) / 1.6 var(--font);
+    color: var(--text-2);
+  }
+  .fold .section:not(.needs) .line {
+    font-size: inherit;
+    color: var(--text);
+  }
+  /* The body lines up with the line, not the pill. */
+  .fold .section:not(.needs) .body {
+    padding-left: calc(var(--icon-sm) + 7rem + var(--sp-2) + var(--sp-2));
+  }
+  @container (max-width: 480px) {
+    .fold .section:not(.needs) .head :is(button, .row) {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .fold .section:not(.needs) .line {
+      grid-column: 2;
+    }
+    .fold .section:not(.needs) .body {
+      padding-left: calc(var(--icon-sm) + var(--sp-2));
+    }
   }
   .line {
     flex: 1;

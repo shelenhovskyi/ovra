@@ -57,8 +57,9 @@ export interface Report {
  * requests, the sites its browser waits to open): a Needs you item that says
  * one of them again is left out, and the section with it when none is left,
  * so one ask shows once, with its buttons (glossary, "Say each thing once").
+ * With `anyHeads` two `##` sections of any name make a report too.
  */
-export function reportSections(text: string, asks: readonly string[] = []): Report | null {
+export function reportSections(text: string, asks: readonly string[] = [], anyHeads = false): Report | null {
   const lines = text.split(/\r?\n/);
   const heads: { at: number; title: string }[] = [];
   let fence: string | null = null;
@@ -70,7 +71,8 @@ export function reportSections(text: string, asks: readonly string[] = []): Repo
       if (title) heads.push({ at, title });
     }
   });
-  if (!heads.some((h) => MARKS.test(h.title))) return null;
+  // A status answer of the Coordinator's is a report by its `##` groups alone (`anyHeads`): two make it one.
+  if (!heads.some((h) => MARKS.test(h.title)) && !(anyHeads && heads.length >= 2)) return null;
   const first = heads[0]?.at ?? lines.length;
   let intro = lines.slice(0, first).join("\n").trim();
   const sections: Section[] = [];

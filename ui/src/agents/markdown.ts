@@ -121,6 +121,7 @@ export function renderChat(text: string): string {
   clean(doc.body);
   if (/<h[1-6]/.test(html)) nestHeadings(doc.body);
   if (html.includes("<code")) fileChips(doc.body);
+  if (html.includes("<a ")) ticketChips(doc.body);
   if (html.includes("<table")) frameTables(doc.body);
   if (html.includes("<pre")) frameCodeBlocks(doc.body);
   return doc.body.innerHTML;
@@ -233,6 +234,21 @@ function fileChips(body: HTMLElement): void {
       chip.append(at);
     }
     code.replaceWith(chip);
+  }
+}
+
+/** A link's words that are only a ticket's number: `63850`, `#63850`, `IOS-412`. */
+const TICKET = /^#?(?:[A-Z][A-Z0-9]*-)?\d{2,7}$/;
+
+/**
+ * A web link whose words are only a ticket's number becomes a small chip, so
+ * a row of them reads as tickets, not as a sentence of numbers (owner picked
+ * "folded report", 2026-12-09).
+ */
+function ticketChips(body: HTMLElement): void {
+  for (const link of body.querySelectorAll("a[href]")) {
+    if (/^https?:\/\//i.test(link.getAttribute("href") ?? "") && TICKET.test((link.textContent ?? "").trim()))
+      link.className = "ticket";
   }
 }
 

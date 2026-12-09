@@ -130,3 +130,14 @@ it("leaves code that is no path as code", () => {
 it("puts a table in a frame of its own, so the table fills it", () => {
   expect(renderChat("| a | b |\n| - | - |\n| 1 | 2 |")).toMatch(/^<div class="md-table"><table>\s*<thead>/);
 });
+
+it("shows a web link whose words are a ticket's number as a ticket", () => {
+  const html = renderChat(
+    "[63850](https://t.example/issues/63850), [#12](https://t.example/12), [IOS-412](https://t.example/IOS-412), [the bug 7](https://t.example/7), [63851](tests/a.ts)",
+  );
+  expect([...html.matchAll(/<a [^>]*class="ticket"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual([
+    "63850",
+    "#12",
+    "IOS-412",
+  ]);
+});
