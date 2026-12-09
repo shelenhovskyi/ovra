@@ -245,9 +245,11 @@ export async function walkScreens(
         const hidePreview = page.getByRole("button", { name: "Hide the side" });
         if (await hidePreview.isVisible()) await hidePreview.click();
 
-        // The split task: its agents under its row, opened beside it.
+        // The split task: its agents under its row (in the task's own state they fold into one line first).
         await press("task-agents", async () => {
           await row("Write the notes").click();
+          const alike = list.getByTestId("agents-alike").first();
+          if (await alike.isVisible()) await alike.click();
           await list.getByTestId("agent-row").first().waitFor({ timeout: 5000 });
         });
         // A task that writes: its live line, the composer, its menus and the side.
