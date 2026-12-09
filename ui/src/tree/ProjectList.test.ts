@@ -31,6 +31,8 @@ class FailingAdd implements Transport {
   constructor(private readonly error: { code: ErrorCode; message: string } | null) {}
   async call(request: { method: string }) {
     if (request.method === "projects.list") return { type: "projects.list", data: [] } as never;
+    // The probe for a folder of repositories (folder-opener.svelte.ts) finds none.
+    if (request.method === "projects.folders") throw new CoreError({ code: "not_found", message: "probe" });
     if (this.error) throw new CoreError(this.error);
     await new Promise<void>((resolve) => {
       this.release = resolve;
