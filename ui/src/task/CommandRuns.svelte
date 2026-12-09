@@ -10,6 +10,7 @@
 // same folder, for what a `!` command cannot do: read the keyboard, or run
 // on. It stands out once a command was stopped or timed out.
 
+import StopButton from "../kit/StopButton.svelte";
 import type { RunInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -91,7 +92,7 @@ const busy = (run: RunInfo): boolean => commands.running(atOf(run));
           </span>
           <span class="acts">
             {#if run.state.state === "running"}
-              <button type="button" class="btn sm" onclick={() => void act(() => commands.stop(atOf(run), run.id))}>Stop</button>
+              <StopButton label={`Stop ${run.command}`} onclick={() => void act(() => commands.stop(atOf(run), run.id))} />
             {:else}
               <button
                 type="button"

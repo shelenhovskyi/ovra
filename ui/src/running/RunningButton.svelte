@@ -2,18 +2,22 @@
 // "N running" in the top bar: shown only while something runs. It opens
 // what runs now in groups (tasks, servers, terminal commands, agent
 // browsers) with Stop on each row, and the next scheduled run. A row opens
-// where that thing lives when it is in the open project.
+// where that thing lives, in its own project when that is another one.
 
+import { tick } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { sinceText } from "../home/cards";
 import { announce } from "../kit/announce.svelte";
 import Cut from "../kit/Cut.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
+import StopButton from "../kit/StopButton.svelte";
 import { scrollEnd } from "../kit/scroll-end";
 import { aheadText, span } from "../kit/time";
 import type { ProjectId, SessionId } from "../lib/protocol";
+import { flashIfOpen } from "../list/open-agent";
 import { useOvra } from "../shell/context";
+import { showProject } from "../shell/open-projects.svelte";
 import { runningNow } from "./running.svelte";
 
 const { transport, workspace } = useOvra();
@@ -35,10 +39,23 @@ function close(): void {
   opened = false;
 }
 
-/** Runs `act`, closing the list when it moves the person elsewhere. */
-function go(act: () => void): void {
-  act();
+/**
+ * Closes the list and runs `act`, which moves the person to the row's place;
+ * a row of another project first makes that project the window's, as its row
+ * in the task list does.
+ */
+async function go(project: ProjectId | null | undefined, act: () => void): Promise<void> {
   close();
+  if (project && project !== here) {
+    try {
+      await showProject(transport, workspace, project);
+      await tick();
+    } catch (err) {
+      announce(`Could not open its project: ${err instanceof Error ? err.message : String(err)}`);
+      return;
+    }
+  }
+  act();
 }
 
 async function stop(what: string, act: () => Promise<void>): Promise<void> {
@@ -100,8 +117,7 @@ let anchor = $state<HTMLDivElement>();
                     <button
                       type="button"
                       class="go"
-                      disabled={other !== null}
-                      onclick={() => go(() => workspace.openTask(card.id))}
+                      onclick={() => void go(sessions.byId.get(card.id)?.project, () => flashIfOpen(workspace, sessions, card.id) || workspace.openTask(card.id))}
                     >
                       <span class="what"><Cut text={card.title} /></span>
                       <span class="detail"
@@ -110,12 +126,10 @@ let anchor = $state<HTMLDivElement>();
                           >{/if}</span
                       >
                     </button>
-                    <button
-                      type="button"
-                      class="btn sm"
-                      aria-label={`Stop ${card.title}`}
-                      onclick={() => stop(card.title, () => running.stopTask(card.id))}>Stop</button
-                    >
+                    <StopButton
+                      label={`Stop ${card.title}`}
+                      onclick={() => stop(card.title, () => running.stopTask(card.id))}
+                    />
                   </li>
                 {/each}
               </ul>
@@ -131,8 +145,7 @@ let anchor = $state<HTMLDivElement>();
                     <button
                       type="button"
                       class="go"
-                      disabled={other !== null}
-                      onclick={() => go(() => workspace.openSheet({ kind: "view", name: "servers" }))}
+                      onclick={() => void go(server.project, () => workspace.openSheet({ kind: "view", name: "servers" }))}
                     >
                       <span class="what"><Cut text={server.name} /></span>
                       <span class="detail"
@@ -143,12 +156,10 @@ let anchor = $state<HTMLDivElement>();
                         /></span
                       >
                     </button>
-                    <button
-                      type="button"
-                      class="btn sm"
-                      aria-label={`Stop ${server.name}`}
-                      onclick={() => stop(server.name, () => running.stopServer(server.id))}>Stop</button
-                    >
+                    <StopButton
+                      label={`Stop ${server.name}`}
+                      onclick={() => stop(server.name, () => running.stopServer(server.id))}
+                    />
                   </li>
                 {/each}
               </ul>
@@ -164,18 +175,16 @@ let anchor = $state<HTMLDivElement>();
                       type="button"
                       class="go"
                       disabled={here === null}
-                      onclick={() => go(() => workspace.setSide({ open: true, tab: "terminal", scope: "project" }))}
+                      onclick={() => void go(null, () => workspace.setSide({ open: true, tab: "terminal", scope: "project" }))}
                     >
                       <span class="what mono"><Cut text={command.line || "A command"} /></span>
                       <span class="detail">{span(Math.max(0, now - command.since_ms))}</span>
                     </button>
-                    <button
-                      type="button"
-                      class="btn sm"
-                      aria-label={`Stop ${command.line || "the command"}`}
+                    <StopButton
+                      label={`Stop ${command.line || "the command"}`}
                       title="Stops it as Ctrl+C does; the terminal stays"
-                      onclick={() => stop(command.line, () => running.interrupt(command.id))}>Stop</button
-                    >
+                      onclick={() => stop(command.line, () => running.interrupt(command.id))}
+                    />
                   </li>
                 {/each}
               </ul>
@@ -191,9 +200,8 @@ let anchor = $state<HTMLDivElement>();
                     <button
                       type="button"
                       class="go"
-                      disabled={other !== null}
                       onclick={() =>
-                        go(() => {
+                        void go(sessions.byId.get(browser.session)?.project, () => {
                           workspace.openTask(taskOf(browser.session));
                           workspace.setSide({ open: true, tab: "preview", scope: "task" });
                         })}
@@ -207,13 +215,10 @@ let anchor = $state<HTMLDivElement>();
                         /></span
                       >
                     </button>
-                    <button
-                      type="button"
-                      class="btn sm"
-                      aria-label={`Close the browser of ${browser.title}`}
+                    <StopButton
+                      label={`Close the browser of ${browser.title}`}
                       onclick={() => stop(`the browser of ${browser.title}`, () => running.closeBrowser(browser.session))}
-                      >Stop</button
-                    >
+                    />
                   </li>
                 {/each}
               </ul>

@@ -12,6 +12,7 @@ import { serverLanguageFor } from "../editor/lsp/clients";
 import { focusMain } from "../editor/open-files.svelte";
 import { listCommands } from "../keys/commands";
 import { runCommand } from "../keys/keybindings";
+import StopButton from "../kit/StopButton.svelte";
 import type { KnownServer, ServerInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { openTerminalIn } from "../terminal/open-in";
@@ -240,7 +241,7 @@ function onKeydown(event: KeyboardEvent): void {
                   <span class="muted">{server.language}</span>
                   <span class="muted">{stateText(server)}</span>
                   {#if server.state === "starting" || server.state === "running"}
-                    <button class="btn sm" type="button" aria-label={`Stop ${server.name}`} onclick={() => void stop(server)}>Stop</button>
+                    <StopButton label={`Stop ${server.name}`} onclick={() => void stop(server)} />
                   {/if}
                 </div>
                 {#if server.sandbox === null}

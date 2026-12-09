@@ -7,6 +7,7 @@
 import { tick, untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { registerCommand } from "../keys/commands";
+import StopButton from "../kit/StopButton.svelte";
 import type { DevServerId as ServerId, DevServerInfo as ServerInfo, StartedBy } from "../lib/protocol";
 import { openSettings } from "../settings/commands";
 import { inSheet } from "../sheet/views";
@@ -256,13 +257,11 @@ function onkeydown(event: KeyboardEvent): void {
                   onclick={() => void act(server.id, ["Restart", "Stop"], () => servers.restart(server.id))}
                   >Restart</button
                 >
-                <button
-                  class="btn quiet sm"
-                  type="button"
-                  aria-label={`Stop ${server.name}`}
+                <StopButton
+                  label={`Stop ${server.name}`}
                   disabled={!running(server.status) || server.status.state === "stopping"}
-                  onclick={() => void act(server.id, ["Restart"], () => servers.stop(server.id))}>Stop</button
-                >
+                  onclick={() => void act(server.id, ["Restart"], () => servers.stop(server.id))}
+                />
               </span>
             </div>
             {#if logsOf.has(server.id)}

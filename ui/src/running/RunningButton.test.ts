@@ -101,13 +101,11 @@ it("counts a working task, a server and a terminal command, and stops each from 
   await settle();
   expect(rows().map((r) => words(r.querySelector(".go")))).toEqual([
     "Fix login redirect Thinking",
-    // Another project's row says which, and opens nothing here.
+    // Another project's row says which.
     "docs site · localhost:4321",
     "web localhost:5173",
     "just e2e 1 min",
   ]);
-  expect(rows()[1]?.querySelector<HTMLButtonElement>(".go")?.disabled).toBe(true);
-
   rows()[2]?.querySelector<HTMLButtonElement>("button[aria-label='Stop web']")?.click();
   rows()[3]?.querySelector<HTMLButtonElement>("button[aria-label='Stop just e2e']")?.click();
   rows()[0]?.querySelector<HTMLButtonElement>("button[aria-label='Stop Fix login redirect']")?.click();
@@ -160,6 +158,30 @@ it("follows commands and servers that start later, and opens where a row lives",
     ?.querySelector<HTMLButtonElement>(".go")
     ?.click();
   expect(workspace.place.sheet).toEqual({ kind: "view", name: "servers" });
+});
+
+it("opens a task of another project in its own project, and stops it with a stop button", async () => {
+  const core = new RunningCore();
+  core.projects.push({ id: "p2", name: "site", root: "/site", last_opened_ms: null, trusted: true });
+  core.addSession("p2", "Rename the pages", { state: "working" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { props: { transport: core, workspace }, target });
+  void agentSessions(core).show("p2");
+  await settle();
+
+  button()?.click();
+  await settle();
+  const stop = rows()[0]?.querySelector<HTMLButtonElement>("button[aria-label='Stop Rename the pages']");
+  // A stop square, not one more word.
+  expect(stop?.textContent?.trim()).toBe("");
+  expect(stop?.title).toBe("Stop");
+
+  rows()[0]?.querySelector<HTMLButtonElement>(".go")?.click();
+  await settle();
+  expect(workspace.project?.id).toBe("p2");
+  expect(workspace.selected).toBe("s1");
+  expect(target.querySelector("[data-testid=running-list]")).toBeNull();
 });
 
 it("shows an agent's browser with Stop that closes its pages, and the next scheduled run", async () => {
