@@ -21,6 +21,8 @@ export type Peek = {
   read: () => Promise<FileContent>;
   /** A video, played in the look: its parts, read in turn from byte `offset` on (`fs.read_part`); `read` goes unused. */
   video?: (offset: number) => Promise<FilePart>;
+  /** The project whose own file this is (not a task's copy of it): it opens in another app, shows in Finder, copies as a file and drags out. */
+  project?: ProjectId;
   /** Opens the file in the side, as the link does while the side is open; none for a picture with no file to open (what an agent looked at). */
   beside?: () => void;
   /** A file outside the project (`path` is absolute): opens in its own app, or shows in the file manager. */

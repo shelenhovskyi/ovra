@@ -427,6 +427,14 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
   await expect(look).toBeHidden();
   await expect(open).toBeFocused();
   await open.click();
+  // Copy stays in sight, the rest under More, which opens inside the look and closes alone by Escape.
+  await expect(look.getByRole("button", { name: "Copy" })).toBeVisible();
+  await look.getByRole("button", { name: "More" }).click();
+  await expect(look.getByRole("menuitem", { name: "Copy relative path" })).toBeVisible();
+  await expectAccessible(page, "with the look's More menu", "[data-testid=quick-look]");
+  await page.keyboard.press("Escape");
+  await expect(look.getByRole("menu")).toBeHidden();
+  await expect(look).toBeVisible();
   await look.getByRole("button", { name: "Open beside" }).click();
   await expect(look).toBeHidden();
   await expect(page.getByTestId("side")).toBeVisible();

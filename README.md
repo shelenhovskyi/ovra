@@ -42,7 +42,8 @@ think.
 - **A conversation like a chat.** Edit a message you sent, and the agent
   answers what changed. React with an emoji; a 👍 on its latest answer is
   a yes. Agents react too. Files, pictures and videos named in the
-  conversation open over it, as in Quick Look.
+  conversation open over it, as in Quick Look, to copy, open in another
+  app or show in Finder.
 - **Git in your words.** "Commit and push" or "merge feature into dev":
   Ovra makes the commit, the merge commit and the push with your git, so
   agents never run git or hand it to you.

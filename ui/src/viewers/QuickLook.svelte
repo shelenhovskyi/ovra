@@ -8,18 +8,23 @@
 // as tall as it is up to most of the window, a picture as large as it is; a
 // list of pictures and a video get one steady stage, so the arrows at its
 // sides stay put while it pages.
+// Copy takes what it shows (⌘C too, unless words are selected), More the
+// rest (LookActions.svelte); a press on a picture shows it at its actual
+// size and back; the kind tile drags the project's file out to other apps.
 import { tick } from "svelte";
 import { showCode } from "../code/show";
 import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
 import { editorPrefs } from "../editor/prefs.svelte";
+import { isApple } from "../keys/shortcut";
+import { filesOut } from "../lib/files-out.svelte";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { revealLabel } from "../tree/ops";
 import ImageView from "./ImageView.svelte";
 import { type View, viewFor } from "./kind";
 import Lines from "./Lines.svelte";
+import LookActions from "./LookActions.svelte";
 import { formatSize } from "./load";
 import MarkdownView from "./MarkdownView.svelte";
 import PatchView from "./PatchView.svelte";
@@ -33,6 +38,11 @@ let dialog = $state<HTMLDialogElement>();
 let content = $state<HTMLElement>();
 let lines = $state<Lines<string>>();
 let notice = $state("");
+let actions = $state<LookActions>();
+/** A picture at its actual size, scrolled, rather than fitting the window. */
+let actual = $state(false);
+/** The pointer is on a picture a press would resize. */
+let zooms = $state(false);
 
 const peek = $derived(peeking.shown);
 /** A video plays in the look, wherever its link came from (round 13, 6A). */
@@ -47,6 +57,7 @@ $effect(() => {
   const now = peek;
   loaded = null;
   notice = "";
+  actual = false;
   if (!now || video) return;
   let live = true;
   now
@@ -140,6 +151,7 @@ function onclose(): void {
  * Space itself; ← and → go to the one before or after, as in Quick Look.
  */
 function onkeydown(event: KeyboardEvent): void {
+  if (copyKey(event)) return;
   if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
   const at = event.target as HTMLElement | null;
   if ((event.code === "ArrowLeft" || event.code === "ArrowRight") && peeking.list.length > 1) {
@@ -155,9 +167,48 @@ function onkeydown(event: KeyboardEvent): void {
   dialog?.close();
 }
 
-/** A press on the dimmed window around the file closes it. */
+/**
+ * ⌘C (Ctrl+C) copies the words selected in the file, else all it shows;
+ * ⌥⌘C its path, as in the file tree. True when the key was one of these.
+ */
+function copyKey(event: KeyboardEvent): boolean {
+  const mod = isApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  if (event.code !== "KeyC" || !mod || event.shiftKey) return false;
+  event.preventDefault();
+  if (event.altKey) {
+    actions?.copyPath();
+    return true;
+  }
+  const selection = window.getSelection();
+  const words = selection && content?.contains(selection.anchorNode) ? selection.toString() : "";
+  if (words !== "") void navigator.clipboard?.writeText(words).catch(() => (notice = "Could not copy."));
+  else actions?.copy();
+  return true;
+}
+
+/** A press on the dimmed window around the file closes it; one on a picture larger than its room shows it at its actual size, and back. */
 function onclick(event: MouseEvent): void {
   if (event.target === dialog) dialog?.close();
+  else if (event.target instanceof HTMLImageElement && content?.contains(event.target) && canZoom(event.target))
+    actual = !actual;
+}
+
+/** Whether `img` is shown smaller than it is (or at its actual size now), so a press changes its size. */
+function canZoom(img: HTMLImageElement): boolean {
+  return actual || img.naturalWidth > img.clientWidth + 1 || img.naturalHeight > img.clientHeight + 1;
+}
+
+/** The kind tile of the project's own file drags the file out to another app, where the app can. */
+function ondragtile(event: PointerEvent): void {
+  if (!peek?.project) return;
+  filesOut.arm(
+    event,
+    transport,
+    peek.project,
+    [peek.path],
+    () => {},
+    (message) => (notice = message),
+  );
 }
 
 /** Runs an Open or Show for a file outside the project; a refusal shows above the file. */
@@ -181,6 +232,7 @@ function openLinked(path: string): void {
     path,
     line: null,
     read: async () => (await transport.call({ method: "fs.read_file", params: { project, path } })).data,
+    project,
     beside: () => {
       showCode(workspace, "files");
       workspace.openFile(path, "view");
@@ -198,10 +250,19 @@ function openLinked(path: string): void {
   {onclose}
   {onkeydown}
   {onclick}
+  data-page-keys="c"
 >
   {#if peek}
     <header>
-      <span class="kind" aria-hidden="true"><Icon name={glyph} small /></span>
+      {#if peek.project && transport.filesOut && !missing}
+        <!-- Drag only, as a Mac window's title icon: the menu's Copy file does the same by keyboard. -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <span class="kind drags" aria-hidden="true" title="Drag the file to another app" onpointerdown={ondragtile}
+          ><Icon name={glyph} small /></span
+        >
+      {:else}
+        <span class="kind" aria-hidden="true"><Icon name={glyph} small /></span>
+      {/if}
       <h2 id="quick-look-title"><span class="name">{name}</span>{#if folder}<span class="folder">{folder}</span>{/if}</h2>
       {#if peeking.list.length > 1}
         <span class="count" data-testid="quick-look-count">{peeking.at + 1} of {peeking.list.length}</span>
@@ -212,7 +273,15 @@ function openLinked(path: string): void {
       {#if peek.outside && loaded && "view" in loaded}
         {@const outside = peek.outside}
         <button type="button" class="btn quiet" onclick={() => act(outside.open)}>Open</button>
-        <button type="button" class="btn quiet" onclick={() => act(outside.reveal)}>{revealLabel()}</button>
+      {/if}
+      {#if !missing && loaded !== null || video}
+        <LookActions
+          bind:this={actions}
+          {peek}
+          view={video ? null : view}
+          bind:actual
+          onnotice={(message) => (notice = message)}
+        />
       {/if}
       <button type="button" class="btn quiet icon" aria-label="Close" title="Close (Space)" onclick={() => dialog?.close()}
         ><Icon name="close" small /></button
@@ -240,6 +309,9 @@ function openLinked(path: string): void {
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       class="content"
+      class:actual
+      class:zooms
+      onpointerover={(event) => (zooms = event.target instanceof HTMLImageElement && canZoom(event.target))}
       bind:this={content}
       tabindex="0"
       role="document"
@@ -412,6 +484,25 @@ function openLinked(path: string): void {
   }
   .picture .content :global(.image img) {
     max-height: calc(100vh - 2 * var(--sp-6) - 7rem);
+  }
+  /* A press on a picture: its actual size, scrolled within the sheet, and back. */
+  .content.zooms :global(.image img) {
+    cursor: zoom-in;
+  }
+  .content.actual :global(.image) {
+    width: max-content;
+    min-width: 100%;
+    height: auto;
+    min-height: 100%;
+  }
+  .content.actual :global(.image img),
+  .picture .content.actual :global(.image img) {
+    max-width: none;
+    max-height: none;
+    cursor: zoom-out;
+  }
+  .drags {
+    cursor: grab;
   }
   .note {
     margin: 0;

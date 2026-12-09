@@ -179,3 +179,64 @@ it("takes its file's size: text by its height, a picture its own, a stage while 
   unmount(app);
   target.remove();
 });
+
+it("copies what it shows by its button and by Mod+C, and keeps the file's other actions under More", async () => {
+  const calls: { method: string; params: unknown }[] = [];
+  const call = async (r: { method: string; params: unknown }) => {
+    calls.push(r);
+    return { type: "ok" };
+  };
+  const transport = { call, onEvent: () => () => {} } as unknown as Transport;
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  const writeText = vi.fn(async (_: string) => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const target = document.body.appendChild(document.createElement("div"));
+  const app = mount(TestHost, { target, props: { transport, workspace, quick: true } });
+  const text = { kind: "text", text: "# Notes" } as const;
+  const read = async () => ({ path: "docs/a.md", size: 7, mtime_ms: 0, body: text });
+  peeking.show({ path: "docs/a.md", line: null, read, project: "p1", beside: () => {} });
+  const look = target.querySelector<HTMLDialogElement>("[data-testid=quick-look]");
+  await vi.waitFor(() => expect(look?.querySelector("[data-testid=quick-look-copy]")).not.toBeNull());
+  look?.querySelector<HTMLButtonElement>("[data-testid=quick-look-copy]")?.click();
+  await vi.waitFor(() => expect(look?.querySelector("[data-testid=quick-look-copy]")?.ariaLabel).toBe("Copied"));
+  look?.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyC", ctrlKey: true, metaKey: true, bubbles: true }));
+  look?.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyC", ctrlKey: true, bubbles: true }));
+  look?.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyC", metaKey: true, bubbles: true }));
+  // Whichever of Ctrl and Cmd copies on this computer, it did once more: the other alone did nothing.
+  expect(writeText.mock.calls.map((c) => c[0])).toEqual(["# Notes", "# Notes"]);
+  look?.querySelector<HTMLButtonElement>("[data-testid=quick-look-more]")?.click();
+  flushSync();
+  const items = () => [...(look?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
+  expect(items().map((b) => b.firstChild?.textContent)).toEqual([
+    "Open in default app",
+    expect.stringMatching(/^(Reveal in|Open Containing)/),
+    "Copy path",
+    "Copy relative path",
+  ]);
+  items()[0]?.click();
+  expect(calls.at(-1)).toEqual({ method: "open.default", params: { project: "p1", path: "docs/a.md" } });
+  look?.querySelector<HTMLButtonElement>("[data-testid=quick-look-more]")?.click();
+  flushSync();
+  items()[2]?.click();
+  expect(writeText.mock.calls.at(-1)?.[0]).toBe("/demo/docs/a.md");
+
+  // A task's copy of a file: nothing of the project's to open or show; a picture switches its size.
+  const png = { kind: "binary", mime: "image/png", base64: "iVBORw0KGgo=" } as const;
+  peeking.show({
+    path: "a.png",
+    line: null,
+    read: async () => ({ path: "a.png", size: 8, mtime_ms: 0, body: png }),
+    beside: () => {},
+  });
+  await vi.waitFor(() => expect(look?.querySelector("img")).not.toBeNull());
+  look?.querySelector<HTMLButtonElement>("[data-testid=quick-look-more]")?.click();
+  flushSync();
+  expect(items().map((b) => b.textContent)).toEqual(["Copy relative path", "Actual size"]);
+  items()[1]?.click();
+  flushSync();
+  expect(look?.querySelector(".content")?.classList.contains("actual")).toBe(true);
+  peeking.close();
+  unmount(app);
+  target.remove();
+});

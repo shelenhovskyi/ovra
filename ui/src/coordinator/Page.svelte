@@ -538,6 +538,7 @@ function openLink(href: string): void {
       path,
       line,
       read: async () => (await transport.call({ method: "fs.read_file", params: { project: id, path } })).data,
+      project: id,
       beside,
     });
   }

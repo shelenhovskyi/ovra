@@ -278,6 +278,7 @@ function onlink(href: string): void {
     read: item
       ? async () => (await transport.call({ method: "review.file", params: { id: item, path } })).data
       : async () => (await transport.call({ method: "fs.read_file", params: { project: id, path } })).data,
+    ...(item ? {} : { project: id }),
     beside,
   });
 }
