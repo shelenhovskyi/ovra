@@ -81,6 +81,31 @@ it("shows the work's before and after, what was done and checked; the diff is th
   expect(words(look()?.querySelector("[role=tabpanel]"))).toContain("a.ts");
 });
 
+it("says how the work was checked in the agent's words first, the commands folded under it", async () => {
+  const { queue } = await setup([
+    review("r1", {
+      summary:
+        "Done: Έκδοση: Flutter 3.50.2.\nChecked: Τα τεστ ίδια όπως πριν.\nLeft: Μετάβαση material χωριστά. Δεν ελέγχθηκε το iOS.",
+      files: [change("a.ts")],
+      check: { state: "passed", command: "fvm flutter test 2>&1 | tail -3" },
+    }),
+  ]);
+  queue.look("s1");
+  await settle();
+  const checked = look()?.querySelector("[data-testid=look-checked]");
+  expect(words(checked?.querySelector(".said"))).toBe("Τα τεστ ίδια όπως πριν.");
+  const folded = checked?.querySelector<HTMLDetailsElement>("details.ran");
+  expect(folded?.open).toBe(false);
+  expect(words(folded?.querySelector("summary"))).toBe("1 check ran and passed");
+  expect(words(checked?.querySelector(".checks li .what > span"))).toBe("Project check · flutter test");
+  expect(checked?.querySelector("pre")?.textContent).toBe("fvm flutter test 2>&1 | tail -3");
+  expect(look()?.querySelector(".done strong")?.textContent).toBe("Έκδοση:");
+  expect([...(look()?.querySelectorAll("[data-testid=look-left] li") ?? [])].map(words)).toEqual([
+    "Μετάβαση material χωριστά.",
+    "Δεν ελέγχθηκε το iOS.",
+  ]);
+});
+
 it("keeps the work and goes on to the next task; after the last the window closes", async () => {
   const core = new FakeAgentCore();
   const one = core.addSession("p1", "Weight chart", { state: "idle" });

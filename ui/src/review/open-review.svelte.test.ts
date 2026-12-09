@@ -5,7 +5,7 @@ import type { AgentMessage, ReviewItem } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { keptWhere, OpenReview, openReview } from "./open-review.svelte";
 import { ReviewReads } from "./read.svelte";
-import { checksRun, isCheck, reviewSummary } from "./summary";
+import { checksRun, isCheck, ranWords, reviewSummary } from "./summary";
 
 async function open(items: ReviewItem[], transcript: AgentMessage[] = []) {
   const core = new FakeReviewCore();
@@ -250,13 +250,14 @@ describe("the summary", () => {
       checks: [
         {
           command: "just test",
+          ran: "just test",
           about: null,
           result: "failed",
           text: "Failed: 2 tests, on earlier files",
           project: true,
         },
       ],
-      checked: null,
+      checked: "Tests",
       left: "set the secret",
     });
     expect(reviewSummary([review("r2", { summary: "Renamed it." })], () => [])).toEqual({
@@ -310,19 +311,32 @@ describe("the summary", () => {
     ]);
   });
 
+  it("says what a check without a description ran, in a few words", () => {
+    expect(ranWords('fvm flutter test test/a_test.dart 2>&1 | grep -E "Error" | head -20')).toBe("flutter test");
+    expect(ranWords("cd app && CI=1 pnpm exec vitest run src/x")).toBe("vitest run");
+    expect(ranWords("cargo test -p core")).toBe("cargo test");
+    expect(ranWords("python3 -m pytest tests/")).toBe("pytest");
+  });
+
+  it("keeps the agent's long summary whole and splits sentences in any script", () => {
+    const long = `Done: ${"Ενημερώθηκαν οι εξαρτήσεις για το νέο SDK. ".repeat(12).trim()}\nLeft: Μετάβαση χωριστά. Δεν ελέγχθηκε το iOS.`;
+    const summary = reviewSummary([review("r1", { summary: long })], () => []);
+    expect(summary.done?.endsWith("SDK.")).toBe(true);
+    expect(summary.left).toBe("Μετάβαση χωριστά. Δεν ελέγχθηκε το iOS.");
+  });
+
   it("falls back to the agent's last words when it wrote no summary lines", () => {
     const said: AgentMessage = { kind: "assistant_text", text: "Exported videos now keep sound.\n\nMore detail." };
     expect(reviewSummary([review("r3")], () => [said]).done).toBe("Exported videos now keep sound.");
   });
 
-  it("reads each part's own transcript for its checks, and the agent's words on checks only when Ovra saw none", () => {
+  it("reads each part's own transcript for its checks, and keeps the agent's words on checks above them", () => {
     const a = review("ra", { session: "w1", summary: "Done: added total()\nChecked: npm test passes" });
     const b = review("rb", { session: "w2" });
     const transcripts: Record<string, AgentMessage[]> = { w2: [run("1", "npm test"), result("1", false)] };
     const summary = reviewSummary([a, b], (s) => transcripts[s] ?? []);
     expect(summary.checks.map((c) => [c.command, c.text])).toEqual([["npm test", "Passed"]]);
-    expect(summary.checked).toBeNull();
-    expect(reviewSummary([a], () => []).checked).toBe("npm test passes");
+    expect(summary.checked).toBe("Npm test passes");
   });
 });
 

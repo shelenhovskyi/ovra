@@ -19,7 +19,7 @@ const LABELS: [keyof TaskSummary, RegExp][] = [
 const LINE = /^([A-Za-z][A-Za-z ]{1,14}?)\s*:\s*(.*)$/;
 
 /** The summary in `text`: the last `Done:` line and the `Checked:` and `Left:` lines after it. */
-export function taskSummary(text: string | null | undefined): TaskSummary | null {
+export function taskSummary(text: string | null | undefined, max = MAX_LINE): TaskSummary | null {
   if (!text) return null;
   const lines = text.split("\n");
   let found: TaskSummary | null = null;
@@ -35,7 +35,7 @@ export function taskSummary(text: string | null | undefined): TaskSummary | null
     const key = LABELS.find(([, re]) => re.test(label))?.[0];
     const raw = m[2] ?? "";
     if (!key || !raw.trim()) continue;
-    const value = key === "left" ? (forPerson(raw) ?? "Nothing") : clean(raw);
+    const value = key === "left" ? (forPerson(raw, max) ?? "Nothing") : clean(raw, max);
     // A later Done line starts a new summary: the last one is the answer.
     if (key === "done") found = { done: value, checked: null, left: null };
     else if (found) found[key] = value;
@@ -46,25 +46,25 @@ export function taskSummary(text: string | null | undefined): TaskSummary | null
 /** How long a line may get: whole sentences up to this many characters. */
 const MAX_LINE = 240;
 
-/** Sentences of agent prose: a stop, then a space and a capital, a backtick or a digit. */
-const SENTENCE = /(?<=[.!?])\s+(?=[A-Z`\d])/;
+/** Sentences of agent prose: a stop, then a space and a capital (in any script), a backtick or a digit. */
+const SENTENCE = /(?<=[.!?])\s+(?=[\p{Lu}`\d])/u;
 
 /**
- * The line as whole sentences that fit `MAX_LINE`; only a first sentence
+ * The line as whole sentences that fit `max`; only a first sentence
  * longer than that is cut, at a word.
  */
-export function clean(value: string): string {
+export function clean(value: string, max = MAX_LINE): string {
   const plain = value.trim().replace(/\s+/g, " ");
   const sentences = plain.split(SENTENCE);
   let out = sentences[0] ?? "";
   for (const next of sentences.slice(1)) {
-    if (out.length + 1 + next.length > MAX_LINE) break;
+    if (out.length + 1 + next.length > max) break;
     out += ` ${next}`;
   }
-  if (out.length > MAX_LINE) {
-    const cut = out.slice(0, MAX_LINE - 1);
+  if (out.length > max) {
+    const cut = out.slice(0, max - 1);
     const space = cut.lastIndexOf(" ");
-    out = `${(space > MAX_LINE / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+    out = `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
   }
   return out;
 }
@@ -77,12 +77,12 @@ const OVRAS_JOB =
   /\b(commit(s|ted|ting)?|push(es|ed|ing)?|untracked|worktree|staged|unstaged|not (yet )?(committed|pushed))\b/i;
 
 /** What is left for the person, without what Ovra does anyway, as `clean` cuts it; null when nothing is. */
-function forPerson(left: string): string | null {
+function forPerson(left: string, max = MAX_LINE): string | null {
   const kept = left
     .trim()
     .split(SENTENCE)
     .filter((s) => !OVRAS_JOB.test(s));
-  return kept.length > 0 ? clean(kept.join(" ")) : null;
+  return kept.length > 0 ? clean(kept.join(" "), max) : null;
 }
 
 /** Whether what is left reads as nothing, so the line can say so calmly. */
@@ -94,6 +94,7 @@ export function nothingLeft(left: string | null): boolean {
 export function sessionSummary(
   review: { summary: string | null } | undefined,
   messages: readonly AgentMessage[] | undefined,
+  max = MAX_LINE,
 ): TaskSummary | null {
-  return taskSummary(review?.summary) ?? taskSummary(reportOf(messages));
+  return taskSummary(review?.summary, max) ?? taskSummary(reportOf(messages), max);
 }

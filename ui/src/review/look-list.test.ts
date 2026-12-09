@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewItem, ShotInfo } from "../lib/protocol";
 import type { Need } from "../needs/queue";
-import { donePoints, KEPT_FOR_MS, lookList, seenKey, shotPair } from "./look-list";
+import { donePoints, KEPT_FOR_MS, lookList, pointLead, seenKey, shotPair } from "./look-list";
 
 const NOW = 1_000_000_000_000;
 
@@ -53,6 +53,20 @@ describe("the work to look at", () => {
     // A new round of the same task is new to look at.
     const again = { ...seen, ready_ms: NOW };
     expect(source([], [again], [seenKey(seen)]).map((e) => e.lead)).toEqual(["s1"]);
+  });
+
+  it("splits sentences in any script and finds a point's short lead", () => {
+    expect(donePoints("Flutter 3.50.2 σε όλα τα αρχεία. Ελάχιστες εξαρτήσεις αναβαθμίστηκαν.")).toEqual([
+      "Flutter 3.50.2 σε όλα τα αρχεία.",
+      "Ελάχιστες εξαρτήσεις αναβαθμίστηκαν.",
+    ]);
+    expect(pointLead("Εξαρτήσεις: freezed ^4.0.3, pdfrx ^2.13.1")).toEqual({
+      lead: "Εξαρτήσεις",
+      rest: "freezed ^4.0.3, pdfrx ^2.13.1",
+    });
+    expect(pointLead("**iOS:** Podfile.lock ενημερώθηκε")).toEqual({ lead: "iOS", rest: "Podfile.lock ενημερώθηκε" });
+    expect(pointLead("Run `a: b` first")).toBeNull();
+    expect(pointLead("See https://x.dev for more")).toBeNull();
   });
 
   it("says what was done as the agent's own list, else its sentences, at most four", () => {

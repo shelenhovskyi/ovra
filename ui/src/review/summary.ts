@@ -13,6 +13,8 @@ export type CheckResult = "passed" | "failed" | "running" | "not_run" | "asks";
 
 export type CheckRow = {
   command: string;
+  /** What ran, in a few words, for a command the agent gave no description: "flutter test". */
+  ran: string;
   /** What the command does in the agent's words (its description), shown instead of the command; null when it gave none. */
   about: string | null;
   result: CheckResult;
@@ -28,7 +30,7 @@ export type ReviewSummary = {
   /** What the agent says it did (its summary line, else its last words); null when it said nothing. */
   done: string | null;
   checks: CheckRow[];
-  /** How the agent says it checked its work, in its own words; null when it did not say or `checks` shows it. */
+  /** How the agent says it checked its work, in its own words (the result first, above Ovra's rows); null when it did not say. */
   checked: string | null;
   /** What the agent says is left; null when it did not say. */
   left: string | null;
@@ -93,6 +95,49 @@ function isCheckStep(step: string): boolean {
   return CHECK.test(words.slice(0, 4).join(" "));
 }
 
+/** Programs that run another one: the words after them say what ran. */
+const RUNNERS = new Set([
+  "fvm",
+  "npx",
+  "pnpm",
+  "yarn",
+  "npm",
+  "bunx",
+  "uv",
+  "poetry",
+  "bundle",
+  "exec",
+  "run",
+  "time",
+  "env",
+  "nice",
+  "sudo",
+  "python3",
+  "python",
+  "-m",
+]);
+
+/**
+ * What a check command ran, in a few words: its first check step's program
+ * and what it was asked to do, without runners, paths and flags
+ * (`fvm flutter test test/a.dart 2>&1 | head` is "flutter test").
+ */
+export function ranWords(command: string): string {
+  const step = steps(command).find(isCheckStep) ?? steps(command)[0] ?? command;
+  const words = step
+    .trim()
+    .split(/\s+/)
+    .filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+  while (words.length > 1 && RUNNERS.has(words[0] ?? "")) words.shift();
+  const out: string[] = [];
+  for (const w of words) {
+    if (out.length > 0 && (/^[-<>&$'"(]|\d>/.test(w) || /[/.]/.test(w))) break;
+    out.push((w.split("/").pop() ?? w).replace(/['"]/g, ""));
+    if (out.length === 3) break;
+  }
+  return out.join(" ");
+}
+
 /** The agent's last words as a short plain paragraph, when it wrote no summary lines. */
 function lastWords(messages: readonly AgentMessage[]): string | null {
   const text = reportOf(messages)?.trim();
@@ -100,6 +145,9 @@ function lastWords(messages: readonly AgentMessage[]): string | null {
   const first = text.split(/\n\s*\n/)[0]?.trim() ?? "";
   return first ? clean(first) : null;
 }
+
+/** How long a line of the agent's summary may get in the Summary. */
+const LONG = 900;
 
 /** At most this many of the agent's own commands, the latest ones. */
 const MAX_RUN = 6;
@@ -119,7 +167,14 @@ function projectCheck(item: ReviewItem): CheckRow | null {
   if (check.detail && (check.state === "failed" || check.state === "not_run")) text += `: ${check.detail}`;
   if (check.stale && check.state !== "running") text += ", on earlier files";
   if (check.slow) text += ` · ${took(check.slow.took_secs)}, usually ${took(check.slow.usual_secs)}`;
-  const row: CheckRow = { command: check.command, about: null, result: check.state, text, project: true };
+  const row: CheckRow = {
+    command: check.command,
+    ran: ranWords(check.command),
+    about: null,
+    result: check.state,
+    text,
+    project: true,
+  };
   return check.state === "asks" ? { ...row, item: item.id } : row;
 }
 
@@ -166,7 +221,14 @@ export function checksRun(messages: readonly AgentMessage[]): CheckRow[] {
     const result: CheckResult = failed === undefined ? "running" : failed ? "failed" : "passed";
     // The latest run of a command is the one that counts; it moves to the end.
     last.delete(command);
-    last.set(command, { command, about: about(m.input), result, text: WORDS[result], project: false });
+    last.set(command, {
+      command,
+      ran: ranWords(command),
+      about: about(m.input),
+      result,
+      text: WORDS[result],
+      project: false,
+    });
   }
   return [...last.values()].slice(-MAX_RUN);
 }
@@ -180,7 +242,9 @@ export function reviewSummary(
   transcript: (session: SessionId) => readonly AgentMessage[],
 ): ReviewSummary {
   const sessions = [...new Set(items.map((i) => i.session))];
-  const said = items.map((item) => sessionSummary(item, transcript(item.session))).find((s) => s !== null) ?? null;
+  // The Summary has room: the agent's lines whole, up to a long paragraph each.
+  const said =
+    items.map((item) => sessionSummary(item, transcript(item.session), LONG)).find((s) => s !== null) ?? null;
   const own = oneEach(items.map(projectCheck).filter((c): c is CheckRow => c !== null));
   const ran = sessions
     .flatMap((s) => checksRun(transcript(s)))
@@ -196,8 +260,8 @@ export function reviewSummary(
     // Agents often start the line in lower case ("added a test"): here it opens a block.
     done: done && done.charAt(0).toUpperCase() + done.slice(1),
     checks,
-    // What Ovra saw run says it better than the agent's words about it.
-    checked: checks.length > 0 ? null : (said?.checked ?? null),
+    // The agent's words say the result ("tests the same as before"); the rows say what ran.
+    checked: said?.checked ? said.checked.charAt(0).toUpperCase() + said.checked.slice(1) : null,
     left: said?.left ?? null,
   };
 }

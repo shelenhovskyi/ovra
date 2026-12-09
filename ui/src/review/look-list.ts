@@ -101,10 +101,22 @@ export function donePoints(done: string | null, raw: string | null = null, max =
     .filter((l) => l && !l.startsWith("#"))
     .join(" ");
   return prose
-    .split(/(?<=[.!?])\s+(?=[A-Z0-9`*"(])/)
+    .split(/(?<=[.!?])\s+(?=[\p{Lu}0-9`*"(])/u)
     .map((s) => s.trim())
     .filter((s) => s)
     .slice(0, max);
+}
+
+/**
+ * A point's short lead ("Dependencies: freezed 4.0.3, …"), shown quieter
+ * than the rest, so a list of points reads by its leads; null when the point
+ * has none. Bold marks around it are dropped.
+ */
+export function pointLead(point: string): { lead: string; rest: string } | null {
+  const m = /^(?:\*\*|__)?([\p{L}][\p{L}\p{N} /&+-]{0,23}?)(?:\*\*|__)?\s*:(?:\*\*|__)?\s+(\S[\s\S]*)$/u.exec(
+    point.trim(),
+  );
+  return m?.[1] && m[2] ? { lead: m[1], rest: m[2] } : null;
 }
 
 /** The pictures that show the work: the first the agent took (before) and its last (after); one alone is "after". */

@@ -1113,9 +1113,15 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             tool: "Write",
             input: serde_json::json!({ "file_path": "HARSH.md", "content": "Harsh data.\n" }),
         },
+        // A long summary with leads, a result in words and a few things left (ui/src/review/LookSummary.svelte).
         Step::Use {
             tool: "mcp__ovra__request_review",
-            input: serde_json::json!({ "summary": "Wrote HARSH.md and the other files." }),
+            input: serde_json::json!({ "summary": "Done: Version: Flutter 3.41.9 to 3.50.2 and Dart 3.14.2 in .fvmrc, pubspec.yaml, main.yaml, ci_post_clone.sh, CLAUDE.md and SETUP.md. \
+                Dependencies: freezed 4.0.3, pdfrx 2.13.1 and font_awesome_flutter 11, without which the project did not build on the new SDK. \
+                Codegen: regenerated every *.freezed.dart and *.g.dart file. Pods: updated Podfile.lock.\n\
+                Checked: The tests are the same as before the upgrade: 598 pass and the same 38 fail.\n\
+                Left: 88 deprecation notes about material.dart stay; the automatic fix breaks about 20 test files, so it is a task of its own. \
+                The iOS build was not tried on a device or a simulator." }),
         },
     ]])
     .writes_files(|path, text| std::fs::write(path, text));
