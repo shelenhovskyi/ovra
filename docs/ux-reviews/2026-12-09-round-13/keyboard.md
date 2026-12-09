@@ -22,18 +22,18 @@ for the keyboard.
 
 ### Keys per action (measured)
 
-| Action | Keys | Notes |
-| --- | --- | --- |
-| Fold / unfold a task's agents (task row focused) | 1 (Left / Right) | works; no hint anywhere |
-| Task row to its first agent row | 1 (Down) | Left on an agent row does nothing |
-| Agent row: open beside, then type to it | 1 + 33 Tab | palette "Agents in the side" does not move focus |
-| Coordinator box to Edit on my last message | 5 Shift+Tab (2 messages) | 10 once a task card is in between |
-| Edit, change, save | Enter, type, Enter | focus then on `<body>` |
-| Task box to Skip on the last question | 5 Shift+Tab | Skip is the first stop of its card |
-| Needs you: open to Skip | Enter + 4 Tab + Enter | focus then on `<body>` |
-| Box to a video thumbnail, open, page twice | 7 Shift+Tab, Enter, Right, Right | good |
-| Palette to Settings > Computer, first control | Ctrl+K, type, Enter, 3 Tab | lands on Search settings |
-| Servers view to Run in | Ctrl+Alt+S, 2 Tab | good |
+| Action                                           | Keys                             | Notes                                            |
+| ------------------------------------------------ | -------------------------------- | ------------------------------------------------ |
+| Fold / unfold a task's agents (task row focused) | 1 (Left / Right)                 | works; no hint anywhere                          |
+| Task row to its first agent row                  | 1 (Down)                         | Left on an agent row does nothing                |
+| Agent row: open beside, then type to it          | 1 + 33 Tab                       | palette "Agents in the side" does not move focus |
+| Coordinator box to Edit on my last message       | 5 Shift+Tab (2 messages)         | 10 once a task card is in between                |
+| Edit, change, save                               | Enter, type, Enter               | focus then on `<body>`                           |
+| Task box to Skip on the last question            | 5 Shift+Tab                      | Skip is the first stop of its card               |
+| Needs you: open to Skip                          | Enter + 4 Tab + Enter            | focus then on `<body>`                           |
+| Box to a video thumbnail, open, page twice       | 7 Shift+Tab, Enter, Right, Right | good                                             |
+| Palette to Settings > Computer, first control    | Ctrl+K, type, Enter, 3 Tab       | lands on Search settings                         |
+| Servers view to Run in                           | Ctrl+Alt+S, 2 Tab                | good                                             |
 
 ## Findings
 

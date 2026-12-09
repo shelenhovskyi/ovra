@@ -134,7 +134,7 @@ whole time, but the phone ring showed none of it.
   after a break: "While you were away · 40 min", then each task that
   finished or failed with its one line of outcome. A tap opens that task.
 - **Actual:** one dashed line: "Since you left (1 min): 1 ready, 1 ended".
-  It names no task, and "ended" hides that one *failed*. Tapping it opens
+  It names no task, and "ended" hides that one _failed_. Tapping it opens
   the whole Tasks list, unfiltered. The phone's Coordinator tab shows only
   the conversation, with no away block. The line's duration is reckoned
   when the last change arrives, not when she looks: the phone clock was
