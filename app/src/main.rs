@@ -366,7 +366,12 @@ fn on_drop(window: &tauri::Window, paths: &[std::path::PathBuf], at: tauri::Phys
     if let Ok(cache) = window.app_handle().path().app_cache_dir() {
         let later = window.clone();
         let done = move |paths: Vec<std::path::PathBuf>| keep_drop(&later, &paths, at);
-        if drop_promise::rescue(paths, &cache.join("drops"), done) {
+        // A panic here unwinds through AppKit's drop handler and ends the
+        // whole app, agents included: the drop goes on as dropped instead.
+        let rescued = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            drop_promise::rescue(paths, &cache.join("drops"), done)
+        }));
+        if rescued.unwrap_or(false) {
             return;
         }
     }

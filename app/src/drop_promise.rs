@@ -23,8 +23,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use block2::RcBlock;
-use objc2::ClassType;
 use objc2::rc::Retained;
+use objc2::{ClassType, msg_send};
 use objc2_app_kit::{NSFilePromiseReceiver, NSPasteboard, NSPasteboardNameDrag};
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSOperationQueue, NSString, NSURL};
 
@@ -171,6 +171,16 @@ fn promises(pasteboard: &NSPasteboard) -> Vec<Retained<NSFilePromiseReceiver>> {
         .collect()
 }
 
+/// How many files a promise will write. A screenshot thumbnail's promise
+/// names none until it is received: `fileNames` is nil then, although
+/// objc2-app-kit types it non-null and would panic on it.
+fn files_promised(receiver: &NSFilePromiseReceiver) -> usize {
+    // SAFETY: `fileNames` takes no arguments and returns an NSArray of
+    // NSString or nil.
+    let names: Option<Retained<NSArray<NSString>>> = unsafe { msg_send![receiver, fileNames] };
+    names.map_or(1, |names| names.count().max(1))
+}
+
 /// Try 2: has macOS write each promise into `into`, then matches the
 /// files by name to the refused paths and calls `done`, once every
 /// promise answered or `PROMISE_WAIT` passed.
@@ -190,7 +200,7 @@ fn receive(
         got: Vec<PathBuf>,
         done: Option<Done>,
     }
-    let expected: usize = receivers.iter().map(|r| r.fileNames().count().max(1)).sum();
+    let expected: usize = receivers.iter().map(|r| files_promised(r)).sum();
     let waiting = Arc::new(Mutex::new(Waiting {
         expected,
         got: Vec::new(),
@@ -374,5 +384,16 @@ impl Log {
         if let Some(file) = self.0.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             let _ = writeln!(file, "{text}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_promise_that_names_no_files_counts_as_one() {
+        let receiver = NSFilePromiseReceiver::new();
+        assert_eq!(files_promised(&receiver), 1);
     }
 }
