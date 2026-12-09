@@ -177,7 +177,14 @@ pub enum SettingsChange {
     /// One call Claude's auto mode stopped, run once (ADR 0032): the
     /// person's approval of that exact `action`, which Claude stopped for
     /// `reason`. Only Ovra asks for one; applying it changes no setting.
-    Once { action: String, reason: String },
+    /// `summary`: the agent's own one-line description of the call, when
+    /// it gave one; the card's title, with `action` under Details.
+    Once {
+        action: String,
+        reason: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        summary: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

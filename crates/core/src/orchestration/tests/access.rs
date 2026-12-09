@@ -457,7 +457,7 @@ fn once_asked(core: &Core) -> Vec<(String, String)> {
         })
         .flatten()
         .filter_map(|s| match s {
-            SettingsChange::Once { action, reason } => Some((action.clone(), reason.clone())),
+            SettingsChange::Once { action, reason, .. } => Some((action.clone(), reason.clone())),
             _ => None,
         })
         .collect()
@@ -573,6 +573,7 @@ async fn a_call_claudes_check_stopped_is_put_to_the_person_once() {
     let once = crate::protocol::board::SettingsChange::Once {
         action: "rm -rf /".into(),
         reason: "none".into(),
+        summary: String::new(),
     };
     assert!(
         f.core

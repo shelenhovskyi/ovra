@@ -1639,11 +1639,16 @@ pub(crate) fn ask_for_folder(
 pub(crate) fn ask_once(
     core: &Core,
     asker: (&SessionId, &ProjectId),
-    action: String,
-    reason: String,
+    once: (String, String, String),
     text: &str,
 ) -> Option<Result<BoardEntry>> {
-    ovra_asks(core, asker, SettingsChange::Once { action, reason }, text)
+    let (action, reason, summary) = once;
+    let change = SettingsChange::Once {
+        action,
+        reason,
+        summary,
+    };
+    ovra_asks(core, asker, change, text)
 }
 
 /// A settings question only Ovra posts, on the board of `session`'s task,

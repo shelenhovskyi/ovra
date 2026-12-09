@@ -11,6 +11,8 @@ const REMEMBERED: usize = 16;
 const MAX_ACTION: usize = 500;
 /// The longest reason a question shows.
 const MAX_REASON: usize = 300;
+/// The longest summary of the call a question shows.
+const MAX_SUMMARY: usize = 120;
 
 /// The question's words; the card says the rest.
 const TEXT: &str = "Claude's check stopped a step of this task. Let it run once?";
@@ -64,11 +66,11 @@ impl AgentHost {
         if asked {
             return;
         }
+        let summary = summary(&tool);
         let posted = crate::orchestration::ask_once(
             &core,
             (&self.session, &self.project),
-            action.clone(),
-            reason,
+            (action.clone(), reason, summary),
             TEXT,
         );
         // Kept only once asked, so a refused post is tried again.
@@ -95,6 +97,21 @@ fn action(tool: &ToolRequest) -> Option<String> {
         .chars()
         .all(|c| matches!(c, ' '..='~') && c != '`' && c != '<');
     (!action.is_empty() && exact && action.chars().count() <= MAX_ACTION).then_some(action)
+}
+
+/// What the call does in the agent's own words: the one-line
+/// `description` Claude gives a command, which the card shows as its title
+/// with the exact action under Details; empty when there is none or it is
+/// not plain text.
+fn summary(tool: &ToolRequest) -> String {
+    let Some(text) = tool.input.get("description").and_then(|d| d.as_str()) else {
+        return String::new();
+    };
+    let text = text.trim();
+    if text.is_empty() || !plain(text) {
+        return String::new();
+    }
+    cut(text, MAX_SUMMARY)
 }
 
 fn plain(text: &str) -> bool {
@@ -143,6 +160,28 @@ mod tests {
             Some(r#"WebFetch {"url":"https://example.com"}"#.into())
         );
         assert!(super::plain("Force push"));
+    }
+
+    #[test]
+    fn the_agents_own_description_of_a_command_is_its_summary() {
+        let summary = |input: serde_json::Value| super::summary(&crate::fakes::tool("Bash", input));
+        assert_eq!(
+            summary(json!({"command": "ls", "description": " List files "})),
+            "List files"
+        );
+        assert_eq!(summary(json!({"command": "ls"})), "");
+        assert_eq!(
+            summary(json!({"command": "ls", "description": "a\u{202e}b"})),
+            ""
+        );
+        assert_eq!(summary(json!({"command": "ls", "description": "a\nb"})), "");
+        let long = "x".repeat(super::MAX_SUMMARY + 5);
+        assert_eq!(
+            summary(json!({"command": "ls", "description": long}))
+                .chars()
+                .count(),
+            super::MAX_SUMMARY + 1
+        );
         assert!(!super::plain("Force\u{202e} push"));
     }
 }
