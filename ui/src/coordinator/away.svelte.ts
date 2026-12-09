@@ -49,6 +49,13 @@ class AwayWatch {
     return last;
   }
 
+  /** Whether an away line already says that `lead`'s task failed, with why and its next step: no toast says it again. */
+  saysFailed(lead: string): boolean {
+    return Object.values(this.byProject).some((away) =>
+      away.done.some((item) => item.session === lead && item.outcome.state === "failed"),
+    );
+  }
+
   /** Tests: as a fresh window. */
   reset(): void {
     this.openedAt = Date.now();

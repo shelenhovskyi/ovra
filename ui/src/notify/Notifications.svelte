@@ -16,6 +16,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
+import { awayWatch } from "../coordinator/away.svelte";
 import { registerCommand } from "../keys/commands";
 import { announce, spoke } from "../kit/announce.svelte";
 import type { PermissionId, SessionId } from "../lib/protocol";
@@ -291,6 +292,12 @@ function rowInSight(lead: string): boolean {
   return row !== null && row.closest("[inert]") === null && inSight(row);
 }
 
+/** A failure the "While you were away" line says already, with why and the next step (round 13, 3A). */
+function awaySays(toast: Toast): boolean {
+  const about = toast.about ?? [];
+  return toast.level === "error" && about.length > 0 && about.every((lead) => awayWatch.saysFailed(lead));
+}
+
 /** Every task the toast is about can be seen: open, or its row in sight. */
 function seen(toast: Toast): boolean {
   void looked;
@@ -306,6 +313,7 @@ const shown = $derived(
     .filter(
       (t) =>
         !(rowSays(t) && seen(t)) &&
+        !awaySays(t) &&
         (t.key !== APPROVALS_KEY || (unanswered && approvals.focused === null && !covered && !cardInSight())),
     )
     .sort(rank),

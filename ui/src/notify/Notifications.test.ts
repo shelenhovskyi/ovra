@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
+import { awayWatch } from "../coordinator/away.svelte";
 import { announced } from "../kit/announce.svelte";
 import type { PermissionRequest, ReviewItem } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
@@ -432,6 +433,28 @@ describe("Notifications", () => {
     await done();
     expect(target.querySelector("[data-testid=toast]")).toBeNull();
     expect(announced.count).toBe(said + 1);
+  });
+
+  it("shows no failure toast that the While you were away line says already", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the build", { state: "working" });
+    await agentSessions(core).show("p1");
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+    await settle();
+    core.status("s1", { state: "failed", message: "boom" });
+    await settle();
+    expect(target.querySelector("[data-testid=toast]")?.textContent).toContain("Fix the build failed.");
+    const failed = { state: "failed", message: "boom", retried: false } as const;
+    awayWatch.byProject.p1 = {
+      words: "40 min",
+      from: 0,
+      to: 1,
+      done: [{ task: "t1", session: "s1", outcome: failed }],
+      before: null,
+    };
+    await settle();
+    expect(target.querySelector("[data-testid=toast]")).toBeNull();
+    awayWatch.reset();
   });
 
   it("shows one toast, the most pressing, and counts the rest", async () => {

@@ -51,6 +51,11 @@ does small work itself and starts tasks.
   conversation, where they were asked; your later lines go under them. While
   none is in sight, **N waiting** over the box brings the nearest one into
   view.
+- After a break of ten minutes or more, **While you were away** sums the
+  tasks that finished, failed (and why) or turned ready meanwhile, with one
+  button for the next step: what needs you, the failed task, or **Look**.
+  A failure it names gets no toast of its own. The phone's Coordinator
+  shows the same.
 - More: **Set up the Coordinator…** (plan, how much it decides alone, quiet
   hours, speed, agents at once, team, your agents), **Plan and memory** or
   **What it remembers**, **New conversation**, Find, Copy or Save as

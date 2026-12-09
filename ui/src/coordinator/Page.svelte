@@ -57,6 +57,9 @@ import UndoLine from "../kit/UndoLine.svelte";
 import type { CoordinatorEntry, Note, Project, ReviewItem, SessionId } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
+import { waitingTasks } from "../needs/queue";
+import { needsWalk } from "../needs/walk.svelte";
+import { lookQueue } from "../review/look-queue.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
@@ -80,6 +83,7 @@ import Questions from "./Questions.svelte";
 import { type Answered as AnsweredRow, answeredByYou, type Decided as DecidedRow, decided } from "./questions";
 import {
   awayLine,
+  awayNext,
   footnotes,
   itemWord,
   reportView,
@@ -553,6 +557,17 @@ function openAtNew(): boolean {
 const away = $derived(project ? (awayWatch.byProject[project.id] ?? null) : null);
 const awayDone = $derived(away?.done ?? []);
 const awayBefore = $derived(away?.before ?? null);
+const looks = lookQueue(transport);
+/** The block's one next step, by what is true now. */
+const awayStep = $derived(
+  awayNext(awayDone, waitingTasks(needs.list) > 0, (item) => wordNow(item.session, itemWord(item)) ?? itemWord(item)),
+);
+function awayGo(): void {
+  const step = awayStep;
+  if (step?.kind === "needs") void needsWalk(transport).go(workspace);
+  else if (step?.kind === "look") looks.look(step.session);
+  else if (step) workspace.openTask(step.session);
+}
 /**
  * How long the person was away and the tasks done, failed or ready from `since` to `until`, when they came back:
  * only that, however long after it this page shows the project (2026-12-09: a pile of what settled while the person
@@ -1321,6 +1336,9 @@ export function focus(): void {
           </li>
         {/each}
       </ul>
+      {#if awayStep}
+        <button type="button" class="btn sm away-next" data-testid="coordinator-away-next" onclick={awayGo}>{awayStep.label}</button>
+      {/if}
     </li>
   {/if}
 {/snippet}
@@ -1650,5 +1668,8 @@ export function focus(): void {
   .away {
     color: var(--text-3);
     font-size: var(--fs-ui-sm);
+  }
+  .away-next {
+    margin-top: var(--sp-2);
   }
 </style>

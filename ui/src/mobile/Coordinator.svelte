@@ -6,10 +6,14 @@
 // much it decides alone is picked here too (ADR 0028): never the access.
 import EditSent from "../agents/EditSent.svelte";
 import { coordinatorRows } from "../coordinator/export";
+import { awayLine, awayNext, itemWord } from "../coordinator/report";
 import { DECIDES } from "../coordinator/setup/words";
 import { openProposals, sinceFresh } from "../coordinator/thread.svelte";
-import type { Decides } from "../lib/protocol";
+import { WORD } from "../kit/status";
+import type { Decides, ReportItem } from "../lib/protocol";
+import { waitingTasks } from "../needs/queue";
 import Icon from "../shell/Icon.svelte";
+import { awayBlock, inAway, type Seen } from "./away";
 import Compose from "./Compose.svelte";
 import { renderPhoneChat } from "./chat";
 import Header from "./Header.svelte";
@@ -19,14 +23,45 @@ import type { Phone } from "./phone.svelte";
 import { longPress } from "./press";
 import { href } from "./route";
 import Screen from "./Screen.svelte";
+import { phoneNeeds, phoneTasks } from "./tasks";
 
-let { phone, project: asked }: { phone: Phone; project?: string } = $props();
+let {
+  phone,
+  project: asked,
+  seen = null,
+  back = Date.now(),
+}: {
+  phone: Phone;
+  project?: string;
+  /** When the phone was put away, and when it came back: "While you were away" sums what came between. */
+  seen?: Seen | null;
+  back?: number;
+} = $props();
 
 const project = $derived(phone.project(asked ?? "")?.id ?? asked ?? phone.projects[0]?.id ?? "");
 /** Home's or a group's Coordinator: it hands asks on and has no tasks or settings of its own. */
 const over = $derived(project === "home" || project.startsWith("group:"));
 const now = $derived(sinceFresh(phone.coordinator.entries(project)).now);
-const rows = $derived(coordinatorRows(now, (s) => phone.session(s)?.title || "Task"));
+const away = $derived(over ? null : awayBlock(now, seen, back));
+/** The tasks the away block names are said there once. */
+const rows = $derived(
+  coordinatorRows(now, (s) => phone.session(s)?.title || "Task").filter(({ entry }) => !inAway(entry, away)),
+);
+const tasks = $derived(phoneTasks(phone));
+/** Each task's word now, as Tasks says it. */
+function wordOf(item: ReportItem) {
+  return tasks.find((t) => t.lead === item.session)?.word ?? itemWord(item);
+}
+const awayStep = $derived(away && awayNext(away.done, waitingTasks(phoneNeeds(phone)) > 0, wordOf));
+const awayHref = $derived(
+  awayStep?.kind === "needs"
+    ? href({ screen: "home" })
+    : awayStep?.kind === "look"
+      ? href({ screen: "review", session: awayStep.session })
+      : awayStep
+        ? href({ screen: "task", session: awayStep.session })
+        : null,
+);
 const proposals = $derived(new Set(openProposals(now).map((p) => p.reply_to)));
 const thinking = $derived(phone.coordinator.answering(project).length > 0);
 const partial = $derived(phone.coordinator.partial(project));
@@ -129,6 +164,7 @@ let picking = $state<number | null>(null);
 {:else}
   <ol class="log" aria-label="Conversation">
     {#each rows as { entry, said } (entry.id)}
+      {#if away && entry.id === away.before}{@render awayLines()}{/if}
       {#if entry.kind === "reacted"}
         <!-- A yes by reaction: the chip under the answer says it. -->
       {:else if entry.kind === "you" && editing === entry.id}
@@ -181,6 +217,7 @@ let picking = $state<number | null>(null);
         </li>
       {/if}
     {/each}
+    {#if away && (away.before === null || !rows.some(({ entry }) => entry.id === away.before))}{@render awayLines()}{/if}
     {#if partial}
       <li class="md">{@html renderPhoneChat(partial.text)}</li>
     {:else if thinking}
@@ -192,7 +229,37 @@ let picking = $state<number | null>(null);
 {/if}
 </Screen>
 
+<!-- What finished while the phone was away, as the computer's Coordinator page says it (round 13, 3A). -->
+{#snippet awayLines()}
+  {#if away}
+    <li class="away" data-testid="phone-away">
+      <p class="note">While you were away · {away.words}</p>
+      <ul>
+        {#each away.done as item (item.session)}
+          {@const line = awayLine(item)}
+          <li>
+            <a href={href({ screen: "task", session: item.session })}>{phone.session(item.session)?.title || "Task"}</a>
+            {" · "}{WORD[wordOf(item)]}
+            {#if line}<p class="note">{line}</p>{/if}
+          </li>
+        {/each}
+      </ul>
+      {#if awayStep && awayHref}<a class="btn" href={awayHref} data-testid="phone-away-next">{awayStep.label}</a>{/if}
+    </li>
+  {/if}
+{/snippet}
+
 <style>
+  .away ul {
+    list-style: none;
+    padding: 0;
+    margin: var(--sp-2) 0;
+    display: grid;
+    gap: var(--sp-2);
+  }
+  .away p {
+    margin: 0;
+  }
   /* The project's name, opening the list of projects: a word, not a field. */
   .project,
   .decides {

@@ -3,6 +3,9 @@
 // Needs you names the tasks that turned ready or ended since, and how many
 // still work. Nothing new, no line.
 
+import { sinceItems } from "../coordinator/report";
+import { awayWords } from "../coordinator/waits";
+import type { CoordinatorEntry, ReportItem } from "../lib/protocol";
 import type { PhoneTask } from "./tasks";
 
 export type Seen = { at: number; ready: string[]; over: string[] };
@@ -56,4 +59,28 @@ export function saveSeen(seen: Seen, storage: Pick<Storage, "setItem"> = localSt
   } catch {
     // Private browsing without storage: the line just never shows.
   }
+}
+
+/** The phone's "While you were away" on a Coordinator page: how long, and the tasks done, failed or ready meanwhile. */
+export type AwayBlock = { words: string; done: ReportItem[]; from: number; to: number; before: number | null };
+
+/**
+ * The same block the computer shows after a break (round 13, 3A), from when the phone was put away (`seen.at`) to
+ * when it came back (`back`): each task once, before the first line written meanwhile (none: at the end). Null for
+ * a short break or one with nothing done.
+ */
+export function awayBlock(entries: readonly CoordinatorEntry[], seen: Seen | null, back: number): AwayBlock | null {
+  if (!seen) return null;
+  const words = awayWords(back - seen.at);
+  const done = sinceItems(entries, seen.at, back);
+  if (!words || done.length === 0) return null;
+  const before = entries.find((e) => e.at_ms >= seen.at)?.id ?? null;
+  return { words, done, from: seen.at, to: back, before };
+}
+
+/** Whether `entry` is a report written meanwhile whose every task the block names: said there once. */
+export function inAway(entry: CoordinatorEntry, away: AwayBlock | null): boolean {
+  if (!away || entry.kind !== "report" || entry.at_ms < away.from || entry.at_ms > away.to) return false;
+  const named = new Set(away.done.map((item) => item.session));
+  return entry.items.every((item) => named.has(item.session));
 }

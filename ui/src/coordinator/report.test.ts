@@ -1,6 +1,16 @@
 import { expect, it } from "vitest";
 import type { CoordinatorEntry, ReportItem } from "../lib/protocol";
-import { awayLine, footnotes, keptWords, reportView, shownReports, sinceItems, withoutAway } from "./report";
+import {
+  awayLine,
+  awayNext,
+  footnotes,
+  itemWord,
+  keptWords,
+  reportView,
+  shownReports,
+  sinceItems,
+  withoutAway,
+} from "./report";
 
 const item = (session: string, outcome: ReportItem["outcome"], text?: string): ReportItem => ({
   task: `t-${session}`,
@@ -200,4 +210,18 @@ it("hangs a report's tasks under the Coordinator's words that follow it, and kee
     [8, [one]],
   ]);
   expect(footnotes(entries, shown)).toEqual(new Map([[4, [2]]]));
+});
+
+it("offers one next step after a break: what needs you, then a failure, then a task to look at", () => {
+  const done = [
+    item("ok", { state: "done" }),
+    item("ready", { state: "review" }),
+    item("broke", { state: "failed", message: "boom", retried: false }),
+  ];
+  const asNow = (i: ReportItem) => itemWord(i);
+  expect(awayNext(done, true, asNow)?.kind).toBe("needs");
+  expect(awayNext(done, false, asNow)).toMatchObject({ kind: "open", session: "broke" });
+  expect(awayNext(done.slice(0, 2), false, asNow)).toMatchObject({ kind: "look", session: "ready" });
+  // Kept since: nothing left to press.
+  expect(awayNext(done.slice(0, 2), false, () => "kept")).toBeNull();
 });

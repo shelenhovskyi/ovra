@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { loadSeen, saveSeen, seenNow, sinceLeft } from "./away";
+import type { CoordinatorEntry } from "../lib/protocol";
+import { awayBlock, inAway, loadSeen, saveSeen, seenNow, sinceLeft } from "./away";
 import type { PhoneTask } from "./tasks";
 
 const task = (lead: string, word: PhoneTask["word"]) => ({ lead, word }) as PhoneTask;
@@ -25,4 +26,22 @@ it("keeps what was seen between visits and ignores what it cannot read", () => {
   expect(loadSeen(storage)).toEqual({ at: 5, ready: ["a"], over: [] });
   box.set("ovra.phone.seen", "{");
   expect(loadSeen(storage)).toBeNull();
+});
+
+it("sums the tasks a Coordinator's reports name while the phone was away, as the computer does", () => {
+  const failed = { state: "failed", message: "boom", retried: false } as const;
+  const entries: CoordinatorEntry[] = [
+    { id: 1, at_ms: 0, kind: "you", text: "Fix the build" },
+    { id: 2, at_ms: 20 * 60_000, kind: "report", items: [{ task: "t1", session: "s1", outcome: failed }] },
+    { id: 3, at_ms: 50 * 60_000, kind: "report", items: [{ task: "t2", session: "s2", outcome: { state: "done" } }] },
+  ];
+  const seen = { at: 10 * 60_000, ready: [], over: [] };
+  const block = awayBlock(entries, seen, 40 * 60_000);
+  expect(block).toMatchObject({ words: "30 min", before: 2 });
+  expect(block?.done.map((i) => i.session)).toEqual(["s1"]);
+  // Said once, there: the report written meanwhile goes; the one after the phone came back stays.
+  expect(entries.map((e) => inAway(e, block))).toEqual([false, true, false]);
+  // A short break, or nothing done meanwhile: no block.
+  expect(awayBlock(entries, seen, 15 * 60_000)).toBeNull();
+  expect(awayBlock(entries, { ...seen, at: 55 * 60_000 }, 90 * 60_000)).toBeNull();
 });

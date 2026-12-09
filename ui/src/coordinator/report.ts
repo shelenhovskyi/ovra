@@ -209,6 +209,28 @@ export function awayLine(item: ReportItem): string | null {
   return plainError(item.outcome.message || item.text || "") || null;
 }
 
+const FAILED = new Set<Word>(["failed", "check-failed", "setup-failed"]);
+
+/** The one next step in the away block: what needs the person now, else a failed task, else one to look at. */
+export type AwayNext = { kind: "needs"; label: string } | { kind: "open" | "look"; label: string; session: SessionId };
+
+/**
+ * The single most useful press after a break (round 13, 3A): what needs the person now first, then the first task
+ * that failed, then the first ready for review (Look, where Keep is one press). `now` is each task's word as it is
+ * now: a task kept since says nothing more. Null when nothing is left to do.
+ */
+export function awayNext(
+  done: readonly ReportItem[],
+  needsYou: boolean,
+  now: (item: ReportItem) => Word,
+): AwayNext | null {
+  if (needsYou) return { kind: "needs", label: "What needs you" };
+  const failed = done.find((item) => FAILED.has(now(item)));
+  if (failed) return { kind: "open", label: "Open the failed task", session: failed.session };
+  const ready = done.find((item) => now(item) === "ready-for-review");
+  return ready ? { kind: "look", label: "Look", session: ready.session } : null;
+}
+
 /** The row word of a report item, as the task list says it. */
 export function itemWord(item: ReportItem): Word {
   return outcomeWord(item.outcome);

@@ -1129,6 +1129,11 @@ it("notices a break taken on another page, and says each task once there: Failed
   const reports = target.querySelectorAll("[data-testid=coordinator-report]");
   expect([...reports].map((r) => r.getAttribute("data-entry"))).toEqual(["3"]);
   expect(block?.querySelectorAll("[data-testid=coordinator-away] > li")).toHaveLength(1);
+  // One next step in the block itself: the failed task opens.
+  const next = block?.querySelector<HTMLButtonElement>("[data-testid=coordinator-away-next]");
+  expect(next?.textContent).toBe("Open the failed task");
+  next?.click();
+  expect(workspace.selected).toBe("s1");
 });
 
 it("says each change of the plan in the conversation, and Change opens the plan", async () => {

@@ -120,11 +120,17 @@ const tab = $derived(tabOf(route));
 
 /** What was ready or over when the app was last put away, for "Since you left". */
 let seen = $state(loadSeen());
+/** When the app last came back to the screen: the end of the break the Coordinator's away block sums up. */
+let back = $state(Date.now());
 $effect(() => {
   const current = phone;
   if (!current) return;
   const hide = () => {
-    if (document.visibilityState !== "hidden" || !current.loaded) return;
+    if (document.visibilityState !== "hidden") {
+      back = Date.now();
+      return;
+    }
+    if (!current.loaded) return;
     seen = seenNow(phoneTasks(current), Date.now());
     saveSeen(seen);
   };
@@ -186,7 +192,7 @@ $effect(() => {
     {:else if route.screen === "tasks"}
       <Tasks {phone} />
     {:else if route.screen === "coordinator"}
-      <Coordinator {phone} project={route.project} />
+      <Coordinator {phone} project={route.project} {seen} {back} />
     {:else if route.screen === "computer"}
       <Computer {phone} name={identity.name} onForgotten={forgotten} />
     {:else}
