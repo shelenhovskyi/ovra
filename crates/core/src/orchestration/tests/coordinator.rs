@@ -1670,6 +1670,51 @@ async fn the_person_s_own_words_reach_a_part_and_answer_its_question_unchanged()
 }
 
 #[tokio::test]
+async fn an_answer_to_a_stopped_task_s_question_settles_it_and_starts_no_task() {
+    use crate::protocol::board::{Author, Choices, EntryBody};
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let mut events = f.core.subscribe();
+    let send = |text: &'static str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    ok(&f.core, send("Measure the video export")).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let choices = Choices {
+        options: vec!["On my phone".into(), "Skip it".into()],
+        ..Choices::default()
+    };
+    let asked = f
+        .core
+        .board_ask_choosing(&boss, "person", "Measure it on your phone?", choices)
+        .unwrap_or_else(|e| panic!("{e}"));
+    ok(
+        &f.core,
+        json!({"method": "agents.stop", "params": {"session": "s1"}}),
+    )
+    .await;
+    until(&mut rx, "s1", AgentStatus::Stopped).await;
+    // The person's short reply answers the question that waits: never a
+    // task of its own.
+    let answer = "[SAY Q1] skip the measuring";
+    ok(&f.core, send(answer)).await;
+    next_line(&mut events).await;
+    let (said, _) = next_line(&mut events).await;
+    let Said::Answered { answers, .. } = said else {
+        panic!("unexpected {said:?}");
+    };
+    assert_eq!(answers[0].answer, answer);
+    let (all, _) = f
+        .core
+        .board_read(&boss, 0)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(all.iter().any(|e| matches!(&e.body,
+        EntryBody::Answer { question, text } if question == &asked.0.id && text == answer)
+        && e.author == Author::Person));
+}
+
+#[tokio::test]
 async fn the_person_s_words_never_reach_an_ended_part_or_a_task_started_elsewhere() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();

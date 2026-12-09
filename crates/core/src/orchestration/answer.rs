@@ -745,13 +745,16 @@ async fn answered(
         if !context.is_empty() {
             return Err("a message with @ items starts a task of its own".into());
         }
-        // Only a question of a task started here that goes on (ADR 0025).
+        // Only a question of a task started here that goes on (ADR 0025),
+        // or of one where no agent runs any more: the answer stays on its
+        // board, as the person's press on its card would, and never
+        // becomes a task of its own.
         let asked = labels
             .questions
             .into_iter()
             .nth(label.wrapping_sub(1))
             .flatten()
-            .filter(|q| lead::pass_target(core, &q.task).is_some());
+            .filter(|q| lead::pass_target(core, &q.task).is_some() || none_runs(core, &q.task));
         return asked
             .map(|q| Answer::Say(Box::new(q)))
             .ok_or_else(|| "the Coordinator named no open question".into());
@@ -784,6 +787,20 @@ async fn answered(
             steps,
         }),
     }
+}
+
+/// Whether no agent of `task` runs any more, so its board's answer
+/// reaches none of them until the person goes on with it.
+fn none_runs(core: &Core, task: &crate::protocol::orchestration::TaskId) -> bool {
+    tasks::find(core, task).is_ok_and(|t| {
+        std::iter::once(&t.coordinator)
+            .chain(t.sessions())
+            .all(|s| {
+                core.sessions()
+                    .find(s, |s| s.status().is_ended())
+                    .unwrap_or(true)
+            })
+    })
 }
 
 /// The most of the Coordinator's brief a task gets, in characters.

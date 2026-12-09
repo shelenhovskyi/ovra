@@ -87,6 +87,10 @@ Claude once whether it can answer:
    The task's Activity then says why it is a task
    (`coordinator_started_task`, with the reason, e.g. "the Coordinator could
    not answer: Failed to authenticate…").
+   A message about the Coordinator's own last reply (say it shorter, or an
+   answer to a question it asked: "skip that") is answered there, never a
+   task. `SAY Q<n>` for a question whose task no longer runs any agent
+   leaves the answer on its board, as the person's press on its card would.
    A message Claude cannot tell what to do with ("these", or "in the
    screenshot" with nothing attached) gets a short question back, never a
    task. One word with nothing added with `@` never starts a task, whatever
