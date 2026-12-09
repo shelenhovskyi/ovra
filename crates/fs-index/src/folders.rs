@@ -6,7 +6,7 @@ use std::{fs, io};
 
 use ovra_core::protocol::projects::{Folder, FolderListing};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_core::services::{RealPath, Result};
 
 use crate::resolve::io_error;
 
@@ -66,6 +66,20 @@ pub(crate) fn create(parent: &Path, name: &str) -> Result<PathBuf> {
     }
 }
 
+/// Where `path` leads (`~/` is the home folder), followed through every
+/// link, and whether a folder is there.
+pub(crate) fn real(path: &str) -> Result<RealPath> {
+    let given = match path.strip_prefix("~/") {
+        Some(rest) => std::env::home_dir()
+            .ok_or_else(|| ProtocolError::new(ErrorCode::NotFound, "no home folder"))?
+            .join(rest),
+        None => PathBuf::from(path),
+    };
+    let real = plain(fs::canonicalize(&given).map_err(|e| error(&given, &e))?);
+    let folder = real.is_dir();
+    Ok(RealPath { path: real, folder })
+}
+
 /// A folder the person may not read is theirs to fix, not an internal error.
 fn error(path: &Path, err: &io::Error) -> ProtocolError {
     if err.kind() == io::ErrorKind::PermissionDenied {
@@ -86,6 +100,22 @@ fn plain(path: PathBuf) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_real_path_follows_every_link_and_says_whether_it_is_a_folder() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let base = plain(fs::canonicalize(tmp.path()).expect("canonical"));
+        fs::create_dir(base.join("keys")).expect("dir");
+        fs::write(base.join("keys/id"), "k").expect("file");
+        std::os::unix::fs::symlink(base.join("keys/id"), base.join("notes.md")).expect("link");
+        let file = real(&base.join("notes.md").display().to_string()).expect("real");
+        assert_eq!((file.path, file.folder), (base.join("keys/id"), false));
+        let folder = real(&base.join("keys").display().to_string()).expect("real");
+        assert!(folder.folder);
+        let missing = real(&base.join("gone").display().to_string()).err();
+        assert_eq!(missing.map(|e| e.code), Some(ErrorCode::NotFound));
+    }
 
     #[test]
     fn creates_one_new_folder_and_refuses_a_taken_name_or_a_missing_parent() {

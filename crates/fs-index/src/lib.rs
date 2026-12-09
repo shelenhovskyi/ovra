@@ -27,7 +27,7 @@ use ovra_core::protocol::fs::{DirListing, FileContent, FileList};
 use ovra_core::protocol::projects::{FolderListing, ProjectId};
 use ovra_core::protocol::search::{SearchId, SearchQuery};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, EventSink, FsService, Result, SearchCancel};
+use ovra_core::services::{BoxFuture, EventSink, FsService, RealPath, Result, SearchCancel};
 
 use crate::watch::{SharedFiles, Timing, Watch};
 
@@ -258,6 +258,10 @@ impl FsService for FsIndex {
 
     fn create_folder(&self, parent: PathBuf, name: String) -> BoxFuture<'_, Result<PathBuf>> {
         blocking(move || folders::create(&parent, &name))
+    }
+
+    fn real_path(&self, path: String) -> BoxFuture<'_, Result<RealPath>> {
+        blocking(move || folders::real(&path))
     }
 }
 

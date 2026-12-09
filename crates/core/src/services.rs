@@ -222,6 +222,19 @@ pub trait FsService: Send + Sync + Debug {
     /// folder). Quiet calls without a sandbox ask when it does not
     /// (`docs/specs/unsandboxed-rules.md`).
     fn stay_inside(&self, root: PathBuf, paths: Vec<RelPath>) -> BoxFuture<'_, Result<bool>>;
+    /// Where the absolute `path` (`~/` for the home folder) leads, followed
+    /// through every link, and whether a folder is there: for a link
+    /// outside every project that the person pressed. `not_found` when
+    /// nothing is there.
+    fn real_path(&self, path: String) -> BoxFuture<'_, Result<RealPath>>;
+}
+
+/// What [`FsService::real_path`] finds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RealPath {
+    /// Absolute, with no link left in it.
+    pub path: PathBuf,
+    pub folder: bool,
 }
 
 /// Set by the core when a client cancels a search; the search stops soon
@@ -4050,6 +4063,9 @@ impl ProjectStore for Unavailable {
 
 impl FsService for Unavailable {
     fn stay_inside(&self, _: PathBuf, _: Vec<RelPath>) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(async move { self.err() })
+    }
+    fn real_path(&self, _: String) -> BoxFuture<'_, Result<RealPath>> {
         Box::pin(async move { self.err() })
     }
     fn list_folders(&self, _: Option<PathBuf>) -> BoxFuture<'_, Result<FolderListing>> {

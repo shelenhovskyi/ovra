@@ -290,6 +290,9 @@ pub struct MemoryFs {
     pub links_out: Mutex<BTreeSet<(PathBuf, String)>>,
     /// Paths under a root that `list_dir` lists as links.
     pub links: Mutex<BTreeSet<(PathBuf, String)>>,
+    /// Absolute links for `real_path`: a path at or below the first leads
+    /// to the same place below the second.
+    pub leads: Mutex<Vec<(PathBuf, PathBuf)>>,
 }
 
 impl MemoryFs {
@@ -384,6 +387,35 @@ impl MemoryFs {
 }
 
 impl FsService for MemoryFs {
+    /// `~/` is [`MemoryFs::HOME`]; one of `leads` is followed; a folder is
+    /// one that holds a file or was created.
+    fn real_path(&self, path: String) -> BoxFuture<'_, Result<crate::services::RealPath>> {
+        Box::pin(async move {
+            let mut real = match path.strip_prefix("~/") {
+                Some(rest) => Path::new(Self::HOME).join(rest),
+                None => PathBuf::from(&path),
+            };
+            if let Some((from, to)) = lock(&self.leads)
+                .iter()
+                .find(|(from, _)| real.starts_with(from))
+            {
+                real = to.join(real.strip_prefix(from).unwrap_or(Path::new("")));
+            }
+            let all: Vec<PathBuf> = lock(&self.files)
+                .keys()
+                .map(|(r, p)| r.join(p))
+                .chain(lock(&self.dirs).iter().map(|(r, p)| r.join(p)))
+                .collect();
+            let folder = all.iter().any(|f| f != &real && f.starts_with(&real));
+            if !folder && !all.contains(&real) {
+                return Err(ProtocolError::new(
+                    ErrorCode::NotFound,
+                    format!("no such file: {path}"),
+                ));
+            }
+            Ok(crate::services::RealPath { path: real, folder })
+        })
+    }
     /// A path leaves `root` when it is, or is below, one of `links_out`.
     fn stay_inside(&self, root: PathBuf, paths: Vec<RelPath>) -> BoxFuture<'_, Result<bool>> {
         Box::pin(async move {

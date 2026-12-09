@@ -1237,6 +1237,12 @@ mod through_the_core {
         ) -> crate::services::BoxFuture<'_, Result<bool>> {
             no()
         }
+        fn real_path(
+            &self,
+            _: String,
+        ) -> crate::services::BoxFuture<'_, Result<crate::services::RealPath>> {
+            no()
+        }
         fn create_folder(
             &self,
             _: PathBuf,
