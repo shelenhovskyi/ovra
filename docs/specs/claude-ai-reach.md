@@ -38,7 +38,11 @@ with claude.ai, in a clean environment like Ovra's:
   the Coordinator's turns that act. Research, Second opinion, side
   questions, answers, lookups and every sandboxed session keep
   `--strict-mcp-config`.
-- **What they get.** No `--strict-mcp-config`, and `CLAUDE_CODE_ARTIFACT=1`
+- **What they get.** No `--strict-mcp-config`, `Artifact` added to a
+  `--tools` list where the session has one (the Coordinator's turn, a lead:
+  without it Claude says "artifact_tool_denied (tools_list)" and loads no
+  Artifacts; found 2026-12-09 when the Coordinator told the person to
+  publish by hand), and `CLAUDE_CODE_ARTIFACT=1`
   unless Ovra itself was started with that variable, whatever its value
   (`0` keeps Artifacts off). Claude's own rules then decide: its auto mode
   or Ovra's approval for each call, the person's connector settings on

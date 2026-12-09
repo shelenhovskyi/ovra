@@ -1680,6 +1680,15 @@ fn only_an_acting_coordinator_turn_reaches_claude_ai() {
         text(&args)
     );
     assert_eq!(artifact(&env), Some(Some("1".into())));
+    let tools = args
+        .iter()
+        .position(|a| a == "--tools")
+        .map(|i| text(&args[i + 1..=i + 1]));
+    assert!(
+        tools.is_some_and(|t| t.ends_with(",Artifact")),
+        "{}",
+        text(&args)
+    );
     spec.contain_commands = true;
     assert!(text(&turn(&spec).0).contains("--strict-mcp-config"));
 }

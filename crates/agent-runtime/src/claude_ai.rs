@@ -21,6 +21,11 @@ pub(crate) const ARTIFACT_VAR: &str = "CLAUDE_CODE_ARTIFACT";
 
 const STRICT: &str = "--strict-mcp-config";
 
+/// Claude's name for its Artifacts server in `--tools`: a list without it
+/// keeps the server out ("artifact_tool_denied (tools_list)", claude
+/// 2.1.339), whatever [`ARTIFACT_VAR`] says.
+const ARTIFACT_TOOL: &str = "Artifact";
+
 /// Whether `spec`'s session gets the person's claude.ai connectors and
 /// Artifacts, as their own Claude Code session in the folder would: it runs
 /// as the person (outside the sandbox, its commands not held in one) and
@@ -36,7 +41,8 @@ pub(crate) fn reaches(spec: &AgentSpec) -> bool {
         && !spec.terminal
 }
 
-/// `args` without `--strict-mcp-config` and with every server of `local`
+/// `args` without `--strict-mcp-config`, with `Artifact` in their
+/// `--tools` list if they have one, and with every server of `local`
 /// (the person's own files, [`local_names`]) that the args' `--mcp-config`
 /// does not pass added to `deniedMcpServers` in their `--settings`. Args
 /// with no `--settings` get one; args whose `--settings` is no JSON object
@@ -56,6 +62,13 @@ pub(crate) fn opened(mut args: Vec<OsString>, local: &[String]) -> Vec<OsString>
         return args;
     };
     args.retain(|a| a != STRICT);
+    if let Some(i) = args.iter().position(|a| a == "--tools")
+        && let Some(list) = args.get_mut(i + 1)
+        && let Some(names) = list.to_str()
+        && !names.split(',').any(|n| n == ARTIFACT_TOOL)
+    {
+        *list = OsString::from(format!("{names},{ARTIFACT_TOOL}"));
+    }
     let mut denied: Vec<Value> = Vec::new();
     for name in local {
         if !passed.contains(name) && !denied.iter().any(|d| d["serverName"] == name.as_str()) {
@@ -174,6 +187,19 @@ mod tests {
         let local = ["docs", "turned-off", "db", "db"].map(String::from);
         let opened = text(&opened(args, &local));
         insta::assert_snapshot!(opened.join(" "), @r#"--mcp-config {"mcpServers":{"ovra":{"type":"sdk","name":"ovra"},"docs":{"command":"d"}}} --settings {"crossSessionInbound":"refuse","deniedMcpServers":[{"serverName":"turned-off"},{"serverName":"db"}]}"#);
+    }
+
+    /// A `--tools` list keeps Claude's Artifacts server out unless it names
+    /// it: the Coordinator and a lead at Auto told the person to publish by
+    /// hand (2026-12-09).
+    #[test]
+    fn a_tools_list_names_artifacts_once() {
+        let args = os(&["--tools", "Read,ToolSearch", "--strict-mcp-config"]);
+        let once = opened(args, &[]);
+        assert_eq!(text(&once)[..2], ["--tools", "Read,ToolSearch,Artifact"]);
+        assert_eq!(text(&opened(once.clone(), &[]))[..2], text(&once)[..2]);
+        let open = os(&["--strict-mcp-config"]);
+        assert!(!text(&opened(open, &[])).contains(&"--tools".to_owned()));
     }
 
     #[test]
