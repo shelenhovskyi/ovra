@@ -136,6 +136,11 @@ impl Store {
                 }
                 _ => db_error(e),
             })?;
+        // In WAL mode NORMAL syncs at checkpoints, not on every commit
+        // (each transcript message is one): a crash of Ovra loses nothing,
+        // a power loss at most the last moment of writes.
+        db.pragma_update(None, "synchronous", "NORMAL")
+            .map_err(db_error)?;
         db.pragma_update(None, "foreign_keys", true)
             .map_err(db_error)?;
         migrate(&mut db)?;

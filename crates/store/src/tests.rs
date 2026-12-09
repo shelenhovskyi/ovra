@@ -674,6 +674,18 @@ fn files_changed_underneath_never_crash_the_app() {
 }
 
 #[test]
+fn commits_sync_at_checkpoints_not_each_write() {
+    let data = TempDir::new().expect("temp dir");
+    let store = Store::open(data.path()).expect("open");
+    let synchronous: i64 = store
+        .db()
+        .pragma_query_value(None, "synchronous", |row| row.get(0))
+        .expect("synchronous");
+    // 1 = NORMAL (2 = FULL, the default).
+    assert_eq!(synchronous, 1);
+}
+
+#[test]
 fn a_store_in_use_is_refused_and_says_why() {
     let data = TempDir::new().expect("temp dir");
     let first = Store::open(data.path()).expect("open");
