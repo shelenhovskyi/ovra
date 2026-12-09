@@ -448,6 +448,20 @@ fn system_short(system: &SystemLoad, swap: &VecDeque<u64>, at: Thresholds) -> bo
         && used.saturating_sub(oldest) >= SWAP_GROWTH
 }
 
+/// What one running simulator takes once it is in use: about 7 GB each
+/// on the owner's 24 GB Mac with an app and its tests running in it.
+const SIMULATOR_BYTES: u64 = 6 * GIB;
+
+/// Memory left for new work: what is free, less what running simulators
+/// will still take. A simulator's resident memory reads low while its
+/// pages sit in swap or the compressor, and those come back.
+fn room(system: &SystemLoad) -> u64 {
+    let owed = u64::from(system.simulators)
+        .saturating_mul(SIMULATOR_BYTES)
+        .saturating_sub(system.simulators_bytes);
+    system.memory_available_bytes.saturating_sub(owed)
+}
+
 /// Whether the machine is short of memory or CPU now, given what it was.
 fn judge(
     before: Option<Pressure>,
@@ -456,7 +470,7 @@ fn judge(
     at: Thresholds,
 ) -> Option<Pressure> {
     let total = system.memory_total_bytes;
-    let available = system.memory_available_bytes;
+    let available = room(system);
     let low = if before == Some(Pressure::LowMemory) {
         available < (GIB + GIB / 2).max(total / 100 * at.memory_ends)
     } else {

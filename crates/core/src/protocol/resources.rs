@@ -50,6 +50,9 @@ pub struct SystemLoad {
     /// started it (`docs/specs/computer-limits.md`).
     #[serde(default)]
     pub simulators_bytes: u64,
+    /// How many simulators and emulators run, whoever started them.
+    #[serde(default)]
+    pub simulators: u32,
 }
 
 /// How hard the system finds it to give programs memory, in its own words

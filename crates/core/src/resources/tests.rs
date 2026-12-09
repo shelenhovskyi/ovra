@@ -51,6 +51,25 @@ fn memory_pressure_starts_low_and_ends_higher() {
 }
 
 #[test]
+fn a_running_simulator_counts_at_its_full_size() {
+    let calm = cpu(&[]);
+    // 24 GiB with 5 GiB free: enough, until two simulators that read
+    // 4 GiB together will take 12.
+    let with = |simulators, simulators_gib: u64| SystemLoad {
+        simulators,
+        simulators_bytes: simulators_gib * GIB,
+        ..system(24, 5 << 10)
+    };
+    assert_eq!(judge(None, &with(0, 0), &calm, balanced()), None);
+    assert_eq!(
+        judge(None, &with(2, 4), &calm, balanced()),
+        Some(Pressure::LowMemory)
+    );
+    // Simulators past their share are already out of the free memory.
+    assert_eq!(judge(None, &with(2, 14), &calm, balanced()), None);
+}
+
+#[test]
 fn cpu_pressure_needs_thirty_busy_seconds() {
     let memory = system(16, 8000);
     let busy = |n: usize, at: u32| cpu(&vec![at; n]);
