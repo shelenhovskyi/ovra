@@ -10,11 +10,12 @@ use crate::protocol::policy::AccessLevel;
 use crate::services::ToolCaller;
 
 /// Every page of the guide, in its index's order.
-const PAGES: [&str; 6] = [
+const PAGES: [&str; 7] = [
     include_str!("../../../docs/guide/first-task.md"),
     include_str!("../../../docs/guide/task-modes.md"),
     include_str!("../../../docs/guide/safety.md"),
     include_str!("../../../docs/guide/keep-and-undo.md"),
+    include_str!("../../../docs/guide/groups.md"),
     include_str!("../../../docs/guide/window.md"),
     include_str!("../../../docs/guide/settings.md"),
 ];
