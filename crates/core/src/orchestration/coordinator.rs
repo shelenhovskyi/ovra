@@ -738,13 +738,13 @@ fn edit(core: &Core, project: &ProjectId, id: u64, text: &str, by: &DecidedBy) -
         project: project.clone(),
         reply_to,
         text,
-        context,
+        context: Vec::new(),
         agent: Default::default(),
         levels: Default::default(),
         access: phone_access(core, project, by),
         account: None,
         phone,
-        words: Some(new.to_owned()),
+        words: Some((new.to_owned(), context)),
     };
     let core = core.downgrade();
     tokio::spawn(async move { super::answer::reply(&core, message, stops).await });

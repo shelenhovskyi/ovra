@@ -1917,6 +1917,11 @@ impl AgentRuntime for ScriptedAgent {
             .and_then(|(_, rest)| rest.split_once("\n</message>"))
             .map(|(message, _)| message.trim().to_owned())
             .unwrap_or_default();
+        // An edited line is answered as its new words.
+        let message = message
+            .split_once("<edited>\n")
+            .and_then(|(_, rest)| rest.split_once("\n</edited>"))
+            .map_or(message.clone(), |(new, _)| new.to_owned());
         // The person's own words, without Ovra's note of their `!` commands.
         let own = message
             .split("\n\n<ovra-note>")

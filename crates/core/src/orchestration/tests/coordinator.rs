@@ -2776,6 +2776,77 @@ async fn a_task_started_for_an_edit_runs_the_new_words_not_ovras_note() {
 }
 
 #[tokio::test]
+async fn an_edit_passed_on_or_answering_a_question_carries_the_new_words_not_ovras_note() {
+    use crate::protocol::board::Choices;
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let mut events = f.core.subscribe();
+    ok(
+        &f.core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Check the screens against the design"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let spawned = f.core.spawn_agent(&boss, "figma", "x", false).await;
+    assert!(spawned.is_ok(), "{spawned:?}");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let edit = |text: &str| {
+        json!({"method": "coordinator.edit", "params": {
+            "project": "p1", "id": 1, "text": text}})
+    };
+    // The Coordinator passes the edit on to the running part: it gets the new words as the person's.
+    let pass = "[TASK A2] Check only the dark screens";
+    ok(&f.core, edit(pass)).await;
+    let forwarded = loop {
+        let (said, _) = next_line(&mut events).await;
+        if !matches!(said, Said::You { .. } | Said::Edited { .. }) {
+            break said;
+        }
+    };
+    assert!(
+        matches!(&forwarded, Said::Forwarded { session, .. } if session.0 == "s2"),
+        "{forwarded:?}"
+    );
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let got = transcript(&f.core, "s2").await;
+    assert!(
+        got.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person, .. } if text == pass)),
+        "{got:?}"
+    );
+    assert!(
+        !got.iter().any(|m| matches!(m, AgentMessage::UserText { text, .. } if text.contains("The person edited"))),
+        "{got:?}"
+    );
+
+    // An edit that answers a question answers it with the new words.
+    let must = Choices {
+        options: vec!["Copy them".into(), "Leave them".into()],
+        must_answer: true,
+        ..Choices::default()
+    };
+    f.core
+        .board_ask_choosing(&boss, "person", "Copy 4 files into the project?", must)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let answer = "[SAY Q1] Leave them, the old ones are fine";
+    ok(&f.core, edit(answer)).await;
+    let said = loop {
+        let (said, _) = next_line(&mut events).await;
+        if !matches!(said, Said::You { .. } | Said::Edited { .. }) {
+            break said;
+        }
+    };
+    let Said::Answered { answers, left, .. } = said else {
+        panic!("unexpected {said:?}");
+    };
+    assert!(left.is_empty(), "{left:?}");
+    assert_eq!(answers[0].answer, answer);
+}
+
+#[tokio::test]
 async fn an_edit_while_the_coordinator_answers_waits_for_the_next_message_and_the_latest_counts() {
     let agent = Arc::new(ScriptedAgent::new(say()));
     let gate = Arc::new(tokio::sync::Notify::new());
