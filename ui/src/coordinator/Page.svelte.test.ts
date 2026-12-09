@@ -7,6 +7,7 @@ import type { ReviewItem } from "../lib/protocol";
 import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { handleOpenTerminalIn, type OpenIn } from "../terminal/open-in";
+import { awayWatch } from "./away.svelte";
 import { memoryPage } from "./memory/notes.svelte";
 import { quickBox } from "./quick.svelte";
 import { setupPage } from "./setup/team.svelte";
@@ -18,6 +19,7 @@ const target = document.body.appendChild(document.createElement("div"));
 afterEach(() => {
   if (app) unmount(app);
   app = null;
+  awayWatch.reset();
 });
 
 async function settle() {
@@ -1035,6 +1037,32 @@ it("keeps one project's away line and its reports out of another project's conve
   workspace.project = { id: "p1", name: "ios", root: "/ios", last_opened_ms: null, trusted: true };
   await settle();
   expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).toContain("Loader fixed.");
+});
+
+it("notices a break taken on another page, and says each task once there: Failed and why", async () => {
+  const core = new FakeAgentCore();
+  const now = Date.now();
+  const failed = { state: "failed", message: "API Error: 529 Overloaded", retried: false } as const;
+  core.coordinator.set("p1", {
+    read: 0,
+    entries: [
+      { id: 1, at_ms: now - 50 * 60_000, kind: "you", text: "Fix the build" },
+      { id: 2, at_ms: now - 30 * 60_000, kind: "report", items: [{ task: "t1", session: "s1", outcome: failed }] },
+    ],
+  });
+  // The window was hidden on a task page 40 minutes ago; the Coordinator page was not there to see it.
+  awayWatch.visibility(true, now - 40 * 60_000);
+  awayWatch.visibility(false, now);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const block = target.querySelector("[data-testid=coordinator-away-line]");
+  expect(block?.textContent).toContain("While you were away · 40 min");
+  expect(block?.textContent).toContain("Failed");
+  expect(block?.textContent).toContain("Claude's servers are busy right now.");
+  // The report written meanwhile is not said again above it.
+  expect(target.querySelector("[data-testid=coordinator-report]")).toBeNull();
 });
 
 it("says each change of the plan in the conversation, and Change opens the plan", async () => {

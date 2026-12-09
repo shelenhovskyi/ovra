@@ -2,6 +2,7 @@
 // (docs/specs/coordinator-lead.md): one line that says what came of them, then
 // the tasks in groups, what needs the person first. Pure: titles are passed in.
 
+import { plainError } from "../kit/plain-error";
 import type { Word } from "../kit/status";
 import type { CoordinatorEntry, Outcome, ReportItem, ReviewState, SessionId } from "../lib/protocol";
 
@@ -152,10 +153,10 @@ export function reportView(
 
 /**
  * What came of the tasks the reports since `since` (ms) name, for "While you
- * were away": each task once, as its latest report says, done and failed
- * ones only. What waits for the person is the rows of what waits, under this
- * line, as it waits now: a count of old reports would say "4 need you" over
- * one row.
+ * were away": each task once, as its latest report says: done, failed and
+ * ready to look at (round 13: what turned ready is news too). An approval or
+ * a question is the rows of what waits, under this line, as it waits now: a
+ * count of old reports would say "4 need you" over one row.
  */
 export function sinceItems(entries: readonly CoordinatorEntry[], since: number): ReportItem[] {
   const latest = new Map<SessionId, ReportItem>();
@@ -167,8 +168,34 @@ export function sinceItems(entries: readonly CoordinatorEntry[], since: number):
     }
   }
   return [...latest.values()]
-    .filter((item) => groupOf(item.outcome) !== "needs")
+    .filter((item) => item.outcome.state !== "approval" && item.outcome.state !== "question")
     .sort((a, b) => ORDER.indexOf(groupOf(a.outcome)) - ORDER.indexOf(groupOf(b.outcome)));
+}
+
+/**
+ * The reports' rows without those the away block sums up: a task the block names is said there once, not again
+ * in the reports written while the person was away (round 13, 3A). A report left with no row is gone.
+ */
+export function withoutAway(
+  rows: ReadonlyMap<number, ReportItem[]>,
+  entries: readonly CoordinatorEntry[],
+  away: { from: number; done: readonly ReportItem[] } | null,
+): ReadonlyMap<number, ReportItem[]> {
+  if (!away || away.done.length === 0) return rows;
+  const named = new Set(away.done.map((i) => i.session));
+  const during = new Set(entries.filter((e) => e.kind === "report" && e.at_ms >= away.from).map((e) => e.id));
+  const out = new Map<number, ReportItem[]>();
+  for (const [id, items] of rows) {
+    const kept = during.has(id) ? items.filter((i) => !named.has(i.session)) : items;
+    if (kept.length > 0) out.set(id, kept);
+  }
+  return out;
+}
+
+/** The one line under a task in the away block: why it failed, in plain words, or the first sentence of its outcome. */
+export function awayLine(item: ReportItem): string | null {
+  if (item.outcome.state === "failed") return plainError(item.outcome.message || item.text || "");
+  return outcomeLine(item.text);
 }
 
 /** The row word of a report item, as the task list says it. */

@@ -183,6 +183,11 @@ export class CoordinatorThreads {
     void this.load(project);
   }
 
+  /** Whether `project`'s conversation has loaded (an empty one too). */
+  loaded(project: ProjectId): boolean {
+    return this.#logs.has(project);
+  }
+
   entries(project: ProjectId): CoordinatorEntry[] {
     return this.#logs.get(project)?.entries ?? [];
   }

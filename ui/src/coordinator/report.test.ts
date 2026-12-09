@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { CoordinatorEntry, ReportItem } from "../lib/protocol";
-import { keptWords, outcomeLine, reportView, shownReports, sinceItems } from "./report";
+import { awayLine, keptWords, outcomeLine, reportView, shownReports, sinceItems, withoutAway } from "./report";
 
 const item = (session: string, outcome: ReportItem["outcome"], text?: string): ReportItem => ({
   task: `t-${session}`,
@@ -135,4 +135,41 @@ it("leaves out a task whose Started line is right above, as one task", () => {
   // Words between: the report shows it again.
   const reply: CoordinatorEntry = { id: 4, at_ms: 4, kind: "reply", reply_to: 1, text: "ok" };
   expect(shownReports([you, started(2, "s1"), reply, report(5, [done("s1")])]).get(5)).toEqual([done("s1")]);
+});
+
+it("says what turned ready meanwhile too, and why a task failed in plain words", () => {
+  const report = (at_ms: number, items: ReportItem[]): CoordinatorEntry => ({
+    id: at_ms,
+    at_ms,
+    kind: "report",
+    items,
+  });
+  const failed = item("s2", { state: "failed", message: "API Error: 529 Overloaded", retried: false });
+  const entries = [report(5, [item("s1", { state: "review" }, "Wrote the notes."), failed])];
+  const items = sinceItems(entries, 0);
+  expect(items.map((i) => i.session)).toEqual(["s1", "s2"]);
+  expect(items.map(awayLine)).toEqual(["Wrote the notes.", "Claude's servers are busy right now."]);
+});
+
+it("leaves out of the reports the rows the away block says, only those written while the person was away", () => {
+  const report = (at_ms: number, items: ReportItem[]): CoordinatorEntry => ({
+    id: at_ms,
+    at_ms,
+    kind: "report",
+    items,
+  });
+  const before = report(1, [item("s1", { state: "done" })]);
+  const during = report(5, [item("s1", { state: "done", decided: "approved" }), item("s2", { state: "done" })]);
+  const rows = new Map([
+    [1, before.kind === "report" ? before.items : []],
+    [5, during.kind === "report" ? during.items : []],
+  ]);
+  const away = { from: 3, done: [item("s1", { state: "done", decided: "approved" })] };
+  const left = withoutAway(rows, [before, during], away);
+  expect(left.get(1)?.map((i) => i.session)).toEqual(["s1"]);
+  expect(left.get(5)?.map((i) => i.session)).toEqual(["s2"]);
+  expect(
+    withoutAway(rows, [before, during], { from: 3, done: [...away.done, item("s2", { state: "done" })] }).has(5),
+  ).toBe(false);
+  expect(withoutAway(rows, [before, during], null)).toBe(rows);
 });

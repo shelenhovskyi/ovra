@@ -47,9 +47,9 @@ import { rise } from "../kit/motion";
 import NewLine from "../kit/NewLine.svelte";
 import Pulse from "../kit/Pulse.svelte";
 import { scrollEnd } from "../kit/scroll-end";
-import { type Word, word, wordStatus } from "../kit/status";
+import { WORD, type Word, word, wordStatus } from "../kit/status";
 import UndoLine from "../kit/UndoLine.svelte";
-import type { CoordinatorEntry, Note, Project, ProjectId, ReportItem, ReviewItem, SessionId } from "../lib/protocol";
+import type { CoordinatorEntry, Note, Project, ReviewItem, SessionId } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -59,6 +59,7 @@ import CommandRuns from "../task/CommandRuns.svelte";
 import { taskCommands } from "../task/commands.svelte";
 import { peeking, peekOutside, peeks } from "../viewers/peek.svelte";
 import Answered from "./Answered.svelte";
+import { awayWatch } from "./away.svelte";
 import Box from "./Box.svelte";
 import Decided from "./Decided.svelte";
 import { coordinatorBox } from "./dock.svelte";
@@ -72,7 +73,7 @@ import { ofProject } from "./of-project";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
 import { type Answered as AnsweredRow, answeredByYou, type Decided as DecidedRow, decided } from "./questions";
-import { itemWord, outcomeLine, reportView, shownReports, sinceItems, startedAbove } from "./report";
+import { awayLine, itemWord, reportView, shownReports, sinceItems, startedAbove, withoutAway } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import SetupPage from "./setup/SetupPage.svelte";
 import { setupPage } from "./setup/team.svelte";
@@ -184,6 +185,8 @@ let trayAt = $state(0);
 const item = $derived(items[Math.min(trayAt, items.length - 1)]);
 /** One row per task across the reports, in the latest that names it; what needs the person is in the rows of what waits. */
 const reports = $derived(shownReports(entries));
+/** The report rows the away block sums up are said once, there (round 13, 3A). */
+const reportRows = $derived(withoutAway(reports, entries, project ? (awayWatch.byProject[project.id] ?? null) : null));
 /** Tasks whose Started line is right above a report: there it adds only what they did, not their title again. */
 const beside = $derived(startedAbove(entries));
 const boards = taskBoards(transport);
@@ -447,32 +450,29 @@ function openAtNew(): boolean {
   return true;
 }
 
-/** "While you were away": how long the window was left, once the person is back after a break. */
-let leftAt = $state<number | null>(null);
 /**
- * The away line of each project: how long, the tasks done or failed meanwhile (each with its one line of outcome),
- * and the line it follows, where the person came back. Kept by project: the page stays when the person picks
- * another project, and one project's reports and line ids never show in another's conversation.
+ * "While you were away" (round 13, 3A): `awayWatch` notices a break on any page; this page draws it once per project
+ * and break, the next time it shows that project. Kept by project: the page stays when the person picks another
+ * project, and one project's reports and line ids never show in another's conversation.
  */
-type Away = { words: string; done: ReportItem[]; after: number | null };
-let awayBy = $state<Record<ProjectId, Away>>({});
-const away = $derived(project ? (awayBy[project.id] ?? null) : null);
+const away = $derived(project ? (awayWatch.byProject[project.id] ?? null) : null);
 const awayDone = $derived(away?.done ?? []);
 const awayAfter = $derived(away?.after ?? null);
-/** How long the person was away and the tasks done or failed meanwhile, from the reports since `since`. */
+/** How long the person was away and the tasks done, failed or ready meanwhile, from the reports since `since`. */
 function cameBack(list: readonly CoordinatorEntry[], since: number, words: string): void {
   if (!project) return;
-  awayBy[project.id] = { words, done: sinceItems(list, since), after: list.at(-1)?.id ?? null };
+  const done = sinceItems(list, since);
+  if (done.length === 0) delete awayWatch.byProject[project.id];
+  else awayWatch.byProject[project.id] = { words, from: since, done, after: list.at(-1)?.id ?? null };
 }
-function visibility(): void {
-  if (document.hidden) leftAt = Date.now();
-  else if (leftAt !== null) {
-    const words = awayWords(Date.now() - leftAt);
-    if (words) cameBack(entries, leftAt, words);
-    else if (project) delete awayBy[project.id];
-    leftAt = null;
-  }
-}
+$effect(() => {
+  const id = project?.id;
+  if (!id || !awayWatch.last || !threads.loaded(id)) return;
+  untrack(() => {
+    const taken = awayWatch.take(id);
+    if (taken) cameBack(all, taken.from, taken.words);
+  });
+});
 
 /**
  * The same line when the person comes back to Ovra itself after a break (ADR 0034, "Since you left"): from when they
@@ -756,7 +756,6 @@ export function focus(): void {
 }
 </script>
 
-<svelte:document onvisibilitychange={visibility} />
 
 {#if project && setupPage.open}
   <SetupPage {project} />
@@ -1043,7 +1042,7 @@ export function focus(): void {
             {:else if entry.kind === "proposed"}
               <!-- The tray on the box asks it, with Start and Not now. -->
             {:else if entry.kind === "report"}
-              {@const items = reports.get(entry.id)}
+              {@const items = reportRows.get(entry.id)}
               {#if items}
               {@const view = reportView(items, entry.working ?? [], titleOf)}
               {@const above = beside.get(entry.id)}
@@ -1110,9 +1109,9 @@ export function focus(): void {
             {@const ran = runs.filter((r) => r.after_seq === entry.id)}
             {#if ran.length > 0}<li class="ran"><CommandRuns runs={ran} agent="the Coordinator" /></li>{/if}
             {@render quietAt(entry.id)}
-            {#if away && entry.id === awayAfter}{@render awayLine()}{/if}
+            {#if away && entry.id === awayAfter}{@render awayBlock()}{/if}
           {/each}
-          {#if away && (awayAfter === null || !entries.some((e) => e.id === awayAfter))}{@render awayLine()}{/if}
+          {#if away && (awayAfter === null || !entries.some((e) => e.id === awayAfter))}{@render awayBlock()}{/if}
           {#if lastRuns.length > 0}<li class="ran"><CommandRuns runs={lastRuns} agent="the Coordinator" /></li>{/if}
           {#if thinking}
             <!-- Not read out: the answer that follows is (one action, one announcement). Its Stop is in the box. -->
@@ -1154,18 +1153,21 @@ export function focus(): void {
   >{/snippet}
 
 <!-- What finished while the person was away, where they came back. -->
-{#snippet awayLine()}
+{#snippet awayBlock()}
   {#if awayDone.length > 0}
     <li class="said" data-testid="coordinator-away-line" in:rise>
       <p class="who" data-copy-skip>Coordinator</p>
       <p class="said-text away">While you were away · {away?.words}</p>
       <ul class="lines" data-testid="coordinator-away">
         {#each awayDone as item (item.session)}
-          {@const line = outcomeLine(item.text)}
+          {@const line = awayLine(item)}
+          {@const word = wordNow(item.session, itemWord(item))}
           <li>
+            <!-- Its state in words: the block is read once, after a break, so it says what came of each task. -->
             <TaskLine
               title={titleOf(item.session)}
-              word={wordNow(item.session, itemWord(item))}
+              {word}
+              label={word ? WORD[word] : null}
               onclick={() => workspace.openTask(item.session)}
             />
             {#if line}<p class="said-text">{line}</p>{/if}

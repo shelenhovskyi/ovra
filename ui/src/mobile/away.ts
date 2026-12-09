@@ -9,6 +9,8 @@ export type Seen = { at: number; ready: string[]; over: string[] };
 
 const KEY = "ovra.phone.seen";
 const OVER = new Set(["kept", "discarded", "no-changes", "stopped", "failed", "check-failed", "setup-failed"]);
+/** Over, but not well: said as "failed", not "ended" (round 13). */
+const FAILED = new Set(["failed", "check-failed", "setup-failed"]);
 
 export function seenNow(tasks: readonly PhoneTask[], at: number): Seen {
   return {
@@ -23,13 +25,16 @@ export function sinceLeft(seen: Seen | null, tasks: readonly PhoneTask[], now: n
   if (!seen) return null;
   const then = { ready: new Set(seen.ready), over: new Set(seen.over) };
   const ready = tasks.filter((t) => t.word === "ready-for-review" && !then.ready.has(t.lead)).length;
-  const over = tasks.filter((t) => OVER.has(t.word) && !then.over.has(t.lead)).length;
-  if (ready + over === 0) return null;
+  const news = tasks.filter((t) => OVER.has(t.word) && !then.over.has(t.lead));
+  const failed = news.filter((t) => FAILED.has(t.word)).length;
+  const over = news.length - failed;
+  if (ready + over + failed === 0) return null;
   const working = tasks.filter((t) => t.word === "working").length;
   const minutes = Math.max(1, Math.round((now - seen.at) / 60_000));
   const away = minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`;
   const parts = [
     ready ? `${ready} ready` : "",
+    failed ? `${failed} failed` : "",
     over ? `${over} ended` : "",
     working ? `${working} working` : "",
   ].filter(Boolean);
