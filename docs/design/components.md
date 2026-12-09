@@ -109,13 +109,13 @@ link is only for leaving Ovra (a web page, a file in another app).
 Five states, each a 14 px glyph from `ui/src/kit/StatusGlyph.svelte` and one
 word beside it (`ui/src/kit/status.ts`); the glyph is decorative.
 
-| Kind        | Glyph                                                 | Word      |
-| ----------- | ----------------------------------------------------- | --------- |
-| `working`   | spinning `--accent` ring (dashed, still while queued) | Working   |
-| `needs-you` | `--warn` dot with a soft halo                         | Needs you |
-| `ready`     | `--accent` disc with a check                          | Ready     |
-| `done`      | `--text-3` ring with a check                          | Done      |
-| `failed`    | `--danger-soft` disc in a `--danger` ring             | Failed    |
+| Kind        | Glyph                                                                | Word      |
+| ----------- | -------------------------------------------------------------------- | --------- |
+| `working`   | spinning `--accent` ring; a small grey clock while queued or waiting | Working   |
+| `needs-you` | `--warn` dot with a soft halo                                        | Needs you |
+| `ready`     | `--accent` disc with a check                                         | Ready     |
+| `done`      | `--text-3` ring with a check                                         | Done      |
+| `failed`    | `--danger-soft` disc in a `--danger` ring                            | Failed    |
 
 - The hand (`cursor: pointer`) on everything clickable: buttons, rows,
   tabs, menu items, chips, links; the arrow only when disabled. Each also

@@ -68,7 +68,10 @@ const phase = `-${Date.now() % SPIN_MS}ms`;
     class:enter
     data-status={kind}
     aria-hidden="true"
-  ></span>{/if}
+    >{#if kind === "working" && still}<svg viewBox="0 0 14 14" focusable="false"
+        ><circle cx="7" cy="7" r="6" /><path d="M7 4v3.4l2.2 1.4" /></svg
+      >{/if}</span
+  >{/if}
 
 <style>
   .glyph {
@@ -121,10 +124,26 @@ const phase = `-${Date.now() % SPIN_MS}ms`;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  /* Queued: the same ring, dashed and still, so it reads "not yet". */
+  /*
+   * Queued (or waiting for the plan, or to try again): a small clock, so it
+   * reads "waits, not yet" and never as a spinner that stopped (owner,
+   * 2026-12-09: the dashed ring looked like a frozen loader).
+   */
   .working.still {
-    border: 2px dashed var(--text-3);
+    border: 0;
     animation: none;
+    will-change: auto;
+  }
+  .still svg {
+    position: absolute;
+    inset: 0;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: var(--text-3);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .needs-you,
   .asks {
@@ -232,6 +251,9 @@ const phase = `-${Date.now() % SPIN_MS}ms`;
     }
     .plan .track {
       stroke: GrayText;
+    }
+    .still svg {
+      stroke: CanvasText;
     }
     .plan .arc,
     .plan .check path {

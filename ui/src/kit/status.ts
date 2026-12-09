@@ -86,7 +86,7 @@ export const WORD: Record<Word, string> = {
 /** `asks`: a question to the person, the needs-you dot with a "?" so it differs from an approval by shape. */
 export type GlyphKind = StatusKind | "discarded" | "stopped" | "asks";
 
-/** Each word's glyph. Queued is the working ring standing still. */
+/** Each word's glyph. Queued and the other waits are a small clock (`still`), never a ring. */
 export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
   working: { kind: "working" },
   background: { kind: "working" },

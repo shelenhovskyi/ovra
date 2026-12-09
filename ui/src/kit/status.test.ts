@@ -101,12 +101,17 @@ it("gives a task one of the fifteen words, what waits for the person first", () 
 
 it("draws a decorative glyph that names its kind", () => {
   const target = document.createElement("div");
-  const glyph = mount(StatusGlyph, { target, props: { kind: "working", still: true } });
+  const glyph = mount(StatusGlyph, {
+    target,
+    props: { kind: "working", still: true },
+  });
   flushSync();
   const span = target.querySelector("span");
   expect(span?.getAttribute("aria-hidden")).toBe("true");
   expect(span?.dataset.status).toBe("working");
   expect(span?.classList.contains("still")).toBe(true);
+  // A waiting task draws a clock (a hand inside the ring), never a ring that looks like a stopped spinner.
+  expect(span?.querySelector("svg path")).not.toBeNull();
   unmount(glyph);
 });
 
@@ -127,7 +132,12 @@ it("reads a turn that had finished when Ovra quit as finished, not as stopped", 
 });
 
 it("keeps a task Working in background, never Kept or Ready, while work it left runs", () => {
-  const job = { id: "b1", description: "Run the tests", kind: "command" as const, started_ms: 0 };
+  const job = {
+    id: "b1",
+    description: "Run the tests",
+    kind: "command" as const,
+    started_ms: 0,
+  };
   const lead = { status: { state: "idle" } as AgentStatus, background: [job] };
   expect(inBackground(lead)).toBe(true);
   expect(word(wordStatus(lead), "approved", null, false, false, inBackground(lead))).toBe("background");
@@ -143,8 +153,16 @@ it("keeps a task Working in background, never Kept or Ready, while work it left 
 });
 
 it("does not count a watch the agent set as work: its turn reads as done", () => {
-  const watch = { id: "w1", description: "Builds finished", kind: "watch" as const, started_ms: 0 };
-  const lead = { status: { state: "idle" } as AgentStatus, background: [watch] };
+  const watch = {
+    id: "w1",
+    description: "Builds finished",
+    kind: "watch" as const,
+    started_ms: 0,
+  };
+  const lead = {
+    status: { state: "idle" } as AgentStatus,
+    background: [watch],
+  };
   expect(inBackground(lead)).toBe(false);
   expect(taskStatus([lead])).toEqual({ state: "idle" });
   expect(stillWorks(lead)).toBe(false);
