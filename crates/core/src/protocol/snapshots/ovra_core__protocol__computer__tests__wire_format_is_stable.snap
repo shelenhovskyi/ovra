@@ -29,7 +29,8 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Computer(Comp
         "idle_off_default": 5,
         "idle_off_min": 5,
         "level": "balanced",
-        "memory_guard": true
+        "memory_guard": true,
+        "steer_sims": false
       },
       "type": "computer.changed"
     },
@@ -123,7 +124,8 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Computer(Comp
         "idle_off_default": 5,
         "idle_off_min": 5,
         "level": "balanced",
-        "memory_guard": true
+        "memory_guard": true,
+        "steer_sims": false
       },
       "type": "computer.limits"
     },

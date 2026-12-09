@@ -37,6 +37,13 @@ pub(crate) async fn refuse_change(
     project: &ProjectId,
     change: SimChange,
 ) -> Option<String> {
+    if !core
+        .project_store()
+        .agent_settings()
+        .is_ok_and(|s| s.sim_steer)
+    {
+        return None;
+    }
     match change {
         SimChange::Delete => Some(
             "Ovra: don't delete or erase simulators: the person's sign-ins and apps live \
@@ -267,6 +274,16 @@ mod tests {
             .build();
         let p1 = ProjectId("p1".into());
         let p2 = ProjectId("p2".into());
+        // Off by default: a project's own pool decides.
+        assert_eq!(
+            super::refuse_change(&core, &p1, SimChange::Delete).await,
+            None
+        );
+        crate::agents::change_settings(core.project_store(), |s| {
+            s.sim_steer = true;
+            Ok(())
+        })
+        .unwrap_or_else(|e| panic!("{e:?}"));
         // Nothing of its own yet: it may make one.
         assert_eq!(
             super::refuse_change(&core, &p1, SimChange::Create).await,

@@ -117,6 +117,7 @@ pub(crate) fn limits(core: &Core) -> Limits {
         idle_off_min: idle_min(core),
         idle_off_default: default_idle_min(s.computer),
         auto_clean: s.sim_auto_clean,
+        steer_sims: s.sim_steer,
     }
 }
 
@@ -158,6 +159,9 @@ fn set(core: &Core, set: SetLimits) -> Result<Limits> {
         }
         if let Some(on) = set.auto_clean {
             s.sim_auto_clean = on;
+        }
+        if let Some(on) = set.steer_sims {
+            s.sim_steer = on;
         }
         Ok(())
     })?;

@@ -110,6 +110,14 @@ function idleLabel(min: number): string {
     <div class="box">
       <label class="xrow">
         <span class="text"
+          ><span>Agents reuse these and never delete one</span><span class="hint"
+            >Leave off when the project keeps simulators of its own.</span
+          ></span
+        >
+        <input type="checkbox" checked={limits.steer_sims} onchange={(e) => void change({ steer_sims: e.currentTarget.checked })} />
+      </label>
+      <label class="xrow">
+        <span class="text"
           ><span>Clean grown simulators by themselves</span><span class="hint"
             >Over 10 GB, or unused for 30 days. Cleaning signs you out of apps on it.</span
           ></span

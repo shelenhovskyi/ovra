@@ -137,6 +137,7 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
         memory_guard_off: true,
         idle_device_off_min: Some(0),
         sim_auto_clean: true,
+        sim_steer: true,
         sim_pool: vec![ovra_core::protocol::agents::PooledSim {
             device: ovra_core::protocol::simulator::DeviceId::parse(
                 "A1B2C3D4-0000-4000-8000-000000000001",

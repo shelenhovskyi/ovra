@@ -23,6 +23,8 @@ export type Limits = {
   idle_off_default: number;
   /** The projects' own simulators that grew are cleaned without asking. */
   auto_clean: boolean;
+  /** Agents reuse the project's simulators and never delete one. */
+  steer_sims: boolean;
 };
 
 /** What computer.set changes; what is left out stays. */
@@ -34,6 +36,7 @@ export type SetLimits = {
   memory_guard?: boolean;
   idle_off_min?: number;
   auto_clean?: boolean;
+  steer_sims?: boolean;
 };
 
 /** The top bar's word: nothing while calm. */

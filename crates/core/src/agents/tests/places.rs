@@ -49,9 +49,14 @@ async fn a_build_past_the_limit_is_turned_back_until_the_running_one_ends() {
 }
 
 #[tokio::test]
-async fn agents_never_delete_a_simulator() {
+async fn agents_never_delete_a_simulator_when_steered() {
     let core = core_with(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
     project(&core).await;
+    crate::agents::change_settings(core.project_store(), |s| {
+        s.sim_steer = true;
+        Ok(())
+    })
+    .unwrap_or_else(|e| panic!("{e:?}"));
     let mut rx = core.subscribe();
     ok(&core, start("go")).await;
     until(&mut rx, AgentStatus::Idle).await;

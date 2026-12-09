@@ -1073,6 +1073,11 @@ pub struct AgentSettings {
     /// off by default (`docs/specs/computer-limits.md`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sim_auto_clean: bool,
+    /// Agents are turned back from making a simulator when their project
+    /// has one, and from deleting one; off by default, since a project may
+    /// run a simulator pool of its own (`docs/specs/computer-limits.md`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sim_steer: bool,
     /// The simulators each project's agents keep to reuse.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sim_pool: Vec<PooledSim>,
