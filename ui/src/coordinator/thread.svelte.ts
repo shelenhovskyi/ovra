@@ -7,9 +7,12 @@
 // both the person's line and the one that answers it.
 
 import { SvelteMap } from "svelte/reactivity";
-import type { CoordinatorEntry, CoreEvent, Decides, ProjectId, SessionId } from "../lib/protocol";
+import type { Activity, CoordinatorEntry, CoreEvent, Decides, ProjectId, SessionId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Workspace } from "../shell/workspace.svelte";
+
+/** The answer to `reply_to` so far: its words and the tool call it runs now (`coordinator.partial`). */
+export type Streamed = { reply_to: number; text: string; doing: Activity | null };
 
 type Log = { entries: CoordinatorEntry[]; unread: number; answering: number[]; decides: Decides; readAt?: number };
 
@@ -20,9 +23,13 @@ type Log = { entries: CoordinatorEntry[]; unread: number; answering: number[]; d
  */
 export type RowStatus = { text: string; fresh: boolean; replies: number };
 
-/** The row's line: a task that waits for Start, then a kept draft, else none; unread replies apart. */
-export function rowStatus(unread: number, draft: string, proposed = 0): RowStatus {
+/**
+ * The row's line: a task that waits for Start, then that it is answering now (it may read and run for
+ * minutes, owner 2026-12-09), then a kept draft, else none; unread replies apart.
+ */
+export function rowStatus(unread: number, draft: string, proposed = 0, working = false): RowStatus {
   if (proposed > 0) return { text: "Waits to start", fresh: true, replies: unread };
+  if (working) return { text: "Working", fresh: false, replies: unread };
   return { text: draft.trim() ? "Draft kept" : "", fresh: false, replies: unread };
 }
 
@@ -140,13 +147,13 @@ export class CoordinatorThreads {
   readonly #logs = new SvelteMap<ProjectId, Log>();
   readonly #watched = new Set<ProjectId>();
   /** The answer each project's Coordinator is writing now (`coordinator.partial`). */
-  readonly #partials = new SvelteMap<ProjectId, { reply_to: number; text: string }>();
+  readonly #partials = new SvelteMap<ProjectId, Streamed>();
   /**
    * The newest streamed text not shown yet, by project. The core sends the
    * whole answer so far at each delta, dozens a second; the page draws it at
    * most every `PARTIAL_MS`, as each draw lays the page out again.
    */
-  readonly #later = new Map<ProjectId, { reply_to: number; text: string }>();
+  readonly #later = new Map<ProjectId, Streamed>();
   #timer: ReturnType<typeof setTimeout> | null = null;
   /** The line the page should bring into view and focus next, until it has. */
   shown = $state<number | null>(null);
@@ -197,7 +204,7 @@ export class CoordinatorThreads {
   }
 
   /** The answer being written now, with the line it answers; null when none streams. */
-  partial(project: ProjectId): { reply_to: number; text: string } | null {
+  partial(project: ProjectId): Streamed | null {
     const partial = this.#partials.get(project);
     return partial && this.answering(project).includes(partial.reply_to) ? partial : null;
   }
@@ -208,7 +215,12 @@ export class CoordinatorThreads {
   }
 
   status(project: ProjectId): RowStatus {
-    return rowStatus(this.unread(project), this.drafts.get(project) ?? "", openProposals(this.entries(project)).length);
+    return rowStatus(
+      this.unread(project),
+      this.drafts.get(project) ?? "",
+      openProposals(this.entries(project)).length,
+      this.answering(project).length > 0,
+    );
   }
 
   /** The person saw every line: the row goes quiet here at once, and in other windows by the event. */
@@ -319,12 +331,15 @@ export class CoordinatorThreads {
       return;
     }
     if (event.type === "coordinator.partial") {
-      const { project, reply_to, text } = event.data;
+      const { project, reply_to, text, doing } = event.data;
       if (!this.#watched.has(project)) return;
-      // The first words show at once; what follows, at the next draw.
-      if (this.#partials.get(project)?.reply_to !== reply_to) this.#partials.set(project, { reply_to, text });
+      const partial = { reply_to, text, doing: doing ?? null };
+      const was = this.#partials.get(project);
+      // The first words show at once, and so does each new step; more words, at the next draw.
+      if (was?.reply_to !== reply_to || JSON.stringify(was.doing) !== JSON.stringify(partial.doing))
+        this.#partials.set(project, partial);
       else {
-        this.#later.set(project, { reply_to, text });
+        this.#later.set(project, partial);
         this.#timer ??= setTimeout(() => this.#drawLater(), PARTIAL_MS);
       }
       return;

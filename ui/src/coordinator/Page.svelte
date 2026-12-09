@@ -82,6 +82,7 @@ import { setupPage } from "./setup/team.svelte";
 import { DECIDES, labelOf, settingWords } from "./setup/words";
 import TaskLine from "./TaskLine.svelte";
 import { coordinatorThread, firstUnread, NOT_NOW, openProposals, sinceFresh } from "./thread.svelte";
+import { turnLine } from "./turn";
 import WaitRow from "./WaitRow.svelte";
 import { awayWords, type Said, waits } from "./waits";
 
@@ -1137,11 +1138,11 @@ export function focus(): void {
             <li class="said" data-testid="coordinator-thinking" in:rise={{ y: 0 }}>
               <p class="who" data-copy-skip aria-hidden="true">Coordinator</p>
               <div aria-hidden="true">
-                {#if streaming}
-                  <AgentText text={streaming.text} streaming onlink={openLink} />
-                {:else}
-                  <Pulse word="Thinking" since={thinkingSince} />
-                {/if}
+                {#if streaming?.text}<AgentText text={streaming.text} streaming onlink={openLink} />{/if}
+                <!-- Always under its words: it reads and runs between messages, and the last words stay up meanwhile. -->
+                <div class="turn" data-testid="coordinator-turn">
+                  <Pulse word={turnLine(streaming, project?.root ?? null)} since={thinkingSince} />
+                </div>
               </div>
             </li>
           {/if}
@@ -1272,6 +1273,10 @@ export function focus(): void {
 {/snippet}
 
 <style>
+  /* The step it runs, under the words it wrote so far. */
+  .turn:not(:first-child) {
+    margin-top: var(--sp-2);
+  }
   /* What waits, on the box: a warm strip joined to its top edge, never taller than a part of the window. */
   .tray {
     /* The answer fields' pill layers (ContextInput) are placed in it, so they scroll with it. */
@@ -1468,6 +1473,11 @@ export function focus(): void {
   }
   .talk > .line {
     margin-top: calc(var(--sp-1) - var(--sp-5));
+  }
+  /* A line hung under an answer takes the room its time had: the time goes to the right end. */
+  .said:has(+ .line) > :global(.sent-at) {
+    left: auto;
+    right: 0;
   }
   .mark {
     display: inline-flex;

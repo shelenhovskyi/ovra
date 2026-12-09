@@ -1,6 +1,6 @@
 // Mirrors crates/core/src/protocol/coordinator.rs (docs/specs/redesign-list.md).
 
-import type { AgentKind, AgentModel, NotResumed, Reaction, SessionId } from "./agents";
+import type { Activity, AgentKind, AgentModel, NotResumed, Reaction, SessionId } from "./agents";
 import type { ContextItem } from "./context";
 import type { TaskLevels } from "./levels";
 import type { TaskId } from "./orchestration";
@@ -239,8 +239,11 @@ export type CoordinatorEvent =
       type: "coordinator.message";
       data: { project: ProjectId; entry?: CoordinatorEntry; removed?: number; unread: number; answering?: number[] };
     }
-  /** The answer to the person's line `reply_to` so far, as it is written; its `coordinator.message` ends it. */
-  | { type: "coordinator.partial"; data: { project: ProjectId; reply_to: number; text: string } }
+  /**
+   * The answer to the person's line `reply_to` so far, as it is written, and the tool call it runs now
+   * (`doing`); its `coordinator.message` ends it.
+   */
+  | { type: "coordinator.partial"; data: { project: ProjectId; reply_to: number; text: string; doing?: Activity } }
   /** The notes changed; newest first. */
   | { type: "coordinator.notes"; data: { project: ProjectId; notes: Note[] } }
   /** The project's plan changed, or "Keep a plan" did. */

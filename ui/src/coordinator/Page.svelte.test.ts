@@ -76,11 +76,25 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   expect(target.querySelector('[data-testid="coordinator-thinking"]')?.textContent).toContain("Thinking");
   // Pulsing dots, as a working task shows, so a long answer never looks frozen.
   expect(target.querySelectorAll('[data-testid="coordinator-thinking"] .dots i')).toHaveLength(3);
-  // The answer shows as it is written, in place of Thinking.
+  // The answer shows as it is written; under it, that it still works, since its last words can stay up
+  // for minutes while it reads and runs (owner, 2026-12-09).
   core.emit({ type: "coordinator.partial", data: { project: "p1", reply_to: 3, text: "On **ma" } });
   await settle();
   expect(target.querySelector('[data-testid="coordinator-thinking"]')?.textContent).toContain("On");
-  expect(target.querySelector('[data-testid="coordinator-thinking"] .dots')).toBeNull();
+  const turn = () => target.querySelector('[data-testid="coordinator-turn"]')?.textContent ?? "";
+  expect(turn()).toContain("Working");
+  // The step it runs, named as a task's step is.
+  core.emit({
+    type: "coordinator.partial",
+    data: {
+      project: "p1",
+      reply_to: 3,
+      text: "On **ma",
+      doing: { name: "Bash", call: { kind: "execute", command: "git log -3" } },
+    },
+  });
+  await settle();
+  expect(turn()).toContain("Running: git log -3");
   // Its Stop is a control though the line is not read out.
   expect(target.querySelector('[data-testid="coordinator-stop"]')?.closest("[aria-hidden]")).toBeNull();
   // Stop is where the hand is, in the box in place of send, never beside the person's own line.

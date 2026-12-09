@@ -30,6 +30,11 @@ describe("the Coordinator conversation", () => {
     expect(rowStatus(1, "", 1)).toEqual({ text: "Waits to start", fresh: true, replies: 1 });
   });
 
+  it("says the Coordinator works while it answers, over a kept draft, under a task that waits", () => {
+    expect(rowStatus(0, "x", 0, true)).toEqual({ text: "Working", fresh: false, replies: 0 });
+    expect(rowStatus(0, "", 1, true).text).toBe("Waits to start");
+  });
+
   it("finds the person's line that started a task", () => {
     const entries: CoordinatorEntry[] = [
       { id: 1, at_ms: 0, kind: "you", text: "Fix it" },
