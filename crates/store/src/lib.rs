@@ -88,6 +88,16 @@ const MIGRATIONS: &[&str] = &[
     // The servers of the project's `.mcp.json` the person turned on, as
     // JSON; none means none.
     "ALTER TABLE projects ADD COLUMN servers TEXT;",
+    // The orchestration state in parts by key, so a change rewrites only
+    // its part. The single document kept before becomes the part "all",
+    // which the core reads first and drops at its next save.
+    "CREATE TABLE orchestration (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    ) STRICT;
+    INSERT INTO orchestration (key, value)
+        SELECT 'all', value FROM settings WHERE key = 'orchestration';
+    DELETE FROM settings WHERE key = 'orchestration';",
 ];
 
 /// The `settings` key of [`AgentSettings`].

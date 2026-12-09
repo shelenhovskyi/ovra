@@ -3044,11 +3044,13 @@ pub trait SessionStore: Send + Sync + Debug {
     fn texts(&self, session: &SessionId, skip: u64, take: usize) -> Result<Vec<AgentMessage>>;
     /// Forgets a session and its transcript.
     fn remove(&self, session: &SessionId) -> Result<()>;
-    /// The orchestration state (tasks and review items) as the core last
-    /// saved it, a JSON document the store keeps as is; `None` if none.
-    fn load_orchestration(&self) -> Result<Option<String>>;
-    /// Replaces the saved orchestration state.
-    fn save_orchestration(&self, json: &str) -> Result<()>;
+    /// The orchestration state (tasks, review items, boards, Coordinator
+    /// conversations) as the core last saved it: JSON parts by key, which
+    /// the store keeps as they are; empty if none.
+    fn load_orchestration(&self) -> Result<Vec<(String, String)>>;
+    /// Replaces the `changed` parts of the saved orchestration state and
+    /// drops the `gone` ones, all at once.
+    fn save_orchestration(&self, changed: &[(String, String)], gone: &[String]) -> Result<()>;
     /// Direct mode's state (baselines, which files are the agents',
     /// checkpoints) as the core last saved it, a JSON document the store
     /// keeps as is; `None` if none.
@@ -4495,10 +4497,10 @@ impl SessionStore for Unavailable {
     fn remove(&self, _: &SessionId) -> Result<()> {
         Ok(())
     }
-    fn load_orchestration(&self) -> Result<Option<String>> {
-        Ok(None)
+    fn load_orchestration(&self) -> Result<Vec<(String, String)>> {
+        Ok(Vec::new())
     }
-    fn save_orchestration(&self, _: &str) -> Result<()> {
+    fn save_orchestration(&self, _: &[(String, String)], _: &[String]) -> Result<()> {
         Ok(())
     }
     fn load_direct(&self) -> Result<Option<String>> {

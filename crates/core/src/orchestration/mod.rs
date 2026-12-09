@@ -119,6 +119,8 @@ pub(crate) struct Orchestration {
     worktrees_dir: Option<PathBuf>,
     /// Keeps tasks and review items across restarts.
     store: Arc<dyn SessionStore>,
+    /// What the store holds of the state; locked after the state.
+    written: Mutex<saved::Written>,
     /// Looks of watched folders for Reviews to show ([`looks`]).
     looks: Arc<looks::Looks>,
     /// `review.list` readings shared by requests that wait together ([`lists`]).
@@ -211,8 +213,10 @@ impl Orchestration {
     /// The state as last saved in `store`; [`restore`] then checks it
     /// against the sessions that are kept.
     pub(crate) fn new(worktrees_dir: Option<PathBuf>, store: Arc<dyn SessionStore>) -> Self {
+        let (state, written) = saved::load(store.as_ref());
         Self {
-            state: Mutex::new(saved::load(store.as_ref())),
+            state: Mutex::new(state),
+            written: Mutex::new(written),
             worktrees_dir,
             store,
             looks: Arc::default(),
@@ -238,7 +242,8 @@ impl Orchestration {
     /// Saves `state`; call it with the lock held, so saves keep their order.
     /// A failed save only means the change is not kept.
     fn save(&self, state: &State) {
-        saved::save(self.store.as_ref(), state);
+        let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
+        saved::save(self.store.as_ref(), state, &mut written);
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

@@ -738,3 +738,35 @@ fn enclosing_repo_names_the_repository_a_project_sits_in() {
     assert_eq!(enclosing_repo(&ios, Some(&base.join("tgym"))), None);
     assert_eq!(enclosing_repo(&ios, Some(&ios)), None);
 }
+
+#[test]
+fn the_single_orchestration_document_becomes_one_part() {
+    let data = TempDir::new().expect("temp dir");
+    let last = MIGRATIONS.len() - 1;
+    {
+        let db = Connection::open(data.path().join(DB_FILE)).expect("create");
+        for sql in &MIGRATIONS[..last] {
+            db.execute_batch(sql).expect("old schema");
+        }
+        db.pragma_update(None, "user_version", last)
+            .expect("version");
+        db.execute(
+            "INSERT INTO settings (key, value) VALUES ('orchestration', '{\"tasks_made\":3}')",
+            [],
+        )
+        .expect("insert");
+    }
+    let store = Store::open(data.path()).expect("upgrade");
+    let parts = ovra_core::services::SessionStore::load_orchestration(&store).expect("load");
+    assert_eq!(parts, [("all".to_owned(), "{\"tasks_made\":3}".to_owned())]);
+    let left: Option<String> = store
+        .db()
+        .query_row(
+            "SELECT value FROM settings WHERE key = 'orchestration'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .expect("read");
+    assert_eq!(left, None);
+}

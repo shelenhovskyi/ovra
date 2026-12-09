@@ -8,9 +8,6 @@ use ovra_core::protocol::agents::{AgentMessage, SessionId, SessionInfo};
 use ovra_core::services::{Result, SessionStore, StoredSession};
 use rusqlite::{OptionalExtension, params};
 
-/// The `settings` key of the orchestration state. The core drops what
-/// belongs to removed projects and forgotten sessions when it loads it.
-const ORCHESTRATION: &str = "orchestration";
 /// The `settings` key of direct mode's state; the core drops what belongs
 /// to forgotten sessions when it loads it.
 const DIRECT: &str = "direct";
@@ -140,12 +137,36 @@ impl SessionStore for Store {
         Ok(())
     }
 
-    fn load_orchestration(&self) -> Result<Option<String>> {
-        self.setting(ORCHESTRATION)
+    /// The core drops what belongs to removed projects and forgotten
+    /// sessions when it loads it.
+    fn load_orchestration(&self) -> Result<Vec<(String, String)>> {
+        let db = self.db();
+        let mut query = db
+            .prepare_cached("SELECT key, value FROM orchestration ORDER BY key")
+            .map_err(db_error)?;
+        query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(db_error)
     }
 
-    fn save_orchestration(&self, json: &str) -> Result<()> {
-        self.set_setting(ORCHESTRATION, json)
+    fn save_orchestration(&self, changed: &[(String, String)], gone: &[String]) -> Result<()> {
+        let mut db = self.db();
+        let tx = db.transaction().map_err(db_error)?;
+        for key in gone {
+            tx.execute("DELETE FROM orchestration WHERE key = ?1", [key])
+                .map_err(db_error)?;
+        }
+        for (key, value) in changed {
+            tx.execute(
+                "INSERT INTO orchestration (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )
+            .map_err(db_error)?;
+        }
+        tx.commit().map_err(db_error)
     }
 
     fn load_direct(&self) -> Result<Option<String>> {
@@ -337,20 +358,24 @@ mod tests {
             .collect();
         assert_eq!(ids, ["s1"]);
 
-        assert_eq!(store.load_orchestration().expect("load"), None);
-        store.save_orchestration("{\"a\":1}").expect("save");
-        store.save_orchestration("{\"a\":2}").expect("replace");
+        assert_eq!(store.load_orchestration().expect("load"), []);
+        let part = |key: &str, value: &str| (key.to_owned(), value.to_owned());
+        let parts = [part("tasks", "[1]"), part("boards/t1", "{}")];
+        store.save_orchestration(&parts, &[]).expect("save");
+        let changed = [part("tasks", "[2]"), part("ready", "{}")];
+        store
+            .save_orchestration(&changed, &["boards/t1".into()])
+            .expect("replace");
         let kept = store.load_orchestration().expect("load");
-        assert_eq!(kept.as_deref(), Some("{\"a\":2}"));
+        assert_eq!(kept, [part("ready", "{}"), part("tasks", "[2]")]);
 
         assert_eq!(store.load_direct().expect("load"), None);
         store.save_direct("{\"d\":1}").expect("save");
         store.save_direct("{\"d\":2}").expect("replace");
         let kept = store.load_direct().expect("load");
         assert_eq!(kept.as_deref(), Some("{\"d\":2}"));
-        // The two documents are kept apart.
-        let orchestration = store.load_orchestration().expect("load");
-        assert_eq!(orchestration.as_deref(), Some("{\"a\":2}"));
+        // The two are kept apart.
+        assert_eq!(store.load_orchestration().expect("load").len(), 2);
     }
 
     #[test]
@@ -371,7 +396,7 @@ mod tests {
 
         let store = Store::open(&data).expect("reopen");
         assert_eq!(store.load(10).expect("load").len(), 1);
-        assert!(store.load_orchestration().expect("load").is_some());
+        assert!(!store.load_orchestration().expect("load").is_empty());
         assert!(store.load_direct().expect("load").is_some());
         // A project's sessions go with it.
         ProjectStore::remove(&store, &project).expect("remove project");

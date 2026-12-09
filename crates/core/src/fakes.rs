@@ -1439,7 +1439,7 @@ impl TerminalService for EchoTerminals {
 #[derive(Debug, Default)]
 pub struct MemorySessions {
     sessions: Mutex<Vec<(StoredSession, Vec<AgentMessage>)>>,
-    orchestration: Mutex<Option<String>>,
+    orchestration: Mutex<BTreeMap<String, String>>,
     direct: Mutex<Option<String>>,
 }
 
@@ -1510,12 +1510,16 @@ impl SessionStore for MemorySessions {
         Ok(())
     }
 
-    fn load_orchestration(&self) -> Result<Option<String>> {
-        Ok(lock(&self.orchestration).clone())
+    fn load_orchestration(&self) -> Result<Vec<(String, String)>> {
+        Ok(lock(&self.orchestration).clone().into_iter().collect())
     }
 
-    fn save_orchestration(&self, json: &str) -> Result<()> {
-        *lock(&self.orchestration) = Some(json.to_owned());
+    fn save_orchestration(&self, changed: &[(String, String)], gone: &[String]) -> Result<()> {
+        let mut parts = lock(&self.orchestration);
+        for key in gone {
+            parts.remove(key);
+        }
+        parts.extend(changed.iter().cloned());
         Ok(())
     }
 
