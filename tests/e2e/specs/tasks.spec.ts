@@ -703,6 +703,34 @@ test("Reply buttons never cover words, in a task at any width and on the Coordin
   await expect(page.getByTestId("reply-quote")).toContainText("Give the agent a way");
 });
 
+test("an answer's time never lies over the task line hung under it", { tag: "@look" }, async ({ page }) => {
+  // The person's line, as the Coordinator's answer: the task it starts then hangs under its words, as a real
+  // answer that starts a task does (owner, 2026-12-09: "16m ago" lay over the task's title).
+  const words = "Sort the board and take the links work";
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) =>
+      ws.send(
+        String(message).replaceAll(`"kind":"you","text":"${words}"`, `"kind":"reply","reply_to":0,"text":"${words}"`),
+      ),
+    );
+  });
+  await openProject(page, "ovra-tasks-time-under-");
+  await box(page).fill(words);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const conversation = page.getByRole("log", { name: "Conversation with the Coordinator" });
+  const said = conversation.getByTestId("coordinator-reply");
+  await expect(said).toContainText(words);
+  const hung = conversation.locator("li.line").getByTestId("coordinator-task");
+  await expect(hung).toBeVisible();
+  // "16m ago" is longer than "now", long enough to reach the task's title past its hook.
+  await page.clock.fastForward("16:00");
+  await expect(said.getByTestId("sent-at")).toHaveAttribute("data-ago", "16m ago");
+  await said.hover({ position: { x: 4, y: 4 } });
+  await expect(said.getByTestId("sent-at")).toHaveCSS("opacity", "1");
+  expect(await conversation.evaluate(coveredWords, { buttons: '[data-testid="sent-at"]' })).toEqual([]);
+});
+
 test("with the eye on, the agent gets the open file, its lines on screen and the selection, once", async ({ page }) => {
   const dir = await openProject(page, "ovra-tasks-sees-");
   writeFileSync(join(dir, "notes.txt"), "alpha\nbeta\ngamma\n");
