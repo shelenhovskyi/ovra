@@ -153,6 +153,14 @@ impl BrowserState {
         lock(&self.state)
     }
 
+    /// Whether `session`'s agent has pages open.
+    pub(crate) fn has_pages(&self, session: &SessionId) -> bool {
+        self.lock()
+            .sessions
+            .get(session)
+            .is_some_and(|p| !p.open.is_empty() || p.opening > 0)
+    }
+
     /// Keeps a picture of `session`'s agent that is not of a page, as its
     /// screenshots are kept; its id, or `None` for one too large.
     pub(crate) fn keep_shot(&self, session: &SessionId, title: String, png: &[u8]) -> Option<u64> {

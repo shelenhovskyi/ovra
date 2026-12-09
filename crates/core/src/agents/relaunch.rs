@@ -56,6 +56,10 @@ impl Relaunch {
     pub(crate) fn set_with(&mut self, with: Parts) {
         self.with = Some(with);
     }
+    /// Whether a new level waited for another launch; it waits no more.
+    pub(super) fn take_waits(&mut self) -> bool {
+        std::mem::take(&mut self.waits)
+    }
     /// The new run started: what comes now is its own.
     pub(super) fn started(&mut self) {
         self.resuming = false;

@@ -1574,6 +1574,60 @@ pub(super) async fn resume_as(
     run(ctx, &session, target, launch, parts, Some(agent_session)).await
 }
 
+/// Starts a sleeping session's agent again in its own conversation with
+/// `parts` (`sleep`): as [`resume_as`], but the session never ended, so it
+/// keeps its place, its baseline and its review.
+pub(super) async fn wake_as(
+    ctx: &Ctx<'_>,
+    session: SessionId,
+    parts: Parts,
+    images: Vec<AgentImage>,
+) -> Result<SessionInfo> {
+    let sessions = ctx.sessions;
+    let (info, agent_session, launch) =
+        sessions.find(&session, |s| (s.info(), s.agent_session(), s.launch()))?;
+    let (Some(agent_session), Some(launch)) = (agent_session, launch) else {
+        return Err(conflict(
+            "the agent did not report how to resume this session",
+        ));
+    };
+    let target = prepare(
+        ctx,
+        // Its own folder stays its own.
+        Some(&session),
+        &info.project,
+        Asked {
+            agent: info.agent,
+            mode: info.mode,
+            tools: launch.tools,
+            account: Some(info.account.as_deref().unwrap_or(DEFAULT_ACCOUNT)),
+            review_of_worker: false,
+        },
+    )
+    .await?;
+    // A level that waited for another launch gets it now.
+    let relaunched = sessions.find(&session, |s| s.relaunch().take_waits())?;
+    let restart = || {
+        sessions.find(&session, |s| {
+            s.session.images = images;
+            s.restart();
+        })
+    };
+    match sessions.core() {
+        Some(core) => crate::orchestration::unless_cleaned(&core, &session, restart)??,
+        None => restart()?,
+    }
+    let target = trusted_in(ctx, target, &launch.cwd).await;
+    let parts = if relaunched {
+        std::iter::once((super::relaunch::NOTE.to_owned(), MessageFrom::Ovra))
+            .chain(parts)
+            .collect()
+    } else {
+        parts
+    };
+    run(ctx, &session, target, launch, parts, Some(agent_session)).await
+}
+
 /// How a session's agent runs, as its launch decides it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct RunsAs {
@@ -2330,6 +2384,14 @@ pub(super) fn send_parts(
     let sessions = ctx.sessions;
     let (process, info, stopping) =
         sessions.find(&session, |s| (s.process(), s.info(), s.stopping()))?;
+    // Asleep (`sleep`): this message starts it again.
+    if process.is_none()
+        && !stopping
+        && let Some(sent) =
+            super::sleep::send(ctx, &session, parts.clone(), images.clone(), written)
+    {
+        return sent;
+    }
     let process = match process {
         Some(process) if !stopping => process,
         Some(_) => return Err(conflict("the session is stopping")),

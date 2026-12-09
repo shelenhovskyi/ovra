@@ -90,6 +90,8 @@ async fn clock(weak: WeakCore) {
         // The same clock takes the recommendation of questions that waited
         // long enough (`docs/specs/deferred-questions.md`).
         crate::orchestration::take_recommended(&core, now);
+        // And puts agents that waited long to sleep (`agents::sleep`).
+        agents::sleep::tick(&core, now);
     }
 }
 

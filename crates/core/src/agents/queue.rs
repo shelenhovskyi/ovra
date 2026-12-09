@@ -33,6 +33,10 @@ struct Waiting {
 
 impl Later {
     /// What clients see.
+    pub(super) fn is_empty(&self) -> bool {
+        self.messages.is_empty()
+    }
+
     pub(super) fn shown(&self) -> Vec<QueuedMessage> {
         self.messages
             .iter()

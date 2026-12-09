@@ -36,6 +36,7 @@ pub(crate) mod reactions;
 pub(crate) mod relaunch;
 mod requests;
 mod screen;
+pub(crate) mod sleep;
 mod state;
 mod stuck;
 pub(crate) mod term_tools;
@@ -262,6 +263,8 @@ struct Session {
     relaunch: relaunch::Relaunch,
     /// The person's reactions it has not heard of yet (`reactions`).
     reacted: reactions::Waiting,
+    /// Its process while it waits long for its next message (`sleep`).
+    sleep: sleep::Sleep,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -382,6 +385,7 @@ impl Sessions {
                 turn_error: false,
                 cut: background::Cut::default(),
                 lingering: background::Lingering::default(),
+                sleep: sleep::Sleep::default(),
                 long_runs: Vec::new(),
                 auto_mode: false,
                 sandboxed_once: false,
@@ -514,6 +518,7 @@ impl Sessions {
             turn_error: false,
             cut: background::Cut::default(),
             lingering: background::Lingering::default(),
+            sleep: sleep::Sleep::default(),
             long_runs: Vec::new(),
             auto_mode: false,
             sandboxed_once: false,
@@ -1277,6 +1282,8 @@ impl SessionView<'_> {
     /// Marks the session as stopping and denies what its agent waits for.
     pub(crate) fn begin_stop(&mut self) -> Vec<PermissionId> {
         self.session.stopping = true;
+        // A sleeping agent stops as any other.
+        self.session.sleep = sleep::Sleep::Awake;
         // A side question ends with its task.
         if let Some(aside) = &self.session.aside {
             aside.notify_one();
@@ -2210,6 +2217,10 @@ impl AgentHost {
     /// drops its pending permission requests, which the agent sees as denied.
     pub fn status(&self, status: AgentStatus) {
         let ended = status.is_ended();
+        // Its process ended to sleep: it is still idle to everyone.
+        if ended && sleep::ended(self) {
+            return;
+        }
         if ended {
             self.sessions.direct.session_ended(&self.session);
             self.sessions.record_turns(&self.session);

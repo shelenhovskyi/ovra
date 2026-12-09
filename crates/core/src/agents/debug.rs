@@ -1026,6 +1026,11 @@ impl Core {
 }
 
 /// The agent session stopped: its debugging ends with it.
+/// Whether `session`'s agent runs a debugger.
+pub(super) fn debugs(core: &Core, session: &SessionId) -> bool {
+    core.debug_state().lock().by_session.contains_key(session)
+}
+
 pub(crate) fn session_stopped(core: &Core, session: &SessionId) {
     let d = core.debug_state().lock().by_session.remove(session);
     let Some(d) = d else {

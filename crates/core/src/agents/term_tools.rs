@@ -253,6 +253,14 @@ impl Core {
 }
 
 /// The person stopped `session`: its terminals close with it.
+/// Whether `session`'s agent has terminals open.
+pub(super) fn has_terminals(core: &Core, session: &SessionId) -> bool {
+    core.term_state()
+        .lock()
+        .values()
+        .any(|t| &t.session == session)
+}
+
 pub(crate) fn session_stopped(core: &Core, session: &SessionId) {
     let closed: Vec<TerminalId> = {
         let mut state = core.term_state().lock();

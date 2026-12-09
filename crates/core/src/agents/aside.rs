@@ -22,7 +22,7 @@ pub(crate) async fn ask(ctx: &Ctx<'_>, session: &SessionId, question: String) ->
             s.info().access.is_some_and(AccessLevel::outside_sandbox) || s.relaunch().ran_outside(),
             s.info().project,
             s.info().agent,
-            s.process().is_some() && !s.stopping() && !s.status().is_ended(),
+            (s.process().is_some() || s.sleeps()) && !s.stopping() && !s.status().is_ended(),
             s.spec(),
             s.agent_session(),
         )
