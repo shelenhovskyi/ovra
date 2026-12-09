@@ -10,14 +10,28 @@ import type { SessionId } from "../lib/protocol";
 import type { Workspace } from "../shell/workspace.svelte";
 import { sidePick } from "../side/pick.svelte";
 
+type Roles = { roles: ReadonlyMap<SessionId, SessionRole> };
+
+/**
+ * The agent whose conversation the side shows beside its task, if any. The side's Parts tab is the open
+ * task's, so the agent picked there counts only while its lead is in the centre: on the Coordinator or
+ * another task the side shows something else, though it still remembers Parts and the pick.
+ */
+export function besideNow(workspace: Workspace, sessions: Roles): SessionId | null {
+  const side = workspace.side;
+  const part = sidePick.part;
+  if (agentPrefs.agentsOpen !== "beside" || !side.open || side.tab !== "parts" || part === null) return null;
+  const role = sessions.roles.get(part);
+  return role?.kind === "worker" && role.coordinator === workspace.selected ? part : null;
+}
+
 /** The chat of `id` is on screen already: it washes, and true; else false and nothing happens. */
-export function flashIfOpen(workspace: Workspace, id: SessionId): boolean {
+export function flashIfOpen(workspace: Workspace, sessions: Roles, id: SessionId): boolean {
   if (workspace.place.sheet === null && workspace.selected === id) {
     flash(document.querySelector("[data-testid=centre-place]"));
     return true;
   }
-  const side = workspace.side;
-  if (agentPrefs.agentsOpen === "beside" && side.open && side.tab === "parts" && sidePick.part === id) {
+  if (besideNow(workspace, sessions) === id) {
     const chat = document.querySelector("[data-testid=part-chat]");
     flash(chat?.closest("[data-testid=side], [data-testid=side-over]") ?? chat);
     return true;
@@ -26,12 +40,7 @@ export function flashIfOpen(workspace: Workspace, id: SessionId): boolean {
 }
 
 /** Opens a task's agent beside its task or in the centre, this once. */
-export function openAgentIn(
-  workspace: Workspace,
-  sessions: { roles: ReadonlyMap<SessionId, SessionRole> },
-  id: SessionId,
-  where: "beside" | "middle",
-): void {
+export function openAgentIn(workspace: Workspace, sessions: Roles, id: SessionId, where: "beside" | "middle"): void {
   if (where === "middle") {
     sidePick.centre = id;
     workspace.openTask(id);

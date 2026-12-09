@@ -200,6 +200,13 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
     return b ? Math.round(b.y + b.height) : null;
   };
   expect(await bottom(side.getByTestId("part-chat"))).toBe(await bottom(page.getByTestId("centre-dock")));
+  // On the Coordinator the side shows another tab, though it remembers Parts and that agent: its row opens it again.
+  const beside = await list.locator("[data-testid=agent-row].beside").getAttribute("data-row");
+  await list.getByRole("button", { name: /^Coordinator/ }).click();
+  await expect(page.getByRole("main", { name: "Coordinator" })).toBeVisible();
+  await list.locator(`[data-row="${beside}"]`).click();
+  await expect(write).toBeVisible();
+  await expect(task).toBeVisible();
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
   // Several parts' requests: each is a row in the task's dock, answered there; Details opens its full card.
   const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");

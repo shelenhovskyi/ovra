@@ -3,7 +3,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
 import type { SessionRole } from "../agents/sessions.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { sidePick } from "../side/pick.svelte";
-import { flashIfOpen, openAgentIn } from "./open-agent";
+import { besideNow, flashIfOpen, openAgentIn } from "./open-agent";
 
 let washed: string[] = [];
 
@@ -30,21 +30,39 @@ afterEach(() => {
   document.documentElement.style.removeProperty("--dur-3");
 });
 
+const roles = new Map<string, SessionRole>([
+  ["a1", { kind: "worker", coordinator: "t1" } as SessionRole],
+  ["a2", { kind: "worker", coordinator: "t1" } as SessionRole],
+]);
+const sessions = { roles };
+
 it("washes the centre when its task is pressed again, and the side when its agent is", () => {
   panel("centre-place");
   const side = panel("side");
   side.appendChild(document.createElement("div")).dataset.testid = "part-chat";
   const workspace = new Workspace();
   workspace.openTask("t1");
-  expect(flashIfOpen(workspace, "t1")).toBe(true);
+  expect(flashIfOpen(workspace, sessions, "t1")).toBe(true);
   expect(washed).toEqual(["centre-place"]);
 
   sidePick.part = "a1";
   workspace.setSide({ open: true, tab: "parts", scope: "task" });
-  expect(flashIfOpen(workspace, "a1")).toBe(true);
+  expect(flashIfOpen(workspace, sessions, "a1")).toBe(true);
   expect(washed).toEqual(["centre-place", "side"]);
   // Another agent is not on screen: it opens as ever.
-  expect(flashIfOpen(workspace, "a2")).toBe(false);
+  expect(flashIfOpen(workspace, sessions, "a2")).toBe(false);
+});
+
+it("opens an agent its side still remembers once its task is no longer in the centre", () => {
+  const workspace = new Workspace();
+  workspace.openTask("t1");
+  sidePick.part = "a1";
+  workspace.setSide({ open: true, tab: "parts", scope: "task" });
+  expect(besideNow(workspace, sessions)).toBe("a1");
+  // On the Coordinator the side shows Files or Changes: the pick and the Parts tab are only remembered.
+  workspace.openCoordinator();
+  expect(besideNow(workspace, sessions)).toBe(null);
+  expect(flashIfOpen(workspace, sessions, "a1")).toBe(false);
 });
 
 it("does not wash when the person asked for less motion", () => {
@@ -52,13 +70,12 @@ it("does not wash when the person asked for less motion", () => {
   document.documentElement.style.setProperty("--dur-3", "0ms");
   const workspace = new Workspace();
   workspace.openTask("t1");
-  expect(flashIfOpen(workspace, "t1")).toBe(true);
+  expect(flashIfOpen(workspace, sessions, "t1")).toBe(true);
   expect(washed).toEqual([]);
 });
 
 it("opens an agent beside its task or in the centre this once", () => {
   const workspace = new Workspace();
-  const roles = new Map<string, SessionRole>([["a1", { kind: "worker", coordinator: "t1" } as SessionRole]]);
   openAgentIn(workspace, { roles }, "a1", "beside");
   expect([workspace.selected, sidePick.part, workspace.side.open, workspace.side.tab]).toEqual([
     "t1",

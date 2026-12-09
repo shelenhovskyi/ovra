@@ -24,13 +24,13 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { projectTitle } from "../shell/open-projects.svelte";
 import ProjectMark from "../shell/ProjectMark.svelte";
-import { sidePick } from "../side/pick.svelte";
 import { shortPath } from "../tree/start";
 import AgentRows from "./AgentRows.svelte";
 import { agentFold } from "./agent-fold.svelte";
 import { doneRows } from "./done-rows.svelte";
 import { folderOf } from "./folder";
 import { type Arrangement, arrange, foldDone, nest, type Place, placeOf, toEarlier } from "./groups";
+import { besideNow } from "./open-agent";
 import Row from "./Row.svelte";
 import { urgent } from "./urgent";
 
@@ -87,9 +87,7 @@ const needList = liveNeeds(transport);
 /** Something of this agent waits for the person: it shows under its task even when the task is not open. */
 const agentWaits = (id: SessionId) => needFor(needList.list, id) !== null;
 /** The agent the side shows beside its open task: its branch row is outlined. */
-const beside = $derived(
-  agentPrefs.agentsOpen === "beside" && workspace.side.open && workspace.side.tab === "parts" ? sidePick.part : null,
-);
+const beside = $derived(besideNow(workspace, sessions));
 /** A task with agents hung under it gets the chevron that folds them; none in the rail, where no branch shows. */
 const foldOf = (card: Card) =>
   rail || card.parts.length === 0

@@ -222,7 +222,7 @@ const ready = $derived(
       title={sessions.partTitle(id) ?? sessions.name(id)}
       word={agentWord(id)}
       before="Started"
-      onclick={() => flashIfOpen(workspace, id) || workspace.openTask(id)}
+      onclick={() => flashIfOpen(workspace, sessions, id) || workspace.openTask(id)}
     />
   {/snippet}
   {#snippet after()}

@@ -149,7 +149,7 @@ async function openCoordinatorOf(project: ProjectId): Promise<void> {
 
 /** Opens a task; one of another block first makes its project the window's. */
 async function open(id: SessionId): Promise<void> {
-  if (flashIfOpen(workspace, id)) return;
+  if (flashIfOpen(workspace, sessions, id)) return;
   try {
     await intoProjectOf(transport, workspace, id);
   } catch (err) {
