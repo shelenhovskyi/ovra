@@ -128,14 +128,16 @@
 :is(.btn, #kit):not(.icon) > .icon.narrow:first-child {
   margin-inline-start: calc(-1 * var(--sp-1));
 }
-/* "wrap" (default and sm sizes): a long label (a confirm that names the project) may take a second
-   line instead of running out of a narrow box; the button grows with it. */
+/* "wrap" (default and sm sizes): a long label (a question's option, a confirm that names the
+   project) takes more lines instead of running out of its box, never wider than the box; the
+   button grows with it, its lines read from the left (owner, 2026-12-09). */
 :is(.btn, #kit).wrap {
   height: auto;
   min-height: var(--ctl);
+  max-width: 100%;
   padding-block: var(--sp-1);
   line-height: var(--sp-4);
-  text-align: center;
+  text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
 }

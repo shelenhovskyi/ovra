@@ -48,6 +48,7 @@ body {
   padding: var(--sp-2) var(--sp-4);
   text-align: start;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 :is(.btn, #kit).icon {
   width: auto;

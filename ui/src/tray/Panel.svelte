@@ -182,7 +182,7 @@ function onkeydown(event: KeyboardEvent): void {
                 {#each task.question.options as option, o (o)}
                   <button
                     type="button"
-                    class="btn sm"
+                    class="btn sm wrap"
                     class:primary={task.question.recommended === o}
                     aria-disabled={!armed}
                     onclick={() => reply(task, option)}>{option}</button

@@ -198,7 +198,7 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
             {#each body?.options ?? [] as option, o (o)}
               <button
                 type="button"
-                class="btn sm"
+                class="btn sm wrap"
                 class:primary={body?.recommended === o}
                 title={body?.recommended === o ? body.reason : undefined}
                 disabled={task.busy}
@@ -209,13 +209,13 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
             {#if body?.done}
               <!-- Something the person does (sign in, plug in a device): Done once it is. -->
               {#if body.fallback}
-                <button type="button" class="btn sm" disabled={task.busy} onclick={() => void reply(entry, body.fallback ?? "")}
+                <button type="button" class="btn sm wrap" disabled={task.busy} onclick={() => void reply(entry, body.fallback ?? "")}
                   >{body.fallback}</button
                 >
               {/if}
               <button
                 type="button"
-                class="btn sm primary"
+                class="btn sm wrap primary"
                 data-testid="task-ask-done"
                 disabled={task.busy}
                 onclick={() => void reply(entry, body.done ?? "")}><Icon name="check" small />{body.done}</button

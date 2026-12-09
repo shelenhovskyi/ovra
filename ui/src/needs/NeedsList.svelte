@@ -236,7 +236,7 @@ function name(need: Need): string {
     {#each body.options ?? [] as option, o (o)}
       <button
         type="button"
-        class="btn sm"
+        class="btn sm wrap"
         class:primary={body.recommended === o}
         title={body.recommended === o ? body.reason : undefined}
         aria-disabled={!armed || sending.has(need.key)}
@@ -247,11 +247,11 @@ function name(need: Need): string {
     {/each}
     {#if body.done}
       {#if body.fallback}
-        <button type="button" class="btn sm" aria-disabled={!armed || sending.has(need.key)} aria-describedby={about} onclick={() => void pick(need, body.fallback ?? "")}
+        <button type="button" class="btn sm wrap" aria-disabled={!armed || sending.has(need.key)} aria-describedby={about} onclick={() => void pick(need, body.fallback ?? "")}
           >{body.fallback}</button
         >
       {/if}
-      <button type="button" class="btn sm primary" aria-disabled={!armed || sending.has(need.key)} aria-describedby={about} onclick={() => void pick(need, body.done ?? "")}
+      <button type="button" class="btn sm wrap primary" aria-disabled={!armed || sending.has(need.key)} aria-describedby={about} onclick={() => void pick(need, body.done ?? "")}
         ><Icon name="check" small />{body.done}</button
       >
     {/if}

@@ -383,7 +383,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
   }
   .opt {
     display: grid;
-    grid-template-columns: 16px 1fr;
+    grid-template-columns: 16px minmax(0, 1fr);
     gap: 0 var(--sp-3);
     align-items: center;
     padding: var(--sp-2) var(--sp-3);
@@ -420,8 +420,10 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
     background: var(--accent);
   }
   .l {
+    min-width: 0;
     font: var(--t-small);
     font-weight: 500;
+    overflow-wrap: anywhere;
   }
   .c {
     grid-column: 2;

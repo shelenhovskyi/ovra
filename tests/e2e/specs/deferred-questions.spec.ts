@@ -161,6 +161,21 @@ test("an answer on a report's question card goes once, shows once, and the repor
   const task = await startTodo(page, "ovra-questions-todo-");
   const asks = task.getByTestId("task-ask");
   await expect(asks).toHaveCount(2);
+  // A long option wraps inside its card, its lines from the left (owner, 2026-12-09: the
+  // suggested one ran past the card's left edge on one line).
+  const which = asks.filter({ hasText: "Which system" });
+  const card = await which.boundingBox();
+  const options = which.getByRole("button", { name: /^iOS/ });
+  await expect(options).toHaveCount(2);
+  for (const option of await options.all()) {
+    const box = await option.boundingBox();
+    expect(card && box).toBeTruthy();
+    if (!card || !box) continue;
+    expect(box.x).toBeGreaterThanOrEqual(card.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+    expect(box.height, "a long option takes more lines").toBeGreaterThan(40);
+    expect(await option.evaluate((el) => getComputedStyle(el).textAlign)).toBe("start");
+  }
   // Each is asked once: the ones with buttons on their cards, not again in the report above.
   await expect(task.getByTestId("needs-card")).toHaveCount(1);
   await expect(task.getByTestId("needs-card")).toContainText("How should the cause be proven?");

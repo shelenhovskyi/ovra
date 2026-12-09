@@ -1372,8 +1372,8 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
                  - How should the cause be proven?\n\
                  - todo: Sign in to the dev account on the bug63964 simulator.\n\
                  - Which system should the next check run on?\n\
-                 \x20 - iOS 27.2 (recommended)\n\
-                 \x20 - iOS 18.6",
+                 \x20 - iOS 27.2 on the simulator, filmed at 120 frames a second next to the log, so the moment the tap lands can be matched with the line it should hit (recommended)\n\
+                 \x20 - iOS 18.6 on the oldest phone in the drawer, without filming, which is quicker but only says whether the bug shows at all",
             )],
             vec![Step::Say("Thanks: the check goes on.")],
             vec![Step::Say("Thanks again: the check goes on.")],
