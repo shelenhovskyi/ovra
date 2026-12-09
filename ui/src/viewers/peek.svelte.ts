@@ -7,7 +7,7 @@
 // Pictures and videos an agent looked at page with ← and → (owner,
 // 2026-12-08): the look holds the whole conversation's list, in order.
 
-import type { FileContent, FilePart } from "../lib/protocol";
+import type { FileContent, FilePart, ProjectId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Workspace } from "../shell/workspace.svelte";
 
@@ -89,4 +89,26 @@ export function peekOutside(transport: Pick<Transport, "call">, path: string, li
       reveal: () => transport.call({ method: "open.reveal_outside", params: { path } }),
     },
   });
+}
+
+/** A video by its name: the types `fs.read_part` reads. */
+const VIDEO = /\.(mp4|m4v|mov|webm)$/i;
+
+/**
+ * How the look plays `peek`: the parts its opener gave, else, for any video
+ * file linked in a conversation (round 13, 6A), the project's file (or the
+ * file outside it) read in parts; none for what is no video.
+ */
+export function videoOf(
+  peek: Peek,
+  transport: Pick<Transport, "call">,
+  project: ProjectId | null,
+): ((offset: number) => Promise<FilePart>) | undefined {
+  if (peek.video) return peek.video;
+  if (!VIDEO.test(peek.path)) return undefined;
+  const path = peek.path;
+  if (peek.outside)
+    return async (offset) => (await transport.call({ method: "fs.read_part", params: { path, offset } })).data;
+  if (!project) return undefined;
+  return async (offset) => (await transport.call({ method: "fs.read_part", params: { project, path, offset } })).data;
 }

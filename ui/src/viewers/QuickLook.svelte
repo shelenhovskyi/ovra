@@ -23,7 +23,7 @@ import Lines from "./Lines.svelte";
 import { formatSize } from "./load";
 import MarkdownView from "./MarkdownView.svelte";
 import PatchView from "./PatchView.svelte";
-import { type Peek, peeking, peekOutside } from "./peek.svelte";
+import { type Peek, peeking, peekOutside, videoOf } from "./peek.svelte";
 import TextLine from "./TextLine.svelte";
 import VideoView from "./VideoView.svelte";
 
@@ -35,6 +35,8 @@ let lines = $state<Lines<string>>();
 let notice = $state("");
 
 const peek = $derived(peeking.shown);
+/** A video plays in the look, wherever its link came from (round 13, 6A). */
+const video = $derived(peek ? videoOf(peek, transport, workspace.project?.id ?? null) : undefined);
 const name = $derived(peek ? peek.path.slice(peek.path.lastIndexOf("/") + 1) : "");
 const folder = $derived(peek?.path.includes("/") ? peek.path.slice(0, peek.path.lastIndexOf("/")) : "");
 
@@ -45,7 +47,7 @@ $effect(() => {
   const now = peek;
   loaded = null;
   notice = "";
-  if (!now || now.video) return;
+  if (!now || video) return;
   let live = true;
   now
     .read()
@@ -86,15 +88,11 @@ const rowHeight = $derived(editorPrefs.fontSize * 1.65);
 const view = $derived(loaded && "view" in loaded ? loaded.view : null);
 /** How the sheet takes its size: a steady stage while paging or playing, a picture's own size, or its text's height. */
 const shape = $derived(
-  peek?.video || (peeking.list.length > 1 && view?.kind === "image")
-    ? "stage"
-    : view?.kind === "image"
-      ? "picture"
-      : "text",
+  video || (peeking.list.length > 1 && view?.kind === "image") ? "stage" : view?.kind === "image" ? "picture" : "text",
 );
 /** The file's kind beside its name. */
 const glyph = $derived(
-  peek?.video
+  video
     ? "play"
     : view?.kind === "image"
       ? "image"
@@ -120,7 +118,7 @@ $effect(() => {
 
 // Once the file is drawn, the keyboard scrolls it: focus on its text, on the linked line if there is one.
 $effect(() => {
-  if (!peek || (!loaded && !peek.video)) return;
+  if (!peek || (!loaded && !video)) return;
   const line = peek.line;
   void tick().then(() => {
     if (lines) {
@@ -248,8 +246,8 @@ function openLinked(path: string): void {
       aria-label="{name}, read-only"
       style:height={view?.kind === "text" ? `calc(${textLines.length * rowHeight}px + var(--sp-3))` : null}
     >
-      {#if peek.video}
-        <VideoView path={peek.path} read={peek.video} />
+      {#if video}
+        <VideoView path={peek.path} read={video} />
       {:else if !loaded}
         <p class="note">Loading {peek.path}…</p>
       {:else if "error" in loaded}
