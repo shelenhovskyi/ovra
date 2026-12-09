@@ -65,6 +65,23 @@ pub(super) struct Log {
     /// The Claude account of the person's last message from the computer
     /// (the box's choice); `None` for the project's.
     account: Option<String>,
+    /// The person's lines sent to the Coordinator and not answered yet, by
+    /// line: a restart sends each again once ([`send_again`]).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    waiting: std::collections::BTreeMap<u64, Waiting>,
+}
+
+/// A person's line that waits for the Coordinator's answer.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct Waiting {
+    message: super::answer::Message,
+    /// A restart found it unanswered and sends it again; a second one says
+    /// it was not answered instead, so a line that closes Ovra never loops.
+    #[serde(default)]
+    again: bool,
+    /// Sent again since this start.
+    #[serde(skip)]
+    sent: bool,
 }
 
 /// The Coordinator's one conversation of a project (ADR 0028).
@@ -83,8 +100,11 @@ pub(super) struct Kept {
 }
 
 impl Log {
-    /// The person's lines that Ovra quit before answering: each gets a line
-    /// saying so, as nobody works on them any more.
+    /// The person's lines that Ovra quit before answering. One sent to the
+    /// Coordinator goes to it again once, after the start
+    /// ([`send_again`]): the person does not send it twice. Any other, or
+    /// one a restart already sent again, gets a line saying so, as nobody
+    /// works on it any more.
     pub(super) fn close_unanswered(&mut self, at_ms: u64) {
         let answered: std::collections::BTreeSet<u64> = self
             .entries
@@ -97,7 +117,15 @@ impl Log {
             .filter(|e| matches!(e.said, Said::You { .. }) && !answered.contains(&e.id))
             .map(|e| e.id)
             .collect();
+        self.waiting.retain(|line, _| open.contains(line));
         for reply_to in open {
+            if let Some(waiting) = self.waiting.get_mut(&reply_to)
+                && !waiting.again
+            {
+                waiting.again = true;
+                continue;
+            }
+            self.waiting.remove(&reply_to);
             let said = Said::NotStarted {
                 reply_to,
                 message: "Ovra closed before the Coordinator answered; send it again".into(),
@@ -336,6 +364,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                 words: None,
                 task_words: None,
             };
+            keep_waiting(core, &message);
             let core = core.downgrade();
             tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
             Ok(Response::Ok(OkResponse::Ok))
@@ -662,6 +691,56 @@ pub(super) fn asked_line(
         };
     }
     None
+}
+
+/// Keeps `message` until its line is answered, for [`send_again`].
+fn keep_waiting(core: &Core, message: &super::answer::Message) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let Some(log) = state.coordinator.get_mut(&message.project) else {
+        return;
+    };
+    let waiting = Waiting {
+        message: message.clone(),
+        again: false,
+        sent: false,
+    };
+    log.waiting.insert(message.reply_to, waiting);
+    orchestration.save(&state);
+}
+
+/// Ovra's note on a line sent again after a restart.
+const SENT_AGAIN: &str = "<ovra-note>\nOvra closed while you answered this message and has \
+     started again. Part of it may be done already (files written, a task started): look before \
+     you do it again.\n</ovra-note>";
+
+/// Sends each of the person's lines that the last run quit before
+/// answering to the Coordinator again, once, as they first sent it: work a
+/// restart cut off goes on by itself (`docs/specs/stuck-and-resume.md`).
+pub(super) fn send_again(core: &Core) {
+    let lines: Vec<super::answer::Message> = {
+        let orchestration = core.orchestration_state();
+        let mut state = orchestration.lock();
+        state
+            .coordinator
+            .values_mut()
+            .flat_map(|log| log.waiting.values_mut())
+            .filter(|w| w.again && !w.sent)
+            .map(|w| {
+                w.sent = true;
+                w.message.clone()
+            })
+            .collect()
+    };
+    for mut message in lines {
+        tracing::info!(project = %message.project.0, line = message.reply_to, "the Coordinator answers a line Ovra closed before answering");
+        if !super::answer::too_short(&message.text, &message.context) {
+            message.text = format!("{}\n\n{SENT_AGAIN}", message.text);
+        }
+        let stops = super::answer::stops_of(core, &message.project);
+        let core = core.downgrade();
+        tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
+    }
 }
 
 /// The note the Coordinator gets about the person's edit of their line that

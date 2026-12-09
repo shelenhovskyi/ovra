@@ -67,6 +67,11 @@ new one.
 
 - Only what Ovra's last run left mid-work: a session an earlier run cut
   off, which was not continued then, keeps waiting for the person.
+- The person's line to the project Coordinator that Ovra closed before
+  answering goes to it again, as they sent it (same level, account,
+  phone limits), with a note that part of it may be done (2026-12-09).
+  Once: a line cut off again says "Ovra closed before the Coordinator
+  answered; send it again".
 - Coordinators first. A part with no free place under the agent cap waits
   for one, oldest first, ahead of queued parts; it shows as cut off
   meanwhile, and Continue still works.

@@ -99,7 +99,10 @@ const RULES: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
 /// How much of each rules file goes with the message, in characters.
 const MAX_RULES: usize = 8_000;
 
-/// How the person wants a task to run, if the message needs one.
+/// How the person wants a task to run, if the message needs one. Kept
+/// with the conversation until it is answered, so that a restart sends it
+/// again ([`super::coordinator::send_again`]).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct Message {
     pub(super) project: ProjectId,
     pub(super) reply_to: u64,
@@ -193,8 +196,8 @@ pub(super) fn stops_of(core: &Core, project: &ProjectId) -> tokio::sync::watch::
 }
 
 /// Answers the person's line `message.reply_to`, or starts its task. Ovra
-/// shutting down meanwhile drops it; the next start says so in the
-/// conversation ([`coordinator::Log::close_unanswered`]). The person's
+/// shutting down meanwhile drops it; the next start sends it again once
+/// ([`coordinator::send_again`]). The person's
 /// Stop since `stops` was taken ([`stops_of`]), while it waits or while
 /// `claude` writes the answer, leaves the line without one.
 pub(super) async fn reply(
@@ -1098,7 +1101,7 @@ fn resume_labels(answer: &str) -> Option<Vec<Label>> {
 /// nothing added with `@`. A task's lead sees only the message and the
 /// Coordinator's brief: without a brief it could not tell what the word
 /// refers to.
-fn too_short(text: &str, context: &[ContextItem]) -> bool {
+pub(super) fn too_short(text: &str, context: &[ContextItem]) -> bool {
     context.is_empty() && text.split_whitespace().nth(1).is_none()
 }
 

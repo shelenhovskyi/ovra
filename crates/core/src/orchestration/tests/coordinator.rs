@@ -3304,3 +3304,115 @@ async fn a_stop_pressed_as_the_line_shows_is_not_missed() {
         "{thread:?}"
     );
 }
+
+/// A line Ovra closed before the Coordinator answered goes to it again by
+/// itself after the start, once: the person never sends it twice
+/// (2026-12-09, "Do it for me" lost to a restart). A second restart in the
+/// middle of that answer says so instead of looping.
+#[tokio::test]
+async fn a_line_cut_off_by_a_restart_is_answered_after_the_start_once() {
+    let projects = Arc::new(MemoryProjects::default());
+    let sessions = Arc::new(crate::fakes::MemorySessions::default());
+    let build = |gate: Option<Arc<tokio::sync::Notify>>| {
+        let agent = Arc::new(ScriptedAgent::new(say()));
+        *agent
+            .converse_gate
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = gate;
+        let core = Core::builder("test")
+            .projects(projects.clone())
+            .sessions(sessions.clone())
+            .agents(agent.clone())
+            .build();
+        (core, agent)
+    };
+    let held = Arc::new(tokio::sync::Notify::new());
+    let (before, agent) = build(Some(held.clone()));
+    ok(
+        &before,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let send =
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Which branch?"}});
+    ok(&before, send).await;
+    while turns(&agent).is_empty() {
+        tokio::task::yield_now().await;
+    }
+    drop(before);
+
+    // The next start sends it again; that answer is cut off as well.
+    let (again, agent) = build(Some(held.clone()));
+    again.go_on_after_restart().await;
+    while turns(&agent).is_empty() {
+        tokio::task::yield_now().await;
+    }
+    assert!(turns(&agent)[0].prompt.contains("Which branch?"));
+    assert!(
+        !said(&history(&again).await)
+            .iter()
+            .any(|s| matches!(s, Said::NotStarted { .. }))
+    );
+    drop(again);
+
+    let (last, agent) = build(None);
+    last.go_on_after_restart().await;
+    tokio::task::yield_now().await;
+    assert!(turns(&agent).is_empty());
+    let closed: Vec<_> = said(&history(&last).await)
+        .into_iter()
+        .filter(|s| matches!(s, Said::NotStarted { .. }))
+        .collect();
+    assert_eq!(closed.len(), 1, "{closed:?}");
+}
+
+#[tokio::test]
+async fn a_line_cut_off_by_a_restart_gets_its_answer_without_a_press() {
+    let projects = Arc::new(MemoryProjects::default());
+    let sessions = Arc::new(crate::fakes::MemorySessions::default());
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    *agent
+        .converse_gate
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+        Some(Arc::new(tokio::sync::Notify::new()));
+    let before = Core::builder("test")
+        .projects(projects.clone())
+        .sessions(sessions.clone())
+        .agents(agent.clone())
+        .build();
+    ok(
+        &before,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let send =
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Which branch?"}});
+    ok(&before, send).await;
+    while turns(&agent).is_empty() {
+        tokio::task::yield_now().await;
+    }
+    drop(before);
+    let after = Core::builder("test")
+        .projects(projects)
+        .sessions(sessions)
+        .agents(Arc::new(ScriptedAgent::new(say())))
+        .build();
+    after.go_on_after_restart().await;
+    loop {
+        let thread = history(&after).await;
+        if let Some(text) = said(&thread).iter().find_map(|s| match s {
+            Said::Reply { text, .. } => Some(text.clone()),
+            _ => None,
+        }) {
+            assert!(text.starts_with("Answer: Which branch?"), "{text}");
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        !said(&history(&after).await)
+            .iter()
+            .any(|s| matches!(s, Said::NotStarted { .. }))
+    );
+}
