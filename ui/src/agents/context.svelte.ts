@@ -150,10 +150,17 @@ export class ContextDrafts {
   /**
    * Adds `what` once the core checked it; rejects with the core's reason (a
    * path outside the project). `inline`: its name goes into the text as a
-   * pill, under a name no other chip of the box has. The chip, or undefined
-   * when the box has it already.
+   * pill, under a name no other chip of the box has. `shown`: its name and
+   * icon when `what` alone does not say them (a task's title). The chip, or
+   * undefined when the box has it already.
    */
-  async add(project: ProjectId, target: Target, what: ContextWhat, inline = false): Promise<Chip | undefined> {
+  async add(
+    project: ProjectId,
+    target: Target,
+    what: ContextWhat,
+    inline = false,
+    shown?: Pick<Chip, "label" | "title" | "icon">,
+  ): Promise<Chip | undefined> {
     if (this.of(target).some((chip) => same(chip.what, what))) return undefined;
     // A session's reply box is keyed by the session; other boxes (`new:<project>`, `answer:<session>`) by a name.
     const session = target.includes(":") ? undefined : target;
@@ -163,7 +170,7 @@ export class ContextDrafts {
     });
     if (this.of(target).some((chip) => same(chip.what, what))) return undefined;
     made += 1;
-    const described = describeItem(what);
+    const described = shown ?? describeItem(what);
     const taken = this.of(target).map((chip) => chip.label);
     const chip: Chip = {
       key: `c${made}`,

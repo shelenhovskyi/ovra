@@ -70,6 +70,8 @@ import {
   quoteLabel,
   quotes,
 } from "./quotes.svelte";
+import { agentSessions } from "./sessions.svelte";
+import { pillName, taskQuery, taskRows } from "./task-context";
 
 let {
   field,
@@ -110,7 +112,8 @@ const listed = $derived(chips.filter((chip) => !chip.inline || (chip.warning !==
 
 const MAX_ROWS = 8;
 
-let at = $state<{ start: number; query: string } | null>(null);
+/** The typed `@query`, or `#query` for another task. */
+let at = $state<{ start: number; query: string; sigil: "@" | "#" } | null>(null);
 /** The `@query` the person closed with Escape: it stays text until they type more of it. */
 let dismissed = $state<{ start: number; query: string } | null>(null);
 let active = $state(0);
@@ -163,7 +166,13 @@ type Row = {
 };
 
 /** `@#` lists GitHub's rows instead of the project's. */
-const inGitHub = $derived(at?.query.startsWith("#") ?? false);
+const inGitHub = $derived(at?.sigil === "@" && at.query.startsWith("#"));
+/** `#` lists the project's tasks. */
+const inTasks = $derived(at?.sigil === "#");
+const sessions = agentSessions(transport);
+$effect(() => {
+  if (inTasks) sessions.show(project).catch(() => {});
+});
 /** What `@#` read; null until asked, `error` when gh could not answer. */
 let gh = $state<{ list: GitHubList | null; error: string | null } | null>(null);
 /** Counts the reads of GitHub's rows, so only the latest one lands. */
@@ -200,6 +209,20 @@ const GITHUB_ENTRY: Row = {
 
 const rows = $derived.by((): Row[] => {
   if (!at) return [];
+  if (inTasks) {
+    return taskRows(sessions.inProject(project), sessions.roles, sessions.closed, target, at.query, MAX_ROWS + 4)
+      .map(
+        (t): Row => ({
+          key: `task ${t.task}`,
+          label: t.label,
+          detail: t.detail,
+          icon: "agent",
+          what: { kind: "task", task: t.task },
+        }),
+      )
+      .filter((row) => row.what && !added.has(JSON.stringify(row.what)))
+      .slice(0, MAX_ROWS);
+  }
   if (inGitHub) {
     const list = gh?.list;
     if (!list) return [];
@@ -219,7 +242,9 @@ const rows = $derived.by((): Row[] => {
 });
 
 /** The menu is waiting for files or GitHub: a key waits too. */
-const loading = $derived(inGitHub ? gh !== null && gh.list === null && gh.error === null : loadingFiles);
+const loading = $derived(
+  inTasks ? false : inGitHub ? gh !== null && gh.list === null && gh.error === null : loadingFiles,
+);
 
 const options = $derived.by((): Suggestion[] => {
   if (!at) return [];
@@ -252,7 +277,7 @@ const open = $derived(at !== null);
 let said = $state("");
 
 $effect(() => {
-  if (at && files === null) {
+  if (at && !inTasks && files === null) {
     files = [];
     loadingFiles = true;
     void projectFiles(transport, project).then(
@@ -407,7 +432,7 @@ const COPIED = [
 ];
 
 /** The icon of a pill's kind, as `Icon.svelte` draws it; its ink is what the pill's insets measure. */
-function glyph(name: "file" | "directory" | "quote" | "file-stack"): SVGSVGElement {
+function glyph(name: "file" | "directory" | "quote" | "file-stack" | "agent"): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.innerHTML = ICONS[name];
@@ -443,7 +468,17 @@ $effect(() => {
       const quoted = !chip && waiting.some((q) => q.label === part.token.label);
       const grouped = !chip && groups.some((g) => g.label === part.token.label);
       slot.append(
-        glyph(quoted ? "quote" : grouped ? "file-stack" : chip?.what.kind === "folder" ? "directory" : "file"),
+        glyph(
+          quoted
+            ? "quote"
+            : grouped
+              ? "file-stack"
+              : chip?.what.kind === "folder"
+                ? "directory"
+                : chip?.what.kind === "task"
+                  ? "agent"
+                  : "file",
+        ),
       );
       if (quoted) pill.classList.add("quote");
       if (grouped) pill.classList.add("group");
@@ -784,14 +819,21 @@ export function refresh(): void {
       drafts.remove(target, chip.key);
   }
   const box = field;
-  const found = box ? atQuery(value, box.selectionStart ?? value.length) : null;
+  const caret = box?.selectionStart ?? value.length;
+  const typedAt = box ? atQuery(value, caret) : null;
+  const typedHash = box && !typedAt ? taskQuery(value, caret) : null;
+  const found = typedAt
+    ? { ...typedAt, sigil: "@" as const }
+    : typedHash
+      ? { ...typedHash, sigil: "#" as const }
+      : null;
   if (found && found.start === dismissed?.start && found.query === dismissed.query) {
     at = null;
     return;
   }
   // Moving away from the closed `@query`, or typing more of it, opens the menu again.
   if (dismissed !== null) dismissed = null;
-  if (found?.start !== at?.start || found?.query !== at?.query) active = 0;
+  if (found?.start !== at?.start || found?.query !== at?.query || found?.sigil !== at?.sigil) active = 0;
   at = found;
   if (found && box) {
     const rect = box.getBoundingClientRect();
@@ -1022,9 +1064,12 @@ function choose(option: Row): void {
   const picked = option.what;
   const load = option.load;
   // An item goes in as a pill; an issue or log read when chosen stays words.
+  // A task's chip is named by its title, which only the menu knows.
+  const shown =
+    picked?.kind === "task" ? { label: pillName(option.label), title: option.label, icon: option.icon } : undefined;
   const label = picked
     ? freeLabel(
-        describeItem(picked).label,
+        (shown ?? describeItem(picked)).label,
         chips.map((chip) => chip.label),
       )
     : option.label;
@@ -1042,7 +1087,7 @@ function choose(option: Row): void {
       ? itemFor(transport, project, picked.path)
       : picked && Promise.resolve(picked);
   const added = what
-    ? what.then((item) => drafts.add(project, target, item, true))
+    ? what.then((item) => drafts.add(project, target, item, true, shown))
     : load
       ? load().then((read) => drafts.add(project, target, read))
       : null;
