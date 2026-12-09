@@ -226,8 +226,8 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   expect(text(".pmark")).toEqual(["SH", "SI"]);
   // Several blocks: the warm rows say it in each block, no heading.
   expect(text(".group")).toEqual([]);
-  // Each project keeps its own Coordinator: its block's head, none pinned above them.
-  expect(text("[data-row] .title")).toEqual(["Fix the login form", "Add share sheet", "Set up the tasks"]);
+  // Each project keeps its own Coordinator, its block's head; Home above them is over all (ADR 0038).
+  expect(text("[data-row] .title")).toEqual(["Home", "Fix the login form", "Add share sheet", "Set up the tasks"]);
   // A block's rows run on without a gap after the warm ones: no heading there to close.
   expect(target.querySelector('[data-project="p2"] .gap')).toBeNull();
   // Each head says the folder the project sits in; new replies are a dot on the window's project's mark, in words in the tooltip.
@@ -247,7 +247,7 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   // Folded: the head alone, with the glyph of what waits there.
   target.querySelectorAll<HTMLElement>(".fold")[1]?.click();
   await settle();
-  expect(text("[data-row] .title")).toEqual(["Fix the login form"]);
+  expect(text("[data-row] .title")).toEqual(["Home", "Fix the login form"]);
   expect(target.querySelector('[data-project="p2"] .fold')?.getAttribute("aria-expanded")).toBe("false");
   expect(target.querySelector('[data-project="p2"] .visually-hidden')?.textContent).toBe("Wants approval");
   target.querySelectorAll<HTMLElement>(".fold")[1]?.click();
@@ -290,6 +290,14 @@ it("shows a group as one block whose head opens the group's Coordinator", async 
   await settle();
   expect(workspace.over).toEqual({ key: "group:g1", name: "spark" });
   expect(group?.querySelector('[data-row="group:g1"]')?.getAttribute("aria-current")).toBe("page");
+  // Home sits above all blocks once several projects are open, over all of them.
+  const home = target.querySelector<HTMLElement>('[data-row="home"]');
+  expect(home?.textContent?.trim()).toBe("Home");
+  home?.click();
+  await settle();
+  expect(workspace.over).toEqual({ key: "home", name: "Home" });
+  expect(home?.getAttribute("aria-current")).toBe("page");
+  expect(group?.querySelector('[data-row="group:g1"]')?.getAttribute("aria-current")).toBeNull();
 });
 
 it("draws a project with nothing going on as one quiet line, and grows it back into its card when work starts", async () => {

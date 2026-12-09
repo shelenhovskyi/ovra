@@ -490,7 +490,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       type="button"
       class="coordinator"
       data-row="coordinator"
-      aria-current={selected === "coordinator" ? "page" : undefined}
+      aria-current={selected === "coordinator" && !workspace.over ? "page" : undefined}
       tabindex={stop === null ? 0 : -1}
       title="The Coordinator: tell it what to do ({hint('Mod+N')} from anywhere){replies ? ` · ${replies}` : ''}"
       onclick={() => workspace.openCoordinator()}
@@ -500,6 +500,20 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         <span class="title">Coordinator</span>{#if replies}<span class="visually-hidden">, {replies}</span>{/if}
         {#if coordinator.text}<span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>{/if}
       </span>
+    </button>
+  </div>{:else}<div class="head">
+    <!-- Home: the Coordinator over all projects (ADR 0038); it hands each ask to the project's own. -->
+    <button
+      type="button"
+      class="coordinator"
+      data-row="home"
+      aria-current={workspace.over?.key === "home" ? "page" : undefined}
+      tabindex="-1"
+      title="Home: the Coordinator over all your projects"
+      onclick={() => workspace.openOver("home", "Home")}
+    >
+      <span class="badge"><Icon name="network" /></span>
+      <span class="text"><span class="title">Home</span></span>
     </button>
   </div>{/if}
   <div class="body">
