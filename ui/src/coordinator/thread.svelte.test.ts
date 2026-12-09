@@ -106,6 +106,35 @@ describe("the Coordinator conversation", () => {
     }
   });
 
+  it("adds the words each streamed event brings to the answer so far, and skips one it cannot place", async () => {
+    const core = new FakeAgentCore();
+    const you = core.say("p1", { kind: "you", text: "Which branch?" });
+    const log = core.coordinator.get("p1");
+    if (log) log.answering = [you.id];
+    const threads = new CoordinatorThreads(core);
+    threads.watch("p1");
+    await settle();
+    vi.useFakeTimers();
+    try {
+      const partial = (text: string, at?: number) =>
+        core.emit({ type: "coordinator.partial", data: { project: "p1", reply_to: you.id, text, at } });
+      // Came in midway: nothing to add the words to.
+      partial(" main", 2);
+      expect(threads.partial("p1")).toBeNull();
+      partial("On 🙂");
+      partial(" main", 5);
+      partial(", 2", 10);
+      vi.advanceTimersByTime(100);
+      expect(threads.partial("p1")?.text).toBe("On 🙂 main, 2");
+      // Cut before its end: the whole answer again.
+      partial("On 🙂");
+      vi.advanceTimersByTime(100);
+      expect(threads.partial("p1")?.text).toBe("On 🙂");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("lists each waiting task once, with the word of what waits first", () => {
     const need = (lead: string, kind: Need["kind"], what: string) => ({ lead, kind, what }) as unknown as Need;
     const rows = waits(

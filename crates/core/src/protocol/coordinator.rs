@@ -685,7 +685,14 @@ pub enum CoordinatorEvent {
     Partial {
         project: ProjectId,
         reply_to: u64,
+        /// The answer so far, or with `at` the words that follow it.
         text: String,
+        /// Where `text` goes, in UTF-16 code units of the answer so far:
+        /// 0 means `text` is the whole of it; more means it follows the
+        /// first `at` units the front end already has. A front end whose
+        /// answer is not that long waits for the line.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        at: u64,
         /// The tool call it runs now (an answer that reads, searches or
         /// runs commands before it writes), so the person sees it work.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -900,9 +907,17 @@ mod tests {
                     answering: Vec::new(),
                 }),
                 Event::from(CoordinatorEvent::Partial {
-                    project,
+                    project: project.clone(),
                     reply_to: 5,
                     text: "You are on".into(),
+                    at: 0,
+                    doing: None,
+                }),
+                Event::from(CoordinatorEvent::Partial {
+                    project,
+                    reply_to: 5,
+                    text: " main.".into(),
+                    at: 10,
                     doing: None,
                 }),
             ],

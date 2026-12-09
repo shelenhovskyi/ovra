@@ -1946,9 +1946,20 @@ async fn a_reply_streams_as_it_is_written_and_a_start_never_shows() {
         loop {
             match Core::next_event(events).await {
                 Some(Event::Coordinator(CoordinatorEvent::Partial {
-                    reply_to: r, text, ..
+                    reply_to: r,
+                    text,
+                    at,
+                    ..
                 })) if r == reply_to => {
-                    seen.push(text);
+                    // Each event adds to what the one before showed.
+                    let mut shown = if at == 0 {
+                        String::new()
+                    } else {
+                        seen.last().cloned().unwrap_or_default()
+                    };
+                    assert_eq!(shown.encode_utf16().count() as u64, at, "{seen:?}");
+                    shown.push_str(&text);
+                    seen.push(shown);
                 }
                 Some(Event::Coordinator(CoordinatorEvent::Message {
                     entry: Some(entry), ..

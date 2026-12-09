@@ -950,8 +950,12 @@ fn names(text: &str, name: &str) -> bool {
 /// its first line shows it is a reply and not one of the answers that
 /// start, pass on, go on or answer (those never show), and each tool call
 /// it runs on the way.
+///
+/// Each event carries only the words added since the last one (`at`),
+/// so a long answer is not sent again whole with every word.
 fn streamed(core: &Core, project: &ProjectId, reply_to: u64) -> crate::services::Partial {
     let (core, project) = (core.downgrade(), project.clone());
+    let sent = std::sync::Mutex::new(Sent::default());
     Box::new(move |progress| {
         let Some(core) = core.upgrade() else {
             return;
@@ -961,13 +965,45 @@ fn streamed(core: &Core, project: &ProjectId, reply_to: u64) -> crate::services:
         if text.is_none() && progress.doing.is_none() {
             return;
         }
+        let (text, at) = sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .next(text.unwrap_or_default());
         core.emit(crate::protocol::coordinator::CoordinatorEvent::Partial {
             project: project.clone(),
             reply_to,
-            text: text.unwrap_or_default(),
+            text,
+            at,
             doing: progress.doing.cloned(),
         });
     })
+}
+
+/// What [`streamed`] told the front ends of one answer so far.
+#[derive(Default)]
+struct Sent {
+    text: String,
+    /// `text`'s length in UTF-16 code units, as front ends count it.
+    units: u64,
+}
+
+impl Sent {
+    /// What to send for the answer now being `now`: the words after what
+    /// was sent and where they go, or all of it at 0 when it changed
+    /// before its end (a line that turned out to be a note is cut).
+    fn next(&mut self, now: String) -> (String, u64) {
+        if self.units > 0
+            && let Some(more) = now.strip_prefix(self.text.as_str())
+        {
+            let (more, at) = (more.to_owned(), self.units);
+            self.units += more.encode_utf16().count() as u64;
+            self.text = now;
+            return (more, at);
+        }
+        self.units = now.encode_utf16().count() as u64;
+        self.text.clone_from(&now);
+        (now, 0)
+    }
 }
 
 /// The answer so far as the person may see it: `None` while its first
@@ -2411,6 +2447,21 @@ mod tests {
         assert_eq!(pass_label("TASK Q1"), None);
         assert_eq!(pass_label("TASKS T1"), None);
         assert_eq!(pass_label("The TASK T1 is done"), None);
+    }
+
+    #[test]
+    fn a_streamed_answer_sends_only_its_new_words_and_where_they_go() {
+        let mut sent = super::Sent::default();
+        assert_eq!(sent.next(String::new()), (String::new(), 0));
+        assert_eq!(sent.next("Hé".into()), ("Hé".into(), 0));
+        // Counted as a browser counts: "é" is one unit, "🙂" two.
+        assert_eq!(sent.next("Hé 🙂".into()), (" 🙂".into(), 2));
+        assert_eq!(sent.next("Hé 🙂 ok".into()), (" ok".into(), 5));
+        // Only its step changed: nothing new to say, still in place.
+        assert_eq!(sent.next("Hé 🙂 ok".into()), (String::new(), 8));
+        // Cut before its end (a line became a note): all of it again.
+        assert_eq!(sent.next("Hé".into()), ("Hé".into(), 0));
+        assert_eq!(sent.next("Hé!".into()), ("!".into(), 2));
     }
 
     #[test]

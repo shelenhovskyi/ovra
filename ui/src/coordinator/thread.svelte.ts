@@ -331,10 +331,15 @@ export class CoordinatorThreads {
       return;
     }
     if (event.type === "coordinator.partial") {
-      const { project, reply_to, text, doing } = event.data;
+      const { project, reply_to, at = 0, doing } = event.data;
       if (!this.#watched.has(project)) return;
-      const partial = { reply_to, text, doing: doing ?? null };
       const was = this.#partials.get(project);
+      // The core sends only the words added since its last event.
+      const last = this.#later.get(project) ?? was;
+      const before = at === 0 ? "" : last?.reply_to === reply_to ? last.text : null;
+      // Not what this window has (it came in midway): the answer shows when its line comes.
+      if (before === null || before.length !== at) return;
+      const partial = { reply_to, text: before + event.data.text, doing: doing ?? null };
       // The first words show at once, and so does each new step; more words, at the next draw.
       if (was?.reply_to !== reply_to || JSON.stringify(was.doing) !== JSON.stringify(partial.doing))
         this.#partials.set(project, partial);

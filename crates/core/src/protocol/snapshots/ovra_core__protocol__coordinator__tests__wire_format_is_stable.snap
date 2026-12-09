@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/coordinator.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Stop\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::StartOver\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::UndoStartOver\n    { project: project.clone(), id: 10 }),\n    Request::Coordinator(CoordinatorRequest::SetDecides\n    { project: project.clone(), decides: Decides::Asks }),\n    Request::Coordinator(CoordinatorRequest::Start\n    { project: project.clone(), reply_to: 8 }),\n    Request::Coordinator(CoordinatorRequest::NotNow\n    { project: project.clone(), reply_to: 8 }),\n    Request::Coordinator(CoordinatorRequest::Send\n    {\n        project: project.clone(), text: \"Which branch are we on?\".into(),\n        context: Vec::new(), agent: AgentKind::Claude, model: None, levels:\n        Default::default(), access: None, account: None,\n    }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries:\n        vec![you, started.clone(), failed, reply, report, forwarded, resumed,\n        answered, decided, proposed, fresh], unread: 3, answering: vec![5],\n        decides: Decides::Alone, read_at_ms: 0,\n    }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: Some(started), removed: None, unread:\n        1, answering: vec![5],\n    }),\n    Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: None, removed: Some(10), unread: 0,\n        answering: Vec::new(),\n    }),\n    Event::from(CoordinatorEvent::Partial\n    { project, reply_to: 5, text: \"You are on\".into(), }),],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Stop\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::StartOver\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::UndoStartOver\n    { project: project.clone(), id: 10 }),\n    Request::Coordinator(CoordinatorRequest::SetDecides\n    { project: project.clone(), decides: Decides::Asks }),\n    Request::Coordinator(CoordinatorRequest::Start\n    { project: project.clone(), reply_to: 8 }),\n    Request::Coordinator(CoordinatorRequest::NotNow\n    { project: project.clone(), reply_to: 8 }),\n    Request::Coordinator(CoordinatorRequest::Send\n    {\n        project: project.clone(), text: \"Which branch are we on?\".into(),\n        context: Vec::new(), agent: AgentKind::Claude, model: None, levels:\n        Default::default(), access: None, account: None,\n    }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries:\n        vec![you, started.clone(), failed, reply, report, forwarded, resumed,\n        answered, decided, proposed, fresh], unread: 3, answering: vec![5],\n        decides: Decides::Alone, read_at_ms: 0,\n    }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: Some(started), removed: None, unread:\n        1, answering: vec![5],\n    }),\n    Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: None, removed: Some(10), unread: 0,\n        answering: Vec::new(),\n    }),\n    Event::from(CoordinatorEvent::Partial\n    {\n        project: project.clone(), reply_to: 5, text: \"You are on\".into(), at:\n        0, doing: None,\n    }),\n    Event::from(CoordinatorEvent::Partial\n    { project, reply_to: 5, text: \" main.\".into(), at: 10, doing: None, }),],\n})"
 ---
 {
   "events": [
@@ -35,6 +35,15 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
         "project": "p1",
         "reply_to": 5,
         "text": "You are on"
+      },
+      "type": "coordinator.partial"
+    },
+    {
+      "data": {
+        "at": 10,
+        "project": "p1",
+        "reply_to": 5,
+        "text": " main."
       },
       "type": "coordinator.partial"
     }

@@ -282,7 +282,11 @@ export type CoordinatorEvent =
    * The answer to the person's line `reply_to` so far, as it is written, and the tool call it runs now
    * (`doing`); its `coordinator.message` ends it.
    */
-  | { type: "coordinator.partial"; data: { project: ProjectId; reply_to: number; text: string; doing?: Activity } }
+  | {
+      type: "coordinator.partial";
+      /** With `at`, `text` follows the first `at` UTF-16 units of the answer so far; without it, `text` is all of it. */
+      data: { project: ProjectId; reply_to: number; text: string; at?: number; doing?: Activity };
+    }
   /** The notes changed; newest first. */
   | { type: "coordinator.notes"; data: { project: ProjectId; notes: Note[] } }
   /** The project's plan changed, or "Keep a plan" did. */
