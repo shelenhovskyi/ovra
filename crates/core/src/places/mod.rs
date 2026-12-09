@@ -197,6 +197,16 @@ impl Inner {
         self.line(session, kind)
     }
 
+    /// Until when a place is kept for `session`, if one is; it stays kept.
+    fn kept_for(&mut self, session: &SessionId, kind: Kind) -> Option<Instant> {
+        let now = Instant::now();
+        self.kept.retain(|k| k.until > now);
+        self.kept
+            .iter()
+            .find(|k| &k.session == session && k.kind == kind)
+            .map(|k| k.until)
+    }
+
     /// Takes the place kept for `session`, if any: until when it was kept.
     fn take_kept(&mut self, session: &SessionId, kind: Kind) -> Option<Instant> {
         let now = Instant::now();
@@ -218,7 +228,7 @@ pub(crate) async fn take(
     call: Option<&str>,
     command: &str,
 ) -> Result<(), String> {
-    take_as(core, session, project, call, command, false).await
+    take_as(core, session, project, call, command, Take::Call).await
 }
 
 /// [`take`] for the long run `run` Ovra runs for `session`: its places
@@ -231,7 +241,30 @@ pub(crate) async fn take_long(
     run: &str,
     command: &str,
 ) -> Result<(), String> {
-    take_as(core, session, project, Some(run), command, true).await
+    take_as(core, session, project, Some(run), command, Take::Long).await
+}
+
+/// Whether [`take_long`] would take its places now, taking none: a run
+/// that would wait is turned back before the person is asked about it,
+/// with the same words, and waits in line as one turned back after.
+pub(crate) async fn check_long(
+    core: &Core,
+    session: &SessionId,
+    project: &ProjectId,
+    command: &str,
+) -> Result<(), String> {
+    take_as(core, session, project, None, command, Take::Check).await
+}
+
+/// How [`take_as`] takes its places.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Take {
+    /// For a call of the agent's: freed with the turn or the session.
+    Call,
+    /// For a long run: freed when it ends.
+    Long,
+    /// Only whether they are free; nothing is taken or kept.
+    Check,
 }
 
 async fn take_as(
@@ -240,7 +273,7 @@ async fn take_as(
     project: &ProjectId,
     call: Option<&str>,
     command: &str,
-    long: bool,
+    take: Take,
 ) -> Result<(), String> {
     let needs = needs::of(command);
     if let Some(change) = needs.change {
@@ -248,6 +281,7 @@ async fn take_as(
             return Err(why);
         }
         if change == needs::SimChange::Create
+            && take != Take::Check
             && let Ok(found) = core.simulators().find().await
         {
             core.places().lock().making.push(Making {
@@ -287,7 +321,11 @@ async fn take_as(
         let mut was_kept = Vec::new();
         let mut refused = None;
         for (kind, limit) in limits {
-            if let Some(until) = inner.take_kept(session, kind) {
+            let kept = match take {
+                Take::Check => inner.kept_for(session, kind),
+                _ => inner.take_kept(session, kind),
+            };
+            if let Some(until) = kept {
                 taken.push(kind);
                 was_kept.push((kind, until));
                 continue;
@@ -303,6 +341,7 @@ async fn take_as(
             taken.push(kind);
         }
         match refused {
+            None if take == Take::Check => Ok(()),
             None => {
                 inner.waiting.retain(|w| &w.session != session);
                 for kind in taken {
@@ -311,7 +350,7 @@ async fn take_as(
                         project: project.clone(),
                         call: call.map(str::to_owned),
                         kind,
-                        long,
+                        long: take == Take::Long,
                         before: (kind == Kind::Device).then(|| before.clone()).flatten(),
                     });
                 }
@@ -319,7 +358,7 @@ async fn take_as(
             }
             Some(kind) => {
                 // What was kept for it stays kept, as long as it was.
-                for (kind, until) in was_kept {
+                for (kind, until) in was_kept.into_iter().filter(|_| take != Take::Check) {
                     inner.kept.push(Kept {
                         session: session.clone(),
                         kind,

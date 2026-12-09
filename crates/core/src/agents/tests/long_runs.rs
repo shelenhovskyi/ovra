@@ -204,6 +204,16 @@ async fn a_long_run_the_person_refuses_does_not_start() {
     assert_eq!(err.map(|e| e.code), Some(ErrorCode::Forbidden));
     assert!(started(&fx).is_empty());
     assert!(sessions(&fx.core).await[0].background.is_empty());
+    // Freed, the place is kept for it, and its run is asked about then.
+    crate::places::call_ended(
+        &fx.core,
+        &crate::protocol::agents::SessionId("s9".into()),
+        Some("a"),
+    );
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(started(&fx).len(), 1);
 }
 
 /// A store with the GitHub key as `GH_TOKEN` and a simulator password
@@ -1049,15 +1059,28 @@ async fn a_long_build_holds_its_build_place_past_its_agents_process_until_it_end
     assert_eq!(other_build(&fx.core, "a").await, Ok(()));
 }
 
+/// Whether the person was asked about anything.
+async fn asked(core: &Core) -> bool {
+    match ok(core, json!({"method": "permissions.pending"})).await {
+        crate::protocol::Response::Permissions(
+            crate::protocol::permissions::PermissionsResponse::Pending(p),
+        ) => !p.is_empty(),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
 #[tokio::test]
-async fn a_long_build_waits_for_a_build_place_as_a_shell_call_would() {
+async fn a_long_build_waits_for_a_build_place_before_the_person_is_asked() {
     let fx = fx(false).await;
     one_build(&fx.core).await;
     assert_eq!(other_build(&fx.core, "a").await, Ok(()));
-    let waits = run_long(&fx.core, "allow")
+    let waits = fx
+        .core
+        .run_long(&caller(), "xcodebuild test", "Run the tests")
         .await
         .err()
         .unwrap_or_else(|| panic!("the build ran"));
+    assert!(!asked(&fx.core).await);
     assert!(
         waits
             .message
@@ -1074,30 +1097,12 @@ async fn a_profiled_build_waits_by_its_own_command() {
     let fx = fx(false).await;
     one_build(&fx.core).await;
     assert_eq!(other_build(&fx.core, "a").await, Ok(()));
-    let mut rx = fx.core.subscribe();
-    let call = {
-        let core = fx.core.clone();
-        tokio::spawn(async move {
-            core.profile_run(&caller(), "npm test && cargo build", "Profile the tests")
-                .await
-        })
-    };
-    let id = loop {
-        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
-            Core::next_event(&mut rx).await
-        {
-            break r.id.0;
-        }
-    };
-    ok(
-        &fx.core,
-        json!({"method": "permissions.answer", "params": {"id": id, "decision": "allow"}}),
-    )
-    .await;
-    let waits = call
+    let waits = fx
+        .core
+        .profile_run(&caller(), "npm test && cargo build", "Profile the tests")
         .await
-        .unwrap_or_else(|e| panic!("{e}"))
         .err()
         .unwrap_or_else(|| panic!("the build ran"));
     assert!(waits.message.contains("a build place"), "{}", waits.message);
+    assert!(!asked(&fx.core).await);
 }

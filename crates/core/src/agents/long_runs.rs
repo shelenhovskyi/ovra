@@ -124,10 +124,15 @@ impl Core {
         profiler: Option<Profiler>,
     ) -> Result<String> {
         let (command, description) = (command.trim(), description.trim());
+        let session = &caller.session;
+        // A run that would wait for a place is turned back before the
+        // person is asked about it: asked now, it would be asked again.
+        crate::places::check_long(self, session, &caller.project, own.trim())
+            .await
+            .map_err(|words| unavailable(&words))?;
         let (line, host) = self
             .agent_command(caller, command, description, false)
             .await?;
-        let session = &caller.session;
         let data = self
             .data_dir()
             .ok_or_else(|| unavailable("Ovra keeps no data here for a log"))?;
