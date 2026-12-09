@@ -1,0 +1,72 @@
+# Where things are in the window
+
+Ovra has one window: the top bar, the task list on the left, the open page
+in the middle and the side panel on the right. Cmd is Ctrl on Windows and
+Linux. Settings > Keyboard lists every shortcut.
+
+## Top bar
+
+From left to right: the project's name and its menu, its git branch (press
+it for the branch menu), **Needs you**
+(only while something waits for you; Cmd+J goes to the next one), **N
+running** (only while agents run), **Search or run** (Cmd+K: files,
+commands and tasks) and **Settings** (Cmd+,).
+
+## Task list
+
+- **Home** at the top: the Coordinator over all your projects.
+- One block per open project, its **Coordinator** row first, then its
+  tasks; what waits for you is marked warm. Finished tasks fold into **N
+  done**; archived ones are under **Earlier tasks**.
+- A task with several agents shows them under its row.
+- Right-click (or More) on a task: Open, Change icon…, Stop, Undo keep,
+  Archive. On a project: Rename, Take out of the group, Close project.
+- At the foot: **Open a folder…** adds a project, **New group…** groups
+  projects.
+- Cmd+B hides the list; dragging its edge narrow folds it to icons.
+
+## Coordinator page
+
+The project's conversation with its Coordinator, who answers questions,
+does small work itself and starts tasks.
+
+- The box: type what you want and press Cmd+Enter. **@** adds a file or an
+  issue, **/** opens commands and templates, a message that starts with
+  **!** runs a shell command yourself. The eye lets the agent see what you
+  have open. By **Start**: the run settings (model, effort, account) and
+  how the task runs (agents, one agent, in your folder, research only).
+- Cmd+N opens a small box to tell the Coordinator something from anywhere.
+- Questions that wait for you show above your last message, with their
+  answers as buttons.
+- More: **Set up the Coordinator…** (plan, how much it decides alone, quiet
+  hours, speed, agents at once, team, your agents), **Plan and memory** or
+  **What it remembers**, **New conversation**, Find, Copy or Save as
+  Markdown.
+
+## Task page
+
+- The header: the task's name, its state, its access chip (press it to
+  change this task's level) and **Changes N**.
+- The conversation with the task's lead; the reply box works like the
+  Coordinator's. Approvals and questions show as cards in it.
+- When the work is done: **Keep**, **Discard** or **Show changes**
+  (Cmd+Shift+K keeps, Cmd+Shift+D shows changes). See
+  [Keep, Discard and Undo](keep-and-undo.md).
+- More: **Details**, **What it did without asking**, **Rename…**,
+  **Terminal**, **Preview**, **Continue in terminal**, **Upload and open a
+  pull request…**, **Next task on top of this…**, Find, Copy or Save as
+  Markdown, **Archive**.
+
+## Side panel
+
+Cmd+Alt+B shows or hides it; Cmd+Shift+Enter widens it. Its rail has the
+task's tabs first, then the project's under a line. The rail's menu hides
+tabs you do not use.
+
+- The task's: **Agents** (when it has several), **Changes**, **Commands**
+  (its agents' commands and terminals), **Preview** (a dev server or page),
+  **Logs** (once something writes them), **Data** (when the folder has a
+  database), **Activity** (what it did without asking, what left this
+  computer), **Monitor** (with Resource usage on in Settings > Extras).
+- The project's: **Files**, **Git** (commit, push, branches), **Terminal**
+  (your own shells), **Simulator** (iOS projects on a Mac).
