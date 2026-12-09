@@ -290,6 +290,8 @@ function started(): void {
     align-items: center;
     gap: var(--sp-2);
     margin-bottom: var(--sp-3);
+    /* "Run in" stays on one line beside a wide choice. */
+    white-space: nowrap;
   }
   /* A long part name stays inside the row: the choice shortens, never the words before it. */
   .where select {
