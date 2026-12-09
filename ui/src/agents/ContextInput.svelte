@@ -965,10 +965,10 @@ function changeQuote(old: Quote, next: { from: string | null; text: string }): v
   field?.focus();
 }
 
-/** Puts a quote's words back into the text as plain words, in place of its pill. */
-function unquote(old: Quote): void {
+/** Puts `text` (the quote's words as last edited) back into the text as plain words, in place of its pill. */
+function unquote(old: Quote, text: string): void {
   const token = tokens.find((t) => t.label === old.label);
-  if (token) value = value.slice(0, token.start) + old.text + value.slice(token.end);
+  if (token) value = value.slice(0, token.start) + text + value.slice(token.end);
   quotes.set(
     target,
     waiting.filter((q) => q.label !== old.label),
@@ -1135,7 +1135,7 @@ function choose(option: Row): void {
     left={shown.left}
     bottom={shown.bottom}
     onsave={(next) => changeQuote(shown.quote, next)}
-    onunquote={() => unquote(shown.quote)}
+    onunquote={(text) => unquote(shown.quote, text)}
     onclose={() => {
       editing = null;
       field?.focus();

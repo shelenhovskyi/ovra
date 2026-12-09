@@ -9,16 +9,20 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function open(text: string): HTMLTextAreaElement {
+type Calls = { saved: { from: string | null; text: string }[]; unquoted: string[]; closed: number };
+
+function open(text: string, calls?: Calls): HTMLTextAreaElement {
   app = mount(QuoteEdit, {
     target: document.body,
     props: {
       quote: { label: "Pasted text", from: null, text },
       left: 0,
       bottom: 80,
-      onsave() {},
-      onunquote() {},
-      onclose() {},
+      onsave: (next) => calls?.saved.push(next),
+      onunquote: (words) => calls?.unquoted.push(words),
+      onclose: () => {
+        if (calls) calls.closed++;
+      },
     },
   });
   flushSync();
@@ -37,4 +41,33 @@ it("keeps short words at eight rows and very long ones at forty", () => {
   if (app) unmount(app);
   app = undefined;
   expect(open(Array.from({ length: 300 }, () => "x").join("\n")).rows).toBe(40);
+});
+
+function edit(field: HTMLTextAreaElement, words: string): void {
+  field.value = words;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+}
+
+const fresh = (): Calls => ({ saved: [], unquoted: [], closed: 0 });
+
+it("makes the edited words the person's text, not the pasted ones", () => {
+  const calls = fresh();
+  edit(open("pasted\nwords", calls), "edited words");
+  const button = [...document.querySelectorAll("button")].find((b) => b.textContent === "Make it my text");
+  button?.click();
+  expect(calls.unquoted).toEqual(["edited words"]);
+});
+
+it("keeps edited words when it closes without Done, and just closes when nothing changed", () => {
+  const calls = fresh();
+  edit(open("pasted", calls), "edited");
+  document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+  expect(calls.saved).toEqual([{ from: null, text: "edited" }]);
+  expect(calls.closed).toBe(0);
+  if (app) unmount(app);
+  const other = fresh();
+  open("pasted", other);
+  document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+  expect(other).toEqual({ saved: [], unquoted: [], closed: 1 });
 });

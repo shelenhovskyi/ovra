@@ -1,7 +1,7 @@
 <script lang="ts">
 // A quote pill's words, opened by a press on the pill (quotes.svelte.ts):
 // who said it and what, to change; or the words back into the text as the
-// person's own.
+// person's own. Every way out keeps what the person typed here.
 import Popover from "../kit/Popover.svelte";
 import type { Quote } from "./quotes.svelte";
 
@@ -17,11 +17,12 @@ let {
   left: number;
   bottom: number;
   onsave: (next: { from: string | null; text: string }) => void;
-  onunquote: () => void;
+  onunquote: (text: string) => void;
   onclose: () => void;
 } = $props();
 
-// The popover edits its own copy; the box changes only on Done.
+// The popover edits its own copy; the box takes it on Done, on Make it my
+// text and on any other way the popover closes (Escape, a press outside).
 // svelte-ignore state_referenced_locally
 let from = $state(quote.from ?? "");
 // svelte-ignore state_referenced_locally
@@ -30,6 +31,12 @@ let text = $state(quote.text);
 // svelte-ignore state_referenced_locally
 const rows = Math.min(Math.max(quote.text.split("\n").length, 8), 40);
 /** The words open from their first line, with the caret there. */
+/** Saves changed words as it closes, so they are there the next time it opens. */
+function close(): void {
+  const next = { from: from.trim() || null, text: text.trim() };
+  if (next.text && (next.text !== quote.text || next.from !== (quote.from ?? null))) onsave(next);
+  else onclose();
+}
 function fromTop(node: HTMLTextAreaElement): void {
   requestAnimationFrame(() => {
     node.setSelectionRange(0, 0);
@@ -44,7 +51,7 @@ function fromTop(node: HTMLTextAreaElement): void {
   style:bottom="{bottom}px"
   style:--edit-bottom="{bottom}px"
 >
-  <Popover label="Quote" {onclose}>
+  <Popover label="Quote" onclose={close}>
     <form
       class="body"
       onsubmit={(event) => {
@@ -61,7 +68,7 @@ function fromTop(node: HTMLTextAreaElement): void {
         <textarea class="field" bind:value={text} {rows} autocorrect="off" {@attach fromTop}></textarea>
       </label>
       <div class="row">
-        <button type="button" class="btn quiet" title="Send these words as yours, not as a quote" onclick={onunquote}
+        <button type="button" class="btn quiet" title="Send these words as yours, not as a quote" onclick={() => onunquote(text.trim())}
           >Make it my text</button
         >
         <button type="submit" class="btn primary" disabled={!text.trim()}>Done</button>
