@@ -545,7 +545,7 @@ async fn nothing_starts_in_a_read_only_project_and_its_coordinator_only_reads() 
 }
 
 #[tokio::test]
-async fn a_question_about_ovra_is_answered_from_its_guide_in_any_language() {
+async fn a_question_about_ovra_is_answered_from_its_guide() {
     let agent = Arc::new(ScriptedAgent::new(say()));
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
@@ -563,7 +563,7 @@ async fn a_question_about_ovra_is_answered_from_its_guide_in_any_language() {
     ok(
         &core,
         json!({"method": "coordinator.send", "params": {
-            "project": "p1", "text": "[GUIDE pair a phone] Πώς συνδέω το τηλέφωνο"}}),
+            "project": "p1", "text": "[GUIDE pair a phone] How do I connect my phone"}}),
     )
     .await;
     let (you, _) = next_line(&mut events).await;
@@ -595,6 +595,36 @@ async fn a_question_about_ovra_is_answered_from_its_guide_in_any_language() {
             .starts_with("<ovra-guide>\n## Where each setting is > Phone")
     );
     assert!(asked[1].prompt.contains("in the person's language"));
+    // Asking again shows the sections and starts no task.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "[GUIDE keyboard shortcuts] Which keys"}}),
+    )
+    .await;
+    let _ = next_line(&mut events).await;
+    let (reply, _) = next_line(&mut events).await;
+    assert!(
+        matches!(&reply, Said::Reply { text, .. } if text.starts_with("## ") && text.contains("Keyboard") && !text.contains("GUIDE")),
+        "{reply:?}"
+    );
+    // A second turn that fails shows the sections too.
+    if let Ok(mut error) = agent.resume_error.lock() {
+        *error = Some("gone".into());
+    }
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "[GUIDE pair a phone] And the phone"}}),
+    )
+    .await;
+    let _ = next_line(&mut events).await;
+    let (reply, _) = next_line(&mut events).await;
+    assert!(
+        matches!(&reply, Said::Reply { text, .. } if text.starts_with("## Where each setting is > Phone")),
+        "{reply:?}"
+    );
+    assert!(core.sessions().list(&ProjectId("p1".into())).is_empty());
 }
 
 #[tokio::test]

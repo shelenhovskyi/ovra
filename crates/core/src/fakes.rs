@@ -2077,10 +2077,15 @@ impl AgentRuntime for ScriptedAgent {
             .to_owned();
         let spec_alone = spec.prompt.contains("set you to decide on your own");
         // Ovra's guide, sent for a `GUIDE` answer: its first section's title.
-        let guided = spec
-            .prompt
-            .split_once("<ovra-guide>\n")
-            .map(|(_, guide)| format!("From the guide: {}", guide.lines().next().unwrap_or("")));
+        let guided = spec.prompt.split_once("<ovra-guide>\n").map(|(_, guide)| {
+            let first = guide.lines().next().unwrap_or("");
+            // Asks again on keys, as a Coordinator that ignores its role would.
+            if first.contains("Keyboard") {
+                "GUIDE more keys".to_owned()
+            } else {
+                format!("From the guide: {first}")
+            }
+        });
         lock(&self.answered_once).push(spec);
         if let Some(error) = lock(&self.answer_error).clone() {
             return Box::pin(async move { Err(ProtocolError::new(ErrorCode::Internal, error)) });

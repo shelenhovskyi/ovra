@@ -1536,9 +1536,12 @@ async fn from_guide(
     let Some(words) = guide_asked(&answered.text) else {
         return answered;
     };
-    let found =
-        crate::guide::look_up(words, crate::guide::MOST).unwrap_or_else(crate::guide::contents);
-    let note = format!("<ovra-guide>\n{found}\n</ovra-guide>\n\n{GUIDE_NOTE}\n");
+    let found = crate::guide::look_up(words, crate::guide::MOST);
+    // What the person reads when the Coordinator gives no answer of its
+    // own: the sections, never the contents' note to agents.
+    let shown = found.clone().unwrap_or_else(|| NOT_IN_GUIDE.to_owned());
+    let sent = found.unwrap_or_else(crate::guide::contents);
+    let note = format!("<ovra-guide>\n{sent}\n</ovra-guide>\n\n{GUIDE_NOTE}\n");
     let (again, resume) = match &answered.conversation {
         Some(id) => (note, Some(id.clone())),
         None => (format!("{prompt}\n{note}"), None),
@@ -1559,23 +1562,26 @@ async fn from_guide(
     {
         Ok(mut again) => {
             if guide_asked(&again.text).is_some() {
-                again.text = again
-                    .text
-                    .trim()
-                    .lines()
-                    .skip(1)
-                    .collect::<Vec<_>>()
-                    .join("\n");
+                let rest: Vec<&str> = again.text.trim().lines().skip(1).collect();
+                again.text = rest.join("\n");
+                // Asking again is no answer, and never a task.
+                if again.text.trim().is_empty() {
+                    again.text = shown;
+                }
             }
             again
         }
         // The guide's own words are an answer too.
         Err(_) => crate::services::Conversed {
-            text: found,
+            text: shown,
             ..answered
         },
     }
 }
+
+/// The answer when the Coordinator gave none and the guide has nothing on
+/// its words.
+const NOT_IN_GUIDE: &str = "Ovra's guide does not cover that.";
 
 /// What the Coordinator is told with the guide's sections.
 const GUIDE_NOTE: &str = "These are the sections of Ovra's guide you asked for. Answer the \

@@ -22,6 +22,10 @@ const PAGES: [&str; 6] = [
 /// Most characters of the guide one answer carries: about 2,000 tokens.
 pub(crate) const MOST: usize = 8_000;
 
+/// Most bytes of a query that count: a longer one is cut, so a look-up
+/// stays quick whatever an agent sends.
+const QUERY: usize = 200;
+
 /// Words that say nothing about where to look.
 const SKIP: &[&str] = &[
     "the", "and", "for", "how", "what", "where", "when", "why", "who", "which", "does", "doesn",
@@ -68,7 +72,7 @@ fn sections() -> Vec<Section> {
 /// The query's words that may name a place: lower case, without
 /// punctuation or a plural `s`, without [`SKIP`].
 fn words(query: &str) -> Vec<String> {
-    let mut out: Vec<String> = query
+    let mut out: Vec<String> = cut(query, QUERY)
         .split(|c: char| !c.is_alphanumeric() && c != '\'')
         .map(|w| w.trim_matches('\'').to_lowercase())
         .filter(|w| w.chars().count() > 1 && !SKIP.contains(&w.as_str()))

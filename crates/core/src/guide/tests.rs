@@ -47,6 +47,9 @@ fn words_skip_fillers_and_plurals() {
     assert_eq!(words("Where are my Settings in Ovra?"), ["setting"]);
     assert_eq!(words("access"), ["access"]);
     assert_eq!(look_up("where is it", MOST), None);
+    // Only the query's start counts.
+    let long = format!("{} phone", "keys ".repeat(2_000));
+    assert_eq!(words(&long), ["keys"]);
 }
 
 #[test]
