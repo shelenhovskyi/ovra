@@ -9,7 +9,8 @@ Linux. Settings > Keyboard lists every shortcut.
 From left to right: the project's name and its menu, its git branch (press
 it for the branch menu), **Needs you**
 (only while something waits for you; Cmd+J goes to the next one), **N
-running** (only while agents run), **Search or run** (Cmd+K: files,
+running** (only while agents run; **Stop all** in it stops every task and
+command, and its Undo lets the tasks go on), **Search or run** (Cmd+K: files,
 commands and tasks) and **Settings** (Cmd+,).
 
 ## Task list

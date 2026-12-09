@@ -225,3 +225,31 @@ it("shows an agent's browser with Stop that closes its pages, and the next sched
   // The list stays open where the person is, and says so.
   expect(words(target.querySelector("[data-testid=running-list]"))).toContain("Nothing runs now.");
 });
+
+it("stops every task and command at once, and Undo lets the tasks go on", async () => {
+  const core = new RunningCore();
+  core.addSession("p1", "Fix login redirect", { state: "working" });
+  core.addSession("p1", "Write the notes", { state: "working" });
+  core.servers = [server()];
+  core.commands = [{ id: "t1", line: "just e2e", since_ms: Date.now() }];
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { props: { transport: core, workspace }, target });
+  void agentSessions(core).show("p1");
+  await settle();
+  button()?.click();
+  await settle();
+
+  target.querySelector<HTMLButtonElement>("[data-testid=running-stop-all]")?.click();
+  await settle();
+  // Tasks and commands stop; a server is no task's work and stays.
+  expect(core.stopped).toEqual(["s1", "s2"]);
+  expect(core.sent("terminals.input").map((c) => c.params)).toEqual([{ id: "t1", data: "\x03" }]);
+  expect(core.sent("servers.stop")).toEqual([]);
+  expect(words(target.querySelector(".all"))).toBe("Stopped 2 tasks. Undo");
+
+  target.querySelector<HTMLButtonElement>("[data-testid=running-undo]")?.click();
+  await settle();
+  expect(core.sent("agents.go_on").map((c) => c.params)).toEqual([{ sessions: ["s1", "s2"] }]);
+  expect(target.querySelector("[data-testid=running-undo]")).toBeNull();
+});

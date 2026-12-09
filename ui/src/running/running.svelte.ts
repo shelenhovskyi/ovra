@@ -112,6 +112,28 @@ export class RunningNow {
     await this.#sessions.stop(session);
   }
 
+  /**
+   * "Stop all": stops every task that works and every command its terminals
+   * run, as each row's Stop does. The tasks it stopped, for Undo; rejects
+   * when one did not stop.
+   */
+  async stopAll(): Promise<SessionId[]> {
+    const tasks = this.tasks.map((card) => card.id);
+    const results = await Promise.allSettled([
+      ...tasks.map((id) => this.stopTask(id)),
+      ...this.commands.map((command) => this.interrupt(command.id)),
+    ]);
+    const failed = results.filter((r) => r.status === "rejected").length;
+    if (failed > 0) throw new Error(failed === 1 ? "One did not stop." : `${failed} did not stop.`);
+    return tasks;
+  }
+
+  /** Undo of "Stop all": the stopped tasks go on where they were, each at its own level; how many could not. */
+  async goOn(tasks: SessionId[]): Promise<number> {
+    const { data } = await this.#transport.call({ method: "agents.go_on", params: { sessions: tasks } });
+    return data.left.length;
+  }
+
   /** Closes every page of the session's browser. */
   async closeBrowser(session: SessionId): Promise<void> {
     const browsers = sessionBrowsers(this.#transport);

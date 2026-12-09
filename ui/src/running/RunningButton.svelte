@@ -1,7 +1,9 @@
 <script lang="ts">
 // "N running" in the top bar: shown only while something runs. It opens
 // what runs now in groups (tasks, servers, terminal commands, agent
-// browsers) with Stop on each row, and the next scheduled run. A row opens
+// browsers) with Stop on each row, and the next scheduled run. With more
+// than one task or command, "Stop all" stops them at once, and its Undo
+// line lets the stopped tasks go on. A row opens
 // where that thing lives, in its own project when that is another one.
 
 import { tick } from "svelte";
@@ -14,6 +16,7 @@ import Popover from "../kit/Popover.svelte";
 import StopButton from "../kit/StopButton.svelte";
 import { scrollEnd } from "../kit/scroll-end";
 import { aheadText, span } from "../kit/time";
+import UndoLine from "../kit/UndoLine.svelte";
 import type { ProjectId, SessionId } from "../lib/protocol";
 import { flashIfOpen } from "../list/open-agent";
 import { useOvra } from "../shell/context";
@@ -37,6 +40,42 @@ $effect(() => {
 
 function close(): void {
   opened = false;
+  stopped = null;
+}
+
+/** The tasks "Stop all" stopped, for its Undo line while the list is open. */
+let stopped = $state<SessionId[] | null>(null);
+let busy = $state(false);
+const stoppable = $derived(running.tasks.length + running.commands.length);
+
+async function stopAll(): Promise<void> {
+  busy = true;
+  try {
+    stopped = await running.stopAll();
+  } catch (err) {
+    announce(`Could not stop everything: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    busy = false;
+  }
+}
+
+async function goOn(): Promise<void> {
+  const tasks = stopped ?? [];
+  busy = true;
+  try {
+    const left = await running.goOn(tasks);
+    stopped = null;
+    if (left > 0)
+      announce(
+        left === 1
+          ? "One task could not go on; open it to start it again."
+          : `${left} tasks could not go on; open them to start them again.`,
+      );
+  } catch (err) {
+    announce(`Could not go on: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    busy = false;
+  }
 }
 
 /**
@@ -104,8 +143,17 @@ let anchor = $state<HTMLDivElement>();
     <div class="place" {@attach inside}>
       <Popover label="Running now" modal={false} around={anchor} onclose={close}>
         <div class="list" data-testid="running-list" {@attach scrollEnd}>
-          {#if running.count === 0}
+          {#if stopped && stopped.length > 0}
+            <div class="all"><UndoLine text="Stopped {stopped.length === 1 ? 'one task' : `${stopped.length} tasks`}." {busy} testid="running-undo" onundo={() => void goOn()} /></div>
+          {:else if running.count === 0}
             <p class="empty">Nothing runs now.</p>
+          {/if}
+          {#if stoppable > 1}
+            <div class="all">
+              <button type="button" class="btn sm" data-testid="running-stop-all" aria-disabled={busy} onclick={() => !busy && void stopAll()}
+                >Stop all</button
+              >
+            </div>
           {/if}
           {#if running.tasks.length > 0}
             <section aria-label="Tasks">
@@ -329,6 +377,9 @@ let anchor = $state<HTMLDivElement>();
   }
   .since {
     flex: none;
+  }
+  .all {
+    padding: var(--sp-1) var(--sp-3) 0;
   }
   .empty,
   .next {
