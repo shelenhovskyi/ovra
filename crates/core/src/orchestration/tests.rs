@@ -5606,3 +5606,29 @@ async fn a_folder_without_git_gets_a_local_repository_but_never_a_home_folder() 
         git.calls()
     );
 }
+
+#[tokio::test]
+async fn its_lead_reads_what_a_queued_worker_waits_for() {
+    let f = fx(say()).await;
+    let set = json!({"method": "agents.set_limit", "params": {"limit": 1}});
+    ok(&f.core, set).await;
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    for name in ["one", "two"] {
+        assert!(f.core.spawn_agent(&boss, name, "x", false).await.is_ok());
+    }
+    let listed = f.core.list_agents(&boss).await;
+    let listed = listed.unwrap_or_else(|e| panic!("{e}"));
+    let waits: Vec<_> = listed
+        .iter()
+        .map(|w| (w.status.clone(), w.waits_for))
+        .collect();
+    assert_eq!(
+        waits[1],
+        (
+            AgentStatus::Queued,
+            Some("a free place among running agents")
+        )
+    );
+    assert_eq!(waits[0].1, None, "a started worker waits for nothing");
+}

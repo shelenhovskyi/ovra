@@ -92,6 +92,16 @@ pub(crate) fn holds_back(core: &Core) -> bool {
     state.pressure.is_some() || state.ramp
 }
 
+/// What queued workers wait for, as `list_agents` tells the lead: so it
+/// says a queued worker waits, never that it works.
+pub(crate) fn waits_for(core: &Core) -> &'static str {
+    match lock(&core.resources().state).pressure {
+        Some(Pressure::LowMemory) => "memory: the computer is short of it",
+        Some(Pressure::BusyCpu) => "the CPU: the computer is busy",
+        None => "a free place among running agents",
+    }
+}
+
 /// Whether memory is short now (`docs/specs/computer-limits.md`): new
 /// builds and boots wait.
 pub(crate) fn memory_short(core: &Core) -> bool {

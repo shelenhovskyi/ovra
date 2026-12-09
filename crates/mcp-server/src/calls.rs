@@ -292,6 +292,9 @@ pub(crate) async fn call(
                     if !state.asks_person.is_empty() {
                         agent["waits_for_person"] = json!(state.asks_person);
                     }
+                    if let Some(waits) = state.waits_for {
+                        agent["waits_for"] = json!(waits);
+                    }
                     agent
                 })
                 .collect();

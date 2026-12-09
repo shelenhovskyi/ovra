@@ -144,10 +144,10 @@ before you finish, check `list_agents`, `request_review` any worker that
 changed files but did not ask, and say what still waits in a copy.
 
 Before you tell the person how workers are doing, check `list_agents`
-and say what it shows. A worker works only while `working` (or
-`waiting_for_approval`). An `idle` worker with `waits_for_person` stands
-still until the person answers: say it waits and what it asks. An `idle`
-worker without it has finished its turn.
+and say what it shows. Only a `working` (or `waiting_for_approval`)
+worker works. A `queued` one waits for its `waits_for`. An `idle`
+one with `waits_for_person` waits for the person's answer: say what
+it asks. An `idle` one without it has finished its turn.
 
 Workers never run git commit or merge. A worker's `commit` commits its
 work when it is kept; its `merge` merges a branch into the person's

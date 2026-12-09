@@ -53,6 +53,8 @@ pub struct WorkerState {
     /// Its questions for the person nobody answered yet: an idle worker
     /// with any waits for the person, it is neither at work nor done.
     pub asks_person: Vec<EntryId>,
+    /// What a queued worker waits for, in words: it has not started.
+    pub waits_for: Option<&'static str>,
 }
 
 /// A part of a worker's transcript.
@@ -191,11 +193,14 @@ impl Core {
                 other => other.map(|r| (r.id, r.state)),
             };
             let asks_person = tasks::asks_person_of(self, &worker.session);
+            let waits_for =
+                (status == AgentStatus::Queued).then(|| crate::resources::waits_for(self));
             out.push(WorkerState {
                 worker,
                 status,
                 review,
                 asks_person,
+                waits_for,
             });
         }
         Ok(out)
