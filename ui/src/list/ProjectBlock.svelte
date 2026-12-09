@@ -376,7 +376,9 @@ $effect(() => {
           >{#if replies}<span class="new"></span>{/if}</span
         >
         <span class="two">
-          <span class="name" class:muted={readOnly}>{project.name}{#if readOnly}<span
+          <!-- The eye stands after the name, outside its ellipsis: a long name never hides it. -->
+          <span class="line"
+            ><span class="name" class:muted={readOnly}>{project.name}</span>{#if readOnly}<span
                 class="ro"
                 title="Read only: agents only read it"
                 ><Icon name="eye" small /><span class="visually-hidden">, read only</span></span
@@ -626,7 +628,13 @@ $effect(() => {
     flex-direction: column;
     min-width: 0;
   }
+  .line {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
   .name {
+    min-width: 0;
     overflow: hidden;
     font: var(--t-small);
     font-weight: 600;
@@ -883,8 +891,8 @@ $effect(() => {
   }
   .ro {
     display: inline-flex;
+    flex: none;
     margin-inline-start: var(--sp-1);
     color: var(--text-3, var(--text-2));
-    vertical-align: middle;
   }
 </style>

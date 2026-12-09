@@ -289,7 +289,7 @@ it("shows a group as one block whose head opens the group's Coordinator", async 
   core.groups.splice(0, 1, { id: "g1", name: "spark", projects: ["p1", "p2"], read_only: ["p2"] });
   await groups(core).load();
   await settle();
-  expect(target.querySelector('[data-project="p2"] .name.muted .ro')?.getAttribute("title")).toBe(
+  expect(target.querySelector('[data-project="p2"] .name.muted + .ro')?.getAttribute("title")).toBe(
     "Read only: agents only read it",
   );
   expect(target.querySelector('[data-project="p1"] .ro')).toBeNull();
