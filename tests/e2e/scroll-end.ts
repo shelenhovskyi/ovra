@@ -46,8 +46,8 @@ export function shortScrollEnds(): ShortEnd[] {
     for (const item of el.querySelectorAll("*")) {
       const r = item.getBoundingClientRect();
       if (r.width < 2 || r.height < 2 || getComputedStyle(item).position === "fixed") continue;
-      // A closed <details>' body still has a box, but is not drawn.
-      if (!item.checkVisibility({ visibilityProperty: true })) continue;
+      // A closed <details>' body still has a box, but is not drawn; nor is a message's time until it is hovered.
+      if (!item.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
       // What wraps all of the content (a popover's card in the place that scrolls it, a list's <ul>):
       // its padding is the room, its own items are the end.
       if (r.height >= el.scrollHeight - 2) continue;
