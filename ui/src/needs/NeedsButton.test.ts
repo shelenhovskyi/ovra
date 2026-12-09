@@ -6,6 +6,7 @@ import { ARM_MS } from "../approvals/queue.svelte";
 import { announced, spoke } from "../kit/announce.svelte";
 import type { ReviewItem } from "../lib/protocol";
 import { lookQueue } from "../review/look-queue.svelte";
+import { layout } from "../shell/layout.svelte";
 import { openProjects, resetOpenProjects } from "../shell/open-projects.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
@@ -27,6 +28,7 @@ afterEach(() => {
   target.remove();
   vi.useRealTimers();
   resetOpenProjects();
+  layout.reset();
 });
 
 async function settle(ms = 0) {
@@ -411,6 +413,30 @@ it("stays while the side covers the whole window, as Tasks, even with nothing wa
   await settle();
   expect(target.querySelector("[data-testid=needs-button]")).toBeNull();
   expect(target.querySelector(".dim")).toBeNull();
+});
+
+it("draws a working task's ring only while the list is out of sight; what waits always", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the typo", { state: "waiting_for_approval" });
+  core.addSession("p1", "Upgrade sqlx", { state: "working" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "shop", root: "/shop", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  void agentSessions(core).show("p1");
+  await settle();
+  core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "npm test" }, title: null });
+  await settle();
+  const glyphs = () =>
+    [...target.querySelectorAll("[data-testid=needs-dots] .glyph")].map((g) => g.getAttribute("data-status"));
+  // The list is open: its row turns for the working task, the top bar does not.
+  expect(glyphs()).toEqual(["needs-you"]);
+  layout.list = false;
+  await settle();
+  expect(glyphs()).toEqual(["needs-you", "working"]);
+  layout.list = true;
+  workspace.setSide({ open: true, width: "full" });
+  await settle();
+  expect(glyphs()).toEqual(["needs-you", "working"]);
 });
 
 it("lies over the page without stopping it: the page still scrolls, a press outside closes the list and does its own work", async () => {

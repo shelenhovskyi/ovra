@@ -5,7 +5,8 @@
 // the sheet behind as it was.
 //
 // Dots before the words (owner, 2026-12-06, variant D): each task that waits,
-// then each that works (`dots.ts`). While the side lies over the whole
+// then each that works, the working ones only while the list is out of
+// sight: hidden, or covered by the side (`dots.ts`). While the side lies over the whole
 // window the list and the conversation are covered, so the button stays
 // there always (owner, 2026-12-06: any task or the Coordinator must be one
 // press away) and opens the tasks themselves (`TasksPanel`) instead of the
@@ -28,6 +29,7 @@ import { scrollEnd } from "../kit/scroll-end";
 import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
 import { lookQueue } from "../review/look-queue.svelte";
 import { useOvra } from "../shell/context";
+import { shown as partsShown } from "../shell/layout.svelte";
 import { openProjects } from "../shell/open-projects.svelte";
 import { dots } from "./dots";
 import { liveNeeds } from "./live.svelte";
@@ -63,7 +65,14 @@ const proposed = $derived(
 const count = $derived(waitingTasks(live.list) + proposed.length);
 const approvals = approvalQueue(transport);
 const boards = taskBoards(transport);
-const shown = $derived(dots(projects.flatMap((p) => cards(factsOf(sessions, approvals, boards, p.id, live.list)))));
+/** The task list is in sight: its rows turn for the tasks at work, so the button does not. */
+const listShown = $derived(partsShown(workspace).list);
+const shown = $derived(
+  dots(
+    projects.flatMap((p) => cards(factsOf(sessions, approvals, boards, p.id, live.list))),
+    { working: !listShown },
+  ),
+);
 /** The side lies over the list and the conversation: the button opens the tasks themselves. */
 const full = $derived(workspace.side.open && workspace.side.width === "full");
 /** The list as it was when it opened; null while closed. */

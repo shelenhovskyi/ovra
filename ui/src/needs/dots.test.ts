@@ -38,4 +38,9 @@ describe("Needs you dots", () => {
     expect(got.dots).toHaveLength(DOTS_MAX);
     expect(got.more).toBe(2);
   });
+
+  it("leaves out what works when told to, as the list in sight shows it", () => {
+    const got = dots([card("w", "working"), card("a", "wants-approval", "approval")], { working: false });
+    expect(got.dots.map((d) => d.id)).toEqual(["a"]);
+  });
 });
