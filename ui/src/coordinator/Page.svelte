@@ -33,6 +33,7 @@ import SentAt from "../agents/SentAt.svelte";
 import SentText from "../agents/SentText.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
+import { trustWaiting } from "../agents/setup/trust-state.svelte";
 import { isEnded } from "../agents/status";
 import { type NamedTask, TASK_LINK } from "../agents/task-links";
 import { approvalQueue } from "../approvals/queue.svelte";
@@ -706,6 +707,8 @@ function more(): void {
       label: keepsPlan ? "Plan and memory" : "What it remembers",
       run: () => memoryPage.show(keepsPlan ? "plan" : "memory"),
     },
+    // Trusted settings have no card on the page: they open from here (owner, 2026-12-09).
+    ...(trustWaiting.trusted ? [{ label: "Project's Claude settings", run: () => trustWaiting.open?.() }] : []),
     { label: "New conversation", disabled: fresh.now.length === 0, run: () => void startOver() },
     { label: "Find in conversation", keys: "Mod+F", run: () => void find.show() },
     { label: "Copy as Markdown", run: () => void copy() },
@@ -846,7 +849,7 @@ export function focus(): void {
       {#if find.open}<div class="find-place"><div class="find-bar"><FindBar {find} /></div></div>{/if}
       <!-- The project's own Claude settings wait for a decision: its card is the first thing here. -->
       <div class="notes">
-        <div class="trust"><ProjectTrust /></div>
+        <div class="trust"><ProjectTrust onaway={() => field?.focus()} /></div>
         <!-- Once trusted, the project's .mcp.json servers turn on with one press. -->
         <div class="trust"><TurnOnAll {transport} {project} /></div>
         <SetupNote />

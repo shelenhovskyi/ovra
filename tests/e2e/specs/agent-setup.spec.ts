@@ -46,10 +46,11 @@ test("review what a project would load, trust it and stop trusting it; check set
   // Trust is at the bottom of the full list, armed after a moment.
   await expect(trust.getByTestId("trust-details")).toContainText("PostToolUse (Edit): ./fmt.sh");
   await clickWhenArmed(page, trust.getByTestId("trust-details").getByRole("button", { name: "Trust project" }));
-  // Trusted: one quiet line; the rest is under Details, which turns into Hide in the same place.
+  // Trusted: the card goes, nothing to press away; the More menu opens it again.
+  await expect(trust).toHaveCount(0);
+  await coordinator.getByTestId("coordinator-more").click();
+  await page.getByRole("menuitem", { name: "Project's Claude settings" }).click();
   await expect(trust.getByRole("heading")).toHaveText("Project's own settings are on");
-  await expect(trust.getByTestId("trust-warning-count")).toHaveText("⚠1 warning");
-  await trust.getByRole("button", { name: "Details" }).click();
   const hide = trust.getByRole("button", { name: "Hide", exact: true });
   await expect(hide).toHaveAttribute("aria-expanded", "true");
   // Open, it is one sentence and the settings by kind, folded; the raw lines wait inside.
@@ -64,8 +65,8 @@ test("review what a project would load, trust it and stop trusting it; check set
   // Trusting rereads the settings when it is done; change them only after
   // that, or the reread already shows the change.
   await expect(trust.getByRole("button", { name: "Stop trusting" })).toBeEnabled();
-  // Got it: the card leaves until the settings change.
-  await trust.getByRole("button", { name: "Got it" }).click();
+  // Hide: the card leaves until the settings change.
+  await hide.click();
   await expect(trust).toHaveCount(0);
 
   // A later change (a git pull, say) asks again, summed up, shown as a diff,
@@ -87,8 +88,9 @@ test("review what a project would load, trust it and stop trusting it; check set
   await expect(trust.getByTestId("trust-risky-env")).toContainText("New project settings set ANTHROPIC_BASE_URL");
   await expect(trust.getByTestId("trust-details")).toContainText("ANTHROPIC_BASE_URL");
   await clickWhenArmed(page, trust.getByRole("button", { name: "Trust the new settings" }));
-  await expect(trust.getByTestId("trust-warning-count")).toHaveText("⚠2 warnings");
-  await trust.getByRole("button", { name: "Details" }).click();
+  await expect(trust).toHaveCount(0);
+  await coordinator.getByTestId("coordinator-more").click();
+  await page.getByRole("menuitem", { name: "Project's Claude settings" }).click();
 
   await trust.getByRole("button", { name: "Stop trusting" }).click();
   // Not trusted again: the card goes, and Settings says so.

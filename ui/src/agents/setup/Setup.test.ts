@@ -21,7 +21,6 @@ import {
   touchesConfig,
   warnings,
 } from "./texts";
-import { trustSeen } from "./trust-seen.svelte";
 import { trustWaiting } from "./trust-state.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -38,7 +37,6 @@ afterEach(() => {
   app = null;
   target.remove();
   vi.useRealTimers();
-  trustSeen.forget("p1");
 });
 
 async function settle(ms = 0) {
@@ -604,20 +602,13 @@ describe("ProjectTrust", () => {
     await settle();
     expect(core.sent("projects.trust").map((c) => c.params)).toEqual([{ id: "p1", trusted: true, fingerprint: "f1" }]);
     expect(workspace.project?.trusted).toBe(true);
-    // The button went with the details: focus stays on the card.
-    expect(document.activeElement?.id).toBe("trust-heading");
-    // Trusted: one quiet line with a ⚠ mark (no number on screen) in its Details button.
+    // Trusted: the card goes, nothing to press away; the More menu opens it again.
+    expect(trustCard()).toBeNull();
+    expect(trustWaiting).toMatchObject({ waiting: false, trusted: true, shown: false });
+    await review();
     expect(heading()).toBe("Project's own settings are on");
-    expect(testid("trust-warning-count")).toBe("⚠2 warnings");
-    expect(trustCard()?.querySelector("[data-testid=trust-warning-count]")?.getAttribute("title")).toBe(
-      "2 warnings: see Details",
-    );
-    expect(button(trustCard(), "Stop trusting")).toBeUndefined();
+    expect(document.activeElement?.id).toBe("trust-heading");
     const toggle = trustCard()?.querySelector<HTMLButtonElement>("[aria-controls=trust-body]");
-    expect(toggle?.textContent?.replace(/\s+/g, " ").trim()).toBe("⚠2 warnings Details");
-    toggle?.click();
-    await settle();
-    // Open, the same button in the same (sticky) heading row folds it again.
     expect(toggle?.textContent?.trim()).toBe("Hide");
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
     expect(toggle?.closest(".row.head")?.querySelector("h3")).not.toBeNull();
@@ -636,65 +627,45 @@ describe("ProjectTrust", () => {
     expect(testid("trust-language-servers")).toBe(
       "Code help (language servers) runs the project's code without a sandbox on this computer.",
     );
-    // Escape folds it again, back to the card's heading.
+    expect(button(trustCard(), "Got it")).toBeUndefined();
+    // Escape folds it away; the page takes the focus back.
     toggle?.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
     await settle();
-    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement?.id).toBe("trust-heading");
-    toggle?.click();
-    await settle();
-    // "Got it": the line leaves the Tasks screen for these settings; the command still shows them.
-    button(trustCard(), "Got it")?.click();
-    await settle();
     expect(trustCard()).toBeNull();
+    // The command opens it too; Stop trusting there takes trust back.
     Element.prototype.scrollIntoView = vi.fn();
     await listCommands()
       .find((c) => c.id === "projects.review_trust")
       ?.run();
     await settle();
     expect(heading()).toBe("Project's own settings are on");
-    expect(button(trustCard(), "Got it")).toBeUndefined();
     button(trustCard(), "Stop trusting")?.click();
     await settle();
     expect(workspace.project?.trusted).toBe(false);
-    // Trusting again shows the line again.
-    expect(trustSeen.has("p1", "f1")).toBe(false);
+    expect(trustWaiting).toMatchObject({ waiting: true, trusted: false });
   });
 
-  it("brings the line back once Got it settings change", async () => {
+  it("brings the card's question back once trusted settings change", async () => {
     const core = new FakeAgentCore();
     core.config = {
       fingerprint: "f1",
       items: [{ path: ".claude/settings.json", kind: "hooks", entries: ["PreToolUse (Bash): ./check.sh"] }],
     };
     core.trustedConfig.set("p1", core.config);
-    trustSeen.mark("p1", "f1");
     const workspace = new Workspace();
     workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
     app = mount(TestHost, { target, props: { transport: core, workspace } });
     await settle();
     expect(trustCard()).toBeNull();
-    // Changed settings ask again, whatever was seen.
+    expect(trustWaiting.trusted).toBe(true);
+    // Changed settings ask again.
     core.config = {
       fingerprint: "f2",
       items: [{ path: ".claude/settings.json", kind: "hooks", entries: ["PreToolUse (Bash): ./other.sh"] }],
     };
     core.emit({ type: "fs.changed", data: { project: "p1", paths: [".claude/settings.json"] } });
     await settle();
-    expect(trustWaiting).toMatchObject({ waiting: true, changed: true });
-  });
-
-  it("never hides settings that are not trusted, even ones marked Got it", async () => {
-    const core = new FakeAgentCore();
-    core.config = {
-      fingerprint: "f1",
-      items: [{ path: ".claude/settings.json", kind: "hooks", entries: ["PreToolUse (Bash): ./check.sh"] }],
-    };
-    trustSeen.mark("p1", "f1");
-    await show(core);
-    expect(trustWaiting.waiting).toBe(true);
-    await review();
-    expect(heading()).toBe("This project has its own Claude settings");
+    expect(trustWaiting).toMatchObject({ waiting: true, changed: true, trusted: false });
   });
 
   it("shows the full lists by kind, counted, behind Check and trust, long ones cut", async () => {
@@ -790,8 +761,7 @@ describe("ProjectTrust", () => {
     button(trustCard(), "Trust the new settings")?.click();
     await settle();
     expect(core.sent("projects.trust").map((c) => c.params.fingerprint)).toEqual(["new", "newer"]);
-    expect(heading()).toBe("Project's own settings are on");
-    expect(testid("trust-details")).toBeNull();
+    expect(trustCard()).toBeNull();
   });
 
   it("rechecks when a session starts or the settings may have changed", async () => {

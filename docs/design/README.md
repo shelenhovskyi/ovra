@@ -39,8 +39,9 @@ project's shared files (`research/apple-design/`).
    warnings, approvals, the billing account and the API-key warning stay
    visible where the decision is made: a chip or one line in `--warn`, once
    per group, with the explanation behind "Details". After the decision a
-   fact may be put away ("Got it" on trusted project settings), but only
-   until it changes: changed settings ask again.
+   fact goes away by itself (trusted project settings move to the
+   Coordinator's More menu), but only until it changes: changed settings
+   ask again.
 4. **One primary per area.** One accent-filled button per area; everything
    else is quiet. Accent marks focus, selection and that one action.
 5. **Weight and tone before size.** Hierarchy comes from weight (600 titles)

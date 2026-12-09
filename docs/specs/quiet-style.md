@@ -37,8 +37,7 @@ tone instead of lines, and chrome that appears only when needed.
   decide something. Explanations sit behind a "Details" disclosure.
   Security facts (approvals, trust, no-sandbox, billing account, risky
   settings) stay visible: shorter, never hidden. After the decision, a
-  trusted project's settings may be put away with "Got it" until they
-  change.
+  trusted project's settings leave the page (More menu) until they change.
 - **One primary action per area**, filled with `--accent` and `--accent-ink`.
   Other buttons are quiet: transparent, `--text-2`, `--s3` on hover.
 - **Icons.** Lucide (ISC) as inline SVG, 18 px (16 px small), 1.75 stroke,

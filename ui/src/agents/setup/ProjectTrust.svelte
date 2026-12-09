@@ -7,12 +7,12 @@
 // with one plain sentence and the warning lines (short, counted, never
 // hidden); "Check and trust…" opens the full lists, and Trust sits at their
 // bottom, so nobody trusts what they did not see listed. Once trusted, the
-// card folds to one line with a ⚠ mark; opened, it is one sentence and the
-// settings by kind, each folded, raw lines only on demand. "Got it" takes
-// the line off the Tasks screen for these settings (trust-seen); the command
-// and Settings > Safety > Trust still show them. Settings that changed since
-// (a git pull, say) do not load until the user trusts them again, and ask
-// again whatever was seen. The heading row stays put while the body scrolls.
+// card goes (owner, 2026-12-09: no second state to dismiss); the Coordinator's
+// More menu, the command and Settings > Access > Trust open it again: one
+// sentence and the settings by kind, each folded, raw lines only on demand,
+// and Stop trusting. Settings that changed since (a git pull, say) do not
+// load until the user trusts them again. The heading row stays put while the
+// body scrolls.
 import { tick, untrack } from "svelte";
 import { registerCommand } from "../../keys/commands";
 import { scrollBehavior } from "../../kit/motion";
@@ -33,17 +33,19 @@ import {
   touchesConfig,
   warnings,
 } from "./texts";
-import { trustSeen } from "./trust-seen.svelte";
 import { trustWaiting } from "./trust-state.svelte";
 
 let {
   line = false,
   onreview,
+  onaway,
 }: {
   /** One line for an open task: the settings wait for a decision, with Check. */
   line?: boolean;
   /** Check on the line: the full card is in the task list. */
   onreview?: () => void;
+  /** The card left the screen under the focus (trusted, hidden): the page takes it back. */
+  onaway?: () => void;
 } = $props();
 
 /** Entries shown per file before "+N more". */
@@ -125,10 +127,8 @@ const lead = $derived(
       : "Trusting lets Claude use this project's own commands, hooks and skills, and turns on code help (language servers). Trust only a project whose authors you trust; Claude works without it.",
 );
 const sandbox = $derived(lsp.status?.sandbox);
-/** Trusted and unchanged: nothing to decide, so one quiet line until Details opens. */
+/** Trusted and unchanged: nothing to decide, so no card until someone opens it (the More menu). */
 const settled = $derived(project?.trusted === true && review !== null && !changed && !empty && !details);
-/** The person said "Got it" to exactly these trusted settings: the quiet line goes too. */
-const seen = $derived(!!project && !!review && trustSeen.has(project.id, review.current.fingerprint));
 /** A decision is pending: the lists lead to a Trust button. */
 const deciding = $derived(changed || project?.trusted !== true);
 /**
@@ -139,9 +139,9 @@ const deciding = $derived(changed || project?.trusted !== true);
 const folded = $derived(!line && deciding && !details && review !== null && !empty);
 const warningCount = $derived([risk.broad, risk.code, risk.env, risk.unreadable].filter(Boolean).length);
 
-/** The card is drawn: not a line, not folded away, not a trusted one already seen. */
+/** The card is drawn: not a line, not folded away, not trusted settings nobody opened. */
 const visible = $derived(
-  !!project && (review !== null || error !== null) && !(empty && !details) && !folded && !(settled && seen && !error),
+  !!project && (review !== null || error !== null) && !(empty && !details) && !folded && !settled,
 );
 
 // The header's menu sees what waits here, and opens the card.
@@ -150,6 +150,7 @@ $effect(() => {
   trustWaiting.waiting = !!project && review !== null && deciding && !empty;
   trustWaiting.changed = changed;
   trustWaiting.warnings = warningCount;
+  trustWaiting.trusted = !!project && project.trusted === true && review !== null && !changed && !empty;
   trustWaiting.shown = visible;
 });
 $effect(() => {
@@ -157,6 +158,7 @@ $effect(() => {
   trustWaiting.open = () => void reveal(false);
   return () => {
     trustWaiting.waiting = false;
+    trustWaiting.trusted = false;
     trustWaiting.shown = false;
     trustWaiting.open = null;
   };
@@ -281,7 +283,6 @@ function trust(trusted: boolean): Promise<void> {
         params: trusted ? { id, trusted, fingerprint } : { id, trusted },
       });
       if (workspace.project?.id === id) workspace.project = updated.data;
-      if (!trusted) trustSeen.forget(id);
       details = false;
       lists = false;
     } catch (err) {
@@ -291,44 +292,33 @@ function trust(trusted: boolean): Promise<void> {
       await load(id);
       busy = false;
     }
-    // The pressed button went with the details: focus stays on the card, not the page.
-    await tick();
-    focusHeading();
+    // The pressed button went with the details (or the whole card): focus stays on the card, or goes to the page.
+    await afterFold();
   })();
 }
 
-/** Takes the line off the Tasks screen until these settings change; focus goes to the task box. */
-async function gotIt(): Promise<void> {
-  if (!project || !review) return;
-  trustSeen.mark(project.id, review.current.fingerprint);
+/** Folds the card; trusted settings nobody asks about leave the screen with it. */
+function hide(): Promise<void> {
   details = false;
-  await tick();
-  document.getElementById("agent-prompt")?.focus();
+  lists = false;
+  return afterFold();
 }
 
-function focusHeading(): void {
-  section?.querySelector<HTMLElement>("#trust-heading")?.focus();
+/** Focus goes to the card's heading, or to the page when the card went. */
+async function afterFold(): Promise<void> {
+  await tick();
+  const heading = section?.isConnected ? section.querySelector<HTMLElement>("#trust-heading") : null;
+  if (heading) heading.focus();
+  else onaway?.();
 }
 
 /** Escape folds the details, as it closes other panels' extras; focus stays on the card. */
 async function onkeydown(event: KeyboardEvent): Promise<void> {
   if (event.code !== "Escape" || !details) return;
   event.stopPropagation();
-  details = false;
-  lists = false;
-  await tick();
-  focusHeading();
+  await hide();
 }
 </script>
-
-{#snippet warningChip()}
-  {#if warningCount > 0}
-    {@const words = warningCount === 1 ? " warning" : " warnings"}
-    <span class="chip" title={`${warningCount}${words}: see Details`} data-testid="trust-warning-count"
-      ><span aria-hidden="true">⚠</span><span class="visually-hidden">{warningCount}{words}</span></span
-    >
-  {/if}
-{/snippet}
 
 {#if line}
   <!-- While a task is open the card is in the list: one line says the decision still waits. -->
@@ -347,7 +337,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
   <section
     class="trust"
     class:changed
-    class:quiet={empty || settled}
+    class:quiet={empty}
     aria-labelledby="trust-heading"
     data-testid="project-trust"
     bind:this={section}
@@ -372,7 +362,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
             onclick={trustPress}>Trust project</button
           >
         {/if}
-        <button type="button" class="btn quiet sm link" onclick={() => (details = false)}>Close</button>
+        <button type="button" class="btn quiet sm link" onclick={hide}>Close</button>
       </div>
       <!-- Says why an early press did nothing; goes once the buttons are ready. -->
       <p class="wait" aria-live="polite" data-testid="trust-wait">{early && !armed ? EARLY : ""}</p>
@@ -386,34 +376,16 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     {:else}
       <div class="row head">
         <h3 id="trust-heading" tabindex="-1">{heading}</h3>
-        {#if project.trusted && !changed}
-          <!-- Open or folded, the toggle stays here, where the eye left it. -->
-          <button
-            type="button"
-            class="link toggle disclose"
-            aria-expanded={!settled}
-            aria-controls="trust-body"
-            onclick={() => (details = !details)}
-          >
-            {#if settled}{@render warningChip()}{/if}
-            {settled ? "Details" : "Hide"}
-          </button>
-        {:else}
-          <!-- Opened from its line: Hide folds it back; the decision still waits there. -->
-          <button
-            type="button"
-            class="link toggle disclose"
-            aria-expanded="true"
-            aria-controls="trust-body"
-            onclick={() => {
-              details = false;
-              lists = false;
-            }}>Hide</button
-          >
-        {/if}
+        <!-- Hide folds it away: trusted, back into the More menu; undecided, back to its line. -->
+        <button
+          type="button"
+          class="link toggle disclose"
+          aria-expanded="true"
+          aria-controls="trust-body"
+          onclick={hide}>Hide</button
+        >
       </div>
-      {#if !settled}
-        <div id="trust-body" class="body">
+      <div id="trust-body" class="body">
           {#if !deciding}
             <!-- Trusted, nothing to decide: one sentence, then the settings by kind, each folded. -->
             <p class="detail">{lead}</p>
@@ -461,15 +433,6 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
                 >{:else}{" "}without a sandbox on this computer{/if}.
             </p>
             <div class="row actions">
-              {#if !seen}
-                <button
-                  type="button"
-                  class="btn sm"
-                  title="Hides this until the settings change. Settings › Safety › Trust shows them any time."
-                  data-testid="trust-got-it"
-                  onclick={gotIt}>Got it</button
-                >
-              {/if}
               <button class="btn danger sm link" type="button" disabled={busy} onclick={() => trust(false)}>Stop trusting</button>
             </div>
           {:else}
@@ -505,7 +468,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
               aria-expanded={lists}
               aria-controls="trust-details"
               onclick={toggleLists}
-              ><span class="chevron"><Icon name={lists ? "chevron" : "chevron-right"} small /></span>Check and trust…</button
+              >Check and trust…</button
             >
             {#if project.trusted}
               <button class="btn danger sm link" type="button" disabled={busy} onclick={() => trust(false)}>Stop trusting</button>
@@ -571,8 +534,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
             </div>
           {/if}
           {/if}
-        </div>
-      {/if}
+      </div>
     {/if}
     {#if error}
       <p class="error" role="alert">{error}</p>
@@ -745,7 +707,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     flex: none;
     white-space: nowrap;
   }
-  /* The chip and its label share one button, so they line up and click as one. */
+  /* Hide sits in the heading row, its chevron before the word. */
   button.toggle {
     display: inline-flex;
     align-items: center;
@@ -782,17 +744,6 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
   }
   .error {
     color: var(--danger);
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    height: 20px;
-    padding: 0 var(--sp-2);
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--warn);
-    background: var(--warn-soft);
-    border-radius: var(--radius-sm);
   }
   .visually-hidden {
     position: absolute;

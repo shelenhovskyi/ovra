@@ -3,10 +3,9 @@
 // and the full list of what they bring (hooks, rules, skills, ...). Trusting
 // stays on the trust card on the Coordinator page ("Check and trust…"), where
 // Trust sits under the same list, armed after a moment; Stop trusting is
-// here too, since "Got it" takes the trusted card off that page.
+// here too, since a trusted project has no card on that page until opened.
 import { tick, untrack } from "svelte";
 import { changes, groups, KIND_LABELS, runsCode, summary, touchesConfig } from "../agents/setup/texts";
-import { trustSeen } from "../agents/setup/trust-seen.svelte";
 import { listCommands } from "../keys/commands";
 import type { ProjectConfigReview } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
@@ -105,7 +104,6 @@ async function stopTrusting(): Promise<void> {
   try {
     const updated = await transport.call({ method: "projects.trust", params: { id, trusted: false } });
     if (workspace.project?.id === id) workspace.project = updated.data;
-    trustSeen.forget(id);
   } catch (err) {
     stopError = err instanceof CoreError ? err.error.message : String(err);
   } finally {
