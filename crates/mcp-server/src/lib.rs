@@ -46,10 +46,10 @@ const METHOD_NOT_FOUND: i64 = -32601;
 
 /// Tools every role may call; the coordinator may call all of them.
 const SHARED_TOOLS: [&str; 52] = [
-    "about_ovra",
     "request_review",
     "start_task",
     "show_image",
+    "about_ovra",
     "react",
     "open_in_ui",
     "clean_up_copies",
