@@ -235,6 +235,9 @@ export default async function harshList(session: Session): Promise<void> {
       /** Opens a task from its row and records how long the page was blocked doing it. */
       const open = async (label: string, text: string): Promise<void> => {
         await longTasks(page);
+        // A finished task sits under its block's "N done" fold: open the folds that are shut.
+        if (!(await row(text).isVisible()))
+          for (const fold of await list.locator("[data-row^='done:'][aria-expanded=false]").all()) await fold.click();
         await row(text).click();
         await centre.getByRole("heading").filter({ hasText: text }).first().waitFor({ timeout: 10000 });
         await jank(label, `opening "${text}"`);

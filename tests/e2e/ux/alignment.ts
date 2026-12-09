@@ -1,6 +1,6 @@
 // Finds what sits off its line, screen by screen, and saves a screenshot of each:
 //
-//   just ux tests/e2e/ux/alignment.ts --browser webkit --seed small
+//   just ux tests/e2e/ux/alignment.ts [--browser webkit]
 //
 // Three causes the owner's Mac screenshots showed (docs/ux-reviews/2026-11-26-alignment):
 // - a button the browser styles (a component used a class its parent scopes),
@@ -9,23 +9,25 @@
 // And a fourth from 2026-12-01: a title or Close/Hide button that scrolls away
 // with the content under it (tests/e2e/pinned.ts).
 // It also reports any icon whose middle is 1 px or more off its control's middle.
-// Findings go to <out>/findings.json and the session log.
+// It walks the screens of overflow.ts (every menu, popover, the task, each side
+// tab, the approval box, every Settings page) in dark and light.
+// Findings go to <out>/findings.json, screenshots beside them. OVRA_UX_SIZES
+// sets the window sizes (default 1280x800).
 
-import { writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { scrollingHeaders } from "../pinned.ts";
+import { type Finding, report } from "./harsh-kit.ts";
+import { type OnScreen, walkScreens } from "./overflow.ts";
 import type { Session } from "./run.ts";
 
-type Finding = { screen: string; kind: string; what: string; detail: string };
+const SIZES = (process.env.OVRA_UX_SIZES ?? "1280x800").split(",").map((s) => {
+  const [width, height] = s.split("x").map(Number);
+  return { width: width ?? 0, height: height ?? 0 };
+});
 
-type Page = Session["page"];
-
-async function audit(session: Session, page: Page, out: string, screen: string, found: Finding[]): Promise<void> {
+/** What sits off its line on the open screen. */
+const offLine: OnScreen = async (page, screen) => {
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(150);
-  const shot = join(out, `${screen}.png`);
-  await page.screenshot({ path: shot });
-  const list: Omit<Finding, "screen">[] = await page.evaluate(() => {
+  const list: { kind: string; what: string; detail: string }[] = await page.evaluate(() => {
     const out: { kind: string; what: string; detail: string }[] = [];
     const shown = (el: Element): boolean => {
       const r = el.getBoundingClientRect();
@@ -65,7 +67,22 @@ async function audit(session: Session, page: Page, out: string, screen: string, 
         const off = middle(svg) - middle(control);
         const r = control.getBoundingClientRect();
         const s = svg.getBoundingClientRect();
-        if (Math.abs(off) >= 1 && s.height < r.height - 2 && getComputedStyle(control).flexDirection !== "column")
+        // An icon over its name (the side rail's tabs) is stacked, whichever layout puts it there.
+        const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+        let under = false;
+        for (let t = walker.nextNode(); t && !under; t = walker.nextNode()) {
+          if (!(t.textContent ?? "").trim() || t.parentElement?.closest("svg, .visually-hidden")) continue;
+          const range = document.createRange();
+          range.selectNodeContents(t);
+          const box = range.getBoundingClientRect();
+          under = box.height > 0 && box.top >= s.bottom - 1;
+        }
+        if (
+          Math.abs(off) >= 1 &&
+          s.height < r.height - 2 &&
+          !under &&
+          getComputedStyle(control).flexDirection !== "column"
+        )
           out.push({ kind: "icon-off-middle", what: what(control), detail: `icon ${off.toFixed(1)} px off` });
       }
     }
@@ -92,84 +109,10 @@ async function audit(session: Session, page: Page, out: string, screen: string, 
   });
   for (const h of await page.evaluate(scrollingHeaders, null))
     list.push({ kind: "header-scrolls", what: h.header, detail: `scrolls with ${h.scroller}` });
-  session.note(`audit ${screen}: ${list.length} findings, ${shot}`);
-  for (const f of list) found.push({ screen, ...f });
-}
+  return list.map((f): Finding => ({ screen, check: f.kind, what: `${f.what}: ${f.detail}` }));
+};
 
 export default async function alignment(session: Session): Promise<void> {
-  // At 2x and dark, like the owner's Mac screenshots.
-  const context = await session.browser.newContext({
-    viewport: { width: 1280, height: 800 },
-    deviceScaleFactor: 2,
-    colorScheme: "dark",
-  });
-  const page = await context.newPage();
-  const out = dirname(await session.shot("00-blank"));
-  const found: Finding[] = [];
-  await page.goto(session.url);
-  await page
-    .getByTestId("status")
-    .filter({ hasText: /^Connected/ })
-    .waitFor();
-  await audit(session, page, out, "01-start", found);
-
-  await page.getByTestId("project-list").getByRole("button").filter({ hasText: "demo-app" }).first().click();
-  await page.getByRole("tree", { name: "Files" }).waitFor();
-  await audit(session, page, out, "02-workspace", found);
-
-  await page
-    .getByRole("tree", { name: "Files" })
-    .getByRole("treeitem", { name: /^README\.md/ })
-    .dblclick();
-  await page.getByRole("tab", { name: /README\.md/ }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Pin tab" }).click();
-  await page.getByRole("button", { name: "Unpin README.md", includeHidden: true }).hover();
-  await audit(session, page, out, "02b-tab-pin", found);
-
-  const field = page.getByRole("textbox", { name: "Describe a task" });
-  await field.click();
-  await audit(session, page, out, "03-composer", found);
-  await page.getByTestId("agent-mode").click();
-  await audit(session, page, out, "04-mode-menu", found);
-  await page.keyboard.press("Escape");
-
-  await field.fill("Fix the typo");
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await page.getByTestId("approvals").getByRole("group", { name: "Run ls -la" }).waitFor();
-  await page.waitForTimeout(600);
-  await audit(session, page, out, "05-approval", found);
-
-  await page.getByTestId("keep-awake").hover();
-  await page.waitForTimeout(500);
-  await audit(session, page, out, "06-keep-awake-tip", found);
-  await page.mouse.move(0, 0);
-
-  // Every Settings page.
-  await page.keyboard.press("ControlOrMeta+Comma");
-  const settings = page.getByRole("dialog", { name: "Settings" });
-  const list = settings.getByRole("navigation", { name: "Settings panes" });
-  const ids = await list.locator("[data-pane]").evaluateAll((rows) => rows.map((row) => row.dataset.pane ?? ""));
-  for (const id of ids) {
-    await list.locator(`[data-pane="${id}"]`).click();
-    await audit(session, page, out, `07-settings-${id}`, found);
-  }
-  await page.keyboard.press("Escape");
-
-  for (const [key, name] of [
-    ["ControlOrMeta+Shift+KeyF", "08-search"],
-    ["ControlOrMeta+KeyK", "09-palette"],
-  ] as const) {
-    await page.keyboard.press(key);
-    await page.waitForTimeout(300);
-    await audit(session, page, out, name, found);
-    await page.keyboard.press("Escape");
-  }
-
-  await context.close();
-  const file = join(out, "findings.json");
-  writeFileSync(file, `${JSON.stringify(found, null, 2)}\n`);
-  session.note(`findings ${file}`);
-  const kinds = new Map<string, number>();
-  for (const f of found) kinds.set(f.kind, (kinds.get(f.kind) ?? 0) + 1);
-  console.log(`findings: ${JSON.stringify(Object.fromEntries(kinds))} -> ${file}`);
+  const { out, found } = await walkScreens(session, SIZES, offLine);
+  report(session, out, found);
 }
