@@ -559,7 +559,8 @@ fn react(
     let latest = !log.entries[at + 1..].iter().any(|e| {
         matches!(
             e.said,
-            Said::You { .. } | Said::Reacted { .. } | Said::Reply { .. }
+            // A start over leaves the answer in an earlier conversation.
+            Said::You { .. } | Said::Reacted { .. } | Said::Reply { .. } | Said::Fresh
         )
     });
     log.reacted
@@ -645,7 +646,7 @@ fn react(
 /// The person's own line, with what they attached, that the line
 /// `reply_to` answers: through a yes on an earlier answer and an edit too,
 /// as such turns answer a [`Said::Reacted`] or [`Said::Edited`] line.
-fn asked_line(
+pub(super) fn asked_line(
     entries: &[crate::protocol::coordinator::Entry],
     reply_to: Option<u64>,
 ) -> Option<(String, Vec<ContextItem>)> {

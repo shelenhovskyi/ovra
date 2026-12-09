@@ -243,6 +243,8 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         task_words,
     } = message;
     let (words, words_context) = words.unwrap_or_else(|| (text.clone(), context.clone()));
+    // A yes whose asked line the log no longer keeps starts its task from
+    // the note, as before.
     let (task_words, task_context) =
         task_words.unwrap_or_else(|| (words.clone(), words_context.clone()));
     let acts = acts_itself(core, &project, access, phone);

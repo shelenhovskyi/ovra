@@ -2881,6 +2881,132 @@ async fn a_task_a_yes_starts_runs_what_the_person_asked_not_ovras_note() {
         .unwrap_or_default();
     assert!(lead.contains("Should we fix the logout button?"), "{lead}");
     assert!(!lead.contains("The person reacted"), "{lead}");
+    assert!(!lead.contains("👍"), "{lead}");
+}
+
+#[tokio::test]
+async fn a_yes_on_an_answer_before_a_start_over_waits_as_a_note() {
+    let f = fx(say()).await;
+    let core = &f.core;
+    let mut events = core.subscribe();
+    ok(
+        core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Should we fix the logout button?"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    ok(
+        core,
+        json!({"method": "coordinator.start_over", "params": {"project": "p1"}}),
+    )
+    .await;
+    ok(
+        core,
+        json!({"method": "coordinator.react", "params": {
+            "project": "p1", "id": 2, "emoji": "👍", "on": true}}),
+    )
+    .await;
+    let thread = history(core).await;
+    assert!(
+        !thread
+            .entries
+            .iter()
+            .any(|e| matches!(e.said, Said::Reacted { .. })),
+        "{:?}",
+        said(&thread)
+    );
+    assert!(thread.answering.is_empty());
+}
+
+#[test]
+fn the_asked_line_is_found_through_edits_and_earlier_yeses() {
+    use crate::protocol::context::{ContextItem, ContextWhat};
+    use crate::protocol::coordinator::Entry;
+    let line = |id: u64, said: Said| Entry {
+        id,
+        at_ms: id,
+        said,
+        reactions: Vec::new(),
+    };
+    let file = ContextItem {
+        what: ContextWhat::File {
+            path: "src/a.rs".into(),
+        },
+        confirmed: false,
+    };
+    let entries = [
+        line(
+            1,
+            Said::You {
+                text: "Fix the logout".into(),
+                context: vec![file.clone()],
+                edited: true,
+            },
+        ),
+        line(2, Said::Edited { to: 1 }),
+        line(
+            3,
+            Said::Reply {
+                reply_to: 2,
+                text: "Shall I?".into(),
+            },
+        ),
+        line(
+            4,
+            Said::Reacted {
+                to: 3,
+                emoji: "👍".into(),
+            },
+        ),
+        // A bad log whose yes and answer point at each other.
+        line(
+            5,
+            Said::Reacted {
+                to: 6,
+                emoji: "👍".into(),
+            },
+        ),
+        line(
+            6,
+            Said::Reply {
+                reply_to: 5,
+                text: "Again?".into(),
+            },
+        ),
+    ];
+    let asked = Some(("Fix the logout".to_owned(), vec![file]));
+    // The line itself, through its edit, and through a yes on the answer to it.
+    assert_eq!(
+        crate::orchestration::coordinator::asked_line(&entries, Some(1)),
+        asked
+    );
+    assert_eq!(
+        crate::orchestration::coordinator::asked_line(&entries, Some(2)),
+        asked
+    );
+    assert_eq!(
+        crate::orchestration::coordinator::asked_line(&entries, Some(4)),
+        asked
+    );
+    // A line that is gone, a line that asks nothing, and a bad log that loops.
+    assert_eq!(
+        crate::orchestration::coordinator::asked_line(&entries, Some(9)),
+        None
+    );
+    assert_eq!(
+        crate::orchestration::coordinator::asked_line(&entries, Some(3)),
+        None
+    );
+    assert_eq!(
+        crate::orchestration::coordinator::asked_line(&entries, None),
+        None
+    );
+    assert_eq!(
+        crate::orchestration::coordinator::asked_line(&entries, Some(5)),
+        None
+    );
 }
 
 #[tokio::test]
