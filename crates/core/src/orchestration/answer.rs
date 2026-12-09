@@ -1974,7 +1974,10 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
         Said::You { text, .. } => format!("Person: {text}"),
         Said::Reply { text, .. } => format!("Coordinator: {text}"),
         Said::Handed { name, text, .. } => {
-            format!("Person, through the Coordinator of {name}: {text}")
+            format!(
+                "Person, through the Coordinator of {}: {text}",
+                escaped(name)
+            )
         }
         Said::HandedTo { project, text, .. } => {
             let name = core
@@ -1982,7 +1985,10 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
                 .get(project)
                 .map(|p| p.name)
                 .unwrap_or_default();
-            format!("Coordinator: handed to {name}'s Coordinator: {text}")
+            format!(
+                "Coordinator: handed to {}'s Coordinator: {text}",
+                escaped(&name)
+            )
         }
         Said::Started { session, .. } => {
             let title = core

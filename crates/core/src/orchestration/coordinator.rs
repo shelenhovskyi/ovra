@@ -330,7 +330,9 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             // level the phone asks for, never a higher one; and the
             // project's account (which one is billed is chosen at the
             // computer).
-            let access = if phone {
+            // Over several projects the level is capped in each project
+            // an ask is handed to (`handed`).
+            let access = if phone && !super::over::is_over(&project) {
                 phone_access(core, &project, by).map(|cap| crate::companion::lower(cap, access))
             } else {
                 access
@@ -712,13 +714,15 @@ fn keep_waiting(core: &Core, message: &super::answer::Message) {
 /// The Coordinator over several projects (`from`, called `name`) hands
 /// `text` to `project`'s Coordinator (ADR 0038): a line of its own in the
 /// project's conversation, answered as the person's line would be, at the
-/// project's own level and account. From a phone it stays below Bypass.
+/// level the person chose (`None`: the project's) and the project's
+/// account. From a phone it stays below Bypass.
 pub(super) fn handed(
     core: &Core,
     project: &ProjectId,
     from: &ProjectId,
     name: &str,
     text: String,
+    access: Option<AccessLevel>,
     phone: bool,
 ) {
     let stops = super::answer::stops_of(core, project);
@@ -728,17 +732,26 @@ pub(super) fn handed(
         text: text.clone(),
     };
     let reply_to = say(core, project, said);
+    // The Coordinator reads whose words they are; a task gets the words.
+    let note = format!(
+        "{text}\n\n<ovra-note>\nThe Coordinator of {} wrote this from the person's message to it.\n</ovra-note>",
+        crate::provenance::escaped(name)
+    );
     let message = super::answer::Message {
         project: project.clone(),
         reply_to,
-        text,
+        text: note,
         context: Vec::new(),
         agent: Default::default(),
         levels: Default::default(),
-        access: phone.then(|| phone_cap(core, project)),
+        access: if phone {
+            Some(crate::companion::lower(phone_cap(core, project), access))
+        } else {
+            access
+        },
         account: None,
         phone,
-        words: None,
+        words: Some((text, Vec::new())),
         task_words: None,
     };
     keep_waiting(core, &message);
@@ -1407,7 +1420,7 @@ pub(super) fn started(
 pub(super) fn retain(core: &Core, logs: &mut std::collections::BTreeMap<ProjectId, Log>) {
     logs.retain(|project, _| {
         if super::over::is_over(project) {
-            return project.0 == super::over::HOME || super::over::members(core, project).is_some();
+            return super::over::kept(core, project);
         }
         !matches!(core.project_store().get(project), Err(e) if e.code == ErrorCode::NotFound)
     });

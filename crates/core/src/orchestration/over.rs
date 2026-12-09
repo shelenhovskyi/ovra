@@ -55,6 +55,17 @@ pub(crate) fn members(core: &Core, key: &ProjectId) -> Option<(String, Vec<Proje
     Some((group.name, projects))
 }
 
+/// Whether the conversation `key` is kept: Home's always; a group's while
+/// the group is there, and while the groups cannot be read.
+pub(super) fn kept(core: &Core, key: &ProjectId) -> bool {
+    let Some(id) = key.0.strip_prefix(GROUP) else {
+        return key.0 == HOME;
+    };
+    core.groups()
+        .map(|groups| groups.list.iter().any(|g| g.id.0 == id))
+        .unwrap_or(true)
+}
+
 /// Answers the person's line in the conversation over several projects.
 pub(super) async fn answer(
     core: &Core,
@@ -118,12 +129,17 @@ pub(super) async fn answer(
         coordinator::say(core, &key, Said::Reply { reply_to, text });
     }
     for (to, text) in hands {
-        let Some(project) = projects.iter().find(|p| p.name.eq_ignore_ascii_case(&to)) else {
-            let said = Said::NotStarted {
-                reply_to,
-                message: format!("there is no project called {to} here"),
+        let named: Vec<&Project> = projects
+            .iter()
+            .filter(|p| p.name.eq_ignore_ascii_case(&to))
+            .collect();
+        let [project] = named[..] else {
+            let message = if named.is_empty() {
+                format!("there is no project called {to} here")
+            } else {
+                format!("more than one project is called {to}: rename one")
             };
-            coordinator::say(core, &key, said);
+            coordinator::say(core, &key, Said::NotStarted { reply_to, message });
             continue;
         };
         let said = Said::HandedTo {
@@ -132,7 +148,15 @@ pub(super) async fn answer(
             text: text.clone(),
         };
         coordinator::say(core, &key, said);
-        coordinator::handed(core, &project.id, &key, &name, text, message.phone);
+        coordinator::handed(
+            core,
+            &project.id,
+            &key,
+            &name,
+            text,
+            message.access,
+            message.phone,
+        );
     }
     // Nothing said at all: the person's line still counts as answered.
     coordinator::answered_by_what_follows(core, &key, reply_to);

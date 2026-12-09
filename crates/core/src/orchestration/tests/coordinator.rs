@@ -319,6 +319,114 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
 }
 
 #[tokio::test]
+async fn handed_asks_keep_the_person_s_level_and_stay_in_the_group() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(say())))
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    for root in [
+        ROOT,
+        crate::test_path!("/spark/api"),
+        crate::test_path!("/other"),
+    ] {
+        ok(
+            &core,
+            json!({"method": "projects.add", "params": {"root": root}}),
+        )
+        .await;
+    }
+    ok(
+        &core,
+        json!({"method": "projects.group", "params": {"name": "spark", "projects": ["p1", "p2"]}}),
+    )
+    .await;
+    let p1 = ProjectId("p1".into());
+    let mut policy = core.project_store().policy(&p1).unwrap_or_default();
+    (policy.full_access, policy.bypass) = (true, true);
+    core.project_store()
+        .set_policy(&p1, &policy)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let phone = core.connect_phone("Pixel");
+    let mut events = core.subscribe();
+    let send = |key: &str, text: &str, access: Option<&str>| {
+        let mut send =
+            json!({"method": "coordinator.send", "params": {"project": key, "text": text}});
+        if let Some(access) = access {
+            send["params"]["access"] = json!(access);
+        }
+        let request: Request = serde_json::from_value(send).unwrap_or_else(|e| panic!("{e}"));
+        request
+    };
+    // The next line of `key`'s conversation, skipping the person's.
+    async fn next_in(events: &mut tokio::sync::broadcast::Receiver<Event>, key: &str) -> Said {
+        loop {
+            if let Ok(Event::Coordinator(CoordinatorEvent::Message {
+                project,
+                entry: Some(entry),
+                ..
+            })) = events.recv().await
+                && project.0 == key
+                && !matches!(
+                    entry.said,
+                    Said::You { .. } | Said::Report { .. } | Said::Handed { .. }
+                )
+            {
+                return entry.said;
+            }
+        }
+    }
+    // From the phone, Bypass becomes Auto in the project it is handed to,
+    // and a lower level the person picked is kept.
+    for (access, level) in [
+        (None, AccessLevel::Auto),
+        (Some("ask_first"), AccessLevel::AskFirst),
+    ] {
+        phone
+            .handle(send("group:g1", "[HAND a\nAdd a dark theme]", access))
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let started = next_in(&mut events, "p1").await;
+        let Said::Started { session, .. } = started else {
+            panic!("{started:?}")
+        };
+        let at = core
+            .sessions()
+            .find(&session, |s| s.info().access)
+            .ok()
+            .flatten();
+        assert_eq!(at, Some(level), "{access:?}");
+    }
+    // A project outside the group is not reached.
+    core.handle(send("group:g1", "[HAND other\nWhich branch?]", None))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let said = next_in(&mut events, "group:g1").await;
+    assert!(
+        matches!(said, Said::NotStarted { message, .. } if message.contains("no project called other"))
+    );
+    // Home is over all of them.
+    core.handle(send("home", "[HAND other\nWhich branch?]", None))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let said = next_in(&mut events, "p3").await;
+    assert!(matches!(said, Said::Reply { text, .. } if text.starts_with("Answer: Which branch?")));
+    // A group's conversation goes with the group; Home's stays.
+    let group = ProjectId("group:g1".into());
+    assert!(super::super::over::kept(&core, &group));
+    ok(
+        &core,
+        json!({"method": "projects.ungroup", "params": {"id": "g1"}}),
+    )
+    .await;
+    assert!(!super::super::over::kept(&core, &group));
+    assert!(super::super::over::kept(&core, &ProjectId("home".into())));
+}
+
+#[tokio::test]
 async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");
