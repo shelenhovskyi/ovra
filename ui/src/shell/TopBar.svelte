@@ -277,7 +277,7 @@ function search(): void {
    * 5. The branch leaves the bar (the side's Git tab still has it).
    * The project's name keeps a few letters throughout. Folded words stay for screen readers.
    */
-  .bar[data-fold~="1"] :global(:is(.running, .indicator) .word),
+  .bar[data-fold~="1"] :global(:is(.running, .indicator, .sync) .word),
   .bar[data-fold~="2"] :is(.search .label, .search kbd, .settings .word),
   .bar[data-fold~="3"] :global(.needs.dotted .word),
   .bar[data-fold~="4"] .tasks .word {

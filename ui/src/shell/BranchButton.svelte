@@ -4,8 +4,9 @@
 // too). A press opens the branch menu right under it; the side panel stays
 // as it is. Nothing shows outside a git repository or on a detached HEAD.
 // Beside it, small counts of what is not done yet, zeros left out (owner
-// 2026-12-08): changes in the folder not committed, commits not uploaded,
-// tasks with changes in their own copies. Each opens where it is dealt with.
+// 2026-12-08): changes in the folder not committed, commits to get and to
+// upload (SyncButtons, which settles them there), tasks with changes in
+// their own copies. Each opens where it is dealt with.
 import { agentSessions } from "../agents/sessions.svelte";
 import { showCode } from "../code/show";
 import BranchMenu from "../git/BranchMenu.svelte";
@@ -15,6 +16,7 @@ import type { Project, SessionId } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
+import SyncButtons from "./SyncButtons.svelte";
 
 let { project }: { project: Project } = $props();
 const { transport, workspace } = useOvra();
@@ -24,6 +26,8 @@ let branch = $state<string | null>(null);
 /** Changed files in the folder and commits not uploaded, from the same reading as the branch. */
 let changes = $state(0);
 let ahead = $state(0);
+let behind = $state(0);
+let upstream = $state<string | null>(null);
 /** Tasks with changes in their copies: a task's parts count as their task, their files summed. */
 const copies = $derived.by(() => {
   const tasks = new Map<SessionId, number>();
@@ -58,7 +62,9 @@ $effect(() => {
         const status = reply.type === "git.status" ? reply.data : null;
         branch = status?.branch ?? null;
         changes = status ? status.files.length + status.truncated : 0;
-        ahead = status?.upstream ? status.ahead : 0;
+        upstream = status?.upstream ?? null;
+        ahead = upstream && status ? status.ahead : 0;
+        behind = upstream && status ? status.behind : 0;
       })
       .catch(() => {
         // Not a git repository, or the core is gone: no branch to show.
@@ -138,15 +144,8 @@ function closed(): void {
       onclick={() => showCode(workspace, "git")}><Icon name="edited" small />{changes}</button
     >
   {/if}
-  {#if ahead > 0}
-    <button
-      type="button"
-      class="count tip"
-      data-testid="top-ahead"
-      data-tip={`${plural(ahead, "commit")} not uploaded`}
-      aria-label={`${plural(ahead, "commit")} not uploaded, open Git`}
-      onclick={() => showCode(workspace, "git")}><Icon name="upload" small />{ahead}</button
-    >
+  {#if upstream}
+    <SyncButtons project={id} {upstream} {ahead} {behind} onsynced={() => reload()} />
   {/if}
   {#if chooser}
     <BranchMenu source={chooser} id="top-branch-menu" anchor={button} {place} onclose={closed} />

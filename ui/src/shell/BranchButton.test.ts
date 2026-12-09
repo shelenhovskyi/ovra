@@ -46,10 +46,11 @@ describe("BranchButton", () => {
     const count = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid=top-${id}]`);
     await vi.waitFor(() => expect(count("changes")?.textContent).toBe("3"));
     expect(count("changes")?.dataset.tip).toBe("3 changes not committed");
-    expect(count("ahead")?.textContent).toBe("4");
-    expect(count("ahead")?.dataset.tip).toBe("4 commits not uploaded");
+    expect(count("ahead")?.textContent).toBe("4 to upload");
+    expect(count("ahead")?.dataset.tip).toBe("4 commits only on this computer");
+    expect(count("behind")).toBeNull();
     expect(count("copies")).toBeNull();
-    count("ahead")?.click();
+    count("changes")?.click();
     expect(workspace.sidebar).toBe("git");
     expect(workspace.place.sheet).toEqual({ kind: "code" });
 
@@ -89,6 +90,95 @@ describe("BranchButton", () => {
     core.changedFiles();
     await vi.waitFor(() => expect(count("changes")).toBeNull());
     expect(count("ahead")).toBeNull();
+  });
+
+  it("shows what goes out on a press of N to upload, and uploads it with one more", async () => {
+    const core = new FakeGitCore();
+    core.status = repo({ upstream: "origin/main", ahead: 7 });
+    core.commits = Array.from({ length: 7 }, (_, i) => ({
+      id: `c${i}`,
+      author: "Ada",
+      time: 0,
+      summary: `Change ${i}`,
+    }));
+    setup(core);
+    const ahead = () => document.querySelector<HTMLButtonElement>("[data-testid=top-ahead]");
+    await vi.waitFor(() => expect(ahead()).not.toBeNull());
+    ahead()?.click();
+    const box = () => document.querySelector<HTMLElement>("[data-testid=top-sync]");
+    await vi.waitFor(() => expect(box()?.querySelectorAll("li")).toHaveLength(6));
+    expect(box()?.querySelector(".head")?.textContent).toBe("7 commits to upload to origin/main");
+    expect(box()?.querySelector(".more")?.textContent).toBe("and 2 more");
+    expect(core.calls.find((c) => c.method === "git.log")?.params).toEqual({ project: "p1", limit: 5 });
+    // Opening sends nothing: only Upload does.
+    expect(core.methods()).not.toContain("git.push");
+
+    box()?.querySelector<HTMLButtonElement>("[data-testid=top-upload]")?.click();
+    await vi.waitFor(() => expect(ahead()).toBeNull());
+    expect(core.methods()).toContain("git.push");
+    expect(box()).toBeNull();
+  });
+
+  it("gets new commits at once, and leads to Git when both sides have new ones", async () => {
+    const core = new FakeGitCore();
+    core.status = repo({ upstream: "origin/main", behind: 2 });
+    setup(core);
+    const behind = () => document.querySelector<HTMLButtonElement>("[data-testid=top-behind]");
+    const box = () => document.querySelector<HTMLElement>("[data-testid=top-sync]");
+    await vi.waitFor(() => expect(behind()?.textContent).toBe("2 to get"));
+    expect(behind()?.dataset.tip).toBe("Get 2 new commits from origin/main");
+    behind()?.click();
+    await vi.waitFor(() => expect(behind()).toBeNull());
+    expect(core.methods()).toContain("git.pull");
+    expect(box()).toBeNull();
+
+    // Both sides moved: a fast-forward cannot get them, nor can an upload go.
+    core.status = repo({ upstream: "origin/main", ahead: 1, behind: 2 });
+    core.changedFiles();
+    await vi.waitFor(() => expect(behind()).not.toBeNull());
+    const pulls = core.methods().filter((m) => m === "git.pull").length;
+    behind()?.click();
+    await vi.waitFor(() =>
+      expect(box()?.querySelector("[data-testid=top-sync-diverged]")?.textContent?.trim()).toBe(
+        "origin/main has 2 new commits too. Combine the two in Git first.",
+      ),
+    );
+    expect(core.methods().filter((m) => m === "git.pull")).toHaveLength(pulls);
+    expect(box()?.querySelector("[data-testid=top-upload]")).toBeNull();
+    expect(box()?.querySelector(".buttons")?.textContent?.trim()).toBe("Open Git");
+  });
+
+  it("says why an upload was refused, with a way to Git", async () => {
+    const core = new FakeGitCore();
+    core.status = repo({ upstream: "origin/main", ahead: 1 });
+    core.failNext.set("git.push", new CoreError({ code: "conflict", message: "rejected" }));
+    setup(core);
+    const box = () => document.querySelector<HTMLElement>("[data-testid=top-sync]");
+    await vi.waitFor(() => expect(document.querySelector("[data-testid=top-ahead]")).not.toBeNull());
+    document.querySelector<HTMLButtonElement>("[data-testid=top-ahead]")?.click();
+    await vi.waitFor(() => expect(box()?.querySelector("[data-testid=top-upload]")).not.toBeNull());
+    box()?.querySelector<HTMLButtonElement>("[data-testid=top-upload]")?.click();
+    await vi.waitFor(() =>
+      expect(box()?.querySelector("[data-testid=top-sync-error]")?.textContent).toBe(
+        "Could not upload. origin/main has commits this branch lacks. Get them first.",
+      ),
+    );
+    expect(box()?.querySelector(".buttons")?.textContent).toContain("Open Git");
+  });
+
+  it("shows why a get failed where it was pressed", async () => {
+    const core = new FakeGitCore();
+    core.status = repo({ upstream: "origin/main", behind: 1 });
+    core.failNext.set("git.pull", new CoreError({ code: "unavailable", message: "Could not reach the remote" }));
+    setup(core);
+    const behind = () => document.querySelector<HTMLButtonElement>("[data-testid=top-behind]");
+    await vi.waitFor(() => expect(behind()).not.toBeNull());
+    behind()?.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-testid=top-sync-error]")?.textContent).toBe(
+        "Could not get the commits. Could not reach the remote.",
+      ),
+    );
   });
 
   it("shows the project's branch and follows a switch made anywhere", async () => {
