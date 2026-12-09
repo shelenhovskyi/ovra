@@ -209,6 +209,9 @@ export class OpenReview {
 
   /** The protected-file looks of `item` in this sitting. */
   looksAt(item: ReviewItem): ProtectedLooks {
+    // A split task's part shows its files in its own review (the side, Look's Changes): what was seen there counts here.
+    const own = item.session === this.session ? undefined : shared.get(this.inbox)?.get(item.session)?.review;
+    if (own) return own.looksAt(item);
     let looks = this.looks.get(item.id);
     if (!looks) {
       looks = new ProtectedLooks();
@@ -285,8 +288,16 @@ export class OpenReview {
    */
   get keeps(): ReviewItem[] {
     const open = this.open;
-    // A split task keeps all its parts or none here: one part alone is kept on its own page.
-    if (this.split) return this.keepAllWaits === null ? open : [];
+    if (this.split) {
+      if (this.keepAllWaits === null) return open;
+      // A part that needs its own decision (protected files, a failed check) is decided here as on its own page,
+      // the only part left, else the first such one; Keep all waits while a part works or a check runs.
+      if ((this.parts?.() ?? []).some((p) => p.working && open.some((i) => i.session === p.session))) return [];
+      if (open.some((i) => i.check?.state === "running")) return [];
+      const own = (i: ReviewItem) => i.check?.state === "failed" || i.files.some((f) => f.protected);
+      const one = open.length === 1 ? open[0] : open.find(own);
+      return one ? [one] : [];
+    }
     if (open.length < 2 || this.keepAllWaits === null) return open;
     const shown = this.file?.item.id;
     const one = open.find((i) => i.id === shown) ?? open[0];
@@ -336,7 +347,7 @@ export class OpenReview {
   async keep(): Promise<boolean> {
     const keeps = this.keeps;
     if (keeps.length === 0 || this.busy || this.unsent > 0) return false;
-    if (this.split) return this.keepParts(keeps);
+    if (this.split && this.keepAllWaits === null) return this.keepParts(keeps);
     const conflicts: string[] = [];
     for (const item of keeps) {
       const looks = this.looksAt(item);
@@ -347,9 +358,10 @@ export class OpenReview {
       conflicts.push(...left);
     }
     const rest = this.open.length;
+    const unit = this.split ? "agent" : "repository";
     const kept =
       rest > 0
-        ? `Kept ${keeps.map((i) => this.name(i.project)).join(", ")}. ${rest === 1 ? "1 repository waits" : `${rest} repositories wait`}.`
+        ? `Kept ${keeps.map((i) => this.nameOf(i)).join(", ")}. ${rest === 1 ? `1 ${unit} waits` : `${rest} ${unit === "agent" ? "agents" : "repositories"} wait`}.`
         : `${keptWhere(this.branch)}${this.remote ? " To upload it, use More." : ""}`;
     this.said = conflicts.length > 0 ? `${kept} Left for you to merge: ${conflicts.join(", ")}.` : kept;
     return true;

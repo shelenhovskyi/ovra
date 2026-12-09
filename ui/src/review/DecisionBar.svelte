@@ -112,9 +112,9 @@ const waits = $derived(
     ? "Send or remove your line comment first."
     : (keeps.map((i) => keepWaits(i, review.looksAt(i).unseen(i))).find((w) => w !== null) ?? null),
 );
-// A split task's parts are kept together without their protected files: a part that has some is opened instead.
+// A split task's parts are kept together without their protected files: a part that has some is kept on its own, with its tick.
 const ticks = $derived(
-  (review.split ? [] : open).flatMap((item) => {
+  (review.split ? (review.keepAllWaits === null ? [] : keeps) : open).flatMap((item) => {
     const looks = review.looksAt(item);
     const shown = protectedTick(looks.includable(item), looks.includableUnseen(item));
     return shown ? [{ item, looks, ...shown }] : [];
@@ -133,21 +133,16 @@ const clash = $derived(
       !(inbox.updated?.id === i.id && !inbox.updated.written),
   ) ?? null,
 );
-/** The part Keep all stopped at, while it still waits: the main button opens it. */
-const stuck = $derived(
-  review.split
-    ? (open.find((i) => i.session === review.stuck) ??
-        (keeps.length === 0 && review.keepAllWaits !== null
-          ? (open.find((i) => i.check?.state === "failed" || i.files.some((f) => f.protected)) ?? null)
-          : null))
-    : null,
-);
+/** The part Keep all stopped at (the core could not merge it), while it still waits: the main button opens it. */
+const stuck = $derived(review.split ? (open.find((i) => i.session === review.stuck) ?? null) : null);
 /** Keep's words: "Keep all 3" for a split task's parts. */
 const keepWord = $derived(
   review.split
     ? open.length === 1
-      ? `Keep ${review.nameOf(open[0] as ReviewItem)}`
-      : `Keep all ${open.length}`
+      ? gitWord(open)
+      : review.keepAllWaits === null
+        ? `Keep all ${open.length}`
+        : `Keep ${review.nameOf(keeps[0] ?? (open[0] as ReviewItem))}`
     : keeps.length === 1 && open.length > 1
       ? `Keep ${review.name(keeps[0]?.project ?? "")}`
       : gitWord(keeps),
@@ -389,7 +384,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
     {/each}
     {#each gitWarnings as warning (warning)}<p class="case" role="note">{warning}</p>{/each}
     {#if waits}<p class="case">{waits}</p>{/if}
-    {#if review.keepAllWaits && !stuck}<p class="case">{review.keepAllWaits}</p>{/if}
+    {#if review.keepAllWaits && !stuck && open.length > 1}<p class="case">{review.keepAllWaits}</p>{/if}
     {#if inbox.error}<p class="case error" role="alert">{inbox.error}</p>{/if}
     {#if asking}
       <textarea

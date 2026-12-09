@@ -321,27 +321,37 @@ describe("a task's Review tab", () => {
     expect(named("Keep changes")).toBeTruthy();
   });
 
-  it("opens a split task's part with protected files instead of a tick and a list of paths", async () => {
+  it("keeps a split task's only part with protected files by Keep and its tick, as on the part's own page", async () => {
     const core = new FakeReviewCore();
     core.items = [
       review("r2", {
         session: "s2",
         mode: "isolated",
-        files: [change("a.md"), change(".claude/x.md", { protected: true })],
+        files: [change("a.md"), change(".github/workflows/main.yaml", { protected: true })],
       }),
     ];
     const inbox = new ReviewInbox(core);
     await inbox.show("p1");
-    const task = new OpenReview(inbox, "lead", () => [], new ReviewReads());
+    const reads = new ReviewReads();
+    const task = new OpenReview(inbox, "lead", () => [], reads);
     task.parts = () => [{ session: "s2", name: "setup", working: false }];
-    const workspace = new Workspace();
-    app = mount(TestHost, { target, props: { transport: core, review: task, workspace, tab: false } });
+    // The part's changes were on screen, its workflow file too.
+    new OpenReview(inbox, "s2", () => [], reads).sawChanges();
+    const item = task.open[0] as ReviewItem;
+    for (const f of item.files) task.looksAt(item).saw(item, f, item.fingerprint);
+    app = mount(TestHost, { target, props: { transport: core, review: task, workspace: new Workspace(), tab: false } });
     await settle();
-    expect(target.querySelector("input[type=checkbox]")).toBeNull();
-    expect(text("review-decision")).not.toContain("protected files");
-    expect(text("review-decision")).not.toContain("parts seen");
-    named("Open setup")?.click();
-    expect(workspace.selected).toBe("s2");
+    expect(target.querySelector("[data-testid=review-open-part]")).toBeNull();
+    expect(text("review-decision")).not.toContain("keep each agent on its own");
+    const tick = target.querySelector<HTMLInputElement>("input[type=checkbox]");
+    expect(tick?.disabled).toBe(false);
+    tick?.click();
+    await settle();
+    named("Keep changes")?.click();
+    await settle();
+    expect(core.sent("review.approve").map((c) => c.params)).toEqual([
+      { id: "r2", commit: null, include_protected: true },
+    ]);
   });
 
   it("puts the count on Show changes for a split task, with no line above that says it again", async () => {

@@ -394,6 +394,27 @@ describe("a split task's one review of its parts", () => {
     expect(await task.keep()).toBe(false);
   });
 
+  it("keeps a part with protected files on its own, with the looks of the part's own review", async () => {
+    const { core, task, see } = await split([
+      part("r2", "s2"),
+      part("r3", "s3", { files: [change("r3.md"), change(".github/workflows/ci.yml", { protected: true })] }),
+    ]);
+    see("s2");
+    see("s3");
+    expect(task.keeps.map((i) => i.id)).toEqual(["r3"]);
+    const own = openReview(task.inbox, "s3");
+    const item = task.open[1] as ReviewItem;
+    for (const f of item.files) own.looksAt(item).saw(item, f, item.fingerprint);
+    expect(task.looksAt(item)).toBe(own.looksAt(item));
+    expect(task.looksAt(item).tick(item, true)).toBe(true);
+    expect(await task.keep()).toBe(true);
+    expect(core.sent("review.approve").map((c) => c.params)).toEqual([
+      { id: "r3", commit: null, include_protected: true },
+    ]);
+    expect(task.said).toBe("Kept tests. 1 agent waits.");
+    own.close();
+  });
+
   it("offers Undo only while every kept part can be undone, newest first", async () => {
     const { task } = await split([
       part("r2", "s2", { state: "approved", can_undo_keep: false }),
