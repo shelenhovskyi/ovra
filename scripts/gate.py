@@ -43,6 +43,12 @@ STAMP = ROOT / "target" / "gate" / "passed"
 
 # Files whose change reaches every Rust crate.
 RUST_ALL = ["Cargo.toml", "Cargo.lock", ".cargo/*", "rust-toolchain*", ".config/nextest.toml", "clippy.toml", "rustfmt.toml"]
+# Files outside a crate that a crate builds in (`include_str!`): the user
+# guide (`ovra-core`'s guide) and the role prompts.
+BUILT_IN = {
+    "ovra-core": ["docs/guide/*", "agents/roles/*"],
+    "ovra-agent-runtime": ["agents/roles/*"],
+}
 # Files whose change reaches every UI test.
 UI_ALL = ["ui/package.json", "ui/vite.config.ts", "ui/tsconfig.json", "ui/src/test-setup.ts", "ui/src/test-runner.ts", "pnpm-lock.yaml", "package.json"]
 # Files whose change reaches every e2e spec (look ones included).
@@ -151,6 +157,9 @@ def plan(files: list[str], dirs: dict[str, str], users: dict[str, set[str]], are
             if f.startswith(d + "/"):
                 changed_crates.add(name)
                 break
+    for name, patterns in BUILT_IN.items():
+        if name in dirs and any(matches(f, patterns) for f in files):
+            changed_crates.add(name)
     if rust_all:
         changed_crates = set(dirs)
     if any(f.endswith(".rs") for f in files) or changed_crates:
