@@ -771,3 +771,23 @@ it("has no Web Inspector switch in a browser tab or a build without one", async 
   await settle();
   expect(target.querySelector("[data-testid=web-inspector-switch]")).toBeNull();
 });
+
+it("chooses on General where every task's agents open", async () => {
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace() } });
+  cleanup.push(registerSettingsCommands(), () => {
+    unmount(app);
+    target.remove();
+    agentPrefs.agentsOpen = "beside";
+  });
+  await listCommands()
+    .find((c) => c.id === "settings.general")
+    ?.run();
+  await settle();
+  const pick = target.querySelector<HTMLSelectElement>("[data-testid=agents-open]");
+  expect(pick?.value).toBe("beside");
+  if (pick) pick.value = "middle";
+  pick?.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(agentPrefs.agentsOpen).toBe("middle");
+});

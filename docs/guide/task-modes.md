@@ -21,8 +21,9 @@ task works. Ovra remembers your last choice for each project.
   kept per task); folded, the task's glyph still says when one waits. Their glyphs say how
   each one is doing; finished ones step back as small names, the latest three
   with **+N more** for the rest. A press opens
-  the agent beside its task, or in the middle if you pick **Open agents in
-  the middle** in the task's menu. The side's **Agents** tab shows one
+  the agent beside its task, or in the middle if you pick **In the middle**
+  for **A task's agents open** in Settings > General; an agent's own menu
+  opens it the other way once. The side's **Agents** tab shows one
   agent: the one you opened, else the one that waits for you, else one at
   work; its name in the tab's header switches to another. The tab's button
   counts the agents at work, or shows a warm dot when one waits for you

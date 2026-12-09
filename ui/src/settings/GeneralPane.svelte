@@ -3,6 +3,7 @@
 // Ovra looks, how it tells you a task needs you and whether the computer
 // stays awake. The editor, keys, accessibility and the project's servers and
 // copies are panes under it, listed below these fields.
+import { agentPrefs } from "../agents/prefs.svelte";
 import LookFields from "../look/LookFields.svelte";
 import OutsideFields from "../outside/OutsideFields.svelte";
 import KeepAwakeField from "../power/KeepAwakeField.svelte";
@@ -33,6 +34,18 @@ const { transport } = useOvra();
         </select>
       </label>
     {/if}
+    <!-- Where a task's agents open, for every task (round 13, 7A); an agent row's menu opens one elsewhere once. -->
+    <label class="field">
+      <span>A task's agents open</span>
+      <select
+        value={agentPrefs.agentsOpen}
+        onchange={(e) => (agentPrefs.agentsOpen = e.currentTarget.value === "middle" ? "middle" : "beside")}
+        data-testid="agents-open"
+      >
+        <option value="beside">Beside the task</option>
+        <option value="middle">In the middle</option>
+      </select>
+    </label>
   </div>
 </section>
 <section aria-labelledby="general-notify" class="group">
