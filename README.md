@@ -35,6 +35,9 @@ think.
   project's `.ovra-copies/` folder, so your files change only when the
   result is kept. A small task can also run **In my folder**, with one agent
   and no copy.
+- **Later** keeps work you do not want started now: the clock button
+  beside Start keeps what you typed under the project's tasks, and Start on
+  it begins the task when you are ready.
 - **Needs you** is the one place for what waits for you: a question, a
   request, a result to review. The title bar counts it; Next (Cmd+J or
   Ctrl+J) walks you through it.

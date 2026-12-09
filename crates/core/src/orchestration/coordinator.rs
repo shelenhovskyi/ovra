@@ -69,6 +69,14 @@ pub(super) struct Log {
     /// line: a restart sends each again once ([`send_again`]).
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     waiting: std::collections::BTreeMap<u64, Waiting>,
+    /// What the project keeps for later (ADR 0039), in the person's order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) later: Vec<crate::protocol::coordinator::LaterItem>,
+    pub(super) later_made: u64,
+    /// Items dropped since Ovra started, with where each stood: Undo
+    /// brings one back ([`super::later`]).
+    #[serde(skip)]
+    pub(super) later_dropped: Vec<(usize, crate::protocol::coordinator::LaterItem)>,
 }
 
 /// A person's line that waits for the Coordinator's answer.
@@ -488,13 +496,20 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             edit(core, &project, id, &text, by)?;
             Ok(Response::Ok(OkResponse::Ok))
         }
-        // Read and written by `super::coordinator`, which knows the plan.
-        CoordinatorRequest::Plan { .. } | CoordinatorRequest::SetPlan { .. } => {
-            Err(crate::protocol::ProtocolError::new(
-                ErrorCode::Internal,
-                "the plan is answered elsewhere",
-            ))
-        }
+        // Read and written by `super::coordinator`, which knows the plan,
+        // and by `super::later`.
+        CoordinatorRequest::Plan { .. }
+        | CoordinatorRequest::SetPlan { .. }
+        | CoordinatorRequest::Later { .. }
+        | CoordinatorRequest::LaterAdd { .. }
+        | CoordinatorRequest::LaterEdit { .. }
+        | CoordinatorRequest::LaterDrop { .. }
+        | CoordinatorRequest::LaterUndrop { .. }
+        | CoordinatorRequest::LaterMove { .. }
+        | CoordinatorRequest::LaterStart { .. } => Err(crate::protocol::ProtocolError::new(
+            ErrorCode::Internal,
+            "the plan is answered elsewhere",
+        )),
         CoordinatorRequest::UndoStartOver { project, id } => {
             known(core, &project)?;
             let orchestration = core.orchestration_state();
@@ -763,7 +778,7 @@ pub(super) fn handed(
 
 /// The project, or the group or Home a conversation is over (ADR 0038),
 /// is known.
-fn known(core: &Core, key: &ProjectId) -> Result<()> {
+pub(super) fn known(core: &Core, key: &ProjectId) -> Result<()> {
     if super::over::is_over(key) {
         return super::over::members(core, key)
             .map(|_| ())
@@ -982,7 +997,11 @@ pub(super) fn agent_reacts(core: &Core, project: &ProjectId, id: u64, emoji: &st
 
 /// The level of a task a phone starts: the project's, never Bypass (ADR
 /// 0032, item 19). `None` for a request from the computer.
-fn phone_access(core: &Core, project: &ProjectId, by: &DecidedBy) -> Option<AccessLevel> {
+pub(super) fn phone_access(
+    core: &Core,
+    project: &ProjectId,
+    by: &DecidedBy,
+) -> Option<AccessLevel> {
     if !matches!(by, DecidedBy::Phone { .. }) {
         return None;
     }
@@ -1080,6 +1099,29 @@ fn not_now(core: &Core, project: &ProjectId, reply_to: u64) -> Result<()> {
             message: NOT_NOW.into(),
         },
     );
+    // What was not started now is kept for later (ADR 0039), in the
+    // person's own words.
+    let asked = entries.iter().find_map(|e| match &e.said {
+        Said::You { text, .. } if e.id == reply_to => Some(text.clone()),
+        _ => None,
+    });
+    if let Some(text) = asked {
+        let title = text
+            .lines()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or_default();
+        let note = (text.trim() != title.trim()).then_some(text.as_str());
+        if let Err(error) = super::later::add(
+            core,
+            project,
+            title,
+            note,
+            crate::protocol::coordinator::LaterFrom::You,
+            Some(reply_to),
+        ) {
+            tracing::info!(error = %error, "not kept for later");
+        }
+    }
     Ok(())
 }
 
@@ -1114,6 +1156,7 @@ pub(super) fn start(
             "nothing waits to start for that line",
         ));
     };
+    super::later::started_line(core, project, reply_to);
     let (core, project) = (core.downgrade(), project.clone());
     tokio::spawn(async move {
         let Some(core) = core.upgrade() else { return };

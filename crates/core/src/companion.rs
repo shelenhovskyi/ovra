@@ -212,7 +212,13 @@ pub(crate) fn allows(request: &Request) -> bool {
             | CoordinatorRequest::Edit { .. }
             // How much it decides alone stays below the access the person
             // set at the computer (ADR 0028).
-            | CoordinatorRequest::SetDecides { .. } => true,
+            | CoordinatorRequest::SetDecides { .. }
+            // Later's items, and Start or Drop on one, as for tasks
+            // (ADR 0039); what is kept and how is changed at the computer.
+            | CoordinatorRequest::Later { .. }
+            | CoordinatorRequest::LaterStart { .. }
+            | CoordinatorRequest::LaterDrop { .. }
+            | CoordinatorRequest::LaterUndrop { .. } => true,
             // The setup is changed at the computer, as `team.*` is.
             CoordinatorRequest::ApplySettings { .. }
             | CoordinatorRequest::StartOver { .. }
@@ -224,7 +230,10 @@ pub(crate) fn allows(request: &Request) -> bool {
             | CoordinatorRequest::Forget { .. }
             | CoordinatorRequest::Unforget { .. }
             | CoordinatorRequest::Plan { .. }
-            | CoordinatorRequest::SetPlan { .. } => false,
+            | CoordinatorRequest::SetPlan { .. }
+            | CoordinatorRequest::LaterAdd { .. }
+            | CoordinatorRequest::LaterEdit { .. }
+            | CoordinatorRequest::LaterMove { .. } => false,
         },
         Request::Fs(_)
         | Request::Open(_)
@@ -455,7 +464,9 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Ssh(_)
         | Event::Schedules(_) => false,
         Event::Coordinator(e) => match e {
-            CoordinatorEvent::Message { .. } | CoordinatorEvent::Partial { .. } => true,
+            CoordinatorEvent::Message { .. }
+            | CoordinatorEvent::Partial { .. }
+            | CoordinatorEvent::Later { .. } => true,
             CoordinatorEvent::Notes { .. } | CoordinatorEvent::Plan { .. } => false,
         },
     }

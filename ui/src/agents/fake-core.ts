@@ -22,6 +22,7 @@ import type {
   FileChange,
   Group,
   Issue,
+  LaterItem,
   Leftover,
   Note,
   PermissionRequest,
@@ -87,6 +88,10 @@ export class FakeAgentCore implements Transport {
   /** Each project's Coordinator notes, oldest first; "Remember ..." sent to the Coordinator adds one. */
   readonly notes = new Map<ProjectId, Note[]>();
   private notesMade = 0;
+  /** What each project keeps for later, in order (docs/specs/later.md). */
+  readonly later = new Map<ProjectId, LaterItem[]>();
+  private laterMade = 0;
+  private laterDropped: { project: ProjectId; at: number; item: LaterItem }[] = [];
   /** Each project's plan; `coordinator.set_plan` turns it on and off. */
   readonly plans = new Map<ProjectId, Plan>();
   /** What `coordinator.history` says of when the person last read each project's conversation. */
@@ -237,6 +242,20 @@ export class FakeAgentCore implements Transport {
     return note;
   }
 
+  /** Keeps `title` for later in `project`, as `coordinator.later_add` or an agent would. */
+  keepLater(project: ProjectId, title: string, note?: string, from: LaterItem["from"] = { kind: "you" }): LaterItem {
+    this.laterMade += 1;
+    const item: LaterItem = { id: this.laterMade, title: title.trim(), from, at_ms: 0 };
+    if (note?.trim()) item.note = note.trim();
+    this.later.set(project, [...(this.later.get(project) ?? []), item]);
+    this.emitLater(project);
+    return item;
+  }
+
+  private emitLater(project: ProjectId): void {
+    this.emit({ type: "coordinator.later", data: { project, items: [...(this.later.get(project) ?? [])] } });
+  }
+
   private emitNotes(project: ProjectId): void {
     const notes = [...(this.notes.get(project) ?? [])].reverse();
     this.emit({ type: "coordinator.notes", data: { project, notes } });
@@ -385,6 +404,76 @@ export class FakeAgentCore implements Transport {
           this.say(project, { kind: "reply", reply_to: said.id, text: `Answer: ${text}` });
         else if (this.decides.get(project) === "asks") this.say(project, { kind: "proposed", reply_to: said.id });
         else this.startFor(project, said.id, text);
+        return { type: "ok" };
+      }
+      case "coordinator.later":
+        return { type: "coordinator.later", data: { items: [...(this.later.get(request.params.project) ?? [])] } };
+      case "coordinator.later_add": {
+        const { project, title, note } = request.params;
+        this.keepLater(project, title, note);
+        return { type: "ok" };
+      }
+      case "coordinator.later_edit": {
+        const { project, id, title, note } = request.params;
+        const item = this.later.get(project)?.find((i) => i.id === id);
+        if (!item) throw new CoreError({ code: "not_found", message: "the item not found" });
+        item.title = title.trim();
+        if (note?.trim()) item.note = note.trim();
+        else delete item.note;
+        this.emitLater(project);
+        return { type: "ok" };
+      }
+      case "coordinator.later_drop": {
+        const { project, id } = request.params;
+        const items = this.later.get(project) ?? [];
+        const at = items.findIndex((i) => i.id === id);
+        if (at >= 0) {
+          this.laterDropped.push({ project, at, item: items[at] as LaterItem });
+          this.later.set(
+            project,
+            items.filter((_, i) => i !== at),
+          );
+          this.emitLater(project);
+        }
+        return { type: "ok" };
+      }
+      case "coordinator.later_undrop": {
+        const { project, id } = request.params;
+        const gone = this.laterDropped.find((d) => d.project === project && d.item.id === id);
+        if (gone) {
+          this.laterDropped = this.laterDropped.filter((d) => d !== gone);
+          const items = [...(this.later.get(project) ?? [])];
+          items.splice(gone.at, 0, gone.item);
+          this.later.set(project, items);
+          this.emitLater(project);
+        }
+        return { type: "ok" };
+      }
+      case "coordinator.later_move": {
+        const { project, id, before } = request.params;
+        const items = [...(this.later.get(project) ?? [])];
+        const at = items.findIndex((i) => i.id === id);
+        if (at < 0) return { type: "ok" };
+        const [item] = items.splice(at, 1);
+        const to = before === undefined ? -1 : items.findIndex((i) => i.id === before);
+        items.splice(to < 0 ? items.length : to, 0, item as LaterItem);
+        this.later.set(project, items);
+        this.emitLater(project);
+        return { type: "ok" };
+      }
+      case "coordinator.later_start": {
+        const { project, id } = request.params;
+        const items = this.later.get(project) ?? [];
+        const item = items.find((i) => i.id === id);
+        if (!item) throw new CoreError({ code: "not_found", message: "the item not found" });
+        this.later.set(
+          project,
+          items.filter((i) => i !== item),
+        );
+        this.emitLater(project);
+        const text = item.from.kind === "you" && item.note ? `${item.title}\n\n${item.note}` : item.title;
+        const said = this.say(project, { kind: "you", text });
+        this.startFor(project, said.id, text);
         return { type: "ok" };
       }
       case "coordinator.plan":

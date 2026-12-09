@@ -238,6 +238,38 @@ pub struct NotTaken {
     pub why: String,
 }
 
+/// Work kept for later in a project (`docs/specs/later.md`, ADR 0039).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaterItem {
+    /// 1, 2, ... in the order the project's items were made.
+    pub id: u64,
+    /// At most 120 characters.
+    pub title: String,
+    /// At most 2,000 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    pub from: LaterFrom,
+    /// When it was made, in ms since the Unix epoch.
+    pub at_ms: u64,
+    /// The person's line it was kept from ("Not now" on a proposed task):
+    /// starting that line's task takes it out of Later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
+}
+
+/// Who put a [`LaterItem`] in Later.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LaterFrom {
+    /// The person: their words.
+    You,
+    /// The project's Coordinator: agent-written.
+    Coordinator,
+    /// The lead of `task` (`title` as the task was called then):
+    /// agent-written.
+    Task { task: TaskId, title: String },
+}
+
 /// A task of a [`Stop`], as the plan file names it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanTask {
@@ -573,6 +605,47 @@ pub enum CoordinatorRequest {
     /// off, it no longer reads or changes it (the file stays). Answers `ok`.
     #[serde(rename = "coordinator.set_plan")]
     SetPlan { project: ProjectId, on: bool },
+    /// What `project` keeps for later, in the person's order
+    /// (`docs/specs/later.md`).
+    #[serde(rename = "coordinator.later")]
+    Later { project: ProjectId },
+    /// The person keeps `title` (and `note`) for later, last. Answers `ok`.
+    #[serde(rename = "coordinator.later_add")]
+    LaterAdd {
+        project: ProjectId,
+        title: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+    },
+    /// The person's own words for item `id`. Answers `ok`.
+    #[serde(rename = "coordinator.later_edit")]
+    LaterEdit {
+        project: ProjectId,
+        id: u64,
+        title: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+    },
+    /// Drops item `id`. Answers `ok`, also when it is gone.
+    #[serde(rename = "coordinator.later_drop")]
+    LaterDrop { project: ProjectId, id: u64 },
+    /// Undo of `later_drop`: item `id` comes back where it stood. Answers
+    /// `ok`, also when the core no longer holds it.
+    #[serde(rename = "coordinator.later_undrop")]
+    LaterUndrop { project: ProjectId, id: u64 },
+    /// Moves item `id` before item `before`, or last without it. Answers
+    /// `ok`.
+    #[serde(rename = "coordinator.later_move")]
+    LaterMove {
+        project: ProjectId,
+        id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<u64>,
+    },
+    /// Start on item `id`: its title becomes the person's line and a task
+    /// starts for it; the item leaves Later. Answers `ok`.
+    #[serde(rename = "coordinator.later_start")]
+    LaterStart { project: ProjectId, id: u64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -584,6 +657,8 @@ pub enum CoordinatorResponse {
     Notes { notes: Vec<Note> },
     #[serde(rename = "coordinator.plan")]
     Plan(Plan),
+    #[serde(rename = "coordinator.later")]
+    Later { items: Vec<LaterItem> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -626,6 +701,13 @@ pub enum CoordinatorEvent {
     /// The project's plan changed, or "Keep a plan" did.
     #[serde(rename = "coordinator.plan")]
     Plan { project: ProjectId, plan: Plan },
+    /// What the project keeps for later changed: all of it, as
+    /// `coordinator.later` answers.
+    #[serde(rename = "coordinator.later")]
+    Later {
+        project: ProjectId,
+        items: Vec<LaterItem>,
+    },
 }
 
 #[cfg(test)]

@@ -86,6 +86,23 @@ export type NotTaken = { what: string; why: string };
 
 export type PlanTask = { task: TaskId; title: string };
 
+/** Work kept for later in a project (docs/specs/later.md, ADR 0039). */
+export type LaterItem = {
+  /** 1, 2, ... in the order the project's items were made. */
+  id: number;
+  /** At most 120 characters. */
+  title: string;
+  /** At most 2,000 characters. */
+  note?: string;
+  from: LaterFrom;
+  at_ms: number;
+  /** The person's line it was kept from ("Not now"). */
+  line?: number;
+};
+
+/** Who put an item in Later: the person, the Coordinator or a task's lead (agent-written). */
+export type LaterFrom = { kind: "you" } | { kind: "coordinator" } | { kind: "task"; task: TaskId; title: string };
+
 /** What a note is about. */
 export type MemoryKind = "preference" | "decision" | "fact" | "lesson";
 
@@ -224,12 +241,26 @@ export type CoordinatorRequest =
   /** The project's plan, as its file says now. */
   | { method: "coordinator.plan"; params: { project: ProjectId } }
   /** "Keep a plan": off, the Coordinator no longer reads or changes it; the file stays. */
-  | { method: "coordinator.set_plan"; params: { project: ProjectId; on: boolean } };
+  | { method: "coordinator.set_plan"; params: { project: ProjectId; on: boolean } }
+  /** What the project keeps for later, in the person's order. */
+  | { method: "coordinator.later"; params: { project: ProjectId } }
+  /** The person keeps `title` (and `note`) for later, last. */
+  | { method: "coordinator.later_add"; params: { project: ProjectId; title: string; note?: string } }
+  /** The person's own words for item `id`. */
+  | { method: "coordinator.later_edit"; params: { project: ProjectId; id: number; title: string; note?: string } }
+  /** Drops item `id`, no confirmation; `later_undrop` is its Undo. */
+  | { method: "coordinator.later_drop"; params: { project: ProjectId; id: number } }
+  | { method: "coordinator.later_undrop"; params: { project: ProjectId; id: number } }
+  /** Moves item `id` before item `before`, or last. */
+  | { method: "coordinator.later_move"; params: { project: ProjectId; id: number; before?: number } }
+  /** Start: the title becomes the person's line and a task starts for it; the item leaves Later. */
+  | { method: "coordinator.later_start"; params: { project: ProjectId; id: number } };
 
 export type CoordinatorResponse =
   | { type: "coordinator.history"; data: CoordinatorThread }
   | { type: "coordinator.notes"; data: { notes: Note[] } }
-  | { type: "coordinator.plan"; data: Plan };
+  | { type: "coordinator.plan"; data: Plan }
+  | { type: "coordinator.later"; data: { items: LaterItem[] } };
 
 export type CoordinatorResponseFor<M extends CoordinatorRequest["method"]> = M extends "coordinator.history"
   ? Extract<CoordinatorResponse, { type: "coordinator.history" }>
@@ -237,7 +268,9 @@ export type CoordinatorResponseFor<M extends CoordinatorRequest["method"]> = M e
     ? Extract<CoordinatorResponse, { type: "coordinator.notes" }>
     : M extends "coordinator.plan"
       ? Extract<CoordinatorResponse, { type: "coordinator.plan" }>
-      : { type: "ok" };
+      : M extends "coordinator.later"
+        ? Extract<CoordinatorResponse, { type: "coordinator.later" }>
+        : { type: "ok" };
 
 /** A line was added, the line `removed` went (an undone start over), or (both absent) the person read it elsewhere. */
 export type CoordinatorEvent =
@@ -253,4 +286,6 @@ export type CoordinatorEvent =
   /** The notes changed; newest first. */
   | { type: "coordinator.notes"; data: { project: ProjectId; notes: Note[] } }
   /** The project's plan changed, or "Keep a plan" did. */
-  | { type: "coordinator.plan"; data: { project: ProjectId; plan: Plan } };
+  | { type: "coordinator.plan"; data: { project: ProjectId; plan: Plan } }
+  /** What the project keeps for later changed: all of it, in order. */
+  | { type: "coordinator.later"; data: { project: ProjectId; items: LaterItem[] } };

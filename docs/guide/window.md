@@ -18,6 +18,11 @@ commands and tasks) and **Settings** (Cmd+,).
 - One block per open project, its **Coordinator** row first, then its
   tasks; what waits for you is marked warm. Finished tasks fold into **N
   done**; archived ones are under **Earlier tasks**.
+- **Later · N** under a project's tasks keeps work for later: the clock
+  button beside Start (or Alt+Enter) puts what you typed there instead of
+  starting it, and so does **Not now** on a task the Coordinator proposed.
+  Press a row for Start, Rename…, Move to top or Drop (with Undo); drag rows
+  to reorder. Only you start an item.
 - A task with several agents shows them under its row; pressing one opens
   its conversation in the middle, and its header's arrow goes back to the
   task.

@@ -31,6 +31,8 @@ import { doneRows } from "./done-rows.svelte";
 import { carriesProject, dragProject, droppedProject } from "./drag";
 import { folderOf } from "./folder";
 import { type Arrangement, arrange, foldDone, nest, type Place, placeOf, toEarlier } from "./groups";
+import LaterRows from "./LaterRows.svelte";
+import { later, laterFold } from "./later.svelte";
 import NameField from "./NameField.svelte";
 import Row from "./Row.svelte";
 import { urgent } from "./urgent";
@@ -102,6 +104,8 @@ const { transport, workspace } = useOvra();
 /** The Coordinator's unread replies in words (tooltip, screen readers): a dot on the mark says it; none while its page is open. */
 const replies = $derived(coordinator && !coordinator.open ? repliesWords(coordinator.replies) : "");
 const unread = unreadReplies(transport);
+/** What the project keeps for later (docs/specs/later.md): a fold under its tasks. */
+const laterCount = $derived(later(transport).items(project.id).length);
 const looks = lookQueue(transport);
 const selected = $derived(workspace.selected);
 const needList = liveNeeds(transport);
@@ -177,6 +181,7 @@ const quiet = $derived(
     needs.length === 0 &&
     other.length === 0 &&
     !(done.length > 0 && doneOpen) &&
+    !(laterCount > 0 && laterFold.isOpen(project.id)) &&
     !replies &&
     !coordinator?.text &&
     !keptUncommitted,
@@ -406,6 +411,12 @@ $effect(() => {
           title="More"
           onclick={(event) => onheadmenu(event)}><Icon name="more" small /></button
         >
+        {#if quiet && laterCount > 0}<button
+            type="button"
+            class="later"
+            title="Show {laterCount} kept for later"
+            onclick={() => laterFold.toggle(project.id)}>{laterCount} later</button
+          >{/if}
         {#if quiet && done.length > 0}<button
             type="button"
             class="later"
@@ -464,6 +475,8 @@ $effect(() => {
             fold={foldOf(card)}
           />{@render branch(card)}{/each}
       {/if}
+      <!-- What is kept for later, under the tasks and above "N done"; never in the rail or a quiet line. -->
+      {#if !rail && !quiet}<LaterRows project={project.id} />{/if}
       <!-- A quiet line says its done tasks at its end (.later): no fold row under it. -->
       {#if done.length > 0 && !quiet}
         <button

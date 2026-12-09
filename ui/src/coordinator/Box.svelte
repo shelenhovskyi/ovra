@@ -19,10 +19,12 @@ import SeesToggle from "../agents/SeesToggle.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
 import { claudeSignIn, projectTerminal } from "../agents/setup/sign-in.svelte";
 import type { How } from "../home/new-task.svelte";
+import { announce } from "../kit/announce.svelte";
 import Popover from "../kit/Popover.svelte";
 import RunSettings from "../levels/RunSettings.svelte";
 import { MODELS } from "../levels/rule";
 import type { AgentKind, Project, SessionId } from "../lib/protocol";
+import { later } from "../list/later.svelte";
 import { ProjectPolicy } from "../policy/policy.svelte";
 import { settings as settingsPane } from "../settings/panes.svelte";
 import { settingsWindow } from "../settings/window.svelte";
@@ -226,6 +228,20 @@ async function start(): Promise<void> {
   field?.focus();
 }
 
+/** Keeps what is typed for later instead of starting it (docs/specs/later.md): the first line is the title. */
+async function keepForLater(): Promise<void> {
+  const text = composer.text.trim();
+  if (!text || command !== null) return;
+  try {
+    await later(transport).keep(project.id, text);
+    composer.text = "";
+    announce("Kept for later");
+  } catch (err) {
+    announce(errorText(err));
+  }
+  field?.focus();
+}
+
 function keydown(event: KeyboardEvent): void {
   // Backspace in an empty command leaves command mode, as it came: by its `!`.
   if (command !== null && event.code === "Backspace" && field?.value === "") {
@@ -247,6 +263,11 @@ function keydown(event: KeyboardEvent): void {
     return;
   }
   const composing = event.isComposing || event.keyCode === 229;
+  if ((event.code === "Enter" || event.code === "NumpadEnter") && event.altKey && !event.shiftKey && !composing) {
+    event.preventDefault();
+    void keepForLater();
+    return;
+  }
   if ((event.code === "Enter" || event.code === "NumpadEnter") && !event.shiftKey && !composing) {
     event.preventDefault();
     void start();
@@ -328,6 +349,13 @@ export function focus(): void {
       onclick={onstop}><Icon name="stop" /></button
     >
   {:else}
+    {#if composer.text.trim() !== ""}<button
+        type="button"
+        class="btn quiet icon msg-send msg-later"
+        aria-label="Later"
+        title="Keep for later (Alt+Enter)"
+        onclick={() => void keepForLater()}><Icon name="clock" /></button
+      >{/if}
     <button
       type="submit"
       class="btn primary icon msg-send"
@@ -526,6 +554,10 @@ export function focus(): void {
 </div>
 
 <style>
+  /* Later stands right before Start, both at the field's right end. */
+  :is(.btn, #kit).msg-later + :is(.btn, #kit).msg-send {
+    margin-inline-start: 0;
+  }
   .note.alert {
     color: var(--danger);
   }

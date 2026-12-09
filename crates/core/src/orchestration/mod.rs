@@ -25,6 +25,7 @@ mod follow;
 mod git_facts;
 mod hunks;
 mod ide;
+mod later;
 mod lead;
 pub(crate) mod lists;
 pub(crate) mod looks;
@@ -273,6 +274,13 @@ pub(crate) async fn coordinator(
             setting::apply(core, &project, id, time_zone).await?;
             Ok(Response::Ok(crate::protocol::OkResponse::Ok))
         }
+        request @ (CoordinatorRequest::Later { .. }
+        | CoordinatorRequest::LaterAdd { .. }
+        | CoordinatorRequest::LaterEdit { .. }
+        | CoordinatorRequest::LaterDrop { .. }
+        | CoordinatorRequest::LaterUndrop { .. }
+        | CoordinatorRequest::LaterMove { .. }
+        | CoordinatorRequest::LaterStart { .. }) => later::handle(core, request, by),
         request => coordinator::handle(core, request, by),
     }
 }

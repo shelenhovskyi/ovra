@@ -450,3 +450,36 @@ it("says the project's deny rule keeps such an agent out, with nothing to press"
   expect(allowButton()).toBeUndefined();
   expect(target.querySelector<HTMLButtonElement>('button[aria-label="Start"]')?.disabled).toBe(true);
 });
+
+it("keeps what is typed for later with the clock button or Alt+Enter instead of starting it", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const field = target.querySelector<HTMLTextAreaElement>("#coordinator-dock");
+  if (!field) throw new Error("no field");
+  // Nothing typed, nothing to keep (a draft of an earlier test may be there).
+  field.value = "";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  expect(target.querySelector('[aria-label="Later"]')).toBeNull();
+  field.value = "Add tests\nfor the share sheet";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  target.querySelector<HTMLButtonElement>('[aria-label="Later"]')?.click();
+  await settle();
+  expect(core.sent("coordinator.later_add")[0]?.params).toEqual({
+    project: "p1",
+    title: "Add tests",
+    note: "for the share sheet",
+  });
+  expect(field.value).toBe("");
+  field.value = "Dark mode";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", altKey: true, bubbles: true }));
+  await settle();
+  expect(core.sent("coordinator.later_add")[1]?.params).toEqual({ project: "p1", title: "Dark mode" });
+  expect(core.sent("coordinator.send")).toEqual([]);
+  expect(core.later.get("p1")?.map((i) => i.title)).toEqual(["Add tests", "Dark mode"]);
+});
