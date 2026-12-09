@@ -1,8 +1,9 @@
 <script lang="ts">
 // Ovra outside its window, in the desktop app: keeps the menu-bar icon and
 // the Dock badge on what waits and what runs, hands the app the person's
-// shortcut, opens what the person picks in the icon's menu or panel and
-// sends the answers picked there (Allow or Deny, a question's option) and
+// shortcut, opens the folders and files Ovra was opened with
+// (`./launch.ts`), opens what the person picks in the icon's menu or panel
+// and sends the answers picked there (Allow or Deny, a question's option) and
 // what the panel's box tells a Coordinator. Nothing on the page.
 import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -18,6 +19,7 @@ import { showNeed } from "../needs/walk.svelte";
 import { useOvra } from "../shell/context";
 import { openProjects } from "../shell/open-projects.svelte";
 import { attentionOf, workingKey } from "./attention";
+import { openFromOutside } from "./launch";
 import { outsidePrefs } from "./prefs.svelte";
 
 const { transport, workspace } = useOvra();
@@ -123,6 +125,9 @@ $effect(() =>
       );
   }),
 );
+
+// Folders and files Ovra was opened with from outside (`ovra ~/code/app`, the Dock).
+$effect(() => transport.onOpenPaths?.((targets) => void openFromOutside(transport, workspace, targets)));
 
 // Allow or Deny from the icon's menu answers as the row's buttons in Needs
 // you do, and only a task's one approval: the menu offers no more than that.

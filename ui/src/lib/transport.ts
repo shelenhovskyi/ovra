@@ -60,6 +60,12 @@ export interface Transport {
    * a remote window, other systems for now).
    */
   filesOut?: FilesOut;
+  /**
+   * Folders and files the person opened Ovra with from outside its window
+   * (a launch, the `ovra` command, the Dock). What came before a listener
+   * waits for the first one. Laptop's app window only.
+   */
+  onOpenPaths?(listener: (targets: OpenTarget[]) => void): () => void;
   /** Ids of the commands the person picks in the window's menu bar. Absent where there is none. */
   onMenu?(listener: (command: string) => void): () => void;
   /** The remote machine this window shows (ADR 0016); absent in the laptop's own window. */
@@ -277,6 +283,9 @@ export type FilesOut = {
   pickApp?(): Promise<string | null>;
 };
 
+/** A folder to open as a project and, for a file, its path in it (with `/`). */
+export type OpenTarget = { folder: string; file: string | null };
+
 /** A point in the page, in CSS pixels. */
 export type Point = { x: number; y: number };
 
@@ -381,6 +390,7 @@ type AppMessage =
   | { tell: { project: ProjectId; text: string } }
   | { notice: NoticePressed }
   | { drop: WindowDrop }
+  | { open: OpenTarget[] }
   | { dragOver: Point | null }
   | { dragOutStart: true }
   | { dragOutFailed: string }
@@ -459,6 +469,8 @@ export function connectTauri(): Transport {
   const tellListeners = new Set<(project: ProjectId, text: string) => void>();
   const noticeListeners = new Set<(pressed: NoticePressed) => void>();
   const screenListeners = new Set<(message: ScreenMessage) => void>();
+  const openListeners = new Set<(targets: OpenTarget[]) => void>();
+  const openWaiting: OpenTarget[][] = [];
   // Everything the app tells this window comes on the window's own channel:
   // app events would reach every window, a remote machine's too.
   const ready = import("@tauri-apps/api/core").then(async (core) => {
@@ -474,7 +486,10 @@ export function connectTauri(): Transport {
       else if ("tell" in message && !machine)
         for (const listener of tellListeners) listener(message.tell.project, String(message.tell.text));
       else if ("notice" in message && !machine) for (const listener of noticeListeners) listener(message.notice);
-      else if ("drop" in message) for (const listener of dropListeners) listener(message.drop);
+      else if ("open" in message && !machine) {
+        if (openListeners.size === 0) openWaiting.push(message.open);
+        for (const listener of openListeners) listener(message.open);
+      } else if ("drop" in message) for (const listener of dropListeners) listener(message.drop);
       else if ("screen" in message && !machine) for (const listener of screenListeners) listener(message.screen);
       // The app follows the drag too, so its position is in CSS pixels on every platform.
       else if ("dragOver" in message) for (const listener of overListeners) listener(message.dragOver);
@@ -578,6 +593,11 @@ export function connectTauri(): Transport {
         .catch((err: unknown) => {
           throw err instanceof Error ? err : new Error(String(err));
         }),
+    onOpenPaths: (listener: (targets: OpenTarget[]) => void) => {
+      openListeners.add(listener);
+      for (const targets of openWaiting.splice(0)) listener(targets);
+      return () => openListeners.delete(listener);
+    },
     onOpenNeed: (listener: (key: string) => void) => {
       needListeners.add(listener);
       return () => needListeners.delete(listener);

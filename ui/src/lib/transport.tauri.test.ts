@@ -49,6 +49,19 @@ describe("the Tauri transport", () => {
     expect(dropped).toEqual([drop]);
   });
 
+  it("keeps folders to open until the window listens for them", async () => {
+    tauri.state.channel = null;
+    const transport = connectTauri();
+    await vi.waitFor(() => expect(tauri.state.channel).not.toBeNull());
+    const first = [{ folder: "/work/app", file: null }];
+    send({ open: first });
+    const heard: unknown[] = [];
+    transport.onOpenPaths?.((targets) => heard.push(targets));
+    const second = [{ folder: "/work/app", file: "src/a.ts" }];
+    send({ open: second });
+    expect(heard).toEqual([first, second]);
+  });
+
   it("hands files out only where the app says it can", async () => {
     expect(connectTauri().filesOut).toBeUndefined();
     (window as { __OVRA_FILES_OUT__?: boolean }).__OVRA_FILES_OUT__ = true;

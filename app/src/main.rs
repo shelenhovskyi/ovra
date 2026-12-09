@@ -14,6 +14,7 @@ mod files_out;
 #[cfg(target_os = "macos")]
 mod frame_rate;
 mod glyph;
+mod launch;
 mod mailbox;
 mod menu;
 mod notices;
@@ -82,6 +83,11 @@ fn ovra_subscribe(
     }
     mailboxes.set(label, channel);
     remotes.replay(&mailboxes, label);
+    if label == "main"
+        && let Some(waiting) = webview.try_state::<launch::Waiting>()
+    {
+        waiting.listening(&mailboxes);
+    }
     // The main page started again: the screens it laid out are gone.
     if label == "main"
         && let Some(screens) = webview.try_state::<screens::Screens>()
@@ -595,6 +601,11 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     ));
     app.manage(remote::Remotes::new(ssh));
     app.manage(mailbox::Mailboxes::default());
+    // The folders and files Ovra was started with.
+    if let Ok(cwd) = std::env::current_dir() {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        launch::open_args(app.handle(), &args, &cwd);
+    }
     notices::setup(app.handle());
     files_out::setup(app.handle());
     app.manage(edit_keys::EditKeys::default());
@@ -733,8 +744,11 @@ fn main() {
     let result = builder
         // Registered first: a second launch brings this Ovra up and quits
         // before it opens the project database the first one holds.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        // A second launch's folders and files open here.
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             outside::bring_up(app);
+            let args = args.get(1..).unwrap_or_default();
+            launch::open_args(app, args, std::path::Path::new(&cwd));
         }))
         // Provides window.Notification to the UI for system notifications.
         .plugin(tauri_plugin_notification::init())
@@ -745,6 +759,8 @@ fn main() {
         // (`ovra_global_shortcut`).
         .plugin(outside::shortcut_plugin())
         .plugin(window_chrome())
+        // Kept before the app starts: macOS can hand over a folder first.
+        .manage(launch::Waiting::default())
         // Whether the page may hand files to other apps (`files_out.rs`).
         .plugin(files_out::plugin())
         // Windows open at their last size and place, inside the screen.
@@ -829,6 +845,11 @@ fn main() {
                 && guard.ask(app)
             {
                 api.prevent_exit();
+            }
+            // A folder dropped on the Dock icon or opened with Ovra in the Finder.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                launch::opened(app, urls);
             }
             if let tauri::RunEvent::Exit = event {
                 if let Some(tunnels) = app.try_state::<Arc<ovra_tunnel::PersonTunnels>>() {

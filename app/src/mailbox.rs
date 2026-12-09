@@ -26,6 +26,11 @@ impl Mailboxes {
         self.lock().insert(label.to_owned(), channel);
     }
 
+    /// Whether window `label` listens.
+    pub(crate) fn has(&self, label: &str) -> bool {
+        self.lock().contains_key(label)
+    }
+
     pub(crate) fn forget(&self, label: &str) {
         self.lock().remove(label);
     }

@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
@@ -278,4 +278,32 @@ it("answers a question with an option picked in the panel, and tells an open pro
   } finally {
     projects.list = was;
   }
+});
+
+it("opens a folder Ovra was opened with as a project, and a file in it", async () => {
+  const core = new FakeAgentCore();
+  const app2: Project = { id: "p2", name: "app", root: "/code/app", last_opened_ms: null, trusted: false };
+  core.projects.push(app2);
+  const added: string[] = [];
+  const call = core.call.bind(core);
+  core.call = (async (request) => {
+    if (request.method !== "projects.add") return call(request);
+    added.push(request.params.root);
+    return { type: "projects.project", data: app2 };
+  }) as typeof core.call;
+  let send: ((targets: { folder: string; file: string | null }[]) => void) | undefined;
+  Object.assign(core, {
+    onOpenPaths: (listener: typeof send) => {
+      send = listener;
+      return () => (send = undefined);
+    },
+  });
+  const workspace = new Workspace();
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  send?.([{ folder: "/code/app", file: "src/main.ts" }]);
+  await vi.waitFor(() => expect(workspace.openPath).toBe("src/main.ts"));
+  expect(added).toEqual(["/code/app"]);
+  expect(workspace.project?.id).toBe("p2");
+  expect(workspace.place.sheet).toMatchObject({ kind: "code" });
 });
