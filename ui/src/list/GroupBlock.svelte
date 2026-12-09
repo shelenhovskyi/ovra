@@ -15,6 +15,8 @@ let {
   count,
   folded,
   renaming,
+  open,
+  onopen,
   onfold,
   onmenu,
   onrename,
@@ -28,6 +30,10 @@ let {
   count: number;
   folded: boolean;
   renaming: boolean;
+  /** Its Coordinator is in the centre. */
+  open: boolean;
+  /** Opens the group's Coordinator (ADR 0038). */
+  onopen: () => void;
   onfold: () => void;
   onmenu: (at: MenuAnchor) => void;
   onrename: (name: string | null) => void;
@@ -70,9 +76,9 @@ let over = $state(false);
         class="who"
         data-row="group:{group.id}"
         tabindex="-1"
-        title="{group.name}: {count} {count === 1 ? 'project' : 'projects'}"
-        aria-expanded={!folded}
-        onclick={onfold}
+        title="{group.name} Coordinator: {count} {count === 1 ? 'project' : 'projects'}"
+        aria-current={open ? "page" : undefined}
+        onclick={onopen}
         ondblclick={onstartrename}
         oncontextmenu={(event) => onmenu(event)}
         onkeydown={(event) => {
@@ -133,6 +139,9 @@ let over = $state(false);
   }
   .ghead:has(.who:hover) {
     background: var(--hover);
+  }
+  .ghead:has(.who[aria-current]) {
+    background: var(--selected, var(--hover));
   }
   .mark {
     display: grid;

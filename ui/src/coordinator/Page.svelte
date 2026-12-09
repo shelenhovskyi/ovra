@@ -1009,7 +1009,7 @@ export function focus(): void {
             {:else if entry.kind === "handed"}
               <!-- An ask the group's or Home's Coordinator handed here (ADR 0038): the person's, in its words. -->
               <li class="said" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" data-testid="coordinator-handed" in:rise>
-                <p class="who" data-copy-skip>From {entry.name}</p>
+                <p class="from" data-copy-skip>From the {entry.name} Coordinator</p>
                 <AgentText text={entry.text} onlink={openLink} />
               </li>
             {:else if entry.kind === "handed_to"}
@@ -1446,6 +1446,11 @@ export function focus(): void {
     /* Your words in ink: a faint accent tint, not a grey bubble. */
     background: var(--accent-soft);
     border-radius: var(--r-lg);
+  }
+  .from {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 12px;
   }
   .you.editing {
     width: 85%;

@@ -20,6 +20,7 @@ import type {
   CoreEvent,
   Decides,
   FileChange,
+  Group,
   Issue,
   Leftover,
   Note,
@@ -96,6 +97,8 @@ export class FakeAgentCore implements Transport {
   lastSteps = new Map<string, FileChange[]>();
   /** What `projects.list` answers. */
   projects: Project[] = [{ id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false }];
+  /** The person's groups of projects (`projects.groups`). */
+  groups: Group[] = [];
   /** What `agents.setup` answers; `agents.set_path` records the path in it. */
   setup: AgentSetup = {
     path: null,
@@ -756,6 +759,8 @@ export class FakeAgentCore implements Transport {
         };
       case "projects.list":
         return { type: "projects.list", data: [...this.projects] };
+      case "projects.groups":
+        return { type: "projects.groups", data: structuredClone(this.groups) };
       case "projects.open": {
         const project = this.projects.find((p) => p.id === request.params.id);
         if (!project) throw new CoreError({ code: "not_found", message: "no such project" });

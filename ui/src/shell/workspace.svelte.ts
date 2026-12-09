@@ -111,19 +111,33 @@ export class Workspace {
   back = $state<SheetTarget | null>(null);
   /** The list layout's centre; the window opens on the Coordinator. */
   selected = $state<Selected>("coordinator");
+  /**
+   * The Coordinator over several projects the centre shows instead of the
+   * project's (ADR 0038): a group's (`group:<id>`) or Home's (`home`).
+   */
+  over = $state<{ key: ProjectId; name: string } | null>(null);
   /** The window's side, whatever the centre shows. */
   side = $state<Side>({ ...SIDE_CLOSED });
 
   /** Shows the task whose session (its coordinator, or its one agent) is `session` in the centre; a sheet over it goes. */
   openTask(session: SessionId): void {
+    this.over = null;
     this.place.sheet = null;
     this.selected = session;
   }
 
   /** Shows the Coordinator page in the centre; a sheet over it goes. */
   openCoordinator(): void {
+    this.over = null;
     this.place.sheet = null;
     this.selected = "coordinator";
+  }
+
+  /** Shows the Coordinator over a group's projects, or over all of them, in the centre. */
+  openOver(key: ProjectId, name: string): void {
+    this.place.sheet = null;
+    this.selected = "coordinator";
+    this.over = { key, name };
   }
 
   /** Changes the window's side. */

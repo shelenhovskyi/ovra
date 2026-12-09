@@ -1,0 +1,48 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it } from "vitest";
+import { FakeAgentCore } from "../agents/fake-core";
+import { Workspace } from "../shell/workspace.svelte";
+import TestHost from "./TestHost.svelte";
+
+let app: Record<string, unknown> | null = null;
+const target = document.body.appendChild(document.createElement("div"));
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+});
+
+async function settle() {
+  for (let i = 0; i < 3; i++) {
+    flushSync();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  flushSync();
+}
+
+it("talks with a group's Coordinator and shows where it handed each part", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  workspace.openOver("group:g1", "spark");
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelector("section[aria-label='spark Coordinator'] h2")?.textContent).toBe("spark");
+  const field = target.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message to the spark Coordinator']");
+  if (!field) throw new Error("no field");
+  field.value = "What is going on?";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+  await settle();
+  const lines = [...target.querySelectorAll(".lines li")].map((li) => li.textContent?.trim());
+  expect(lines).toEqual(["What is going on?", "Answer: What is going on?"]);
+  core.say("group:g1", { kind: "handed_to", reply_to: 1, project: "p1", text: "Add the endpoint." });
+  await settle();
+  const handed = target.querySelector("[data-testid=over-handed]");
+  expect(handed?.textContent).toContain("Add the endpoint.");
+  // Opening a project's Coordinator leaves the group's.
+  workspace.openCoordinator();
+  await settle();
+  expect(workspace.over).toBeNull();
+  expect(target.querySelector("section[aria-label='spark Coordinator']")).toBeNull();
+});

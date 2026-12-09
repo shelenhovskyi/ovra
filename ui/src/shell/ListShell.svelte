@@ -20,6 +20,7 @@ import TaskCentre from "../centre/TaskCentre.svelte";
 import CodeSheet from "../code/CodeSheet.svelte";
 import { codeHost } from "../code/host.svelte";
 import { registerOpenView } from "../code/open-view";
+import OverPage from "../coordinator/OverPage.svelte";
 import Page from "../coordinator/Page.svelte";
 import QuickBox from "../coordinator/QuickBox.svelte";
 import { quickBox } from "../coordinator/quick.svelte";
@@ -624,6 +625,8 @@ $effect(() => {
             <BrowserPane />
           {:else if centreSheet}
             <SheetHost target={centreSheet} />
+          {:else if workspace.selected === "coordinator" && workspace.over}
+            <OverPage over={workspace.over.key} name={workspace.over.name} />
           {:else if workspace.selected === "coordinator"}
             <Page />
           {:else}
@@ -687,7 +690,10 @@ $effect(() => {
         </div>
         {#key workspace.selected}
           <div class="talk">
-            {#if workspace.selected === "coordinator"}<Page />{:else}<TaskCentre session={workspace.selected} />{/if}
+            {#if workspace.selected === "coordinator" && workspace.over}<OverPage
+                over={workspace.over.key}
+                name={workspace.over.name}
+              />{:else if workspace.selected === "coordinator"}<Page />{:else}<TaskCentre session={workspace.selected} />{/if}
           </div>
         {/key}
         <!-- svelte-ignore a11y_no_static_element_interactions -->

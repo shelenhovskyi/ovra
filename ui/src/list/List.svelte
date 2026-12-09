@@ -521,6 +521,8 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
           count={item.projects.length}
           folded={blocks.isFolded(group.id) && !item.projects.some((p) => p.id === openIn)}
           renaming={renaming === group.id}
+          open={workspace.over?.key === `group:${group.id}`}
+          onopen={() => workspace.openOver(`group:${group.id}`, group.name)}
           onfold={() => blocks.fold(group.id)}
           onmenu={(at) => groupMenu(at, group.id)}
           onrename={(name) => void renameGroup(group.id, name)}

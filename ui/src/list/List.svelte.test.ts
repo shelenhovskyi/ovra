@@ -268,6 +268,30 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   expect(target.querySelector('[data-row="coordinator:p2"]')?.getAttribute("aria-current")).toBeNull();
 });
 
+it("shows a group as one block whose head opens the group's Coordinator", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const ios = { id: "p1", name: "ios", root: "/h/spark/ios", last_opened_ms: null, trusted: false };
+  const api = { id: "p2", name: "api", root: "/h/spark/api", last_opened_ms: null, trusted: false };
+  core.projects.splice(0, core.projects.length, ios, api);
+  core.groups.push({ id: "g1", name: "spark", projects: ["p1", "p2"] });
+  openProjects().join(ios);
+  openProjects().join(api);
+  const workspace = new Workspace();
+  workspace.project = ios;
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const group = target.querySelector<HTMLElement>('[data-group="g1"]');
+  expect(group?.querySelector(".ghead .name")?.textContent).toBe("spark");
+  expect([...(group?.querySelectorAll(".block .name") ?? [])].map((n) => n.textContent)).toEqual(["ios", "api"]);
+  // Sharing a parent folder offers nothing more: they are a group already.
+  expect(target.querySelector(".offer")).toBeNull();
+  group?.querySelector<HTMLElement>('[data-row="group:g1"]')?.click();
+  await settle();
+  expect(workspace.over).toEqual({ key: "group:g1", name: "spark" });
+  expect(group?.querySelector('[data-row="group:g1"]')?.getAttribute("aria-current")).toBe("page");
+});
+
 it("draws a project with nothing going on as one quiet line, and grows it back into its card when work starts", async () => {
   localStorage.clear();
   const core = new FakeAgentCore();
