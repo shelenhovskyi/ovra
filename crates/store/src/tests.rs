@@ -66,6 +66,7 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
             id: GroupId("g1".into()),
             name: "spark".into(),
             projects: vec![b.id.clone(), a.id.clone()],
+            read_only: vec![a.id.clone()],
         }],
     };
     store.set_groups(&groups).expect("keep groups");
@@ -283,6 +284,7 @@ fn projects_and_order_survive_a_restart() {
                     id: GroupId("g0".into()),
                     name: "spark".into(),
                     projects: vec![a.id.clone()],
+                    read_only: Vec::new(),
                 }],
             })
             .expect("keep groups");

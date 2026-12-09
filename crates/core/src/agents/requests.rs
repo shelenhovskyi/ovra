@@ -999,6 +999,7 @@ fn program(agent: AgentKind) -> &'static str {
 
 /// Starts a session and returns it as it is now.
 pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo> {
+    not_read_only(ctx, &new.project)?;
     check_text(&new.prompt)?;
     check_model(new.agent, new.level)?;
     if new.plan_first {
@@ -1448,6 +1449,29 @@ pub(crate) async fn resume(ctx: &Ctx<'_>, session: SessionId, parts: Parts) -> R
     resume_as(ctx, session, parts, false).await
 }
 
+/// Refuses work in a project the person set to read only (ADR 0038): no
+/// agent starts or goes on in it, at any level.
+pub(crate) fn not_read_only(ctx: &Ctx<'_>, project: &ProjectId) -> Result<()> {
+    let read_only = ctx
+        .projects
+        .groups()
+        .is_ok_and(|groups| crate::groups::is_read_only(&groups, project));
+    if read_only {
+        let name = ctx
+            .projects
+            .get(project)
+            .map(|p| p.name)
+            .unwrap_or_default();
+        return Err(ProtocolError::new(
+            ErrorCode::Forbidden,
+            format!(
+                "{name} is read only: agents only read it. Turn Read only off in its menu to work in it."
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// [`resume`]; `relaunch`: the call of a relaunch under way (`relaunch`),
 /// the only one that may go on with it meanwhile.
 pub(super) async fn resume_as(
@@ -1464,6 +1488,7 @@ pub(super) async fn resume_as(
     if !info.status.is_ended() {
         return Err(conflict("the session is still running"));
     }
+    not_read_only(ctx, &info.project)?;
     if relaunching && !relaunch {
         return Err(conflict("the agent is starting again with its new access"));
     }

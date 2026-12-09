@@ -451,6 +451,72 @@ async fn handed_asks_keep_the_person_s_level_and_stay_in_the_group() {
 }
 
 #[tokio::test]
+async fn nothing_starts_in_a_read_only_project_and_its_coordinator_only_reads() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(Arc::new(MemoryWorktrees::default()))
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    for root in [
+        ROOT,
+        crate::test_path!("/spark/api"),
+        crate::test_path!("/other"),
+    ] {
+        ok(
+            &core,
+            json!({"method": "projects.add", "params": {"root": root}}),
+        )
+        .await;
+    }
+    ok(
+        &core,
+        json!({"method": "projects.group", "params": {"name": "spark", "projects": ["p1", "p2"]}}),
+    )
+    .await;
+    // Only a project of a group.
+    let outside = call(
+        &core,
+        json!({"method": "projects.set_read_only", "params": {"id": "p3", "read_only": true}}),
+    )
+    .await;
+    assert_eq!(code(outside), ErrorCode::NotFound);
+    ok(
+        &core,
+        json!({"method": "projects.set_read_only", "params": {"id": "p2", "read_only": true}}),
+    )
+    .await;
+    let started = call(
+        &core,
+        json!({"method": "agents.start", "params": {"project": "p2", "agent": "claude", "mode": "direct", "prompt": "hi", "account": null}}),
+    )
+    .await;
+    assert_eq!(code(started), ErrorCode::Forbidden);
+    // Its Coordinator answers, reading only, and starts no task.
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "p2", "text": "Add an endpoint"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    let (said, _) = next_line(&mut events).await;
+    assert!(
+        matches!(&said, Said::NotStarted { message, .. } if message.contains("read only")),
+        "{said:?}"
+    );
+    assert!(core.sessions().list(&ProjectId("p2".into())).is_empty());
+    // Back to normal, work starts there again.
+    ok(
+        &core,
+        json!({"method": "projects.set_read_only", "params": {"id": "p2", "read_only": false}}),
+    )
+    .await;
+    assert!(!core.read_only(&ProjectId("p2".into())));
+}
+
+#[tokio::test]
 async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");

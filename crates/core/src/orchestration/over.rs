@@ -237,8 +237,13 @@ async fn prompt(
 
 /// One project's lines: its name, folder, git state and latest tasks.
 async fn facts(core: &Core, project: &Project) -> String {
+    let read_only = if core.read_only(&project.id) {
+        " (read only: agents only read it; hand it nothing)"
+    } else {
+        ""
+    };
     let mut out = format!(
-        "\nProject: {}\nFolder: {}\n",
+        "\nProject: {}{read_only}\nFolder: {}\n",
         escaped(&project.name),
         escaped(&project.root)
     );

@@ -35,15 +35,41 @@ fn unknown(id: &GroupId) -> ProtocolError {
 pub(crate) fn pruned(mut groups: Groups, known: &[ProjectId]) -> Groups {
     for group in &mut groups.list {
         group.projects.retain(|p| known.contains(p));
+        let projects = group.projects.clone();
+        group.read_only.retain(|p| projects.contains(p));
     }
     groups.list.retain(|g| !g.projects.is_empty());
     groups
+}
+
+/// Whether agents only read project `id` (ADR 0038).
+pub(crate) fn is_read_only(groups: &Groups, id: &ProjectId) -> bool {
+    groups.list.iter().any(|g| g.read_only.contains(id))
+}
+
+/// Sets project `id` of its group to read only, or back.
+pub(crate) fn set_read_only(
+    groups: &mut Groups,
+    id: &ProjectId,
+    read_only: bool,
+) -> Result<(), ProtocolError> {
+    let group = groups
+        .list
+        .iter_mut()
+        .find(|g| g.projects.contains(id))
+        .ok_or_else(|| ProtocolError::new(ErrorCode::NotFound, "the project is in no group"))?;
+    group.read_only.retain(|p| p != id);
+    if read_only {
+        group.read_only.push(id.clone());
+    }
+    Ok(())
 }
 
 /// Takes `id` out of whatever group holds it; a group left empty goes.
 fn take_out(groups: &mut Groups, id: &ProjectId) {
     for group in &mut groups.list {
         group.projects.retain(|p| p != id);
+        group.read_only.retain(|p| p != id);
     }
     groups.list.retain(|g| !g.projects.is_empty());
 }
@@ -72,6 +98,7 @@ pub(crate) fn create(
         id: GroupId(format!("g{}", groups.next)),
         name,
         projects: members,
+        read_only: Vec::new(),
     };
     groups.list.push(group.clone());
     Ok(group)
@@ -123,6 +150,12 @@ pub(crate) fn move_project(
             .unwrap_or(group.projects.len());
         group.projects.insert(at, id.clone());
     }
+    // Read only stays with the project within its group, and goes when it
+    // leaves the group.
+    for group in &mut groups.list {
+        let projects = group.projects.clone();
+        group.read_only.retain(|p| projects.contains(p));
+    }
     groups.list.retain(|g| !g.projects.is_empty());
     Ok(())
 }
@@ -130,6 +163,33 @@ pub(crate) fn move_project(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_only_stays_with_the_project_in_its_group() {
+        let p = |s: &str| ProjectId(s.into());
+        let mut groups = Groups::default();
+        let g = create(&mut groups, "spark", vec![p("a"), p("b")])
+            .expect("group")
+            .id;
+        assert_eq!(
+            set_read_only(&mut groups, &p("c"), true)
+                .expect_err("refused")
+                .code,
+            ErrorCode::NotFound
+        );
+        set_read_only(&mut groups, &p("b"), true).expect("read only");
+        assert!(is_read_only(&groups, &p("b")) && !is_read_only(&groups, &p("a")));
+        // Moving it within its group keeps it read only.
+        move_project(&mut groups, &p("b"), Some(&g), Some(&p("a"))).expect("move");
+        assert!(is_read_only(&groups, &p("b")));
+        // Pruned away or out of the group, it is no longer.
+        assert!(!is_read_only(&pruned(groups.clone(), &[p("a")]), &p("b")));
+        move_project(&mut groups, &p("b"), None, None).expect("out");
+        assert!(!is_read_only(&groups, &p("b")));
+        set_read_only(&mut groups, &p("a"), true).expect("read only");
+        set_read_only(&mut groups, &p("a"), false).expect("back");
+        assert!(!is_read_only(&groups, &p("a")));
+    }
 
     fn p(id: &str) -> ProjectId {
         ProjectId(id.into())

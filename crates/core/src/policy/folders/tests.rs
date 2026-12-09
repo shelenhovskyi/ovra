@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::json;
 
-use super::{READ_FOLDER, WRITE_FOLDER, decide, offered, readable, refused};
+use super::{READ_FOLDER, WRITE_FOLDER, decide, offered, readable, refused, with_read_only};
 use crate::protocol::policy::{Policy, PolicyAction, PolicyRule};
 
 const WORK: &str = "/Users/me/Projects/app";
@@ -329,4 +329,41 @@ fn always_allow_offers_the_folder_a_read_outside_names() {
     ] {
         assert_eq!(offer(tool, input.clone()), None, "{tool} {input}");
     }
+}
+
+#[test]
+fn a_read_only_project_refuses_every_change_and_still_reads() {
+    // Even where the person let agents write to the folder around it.
+    let wide = Policy {
+        rules: vec![rule(WRITE_FOLDER, "/Users/me/Projects", PolicyAction::Auto)],
+        ..Policy::default()
+    };
+    let policy = with_read_only(wide, &[DOCS.to_owned()]);
+    let path = format!("{DOCS}/src/a.rs");
+    for (tool, counts) in [("Write", true), ("Edit", false)] {
+        let input =
+            json!({"file_path": path, "content": "x", "old_string": "a", "new_string": "b"});
+        assert!(
+            judge(&policy, tool, input, counts).starts_with("Deny"),
+            "{tool}"
+        );
+    }
+    assert!(judge(&policy, "Read", json!({"file_path": path}), true).starts_with("Auto"));
+    let next = format!("{WORK}/a.rs");
+    assert!(
+        judge(
+            &policy,
+            "Write",
+            json!({"file_path": next, "content": "x"}),
+            true
+        )
+        .starts_with("ask")
+            || judge(
+                &policy,
+                "Write",
+                json!({"file_path": next, "content": "x"}),
+                true
+            )
+            .starts_with("Auto")
+    );
 }

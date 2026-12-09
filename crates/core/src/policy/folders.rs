@@ -209,6 +209,23 @@ pub(crate) fn decide(
     }
 }
 
+/// `policy` with a `WriteFolder` `deny` for each of `roots`, the folders
+/// of projects the person set to read only (ADR 0038): no agent changes
+/// them, at any level, Bypass included.
+pub(crate) fn with_read_only(mut policy: Policy, roots: &[String]) -> Policy {
+    for root in roots {
+        policy.rules.push(PolicyRule {
+            tool: WRITE_FOLDER.to_owned(),
+            pattern: Some(root.clone()),
+            action: PolicyAction::Deny,
+            exact: false,
+            from_approval: false,
+            added_ms: None,
+        });
+    }
+    policy
+}
+
 /// The folders a sandbox shows read-only for `policy`: each one a folder
 /// rule lets agents read (`ReadFolder` or `WriteFolder` `auto`).
 pub(crate) fn readable(policy: &Policy) -> Vec<std::path::PathBuf> {

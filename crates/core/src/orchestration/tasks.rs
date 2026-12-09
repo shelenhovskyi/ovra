@@ -354,6 +354,7 @@ pub(super) async fn start_split(
     context: &[crate::protocol::context::ContextItem],
     with: Split,
 ) -> Result<Task> {
+    crate::agents::not_read_only(&core.agents_ctx(), &project)?;
     let Split {
         agent,
         levels,
@@ -729,6 +730,7 @@ pub(crate) async fn start_solo(
     context: Option<crate::context::Context>,
     solo: Solo,
 ) -> Result<Task> {
+    crate::agents::not_read_only(&core.agents_ctx(), &project)?;
     let Solo {
         agent,
         from,

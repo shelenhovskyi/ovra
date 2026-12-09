@@ -1262,6 +1262,23 @@ impl Core {
                 self.change_groups(|g| crate::groups::rename(g, &id, &name))?;
                 return Ok(Response::Ok(OkResponse::Ok));
             }
+            ProjectsRequest::SetReadOnly { id, read_only } => {
+                store.get(&id)?;
+                // What works there now would go on writing.
+                let working = self
+                    .sessions()
+                    .list(&id)
+                    .iter()
+                    .any(|s| !s.status.is_ended());
+                if read_only && working {
+                    return Err(ProtocolError::new(
+                        ErrorCode::Conflict,
+                        "agents work in this project: stop them first",
+                    ));
+                }
+                self.change_groups(|g| crate::groups::set_read_only(g, &id, read_only))?;
+                return Ok(Response::Ok(OkResponse::Ok));
+            }
             ProjectsRequest::Ungroup { id } => {
                 self.change_groups(|g| crate::groups::ungroup(g, &id))?;
                 return Ok(Response::Ok(OkResponse::Ok));
@@ -1280,6 +1297,26 @@ impl Core {
             }
         };
         response.map(Response::Projects)
+    }
+
+    /// Whether agents only read `project` (ADR 0038): no agent starts or
+    /// acts in it. Groups that cannot be read hold none, as the list shows.
+    pub(crate) fn read_only(&self, project: &ProjectId) -> bool {
+        self.groups()
+            .is_ok_and(|groups| crate::groups::is_read_only(&groups, project))
+    }
+
+    /// The folders of the projects agents only read (ADR 0038).
+    pub(crate) fn read_only_roots(&self) -> Vec<String> {
+        let Ok(groups) = self.groups() else {
+            return Vec::new();
+        };
+        groups
+            .list
+            .iter()
+            .flat_map(|g| &g.read_only)
+            .filter_map(|id| self.inner.projects.get(id).ok().map(|p| p.root))
+            .collect()
     }
 
     /// The groups, without projects no longer known (ADR 0038).

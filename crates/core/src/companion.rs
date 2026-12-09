@@ -39,6 +39,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             | ProjectsRequest::Group { .. }
             | ProjectsRequest::RenameGroup { .. }
             | ProjectsRequest::Ungroup { .. }
+            | ProjectsRequest::SetReadOnly { .. }
             | ProjectsRequest::Move { .. }
             | ProjectsRequest::Rename { .. }
             | ProjectsRequest::GetState { .. }

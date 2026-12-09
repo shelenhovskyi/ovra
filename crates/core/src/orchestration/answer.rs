@@ -572,7 +572,8 @@ pub(super) fn acts_itself(
     access: Option<AccessLevel>,
     phone: bool,
 ) -> bool {
-    if core.on_remote_machine() {
+    // Where agents only read (ADR 0038), its turn only reads too.
+    if core.on_remote_machine() || core.read_only(project) {
         return false;
     }
     let level = access.or_else(|| {
@@ -1644,8 +1645,13 @@ fn group(core: &Core, project: &ProjectId) -> String {
     );
     for id in group.projects.iter().filter(|id| *id != project) {
         if let Ok(other) = core.project_store().get(id) {
+            let read_only = if group.read_only.contains(id) {
+                " (read only: agents only read it)"
+            } else {
+                ""
+            };
             out.push_str(&format!(
-                "- {}: {}\n",
+                "- {}: {}{read_only}\n",
                 escaped(&other.name),
                 escaped(&other.root)
             ));

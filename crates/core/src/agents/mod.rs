@@ -75,9 +75,9 @@ pub(crate) use answer::{branch as coordinator_branch, converse as coordinator_co
 pub(crate) use permissions::Permissions;
 pub(crate) use requests::{
     AGENTS_IN_FOLDER, Ctx, INTERRUPTED_NOTE, NewSession, Parts, agents as handle_agents,
-    can_plan_first, check_model, check_text, no_working_sandbox, permissions as handle_permissions,
-    profile, resume, sees_images, send, start, start_queued, stop, stop_by_lead, stop_project,
-    trust,
+    can_plan_first, check_model, check_text, no_working_sandbox, not_read_only,
+    permissions as handle_permissions, profile, resume, sees_images, send, start, start_queued,
+    stop, stop_by_lead, stop_project, trust,
 };
 pub(crate) use transcript::MAX_TEXT_BYTES;
 pub(crate) use usage::plan as plan_usage;
@@ -1492,6 +1492,9 @@ impl AgentHost {
         let access = decided_level(access, auto_mode, requests::no_working_sandbox(&core));
         // The task's level, not the project's, says what runs unasked.
         let policy = crate::policy::access::for_task(policy, access);
+        // Projects the person set to read only: no agent writes there.
+        let read_only = core.read_only_roots();
+        let policy = crate::policy::folders::with_read_only(policy, &read_only);
         let cwd = cwd.ok_or(())?;
         // Its own task copy: where it may change its extension drafts.
         let drafts = core
@@ -1506,7 +1509,9 @@ impl AgentHost {
         } else {
             let mut policies = Vec::new();
             for (project, dir) in linked {
-                policies.push((core.project_store().policy(&project).map_err(|_| ())?, dir));
+                let linked = core.project_store().policy(&project).map_err(|_| ())?;
+                let linked = crate::policy::folders::with_read_only(linked, &read_only);
+                policies.push((linked, dir));
             }
             crate::policy::decide_across(
                 (&policy, &cwd),

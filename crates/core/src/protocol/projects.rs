@@ -22,6 +22,10 @@ pub struct Group {
     pub name: String,
     /// In the order the list shows them.
     pub projects: Vec<ProjectId>,
+    /// Those of `projects` agents only read: no task or agent starts in
+    /// them and no agent changes them (ADR 0038).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_only: Vec<ProjectId>,
 }
 
 /// The groups as kept, with the next id to hand out so a removed group's
@@ -235,6 +239,10 @@ pub enum ProjectsRequest {
     /// Answers `ok`.
     #[serde(rename = "projects.rename_group")]
     RenameGroup { id: GroupId, name: String },
+    /// Sets a project of a group to read only, or back. `not_found` when it
+    /// is in no group. Answers `ok`.
+    #[serde(rename = "projects.set_read_only")]
+    SetReadOnly { id: ProjectId, read_only: bool },
     /// Removes the group; its projects stay, with their tasks. Answers `ok`.
     #[serde(rename = "projects.ungroup")]
     Ungroup { id: GroupId },
@@ -401,6 +409,7 @@ mod tests {
             id: GroupId("g1".into()),
             name: "spark".into(),
             projects: vec![ProjectId("p1".into()), ProjectId("p2".into())],
+            read_only: vec![ProjectId("p2".into())],
         };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [
@@ -427,6 +436,10 @@ mod tests {
                 ProjectsRequest::Rename {
                     id: ProjectId("p1".into()),
                     name: "app".into(),
+                },
+                ProjectsRequest::SetReadOnly {
+                    id: ProjectId("p2".into()),
+                    read_only: true,
                 },
             ],
             "responses": [
