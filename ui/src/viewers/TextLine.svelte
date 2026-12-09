@@ -6,7 +6,8 @@
 import Code from "../editor/highlight/Code.svelte";
 import type { Segment } from "../editor/highlight/static";
 import { editorPrefs } from "../editor/prefs.svelte";
-import { hangOf } from "../editor/wrap-indent";
+import { hangOf, leadOf } from "../editor/wrap-indent";
+import { splitSegments } from "./lines";
 
 let {
   line,
@@ -14,10 +15,14 @@ let {
   segments,
   linked = false,
 }: { line: string; number: number; segments: readonly Segment[] | null | undefined; linked?: boolean } = $props();
+// The indentation and the first character stay on the first row (leadOf).
+const keep = $derived(leadOf(line));
+const parts = $derived(segments ? splitSegments(segments, keep) : null);
 </script>
 
 <div class="text-line" class:linked data-line={number}>
-  <span class="text" style:--hang={hangOf(line, editorPrefs.tabSize)} style:tab-size={editorPrefs.tabSize}><Code text={line} {segments} /></span>
+  <span class="text" style:--hang={hangOf(line, editorPrefs.tabSize)} style:tab-size={editorPrefs.tabSize}>{#if keep}<span class="lead"><Code text={line.slice(0, keep)} segments={parts?.[0]} /></span
+    >{/if}<Code text={line.slice(keep)} segments={parts?.[1]} /></span>
 </div>
 
 <style>
@@ -38,6 +43,9 @@ let {
     text-align: right;
     color: var(--text-2);
     user-select: none;
+  }
+  .lead {
+    white-space: pre;
   }
   .text {
     min-width: 0;

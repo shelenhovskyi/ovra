@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RENDER_ALL_BELOW, shownWindow, visibleRange } from "./lines";
+import { RENDER_ALL_BELOW, shownWindow, splitSegments, visibleRange } from "./lines";
 
 describe("visibleRange", () => {
   it("renders short lists in full", () => {
@@ -29,5 +29,25 @@ describe("shownWindow", () => {
 
   it("starts at the list's top while the list is still below the pane's top", () => {
     expect(shownWindow(300, { top: 100, height: 500 }, 700)).toEqual({ shift: 0, cap: 500 });
+  });
+});
+
+describe("splitSegments", () => {
+  it("cuts inside a segment and keeps each part's colour", () => {
+    expect(
+      splitSegments(
+        [
+          { cls: "", text: "    " },
+          { cls: "kw", text: "func" },
+        ],
+        5,
+      ),
+    ).toEqual([
+      [
+        { cls: "", text: "    " },
+        { cls: "kw", text: "f" },
+      ],
+      [{ cls: "kw", text: "unc" }],
+    ]);
   });
 });

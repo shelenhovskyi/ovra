@@ -1,5 +1,7 @@
 // Windowing for long line lists: only the rows on screen are in the DOM.
 
+import type { Segment } from "../editor/highlight/static";
+
 /** Lists up to this many rows are rendered in full, so selecting and copying all of it works. */
 export const RENDER_ALL_BELOW = 2000;
 
@@ -54,4 +56,18 @@ export function columns(text: string, tab = 8): number {
     col = ch === "\t" ? col + tab - (col % tab) : col + (wide(cp) ? 2 : 1);
   }
   return col;
+}
+
+/** `segments` cut after the first `at` characters of their text, as two lists. */
+export function splitSegments(segments: readonly Segment[], at: number): [Segment[], Segment[]] {
+  const head: Segment[] = [];
+  const rest: Segment[] = [];
+  let seen = 0;
+  for (const segment of segments) {
+    const cut = Math.max(0, Math.min(segment.text.length, at - seen));
+    if (cut > 0) head.push({ cls: segment.cls, text: segment.text.slice(0, cut) });
+    if (cut < segment.text.length) rest.push({ cls: segment.cls, text: segment.text.slice(cut) });
+    seen += segment.text.length;
+  }
+  return [head, rest];
 }

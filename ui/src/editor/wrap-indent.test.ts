@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { expect, test } from "vitest";
-import { hangOf, indentColumns, wrapLines } from "./wrap-indent";
+import { hangOf, indentColumns, leadOf, wrapLines } from "./wrap-indent";
 
 test("indentation counts spaces, and tabs to their next stop", () => {
   expect([
@@ -26,5 +26,21 @@ test("the editor marks each line with its hang while wrapping", () => {
     line.style.getPropertyValue("--hang"),
   );
   expect([view.contentDOM.classList.contains("cm-lineWrapping"), hangs]).toEqual([true, ["2ch", "6ch", "2ch"]]);
+  view.destroy();
+});
+
+test("an indented line keeps its indentation and first character together", () => {
+  expect([leadOf("x"), leadOf("    x = 1"), leadOf("\t#expect"), leadOf("    "), leadOf("  \u{1F600}")]).toEqual([
+    0, 5, 2, 0, 4,
+  ]);
+});
+
+test("the editor keeps each indented line's lead on its first row", () => {
+  const view = new EditorView({
+    state: EditorState.create({ doc: "fn a() {\n    call(a, b);\n}", extensions: wrapLines() }),
+    parent: document.body,
+  });
+  const leads = [...view.contentDOM.querySelectorAll(".cm-lead")].map((lead) => lead.textContent);
+  expect(leads).toEqual(["    c"]);
   view.destroy();
 });

@@ -19,6 +19,20 @@ export function indentColumns(line: string, tabSize: number): number {
   return columns;
 }
 
+/**
+ * How many UTF-16 units of `line` must stay on its first row: its leading
+ * spaces and tabs and the code point after them, 0 for a line without
+ * indentation. Browsers may break right after preserved spaces, so a long
+ * first word would leave the first row blank and start under the hang.
+ */
+export function leadOf(line: string): number {
+  let end = 0;
+  while (line[end] === " " || line[end] === "\t") end++;
+  if (end === 0 || end === line.length) return 0;
+  const point = line.codePointAt(end) ?? 0;
+  return end + (point > 0xffff ? 2 : 1);
+}
+
 /** Past this, a line's wrapped rows keep this much indentation, so a deeply indented line still has room. */
 const MAX_HANG = 40;
 
@@ -26,6 +40,9 @@ const MAX_HANG = 40;
 export function hangOf(line: string, tabSize: number): string {
   return `${Math.min(indentColumns(line, tabSize), MAX_HANG) + 2}ch`;
 }
+
+/** Keeps a line's indentation and first character on one row (`leadOf`). */
+const lead = Decoration.mark({ class: "cm-lead" });
 
 const decorations = new Map<string, Decoration>();
 function decoration(hang: string): Decoration {
@@ -44,6 +61,8 @@ function build(view: EditorView): DecorationSet {
     for (let pos = from; pos <= to; ) {
       const line = doc.lineAt(pos);
       builder.add(line.from, line.from, decoration(hangOf(line.text, tabSize)));
+      const keep = leadOf(line.text);
+      if (keep) builder.add(line.from, line.from + keep, lead);
       pos = line.to + 1;
     }
   }
@@ -70,6 +89,7 @@ const hangTheme = EditorView.baseTheme({
     paddingLeft: "calc(6px + var(--hang))",
     textIndent: "calc(-1 * var(--hang))",
   },
+  ".cm-lineWrapping .cm-lead": { whiteSpace: "pre" },
 });
 
 /** Line wrapping with wrapped rows under the line's indentation. */
