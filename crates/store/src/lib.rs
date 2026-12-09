@@ -17,7 +17,7 @@ use ovra_core::protocol::agents::{AgentSettings, ProjectAgentConfig};
 use ovra_core::protocol::catalog::ServerPins;
 use ovra_core::protocol::netproxy::Allowlist;
 use ovra_core::protocol::policy::Policy;
-use ovra_core::protocol::projects::{Project, ProjectId, ProjectState, ProjectStatePatch};
+use ovra_core::protocol::projects::{Groups, Project, ProjectId, ProjectState, ProjectStatePatch};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{ProjectStore, Result};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -92,6 +92,8 @@ const MIGRATIONS: &[&str] = &[
 
 /// The `settings` key of [`AgentSettings`].
 const AGENT_SETTINGS: &str = "agents";
+/// Groups of projects (ADR 0038), as JSON.
+const GROUPS: &str = "groups";
 
 const COLUMNS: &str = "id, name, root, last_opened_ms, trusted";
 
@@ -449,6 +451,46 @@ impl ProjectStore for Store {
             )
             .map_err(db_error)?;
         Ok(())
+    }
+
+    fn groups(&self) -> Result<Groups> {
+        let json: Option<String> = self
+            .db()
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                [GROUPS],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db_error)?;
+        json.map_or_else(
+            || Ok(Groups::default()),
+            |json| serde_json::from_str(&json).map_err(|e| internal(format!("groups: {e}"))),
+        )
+    }
+
+    fn set_groups(&self, groups: &Groups) -> Result<()> {
+        let json = serde_json::to_string(groups).map_err(|e| internal(e.to_string()))?;
+        self.db()
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                params![GROUPS, json],
+            )
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    fn rename(&self, id: &ProjectId, name: &str) -> Result<Project> {
+        self.db()
+            .query_row(
+                &format!("UPDATE projects SET name = ?2 WHERE id = ?1 RETURNING {COLUMNS}"),
+                params![id.0, name],
+                project_from_row,
+            )
+            .optional()
+            .map_err(db_error)?
+            .ok_or_else(|| not_found(id))
     }
 }
 

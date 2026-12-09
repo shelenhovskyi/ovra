@@ -295,6 +295,7 @@ impl CoreBuilder {
                 held: Mutex::new(None),
                 open: Mutex::new(BTreeMap::new()),
                 shown: Mutex::new(None),
+                groups_lock: Mutex::new(()),
                 searches: Searches::default(),
                 clones: Clones::default(),
                 secrets: self.secrets,
@@ -368,6 +369,8 @@ struct Inner {
     open: Mutex<BTreeMap<ProjectId, usize>>,
     /// What the window last said it shows (`projects.set_shown`), for phones.
     shown: Mutex<Option<Shown>>,
+    /// Changes to the groups of projects, one at a time (ADR 0038).
+    groups_lock: Mutex<()>,
     searches: Searches,
     clones: Clones,
     secrets: Arc<dyn Secrets>,
@@ -1247,8 +1250,57 @@ impl Core {
                 crate::cloning::cancel(self, id);
                 return Ok(Response::Ok(OkResponse::Ok));
             }
+            ProjectsRequest::Groups => self.groups().map(|g| ProjectsResponse::Groups(g.list)),
+            ProjectsRequest::Group { name, projects } => {
+                for id in &projects {
+                    store.get(id)?;
+                }
+                let group = self.change_groups(|g| crate::groups::create(g, &name, projects))?;
+                Ok(ProjectsResponse::Group(group))
+            }
+            ProjectsRequest::RenameGroup { id, name } => {
+                self.change_groups(|g| crate::groups::rename(g, &id, &name))?;
+                return Ok(Response::Ok(OkResponse::Ok));
+            }
+            ProjectsRequest::Ungroup { id } => {
+                self.change_groups(|g| crate::groups::ungroup(g, &id))?;
+                return Ok(Response::Ok(OkResponse::Ok));
+            }
+            ProjectsRequest::Move { id, group, before } => {
+                store.get(&id)?;
+                self.change_groups(|g| {
+                    crate::groups::move_project(g, &id, group.as_ref(), before.as_ref())
+                })?;
+                return Ok(Response::Ok(OkResponse::Ok));
+            }
+            ProjectsRequest::Rename { id, name } => {
+                let project = store.rename(&id, &crate::groups::checked_name(&name)?)?;
+                self.emit_projects_changed();
+                Ok(ProjectsResponse::Project(project))
+            }
         };
         response.map(Response::Projects)
+    }
+
+    /// The groups, without projects no longer known (ADR 0038).
+    fn groups(&self) -> Result<crate::protocol::projects::Groups, ProtocolError> {
+        let store = &self.inner.projects;
+        let known: Vec<ProjectId> = store.list()?.into_iter().map(|p| p.id).collect();
+        Ok(crate::groups::pruned(store.groups()?, &known))
+    }
+
+    /// Changes the groups under one lock, keeps them and tells the clients.
+    fn change_groups<T>(
+        &self,
+        change: impl FnOnce(&mut crate::protocol::projects::Groups) -> Result<T, ProtocolError>,
+    ) -> Result<T, ProtocolError> {
+        let _one_at_a_time = lock(&self.inner.groups_lock);
+        let mut groups = self.groups()?;
+        let out = change(&mut groups)?;
+        self.inner.projects.set_groups(&groups)?;
+        drop(_one_at_a_time);
+        self.emit_projects_changed();
+        Ok(out)
     }
 
     /// Adds the folder a clone made as a project the person does not trust:

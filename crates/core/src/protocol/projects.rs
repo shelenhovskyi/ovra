@@ -9,6 +9,30 @@ use crate::protocol::agents::SessionId;
 #[serde(transparent)]
 pub struct ProjectId(pub String);
 
+/// Stable group id assigned by the core (ADR 0038).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct GroupId(pub String);
+
+/// Open projects the person keeps together (ADR 0038). Each keeps its own
+/// Coordinator and tasks; a project is in at most one group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    pub id: GroupId,
+    pub name: String,
+    /// In the order the list shows them.
+    pub projects: Vec<ProjectId>,
+}
+
+/// The groups as kept, with the next id to hand out so a removed group's
+/// id is never reused.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Groups {
+    pub next: u64,
+    pub list: Vec<Group>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Project {
     pub id: ProjectId,
@@ -196,6 +220,39 @@ pub enum ProjectsRequest {
     /// a clone that ended.
     #[serde(rename = "projects.clone_cancel")]
     CloneCancel { id: CloneId },
+    /// The groups, each with its projects in order; a project no longer
+    /// known is left out and a group left empty is gone.
+    #[serde(rename = "projects.groups")]
+    Groups,
+    /// Makes a group of `projects`, taking each out of the group it was in.
+    /// `bad_request` for an empty or overlong name or no projects. Answers
+    /// `projects.group`.
+    #[serde(rename = "projects.group")]
+    Group {
+        name: String,
+        projects: Vec<ProjectId>,
+    },
+    /// Answers `ok`.
+    #[serde(rename = "projects.rename_group")]
+    RenameGroup { id: GroupId, name: String },
+    /// Removes the group; its projects stay, with their tasks. Answers `ok`.
+    #[serde(rename = "projects.ungroup")]
+    Ungroup { id: GroupId },
+    /// Puts the project into `group` before `before` (at the end without
+    /// it), or out of any group without `group`. A group left with no
+    /// project is gone. Answers `ok`.
+    #[serde(rename = "projects.move")]
+    Move {
+        id: ProjectId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        group: Option<GroupId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<ProjectId>,
+    },
+    /// Ovra's display name for the project; its folder keeps its own.
+    /// Answers `projects.project`.
+    #[serde(rename = "projects.rename")]
+    Rename { id: ProjectId, name: String },
 }
 
 /// Assigned by the core when a clone starts.
@@ -257,6 +314,10 @@ pub enum ProjectsResponse {
     CloneStarted { id: CloneId },
     #[serde(rename = "projects.shown")]
     Shown(Option<Shown>),
+    #[serde(rename = "projects.groups")]
+    Groups(Vec<Group>),
+    #[serde(rename = "projects.group")]
+    Group(Group),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -331,6 +392,47 @@ mod tests {
             ],
             "responses": [ProjectsResponse::Shown(None), ProjectsResponse::Shown(Some(shown.clone()))],
             "event": ProjectsEvent::Shown(shown),
+        }));
+    }
+
+    #[test]
+    fn groups_wire_format_is_stable() {
+        let group = Group {
+            id: GroupId("g1".into()),
+            name: "spark".into(),
+            projects: vec![ProjectId("p1".into()), ProjectId("p2".into())],
+        };
+        insta::assert_json_snapshot!(serde_json::json!({
+            "requests": [
+                ProjectsRequest::Groups,
+                ProjectsRequest::Group {
+                    name: "spark".into(),
+                    projects: group.projects.clone(),
+                },
+                ProjectsRequest::RenameGroup {
+                    id: group.id.clone(),
+                    name: "Spark".into(),
+                },
+                ProjectsRequest::Ungroup { id: group.id.clone() },
+                ProjectsRequest::Move {
+                    id: ProjectId("p3".into()),
+                    group: Some(group.id.clone()),
+                    before: Some(ProjectId("p2".into())),
+                },
+                ProjectsRequest::Move {
+                    id: ProjectId("p3".into()),
+                    group: None,
+                    before: None,
+                },
+                ProjectsRequest::Rename {
+                    id: ProjectId("p1".into()),
+                    name: "app".into(),
+                },
+            ],
+            "responses": [
+                ProjectsResponse::Groups(vec![group.clone()]),
+                ProjectsResponse::Group(group),
+            ],
         }));
     }
 

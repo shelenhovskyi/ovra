@@ -1,0 +1,81 @@
+---
+source: crates/core/src/protocol/projects.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [ProjectsRequest::Groups, ProjectsRequest::Group\n    { name: \"spark\".into(), projects: group.projects.clone(), },\n    ProjectsRequest::RenameGroup\n    { id: group.id.clone(), name: \"Spark\".into(), }, ProjectsRequest::Ungroup\n    { id: group.id.clone() }, ProjectsRequest::Move\n    {\n        id: ProjectId(\"p3\".into()), group: Some(group.id.clone()), before:\n        Some(ProjectId(\"p2\".into())),\n    }, ProjectsRequest::Move\n    { id: ProjectId(\"p3\".into()), group: None, before: None, },\n    ProjectsRequest::Rename\n    { id: ProjectId(\"p1\".into()), name: \"app\".into(), },], \"responses\":\n    [ProjectsResponse::Groups(vec![group.clone()]),\n    ProjectsResponse::Group(group),],\n})"
+---
+{
+  "requests": [
+    {
+      "method": "projects.groups"
+    },
+    {
+      "method": "projects.group",
+      "params": {
+        "name": "spark",
+        "projects": [
+          "p1",
+          "p2"
+        ]
+      }
+    },
+    {
+      "method": "projects.rename_group",
+      "params": {
+        "id": "g1",
+        "name": "Spark"
+      }
+    },
+    {
+      "method": "projects.ungroup",
+      "params": {
+        "id": "g1"
+      }
+    },
+    {
+      "method": "projects.move",
+      "params": {
+        "before": "p2",
+        "group": "g1",
+        "id": "p3"
+      }
+    },
+    {
+      "method": "projects.move",
+      "params": {
+        "id": "p3"
+      }
+    },
+    {
+      "method": "projects.rename",
+      "params": {
+        "id": "p1",
+        "name": "app"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": [
+        {
+          "id": "g1",
+          "name": "spark",
+          "projects": [
+            "p1",
+            "p2"
+          ]
+        }
+      ],
+      "type": "projects.groups"
+    },
+    {
+      "data": {
+        "id": "g1",
+        "name": "spark",
+        "projects": [
+          "p1",
+          "p2"
+        ]
+      },
+      "type": "projects.group"
+    }
+  ]
+}

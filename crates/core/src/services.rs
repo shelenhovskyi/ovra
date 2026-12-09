@@ -44,7 +44,7 @@ use crate::protocol::orchestration::DiskUsage;
 use crate::protocol::policy::Policy;
 use crate::protocol::pr::{GhStatus, Issue, IssueSummary, PrCheck, PrDraft, PrInfo, PrStatus};
 use crate::protocol::projects::{
-    CloneId, FolderListing, Project, ProjectId, ProjectState, ProjectStatePatch,
+    CloneId, FolderListing, Groups, Project, ProjectId, ProjectState, ProjectStatePatch,
 };
 use crate::protocol::resources::{SystemLoad, Usage};
 use crate::protocol::review::ChangeKind;
@@ -140,6 +140,13 @@ pub trait ProjectStore: Send + Sync + Debug {
     /// (`docs/specs/project-mcp.md`); none if they turned none on.
     fn servers(&self, id: &ProjectId) -> Result<ServerPins>;
     fn set_servers(&self, id: &ProjectId, servers: &ServerPins) -> Result<()>;
+    /// The groups as last kept (ADR 0038); none if none were kept. They may
+    /// name projects since removed: the core leaves those out.
+    fn groups(&self) -> Result<Groups>;
+    fn set_groups(&self, groups: &Groups) -> Result<()>;
+    /// Sets the project's display name and returns it. The name is
+    /// already checked.
+    fn rename(&self, id: &ProjectId, name: &str) -> Result<Project>;
 }
 
 /// File access, `.gitignore` handling, git status and watching
@@ -4028,6 +4035,15 @@ impl ProjectStore for Unavailable {
         self.err()
     }
     fn set_servers(&self, _: &ProjectId, _: &ServerPins) -> Result<()> {
+        self.err()
+    }
+    fn groups(&self) -> Result<Groups> {
+        self.err()
+    }
+    fn set_groups(&self, _: &Groups) -> Result<()> {
+        self.err()
+    }
+    fn rename(&self, _: &ProjectId, _: &str) -> Result<Project> {
         self.err()
     }
 }

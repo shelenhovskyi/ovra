@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use ovra_core::Core;
 use ovra_core::fakes::{MemoryFs, MemoryProjects};
-use ovra_core::protocol::projects::{EditorGroup, ProjectsRequest, ProjectsResponse};
+use ovra_core::protocol::projects::{
+    EditorGroup, Group, GroupId, Groups, ProjectsRequest, ProjectsResponse,
+};
 use ovra_core::protocol::{Request, Response};
 use tempfile::TempDir;
 
@@ -55,6 +57,25 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
     let b = store.add(&folders.path("b")).expect("add b");
     let c = store.add(&folders.path("c")).expect("add c");
     assert_ne!(a.id, b.id);
+
+    // Groups (ADR 0038): none until kept; a display name of its own.
+    assert_eq!(store.groups(), Ok(Groups::default()));
+    let groups = Groups {
+        next: 2,
+        list: vec![Group {
+            id: GroupId("g1".into()),
+            name: "spark".into(),
+            projects: vec![b.id.clone(), a.id.clone()],
+        }],
+    };
+    store.set_groups(&groups).expect("keep groups");
+    assert_eq!(store.groups(), Ok(groups));
+    let renamed = store.rename(&c.id, "Backend").expect("rename");
+    assert_eq!(
+        (renamed.name.as_str(), renamed.root),
+        ("Backend", c.root.clone())
+    );
+    store.rename(&c.id, "c").expect("rename back");
     assert_eq!(store.get(&b.id), Ok(b.clone()));
 
     // Most recently opened first, never-opened ones last.
@@ -254,6 +275,17 @@ fn projects_and_order_survive_a_restart() {
             .expect("save settings");
         store.touch(&a.id).expect("touch a");
         store.touch(&b.id).expect("touch b");
+        store.rename(&a.id, "app").expect("rename");
+        store
+            .set_groups(&Groups {
+                next: 1,
+                list: vec![Group {
+                    id: GroupId("g0".into()),
+                    name: "spark".into(),
+                    projects: vec![a.id.clone()],
+                }],
+            })
+            .expect("keep groups");
         store
             .update_state(&a.id, full(sample_state()))
             .expect("save state");
@@ -263,9 +295,14 @@ fn projects_and_order_survive_a_restart() {
     assert_eq!(store.state(&before[1].id), Ok(sample_state()));
     assert!(before[0].trusted);
     assert_eq!(store.trusted_config(&before[0].id), Ok(Some(reviewed())));
-    assert_eq!(store.list(), Ok(before));
+    assert_eq!(store.list(), Ok(before.clone()));
     let path = store.agent_settings().expect("settings").claude_path;
     assert_eq!(path.as_deref(), Some("/opt/claude"));
+    assert_eq!(
+        store.groups().expect("groups").list[0].projects,
+        [before[1].id.clone()]
+    );
+    assert_eq!(before[1].name, "app");
 }
 
 fn reviewed() -> ProjectAgentConfig {

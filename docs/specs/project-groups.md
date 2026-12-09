@@ -59,13 +59,17 @@ folder yet. Agents also need to read a backend they must not change.
    task as a line with the project's mark. It keeps its own notes and plan
    (a goal across the projects), in Ovra's data. It only reads; each task
    runs at its own project's level.
-7. **Home** is one row above all blocks, shown once two or more projects
+7. **A project's own Coordinator knows its group** (owner, 2026-12-09):
+   its prompt names the group and the group's other projects (name,
+   folder, read only or not), so it can say "backend has that endpoint"
+   or pass work to a fellow project through `start_task` as today.
+8. **Home** is one row above all blocks, shown once two or more projects
    are known. It sees every project and group and hands an ask to the
    group's or project's Coordinator. It can open a folder, and create a new
    project (git init in a new folder) after one Create. Its notes are
    about the person (language, habits); a fact about one project goes to
    that project's notes. It only reads.
-8. **Phone**: the Coordinator tab lists Home, then groups with their
+9. **Phone**: the Coordinator tab lists Home, then groups with their
    projects under them, then projects outside groups; read only projects
    show the eye.
 
@@ -77,7 +81,7 @@ folder yet. Agents also need to read a backend they must not change.
   repositories, rename, drag and drop, Ungroup with Undo.
 - **G2.** Read only projects: the switch, the fresh copy, refusals in the
   policy at every level, the card.
-- **G3.** The group's Coordinator.
+- **G3.** The group's Coordinator; each project's Coordinator told its group.
 - **G4.** Home.
 - **G5.** Phone; README, guide, landing page.
 

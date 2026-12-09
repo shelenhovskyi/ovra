@@ -69,7 +69,7 @@ use crate::protocol::netproxy::{AllowedHost, Allowlist};
 use crate::protocol::permissions::Decision;
 use crate::protocol::policy::Policy;
 use crate::protocol::projects::{
-    Folder, FolderListing, Project, ProjectId, ProjectState, ProjectStatePatch,
+    Folder, FolderListing, Groups, Project, ProjectId, ProjectState, ProjectStatePatch,
 };
 use crate::protocol::search::{FileMatches, LineMatch, SearchEvent, SearchId, SearchQuery};
 use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
@@ -100,6 +100,7 @@ pub struct MemoryProjects {
     policies: Mutex<BTreeMap<ProjectId, Policy>>,
     allowlists: Mutex<BTreeMap<ProjectId, Allowlist>>,
     servers: Mutex<BTreeMap<ProjectId, ServerPins>>,
+    groups: Mutex<Groups>,
     /// Projects ever added, so ids are never reused.
     added: Mutex<u64>,
     /// Where `add` finds a folder really is, as a link would point.
@@ -245,6 +246,26 @@ impl ProjectStore for MemoryProjects {
         self.get(id)?;
         lock(&self.servers).insert(id.clone(), servers.clone());
         Ok(())
+    }
+
+    fn groups(&self) -> Result<Groups> {
+        Ok(lock(&self.groups).clone())
+    }
+
+    fn set_groups(&self, groups: &Groups) -> Result<()> {
+        *lock(&self.groups) = groups.clone();
+        Ok(())
+    }
+
+    fn rename(&self, id: &ProjectId, name: &str) -> Result<Project> {
+        let mut state = lock(&self.state);
+        let project = state
+            .0
+            .iter_mut()
+            .find(|p| &p.id == id)
+            .ok_or_else(|| not_found(&id.0))?;
+        name.clone_into(&mut project.name);
+        Ok(project.clone())
     }
 }
 

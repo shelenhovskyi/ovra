@@ -111,6 +111,54 @@ async fn open_switches_the_watched_project_and_emits() {
 }
 
 #[tokio::test]
+async fn groups_keep_known_projects_and_names_are_checked() {
+    let f = fixture();
+    let a = add(&f.core, crate::test_path!("/spark/app")).await;
+    let b = add(&f.core, crate::test_path!("/spark/api")).await;
+    let call = |json| f.core.handle(req(json));
+    let r = call(serde_json::json!({"method": "projects.group",
+        "params": {"name": "spark", "projects": [a.id, "nope"]}}))
+    .await;
+    assert_eq!(r.err().map(|e| e.code), Some(ErrorCode::NotFound));
+    let Ok(Response::Projects(ProjectsResponse::Group(group))) = call(serde_json::json!({
+        "method": "projects.group", "params": {"name": "spark", "projects": [a.id, b.id]}}))
+    .await
+    else {
+        panic!("group failed");
+    };
+    let mut events = f.core.subscribe();
+    let r =
+        call(serde_json::json!({"method": "projects.rename", "params": {"id": b.id, "name": " "}}))
+            .await;
+    assert_eq!(r.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+    let r = call(
+        serde_json::json!({"method": "projects.rename", "params": {"id": b.id, "name": "backend"}}),
+    )
+    .await;
+    assert!(
+        matches!(r, Ok(Response::Projects(ProjectsResponse::Project(ref p))) if p.name == "backend"),
+        "{r:?}"
+    );
+    assert!(matches!(
+        events.try_recv(),
+        Ok(Event::Projects(ProjectsEvent::Changed { .. }))
+    ));
+    // A removed project leaves its group; the group stays while one is left.
+    call(serde_json::json!({"method": "projects.remove", "params": {"id": a.id}}))
+        .await
+        .expect("remove");
+    let groups = call(serde_json::json!({"method": "projects.groups"})).await;
+    let Ok(Response::Projects(ProjectsResponse::Groups(list))) = groups else {
+        panic!("groups failed: {groups:?}");
+    };
+    assert_eq!(list.len(), 1);
+    assert_eq!(
+        (list[0].id.clone(), list[0].projects.clone()),
+        (group.id, vec![b.id])
+    );
+}
+
+#[tokio::test]
 async fn relative_roots_are_rejected() {
     let f = fixture();
     let r = f

@@ -25,7 +25,7 @@ pub(crate) fn allows(request: &Request) -> bool {
         | Request::Power(PowerRequest::Get | PowerRequest::SetMode { .. }) => true,
         Request::Projects(r) => match r {
             // The phone shows what the window shows; only the window says what that is.
-            ProjectsRequest::List | ProjectsRequest::Shown => true,
+            ProjectsRequest::List | ProjectsRequest::Shown | ProjectsRequest::Groups => true,
             ProjectsRequest::SetShown { .. }
             | ProjectsRequest::Add { .. }
             | ProjectsRequest::Create { .. }
@@ -35,6 +35,12 @@ pub(crate) fn allows(request: &Request) -> bool {
             | ProjectsRequest::Remove { .. }
             | ProjectsRequest::Open { .. }
             | ProjectsRequest::Trust { .. }
+            // How the list is arranged belongs to the computer's window.
+            | ProjectsRequest::Group { .. }
+            | ProjectsRequest::RenameGroup { .. }
+            | ProjectsRequest::Ungroup { .. }
+            | ProjectsRequest::Move { .. }
+            | ProjectsRequest::Rename { .. }
             | ProjectsRequest::GetState { .. }
             | ProjectsRequest::SetState { .. }
             // The computer's folders stay on the computer.
