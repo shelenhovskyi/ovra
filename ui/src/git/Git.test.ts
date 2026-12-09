@@ -11,6 +11,14 @@ import { changed, FakeGitCore, repo } from "./fake-git";
 import { gitModel } from "./model.svelte";
 import TestHost from "./TestHost.svelte";
 
+// jsdom has no ResizeObserver, which the panel's `bind:clientHeight` uses: alone, this file
+// failed where another file had not set one first.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 // One host (panel, tab strip, tabpanel) for the whole file, mounted once with
 // the project open: each test gets a fresh panel and model by opening the
 // project again, on its own fake core.
@@ -627,9 +635,23 @@ it("shows a diff with hunk staging and reloads it on fs.git_changed", async () =
 
   const diffs = () => core.methods().filter((m) => m === "git.diff").length;
   const before = diffs();
+  // The same diff again: its lines stay the very nodes drawn, so a selection in them holds.
+  const drawn = $("[data-testid=git-diff] .line .text")?.firstChild;
   core.emit({ type: "fs.git_changed", data: { project: "p1" } });
   await settle();
   expect(diffs()).toBe(before + 1);
+  expect($("[data-testid=git-diff] .line .text")?.firstChild).toBe(drawn);
+  // A changed diff draws anew.
+  core.diffs.set("a.ts", {
+    path: "a.ts",
+    from: null,
+    binary: false,
+    hunks: [{ ...hunk, lines: ["-old", "+newer"] }],
+    truncated: false,
+  });
+  core.emit({ type: "fs.git_changed", data: { project: "p1" } });
+  await settle();
+  expect(text("[data-testid=git-diff] .line.added .text")).toBe("newer");
 
   click("[data-testid=git-changes] [data-path='new.md']");
   await settle();

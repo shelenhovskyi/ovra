@@ -273,12 +273,18 @@ function oncopy(event: ClipboardEvent): void {
 const hiddenLines = $derived(hunks.slice(visible.length).reduce((sum, h) => sum + h.lines.length, 0));
 
 $effect(() => {
-  const mine = key;
+  const [mine, file] = [key, which];
   const { project, path, staged } = target;
   let live = true;
   transport.call({ method: "git.diff", params: { project, path, staged } }).then(
     (reply) => {
-      if (live) loaded = { key: mine, data: reply.data, error: null };
+      // The same diff again (a change elsewhere in the project): the lines stay as drawn, so a
+      // selection in them and the scroll hold while agents work.
+      const same =
+        loaded?.key.startsWith(file) &&
+        loaded.error === null &&
+        JSON.stringify($state.snapshot(loaded.data)) === JSON.stringify(reply.data);
+      if (live && !same) loaded = { key: mine, data: reply.data, error: null };
       void keepFocus();
     },
     (err: unknown) => {
