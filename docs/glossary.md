@@ -103,36 +103,36 @@ since 2026-12-02, uses these words where they differ from the table above.
 Nothing in the right column here is in backticks: the words test does not
 check it yet. Merging the two tables is a follow-up.
 
-| Say                                                                                  | Not (on the board)                                                 |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| board (the home: Needs you, Working, Finished)                                       | Tasks view, task list; the agents' task board (ADR 0012) is not it |
-| card (a task on the board)                                                           | row, item                                                          |
-| sheet (what opens over the board)                                                    | panel, view, tab, dock                                             |
-| Needs you (the first column, the one list and count, ADR 0022)                       | Reviews, Inbox, Approvals as places                                |
-| Working (status)                                                                     | In progress, Running                                               |
-| Working in background (status: work it left in the background runs)                  | Kept, Done, Running in background                                  |
-| Asks you (status)                                                                    | Needs you as a status, Question                                    |
-| Wants approval (status)                                                              | Needs approval, Needs you as a status                              |
-| Ready for review (status)                                                            | Ready, Done as a status                                            |
-| Check failed (status)                                                                | Failed, for a check that failed before review                      |
-| Setup failed (status: an agent's copy could not be set up)                           | Stopped, Failed                                                    |
-| Kept (status)                                                                        | Done, Approved, Merged                                             |
-| Discarded (status)                                                                   | Rejected, Done                                                     |
-| Nothing to review (status: finished its turn with nothing to review; it may have committed itself) | No changes (false once it committed), Done, Stopped |
-| Stopped (status: stopped by the person, or failed)                                   | Failed, Ended, Interrupted                                         |
-| Queued (status)                                                                      | Waiting, Pending                                                   |
-| Waits for your plan (status: the plan's usage limit, until it resets)                | Rate limited, Paused, Failed                                       |
-| Tries again soon (status: the service was busy; Ovra tries the turn again by itself) | Retrying, Overloaded, Failed                                       |
-| Ask first (access level)                                                             | Ask me first                                                       |
-| Edit files (access level; only with a sandbox, Sandbox levels)                       | Ask before commands                                                |
-| Work alone (access level; only with a sandbox, Sandbox levels)                       | Work on its own, quiet mode                                        |
-| Auto (access level, ADR 0032: Claude's auto mode decides)                            | Smart mode, Auto mode, `Full access`                               |
-| Bypass (access level, ADR 0024; red in the task's header)                            | Bypass permissions, YOLO, Dangerous mode                           |
-| Access (the Settings group, the chip: "Access: Auto")                                | Safety, Rules; a bare level name on the chip                       |
-| One agent, In my folder (how it runs)                                                | "alone", "asks": those words belong to the access levels           |
-| No sandbox; Ovra cannot limit what a command does once it runs                       | contain, Not contained, Nothing contains                           |
-| Keys, pushes and Ovra's own settings still ask (`ALWAYS_ASKS` in Settings > Access)  | Asks only about 3 things                                           |
-| Upload ("push" in the tooltip)                                                       | Push, pushed, without the plain word first                         |
+| Say                                                                                                | Not (on the board)                                                 |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| board (the home: Needs you, Working, Finished)                                                     | Tasks view, task list; the agents' task board (ADR 0012) is not it |
+| card (a task on the board)                                                                         | row, item                                                          |
+| sheet (what opens over the board)                                                                  | panel, view, tab, dock                                             |
+| Needs you (the first column, the one list and count, ADR 0022)                                     | Reviews, Inbox, Approvals as places                                |
+| Working (status)                                                                                   | In progress, Running                                               |
+| Working in background (status: work it left in the background runs)                                | Kept, Done, Running in background                                  |
+| Asks you (status)                                                                                  | Needs you as a status, Question                                    |
+| Wants approval (status)                                                                            | Needs approval, Needs you as a status                              |
+| Ready for review (status)                                                                          | Ready, Done as a status                                            |
+| Check failed (status)                                                                              | Failed, for a check that failed before review                      |
+| Setup failed (status: an agent's copy could not be set up)                                         | Stopped, Failed                                                    |
+| Kept (status)                                                                                      | Done, Approved, Merged                                             |
+| Discarded (status)                                                                                 | Rejected, Done                                                     |
+| Nothing to review (status: finished its turn with nothing to review; it may have committed itself) | No changes (false once it committed), Done, Stopped                |
+| Stopped (status: stopped by the person, or failed)                                                 | Failed, Ended, Interrupted                                         |
+| Queued (status)                                                                                    | Waiting, Pending                                                   |
+| Waits for your plan (status: the plan's usage limit, until it resets)                              | Rate limited, Paused, Failed                                       |
+| Tries again soon (status: the service was busy; Ovra tries the turn again by itself)               | Retrying, Overloaded, Failed                                       |
+| Ask first (access level)                                                                           | Ask me first                                                       |
+| Edit files (access level; only with a sandbox, Sandbox levels)                                     | Ask before commands                                                |
+| Work alone (access level; only with a sandbox, Sandbox levels)                                     | Work on its own, quiet mode                                        |
+| Auto (access level, ADR 0032: Claude's auto mode decides)                                          | Smart mode, Auto mode, `Full access`                               |
+| Bypass (access level, ADR 0024; red in the task's header)                                          | Bypass permissions, YOLO, Dangerous mode                           |
+| Access (the Settings group, the chip: "Access: Auto")                                              | Safety, Rules; a bare level name on the chip                       |
+| One agent, In my folder (how it runs)                                                              | "alone", "asks": those words belong to the access levels           |
+| No sandbox; Ovra cannot limit what a command does once it runs                                     | contain, Not contained, Nothing contains                           |
+| Keys, pushes and Ovra's own settings still ask (`ALWAYS_ASKS` in Settings > Access)                | Asks only about 3 things                                           |
+| Upload ("push" in the tooltip)                                                                     | Push, pushed, without the plain word first                         |
 
 Access and sandbox sentences (`ui/src/access/words.ts`, the approval box)
 are read at the moment of a decision, also by people with B1 English: one
