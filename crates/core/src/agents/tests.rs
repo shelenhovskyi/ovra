@@ -2450,6 +2450,7 @@ mod edits;
 mod ext_tools;
 mod from_code;
 mod from_terminal;
+mod go_on;
 mod grants;
 mod kept_end;
 mod long_runs;

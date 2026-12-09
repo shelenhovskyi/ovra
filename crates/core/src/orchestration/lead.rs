@@ -1084,16 +1084,38 @@ pub(super) async fn resume_asked(
         if core.sessions().find(&session, |s| s.status().is_ended()) != Ok(true) {
             continue;
         }
-        let note = vec![
-            (note.to_owned(), MessageFrom::Ovra),
-            (text.to_owned(), MessageFrom::Person),
-        ];
+        let mut note = vec![(note.to_owned(), MessageFrom::Ovra)];
+        if !text.is_empty() {
+            note.push((text.to_owned(), MessageFrom::Person));
+        }
         match review::continue_session(core, &session, note).await {
             Ok(()) => out.resumed.push(session),
             Err(error) => leave(&mut out, &session, &error.message),
         }
     }
     out
+}
+
+/// What a task stopped by "Stop all" is told when the person takes the
+/// stop back.
+const STOP_TAKEN_BACK: &str = "The person stopped this work and took the stop back.\n\
+     Continue the task where it stopped: check what is already done first, and do not redo it.";
+
+/// The person took back their stop of `asked` (the Undo of "Stop all"):
+/// each goes on as `RESUME` goes on with it. A one-agent task whose copy
+/// went with the stop does not start anew here; it is left, with why.
+pub(crate) async fn go_on_stopped(
+    core: &Core,
+    asked: &[SessionId],
+) -> (Vec<SessionId>, Vec<NotResumed>) {
+    let mut gone_on = resume_asked(core, asked, "", STOP_TAKEN_BACK).await;
+    for again in gone_on.anew {
+        gone_on.left.push(NotResumed {
+            session: again.session,
+            reason: "its copy was removed when it stopped; Start again starts it anew".into(),
+        });
+    }
+    (gone_on.resumed, gone_on.left)
 }
 
 /// Whether the one-agent task of `session` was started again as a new

@@ -656,6 +656,8 @@ export type AgentsRequest =
   | { method: "agents.rename"; params: { session: SessionId; title: string } }
   /** Sets the task's kind for good; `bad_request` for a word not in `TaskKind`. */
   | { method: "agents.set_kind"; params: { session: SessionId; kind: TaskKind } }
+  /** Goes on with tasks the person stopped (the Undo of "Stop all"); answers `agents.resumed`. */
+  | { method: "agents.go_on"; params: { sessions: SessionId[] } }
   | { method: "agents.resume"; params: { session: SessionId; prompt: string } }
   /** The project's conversations with Claude Ovra did not start, newest first; those taken in are left out. */
   | { method: "agents.from_terminal"; params: { project: ProjectId } }

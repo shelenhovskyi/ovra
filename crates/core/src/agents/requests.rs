@@ -480,6 +480,13 @@ pub(crate) async fn agents(
                 .emit(crate::protocol::agents::AgentsEvent::Kind { session, kind });
             Ok(OK)
         }
+        AgentsRequest::GoOn { sessions: asked } => {
+            let core = sessions.core().ok_or_else(|| {
+                ProtocolError::new(ErrorCode::Unavailable, "Ovra is shutting down")
+            })?;
+            let (resumed, left) = crate::orchestration::go_on_stopped(&core, &asked).await;
+            Ok(Response::Agents(AgentsResponse::Resumed { resumed, left }))
+        }
         AgentsRequest::React {
             session,
             seq,

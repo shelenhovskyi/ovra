@@ -111,6 +111,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::WatchText { .. }
             | AgentsRequest::Resume { .. }
             | AgentsRequest::ResumeInterrupted { .. }
+            | AgentsRequest::GoOn { .. }
             // The computer's own conversations and terminals stay there.
             | AgentsRequest::FromTerminal { .. }
             | AgentsRequest::TakeFromTerminal { .. }

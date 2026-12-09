@@ -1618,6 +1618,11 @@ pub enum AgentsRequest {
     /// for any other word. Answers `ok`; clients hear `agents.kind`.
     #[serde(rename = "agents.set_kind")]
     SetKind { session: SessionId, kind: String },
+    /// Goes on with tasks the person stopped (the Undo of "Stop all"), each
+    /// at its own level, a lead with its parts, as the Coordinator's
+    /// `RESUME` does. Answers `agents.resumed`.
+    #[serde(rename = "agents.go_on")]
+    GoOn { sessions: Vec<SessionId> },
     /// Continues an ended session, also one from before a restart, with a
     /// new prompt. Answers `agents.session`.
     #[serde(rename = "agents.resume")]

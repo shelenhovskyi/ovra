@@ -792,6 +792,11 @@ export class FakeAgentCore implements Transport {
         }
         return { type: "agents.resumed", data: { resumed: cut.map((s) => s.id), left: [] } };
       }
+      case "agents.go_on": {
+        const known = this.sessions.filter((s) => request.params.sessions.includes(s.id));
+        for (const info of known) this.status(info.id, { state: "starting" });
+        return { type: "agents.resumed", data: { resumed: known.map((s) => s.id), left: [] } };
+      }
       case "setup.check":
         if (!this.setupReport) throw new CoreError({ code: "unavailable", message: "setup.check is not faked" });
         return { type: "setup.report", data: this.setupReport };
