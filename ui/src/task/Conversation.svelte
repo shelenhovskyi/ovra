@@ -164,6 +164,8 @@ function shot(id: number): Promise<string> {
   }
   return found;
 }
+// Every piece of the text it writes comes only while it is open here.
+$effect(() => sessions.watchText(session.id));
 const partial = $derived(sessions.partial.get(session.id) ?? "");
 /** Nothing to show of the turn yet: it says "Thinking" where the answer will come, as the Coordinator's does. */
 const thinking = $derived(thinkingFirst(session.status, session.activity, task.messages ?? [], partial !== ""));

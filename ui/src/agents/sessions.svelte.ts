@@ -36,6 +36,7 @@ import type {
   TaskId,
   TaskLevels,
   TurnUsage,
+  WrittenSoFar,
 } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { AFTER_WORDS } from "./after";
@@ -147,8 +148,22 @@ export class AgentSessions {
   readonly pressure = new SvelteMap<ProjectId, Pressure>();
   /** The whole computer, from the latest `resources.sample` of any project; null before the first. */
   system = $state<SystemLoad | null>(null);
-  /** The text each session's agent is writing now (`agents.text_delta`), until its message comes. */
+  /**
+   * The text each session's agent is writing now (`agents.text_delta`), until its message comes. Whole
+   * only for sessions a conversation watches (`watchText`); of the others the first piece says it writes.
+   */
   readonly partial = new SvelteMap<SessionId, string>();
+  /** The `seq` of the last piece in `partial`, by session: a piece at or below it is in there already. */
+  private readonly partialSeq = new Map<SessionId, number>();
+  /** How many open conversations watch each session's text being written. */
+  private readonly textWatchers = new Map<SessionId, number>();
+  /** Set while a watch waits to be sent, once the conversations being opened or closed have said so. */
+  private watchQueued = false;
+  /**
+   * Each `agents.watch_text` on its way: the pieces heard since it left, by session, to go after the
+   * text it answers. `null`: the session's message came meanwhile, and the answer is out of date.
+   */
+  private readonly watchesOut = new Set<Map<SessionId, Piece[] | null>>();
   /**
    * Sessions the person closed: hidden from the list, remembered in this
    * browser per project. The core keeps them (it has no way to forget one).
@@ -1020,7 +1035,10 @@ export class AgentSessions {
         if (this.byId.get(id)?.project === project && !now.has(id)) this.resources.delete(id);
       for (const r of sessions) this.resources.set(r.session, r);
     } else if (event.type === "agents.text_delta") {
-      const { session, text } = event.data;
+      const { session, text, seq } = event.data;
+      if (seq <= (this.partialSeq.get(session) ?? 0)) return;
+      for (const out of this.watchesOut) out.get(session)?.push({ seq, text });
+      this.partialSeq.set(session, seq);
       this.partial.set(session, (this.partial.get(session) ?? "") + text);
     } else if (event.type === "agents.background") {
       const known = this.byId.get(event.data.session);
@@ -1033,7 +1051,7 @@ export class AgentSessions {
       this.hand(session, status);
       // Any change of state may change how many work.
       if (this.loaded.has(project)) void this.loadCapacity(project);
-      if (status.state !== "working") this.partial.delete(session);
+      if (status.state !== "working") this.dropPartial(session);
       if (isEnded(status)) this.resources.delete(session);
       const known = this.byId.get(session);
       // A turn ended: what it changed is in the session's review item now.
@@ -1111,7 +1129,7 @@ export class AgentSessions {
           ? !message.parent
           : ["turn_end", "interrupted", "error"].includes(message.kind)
       )
-        this.partial.delete(session);
+        this.dropPartial(session);
       const transcript = this.transcripts.get(session);
       // The reply to agents.transcript can overtake this event and hold the message already.
       if (transcript && event.data.seq > (this.seqs.get(session) ?? 0)) {
@@ -1138,8 +1156,70 @@ export class AgentSessions {
     this.transcriptsAsked.clear();
     this.seqs.clear();
     this.partial.clear();
+    // What the watched sessions wrote meanwhile comes with the watch's answer.
+    if (this.textWatchers.size > 0) this.queueWatch();
     for (const project of this.loaded) void this.load(project).catch(() => {});
   }
+
+  /**
+   * Shows `session`'s text whole as it is written until the returned function is called: the core sends
+   * every piece only of the sessions open in a conversation (each piece is a message to the window), and
+   * answers with what was written before.
+   */
+  watchText(session: SessionId): () => void {
+    this.textWatchers.set(session, (this.textWatchers.get(session) ?? 0) + 1);
+    this.queueWatch();
+    return () => {
+      const left = (this.textWatchers.get(session) ?? 1) - 1;
+      if (left > 0) this.textWatchers.set(session, left);
+      else this.textWatchers.delete(session);
+      this.queueWatch();
+    };
+  }
+
+  private queueWatch(): void {
+    if (this.watchQueued) return;
+    this.watchQueued = true;
+    queueMicrotask(() => {
+      this.watchQueued = false;
+      void this.sendWatch();
+    });
+  }
+
+  private async sendWatch(): Promise<void> {
+    const sessions = [...this.textWatchers.keys()];
+    const heard = new Map<SessionId, Piece[] | null>(sessions.map((id) => [id, []]));
+    this.watchesOut.add(heard);
+    let written: WrittenSoFar[];
+    try {
+      ({ data: written } = await this.transport.call({ method: "agents.watch_text", params: { sessions } }));
+    } catch {
+      // A core without it sends every piece.
+      return;
+    } finally {
+      this.watchesOut.delete(heard);
+    }
+    for (const { session, text, seq } of written) {
+      const since = heard.get(session);
+      // Its message came meanwhile, or it has written nothing yet.
+      if (since === null || (text === "" && !since?.length)) continue;
+      const after = (since ?? []).filter((piece) => piece.seq > seq);
+      this.partial.set(session, text + after.map((piece) => piece.text).join(""));
+      this.partialSeq.set(session, Math.max(seq, this.partialSeq.get(session) ?? 0));
+    }
+  }
+
+  /** The session's message came, or its turn ended: what streamed is gone. */
+  private dropPartial(session: SessionId): void {
+    this.partial.delete(session);
+    for (const out of this.watchesOut) if (out.has(session)) out.set(session, null);
+  }
+}
+
+/** One piece of text an agent wrote (`agents.text_delta`). */
+interface Piece {
+  seq: number;
+  text: string;
 }
 
 /** One tool call of one session: the permission request and the transcript's call carry the same input. */

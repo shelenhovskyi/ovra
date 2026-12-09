@@ -176,3 +176,44 @@ it("folds reactions out of the transcript onto the messages they count back to, 
   expect(sessions.reactionsOf("s1", answer)).toEqual([]);
   expect(sessions.transcripts.get("s1")).toHaveLength(2);
 });
+
+it("shows the whole text of a watched session: what was written before, then each new piece once", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix sync", { state: "working" });
+  const sessions = new AgentSessions(core);
+  await sessions.load("p1");
+  const delta = (text: string, seq: number) =>
+    core.emit({ type: "agents.text_delta", data: { session: "s1", text, seq } });
+  // Not watched: the core sends the first piece only, which says the agent writes.
+  delta("Reading", 1);
+  core.written.set("s1", { text: "Reading the code", seq: 3 });
+  const unwatch = sessions.watchText("s1");
+  await Promise.resolve();
+  // A piece that came after the core read the text, before its answer.
+  delta(".", 4);
+  await answered();
+  expect(sessions.partial.get("s1")).toBe("Reading the code.");
+  delta(" the code", 3);
+  delta(" Done", 5);
+  expect(sessions.partial.get("s1")).toBe("Reading the code. Done");
+  expect(core.sent("agents.watch_text").map((c) => c.params.sessions)).toEqual([["s1"]]);
+  unwatch();
+  await answered();
+  expect(core.sent("agents.watch_text").map((c) => c.params.sessions)).toEqual([["s1"], []]);
+});
+
+it("drops an answer to a watch that its message overtook", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix sync", { state: "working" });
+  const sessions = new AgentSessions(core);
+  await sessions.load("p1");
+  core.written.set("s1", { text: "Half a sentence", seq: 2 });
+  sessions.watchText("s1");
+  await Promise.resolve();
+  core.message("s1", { kind: "assistant_text", text: "Half a sentence, whole." });
+  await answered();
+  expect(sessions.partial.has("s1")).toBe(false);
+});
+
+/** Once the fake core's answers in flight have arrived. */
+const answered = () => new Promise((resolve) => setTimeout(resolve));
