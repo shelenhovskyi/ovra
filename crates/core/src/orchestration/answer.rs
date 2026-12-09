@@ -119,6 +119,10 @@ pub(super) struct Message {
     /// The Coordinator's turn reads the note alone, without the attached
     /// items, so it may still pass the change on to a running task.
     pub(super) words: Option<(String, Vec<ContextItem>)>,
+    /// What a task started from it runs, when that is neither `text` nor
+    /// `words`: for a yes on an answer, the person's line that answer
+    /// answered, not Ovra's note about the yes.
+    pub(super) task_words: Option<(String, Vec<ContextItem>)>,
 }
 
 /// One answer at a time per project: a follow-up's prompt usually has the
@@ -236,8 +240,11 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         account,
         phone,
         words,
+        task_words,
     } = message;
     let (words, words_context) = words.unwrap_or_else(|| (text.clone(), context.clone()));
+    let (task_words, task_context) =
+        task_words.unwrap_or_else(|| (words.clone(), words_context.clone()));
     let acts = acts_itself(core, &project, access, phone);
     let how = How {
         agent,
@@ -457,7 +464,8 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
                 brief,
                 earlier: earlier_words(core, &project, reply_to),
             };
-            let task = tasks::start_split(core, project.clone(), words, &words_context, with).await;
+            let task =
+                tasks::start_split(core, project.clone(), task_words, &task_context, with).await;
             // Why it became a task, in the task's Activity, redacted as
             // any text an agent wrote.
             if let Ok(task) = &task

@@ -334,6 +334,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                 account,
                 phone,
                 words: None,
+                task_words: None,
             };
             let core = core.downgrade();
             tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
@@ -586,6 +587,11 @@ fn react(
             None
         }
     };
+    // What the person asked that the answer they said yes to answers: a
+    // task the yes starts runs those words, not Ovra's note about the yes.
+    let asked = wake
+        .as_ref()
+        .and_then(|_| asked_line(&log.entries, changed.said.reply_to()));
     let (unread, answering) = (log.unread(), log.answering.clone());
     orchestration.save(&state);
     drop(state);
@@ -629,10 +635,32 @@ fn react(
         account: None,
         phone,
         words: None,
+        task_words: asked,
     };
     let core = core.downgrade();
     tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
     Ok(())
+}
+
+/// The person's own line, with what they attached, that the line
+/// `reply_to` answers: through a yes on an earlier answer and an edit too,
+/// as such turns answer a [`Said::Reacted`] or [`Said::Edited`] line.
+fn asked_line(
+    entries: &[crate::protocol::coordinator::Entry],
+    reply_to: Option<u64>,
+) -> Option<(String, Vec<ContextItem>)> {
+    let mut id = reply_to?;
+    // A chain of yeses is short; the bound only keeps a bad log from looping.
+    for _ in 0..16 {
+        let entry = entries.iter().find(|e| e.id == id)?;
+        id = match &entry.said {
+            Said::You { text, context, .. } => return Some((text.clone(), context.clone())),
+            Said::Edited { to } => *to,
+            Said::Reacted { to, .. } => entries.iter().find(|e| e.id == *to)?.said.reply_to()?,
+            _ => return None,
+        };
+    }
+    None
 }
 
 /// The note the Coordinator gets about the person's edit of their line that
@@ -745,6 +773,7 @@ fn edit(core: &Core, project: &ProjectId, id: u64, text: &str, by: &DecidedBy) -
         account: None,
         phone,
         words: Some((new.to_owned(), context)),
+        task_words: None,
     };
     let core = core.downgrade();
     tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
