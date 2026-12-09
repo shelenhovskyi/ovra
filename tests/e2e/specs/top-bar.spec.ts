@@ -18,6 +18,15 @@ test("the top bar's controls never lie over each other, from a wide window down 
   git("config", "user.email", "e2e@example.invalid");
   git("add", ".");
   git("commit", "-q", "-m", "start");
+  // Its counts too: a commit to upload and a change not committed.
+  const remote = `${dirname(dir)}/remote.git`;
+  execFileSync("git", ["init", "-q", "--bare", remote]);
+  git("remote", "add", "origin", remote);
+  git("push", "-q", "-u", "origin", "feature/a-long-branch-name");
+  writeFileSync(join(dir, "NOTES.md"), "notes\n");
+  git("add", "NOTES.md");
+  git("commit", "-q", "-m", "notes");
+  writeFileSync(join(dir, "README.md"), "# demo, changed\n");
   const emit = await fakePhoneAccess(page, { enabled: true });
   await loadProject(page, dir);
   const bar = page.getByTestId("top-bar");
@@ -36,6 +45,8 @@ test("the top bar's controls never lie over each other, from a wide window down 
   });
   await expect(bar.getByTestId("running-button")).toBeVisible();
   await expect(bar.getByTestId("needs-button")).toHaveText(/1$/);
+  await expect(bar.getByTestId("top-changes")).toBeVisible();
+  await expect(bar.getByTestId("top-ahead")).toBeVisible();
   const controls = bar.locator(":is(button, [role=button]):visible");
   // As in a browser tab, then as the desktop app's title bar, with room for the traffic lights.
   const widths = [1280, 1024, 960, 900, 800, 760, 700, 640];
@@ -50,7 +61,7 @@ test("the top bar's controls never lie over each other, from a wide window down 
     await expect
       .poll(
         () =>
-          controls.evaluateAll((all) => {
+          controls.evaluateAll((all, tab) => {
             const boxes = all
               .map((el) => ({ el, box: el.getBoundingClientRect() }))
               .filter(({ box }) => box.width > 1)
@@ -58,6 +69,10 @@ test("the top bar's controls never lie over each other, from a wide window down 
             const wrong: string[] = [];
             const name = (el: Element) =>
               el.getAttribute("data-testid") ?? el.getAttribute("aria-label") ?? el.textContent?.trim();
+            // In a browser tab the project's name keeps a few letters at every width: the counts leave first.
+            // (Under the traffic lights at 640 px nothing more folds yet.)
+            const project = document.querySelector("[data-testid=top-bar] .switcher .label");
+            if (tab && project && project.clientWidth < 24) wrong.push(`project name ${project.clientWidth} px`);
             for (const [i, { el, box }] of boxes.entries()) {
               if (box.left < 0 || box.right > window.innerWidth + 0.5) wrong.push(`${name(el)} out of the window`);
               // The project's name and its branch give way with an ellipsis; the rest keep their words whole.
@@ -67,7 +82,7 @@ test("the top bar's controls never lie over each other, from a wide window down 
               if (next && next.box.left < box.right - 0.5) wrong.push(`${name(el)} under ${name(next.el)}`);
             }
             return wrong;
-          }),
+          }, chrome === "tab"),
         { intervals: [25], message: `${chrome} at ${width} px` },
       )
       .toEqual([]);

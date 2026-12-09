@@ -39,7 +39,7 @@ $effect(() => {
 });
 
 /** The top bar folds its words step by step until it fits (`.bar[data-fold~=N]` below). */
-const FOLDS = 5;
+const FOLDS = 6;
 /** What the project's name keeps of itself before a word folds (all of a shorter name). */
 const NAME_MIN = 72;
 let bar = $state<HTMLElement>();
@@ -275,6 +275,7 @@ function search(): void {
    * 3. Needs you keeps its dots and count.
    * 4. The task list's button keeps its icon.
    * 5. The branch leaves the bar (the side's Git tab still has it).
+   * 6. Its counts leave too (changes, to upload and to get, task copies): Git and the list say them.
    * The project's name keeps a few letters throughout. Folded words stay for screen readers.
    */
   .bar[data-fold~="1"] :global(:is(.running, .indicator, .sync) .word),
@@ -288,7 +289,8 @@ function search(): void {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .bar[data-fold~="5"] .lead > :global(.branch) {
+  .bar[data-fold~="5"] .lead > :global(.branch),
+  .bar[data-fold~="6"] .lead > :global(:is(.count, .sync)) {
     display: none;
   }
   .bar[data-fold~="1"] :global(.indicator > svg) {
