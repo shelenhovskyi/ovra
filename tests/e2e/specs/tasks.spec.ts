@@ -644,7 +644,11 @@ test("a press on the row of the task already open flashes its conversation over 
     return hit;
   });
   expect(over).toBe(true);
-  await expect(wash).toHaveCount(0, { timeout: 4000 });
+  // Its 1.6 s run, done at once: when it ends, the wash goes (kit/flash.test.ts times it).
+  await wash.evaluate((layer) => {
+    for (const run of layer.getAnimations()) run.finish();
+  });
+  await expect(wash).toHaveCount(0);
 });
 
 test("the person edits their own message from its toolbar, and it shows the new words, edited", async ({ page }) => {
