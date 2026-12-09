@@ -95,6 +95,9 @@ pub struct Limits {
     /// The projects' own simulators that grew are cleaned without asking.
     #[serde(default)]
     pub auto_clean: bool,
+    /// Agents reuse the project's simulators and never delete one.
+    #[serde(default)]
+    pub steer_sims: bool,
 }
 
 /// What `computer.set` changes; what is left out stays.
@@ -115,6 +118,8 @@ pub struct SetLimits {
     pub idle_off_min: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_clean: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steer_sims: Option<bool>,
 }
 
 /// The top bar's word: nothing while calm.
@@ -197,6 +202,7 @@ mod tests {
             idle_off_min: 5,
             idle_off_default: 5,
             auto_clean: false,
+            steer_sims: false,
         };
         let pooled = PoolDevice {
             device: DeviceId::parse("A1B2C3D4-0000-4000-8000-000000000001")

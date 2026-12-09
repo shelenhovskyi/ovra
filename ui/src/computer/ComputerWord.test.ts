@@ -19,6 +19,7 @@ const LIMITS: Limits = {
   idle_off_min: 5,
   idle_off_default: 5,
   auto_clean: false,
+  steer_sims: false,
 };
 const CALM: Load = {
   state: "calm",

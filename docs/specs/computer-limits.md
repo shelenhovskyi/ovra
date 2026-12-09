@@ -121,6 +121,13 @@ Owner, 2026-12-08: agents made a fresh simulator (`simctl create`) for each
 check and deleted it after, paying a boot each time and losing the
 person's sign-ins. Now:
 
+Owner, 2026-12-09: a project may run a simulator pool of its own (a
+script that leases one per checkout), and Ovra does not impose its rules
+on it. Ovra sees and counts running simulators, never makes or deletes
+one itself, and turns off only ones agents started. Steering agents
+below is a switch in Settings > Computer, "Agents reuse these and never
+delete one", off by default.
+
 - Simulators a project's agents started or made are the project's own
   (kept in the agent settings, `sim_pool`). `simctl create`/`clone` is
   turned back with the name and id of the project's own one to boot

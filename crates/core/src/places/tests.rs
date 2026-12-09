@@ -155,6 +155,11 @@ async fn a_simulator_an_agent_starts_from_the_shell_is_the_agents() {
 #[tokio::test]
 async fn a_simulator_an_agent_makes_is_reused_next_time() {
     let (core, sims) = core(1, 1).await;
+    crate::agents::change_settings(core.project_store(), |s| {
+        s.sim_steer = true;
+        Ok(())
+    })
+    .unwrap_or_else(|e| panic!("{e:?}"));
     // The fake's one iPhone is nobody's: the first check may make its own.
     let make = "xcrun simctl create bug63964 'iPhone 17'";
     assert_eq!(
