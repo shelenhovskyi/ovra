@@ -33,6 +33,7 @@ export type SystemLoad = {
   memory_level?: MemoryLevel;
   /** Resident memory of every running simulator and emulator. */
   simulators_bytes: number;
+  /** Booted iOS simulators. */
   simulators: number;
 };
 

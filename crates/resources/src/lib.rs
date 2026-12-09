@@ -54,6 +54,7 @@ impl ResourceMonitor for SysResources {
                 cpu: p.cpu_usage(),
                 prompt: prompt_program(&p.name().to_string_lossy()),
                 device: is_device_root(&p.name().to_string_lossy()),
+                simulator: p.name() == "launchd_sim",
             })
             .collect();
         ResourceSample {
@@ -65,8 +66,7 @@ impl ResourceMonitor for SysResources {
                 swap_used_bytes: system.used_swap(),
                 memory_level: memory_level(),
                 simulators_bytes: devices_memory(&processes),
-                simulators: u32::try_from(processes.iter().filter(|p| p.device).count())
-                    .unwrap_or(u32::MAX),
+                simulators: simulators(&processes),
             },
             trees: trees(&processes, roots),
             prompting: prompting(&processes, roots),
@@ -192,6 +192,13 @@ fn is_device_root(name: &str) -> bool {
     name == "launchd_sim" || name.starts_with("qemu-system-")
 }
 
+/// Booted iOS simulators, one `launchd_sim` each. Emulators are left out:
+/// on Linux `qemu-system-*` is as often a small VM as an Android emulator.
+fn simulators(processes: &[Proc]) -> u32 {
+    let n = processes.iter().filter(|p| p.simulator).count();
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
 /// Resident memory of every simulator and emulator tree, each process once.
 fn devices_memory(processes: &[Proc]) -> u64 {
     let children = children(processes);
@@ -247,6 +254,8 @@ struct Proc {
     prompt: Option<&'static str>,
     /// It is the root of a simulator or emulator.
     device: bool,
+    /// It is the root of an iOS simulator.
+    simulator: bool,
 }
 
 /// The usage of each root's tree: the root and every descendant; `None`
@@ -297,6 +306,7 @@ mod tests {
             cpu,
             prompt: None,
             device: false,
+            simulator: false,
         }
     }
 
@@ -323,6 +333,11 @@ mod tests {
             proc(30, Some(1), 900, 0.0),
         ];
         assert_eq!(devices_memory(&processes), 100 + 40 + 7 + 100 + 100);
+        let simulator = Proc {
+            simulator: true,
+            ..device(40, 1)
+        };
+        assert_eq!(simulators(&[simulator, device(50, 1)]), 1);
         assert!(is_device_root("launchd_sim"));
         assert!(is_device_root("qemu-system-aarch64"));
         assert!(!is_device_root("Simulator"));

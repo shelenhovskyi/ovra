@@ -67,6 +67,10 @@ fn a_running_simulator_counts_at_its_full_size() {
     );
     // Simulators past their share are already out of the free memory.
     assert_eq!(judge(None, &with(2, 14), &calm, balanced()), None);
+    // It ends on the same room: 2.4 GiB starts it, 3.6 GiB ends it.
+    let low = Some(Pressure::LowMemory);
+    assert_eq!(judge(low, &with(2, 10), &calm, balanced()), low);
+    assert_eq!(judge(low, &with(2, 12), &calm, balanced()), None);
 }
 
 #[test]
