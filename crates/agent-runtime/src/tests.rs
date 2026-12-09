@@ -615,6 +615,49 @@ async fn the_init_line_says_whether_claudes_auto_mode_decides() {
     assert_eq!(end(&mut rx).await, AgentStatus::Stopped);
 }
 
+/// In Claude's auto mode a write the core leaves to the classifier (Claude's
+/// own memory, outside the task's folder) passes the hook: no folder rule of
+/// the hook's own asks on top (ADR 0032, amendment 2026-12-08).
+#[tokio::test]
+async fn in_auto_mode_a_write_the_classifier_decides_passes_the_hook() {
+    let runtime = Arc::new(Replay {
+        steps: steps(&format!(
+            "{INIT}\n{}",
+            concat!(
+                r#"{"ovra":{"type":"user","message":{"role":"user","content":"hi"}}}"#,
+                "\n",
+                r#"{"core":{"method":"agents.set_access","params":{"session":"s1","level":"auto","run_waiting":[]}}}"#,
+                "\n",
+                r#"{"cli":{"type":"system","subtype":"init","session_id":"x","permissionMode":"auto"}}"#,
+                "\n",
+                r#"{"cli":{"type":"control_request","request_id":"h1","request":{"subtype":"hook_callback","callback_id":"ovra_policy","input":{"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":"/home/me/.claude-work/projects/-w-p/memory/notes.md","content":"x"},"tool_use_id":"toolu_01"}}}}"#,
+                "\n",
+                r#"{"ovra":{"response":{"request_id":"h1","response":{},"subtype":"success"},"type":"control_response"}}"#,
+                "\n",
+                r#"{"core":{"method":"agents.stop","params":{"session":"s1"}}}"#,
+                "\n",
+                r#"{"ovra":{"request":{"subtype":"interrupt"},"request_id":"interrupt1","type":"control_request"}}"#,
+                "\n",
+                r#"{"cli":{"type":"control_response","response":{"subtype":"success","request_id":"interrupt1","response":{"still_queued":[]}}}}"#,
+            )
+        )),
+        ..Replay::default()
+    });
+    let core = core_with(runtime.clone());
+    let _ = runtime.core.set(core.clone());
+    let mut rx = core.subscribe();
+    start(&core, ROOT, "hi").await;
+    let cli = lock(&runtime.cli).take();
+    match cli {
+        Some(cli) => cli
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_else(|e| panic!("{e}")),
+        None => panic!("the session did not start"),
+    }
+    assert_eq!(end(&mut rx).await, AgentStatus::Stopped);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_process_that_ignores_a_stop_is_given_up_on() {
     let runtime = Arc::new(Replay {

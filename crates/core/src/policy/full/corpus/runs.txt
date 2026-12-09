@@ -474,3 +474,9 @@ python3 -I -c "import json; print(json.load(open('package.json'))['name'])"
 cd /tmp && ~/.claude/bin/redmine raw /issues/1.json > /tmp/i1.json
 ---
 make && ~/.claude/bin/redmine issues
+---
+make check > /tmp/claude-501/check.log 2>&1; c=$?; grep -E "error:|❌|✘|failed after|recorded an issue|budget|over 3 s|FAIL|Error [0-9]" /tmp/claude-501/check.log | head -40; tail -15 /tmp/claude-501/check.log; echo "check exit $c"
+---
+for i in $(seq 1 120); do n=$(xcrun simctl list devices booted | grep -c Booted); [ "$n" -lt 3 ] && break; sleep 20; done; make snapshots only=RecordSnapshotTests
+---
+[[ -f build/app.log ]] && tail -5 build/app.log

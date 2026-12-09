@@ -125,6 +125,10 @@ struct Driver {
     peers: crate::peers::Peers,
     /// Its `Monitor` calls: which background tasks only wait.
     watches: crate::watches::Watches,
+    /// The CLI said it runs in Claude's auto mode: a call the core leaves
+    /// to it is its classifier's to decide (ADR 0032, amendment
+    /// 2026-12-08), with no rule of the hook's own on top.
+    auto_mode: bool,
 }
 
 /// Who the conversation is for: the session's folder, its host, its IDE
@@ -221,7 +225,8 @@ impl Driver {
                 // Auto leaves calls to Claude's classifier only once the
                 // agent says it runs in auto mode (ADR 0032).
                 if let Some(mode) = permission_mode {
-                    self.host.auto_mode(mode == "auto");
+                    self.auto_mode = mode == "auto";
+                    self.host.auto_mode(self.auto_mode);
                 }
                 // A resume continues the new conversation, not the cleared one.
                 if self.cleared
@@ -331,6 +336,10 @@ impl Driver {
                         None => match self.before_tool(&input).await {
                             BeforeTool::Deny(reason) => policy::Verdict::Deny(reason),
                             BeforeTool::Ask(reason) => policy::Verdict::Ask(reason),
+                            // The core checked Ovra's data, other tasks'
+                            // copies and folder rules already; the rest
+                            // is the classifier's, as in Claude Code alone.
+                            BeforeTool::Proceed if self.auto_mode => policy::Verdict::Pass,
                             BeforeTool::Proceed => policy::pre_tool_use(&self.cwd, &input),
                             // Never run as the session does: without a
                             // container, the command is refused.
@@ -534,6 +543,7 @@ pub(crate) async fn run(
         rules,
         contain,
         contained: Default::default(),
+        auto_mode: false,
         peers: Default::default(),
         watches: Default::default(),
         passport: None,

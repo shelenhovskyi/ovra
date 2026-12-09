@@ -1734,6 +1734,9 @@ fn always_asks_words(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Optio
             part.iter()
                 .enumerate()
                 .filter(|(i, _)| Some(*i) != script && !patterns.contains(i))
+                // A test's brackets (`[ "$n" -lt 3 ]`): a lone bracket never
+                // globs, so it names only itself.
+                .filter(|(_, w)| !matches!(w.as_str(), "[" | "[[" | "]" | "]]"))
                 // The person's own program in `~/.claude/bin`, run.
                 .filter(|(i, w)| !(*i == 0 && claude_bin(w) && !redirected(command, w)))
                 .flat_map(|(i, w)| {
@@ -2627,9 +2630,11 @@ fn quoted_in(word: &str, command: &str) -> bool {
         }
     }
     // A copy split by quotes (`.*e""nv`) still globs: while any wildcard
-    // stands outside quotes, a word with one is not taken as quoted.
+    // stands outside quotes, a word with one is not taken as quoted. A
+    // shell's special parameter (`$?`, `$*`, `$@`) is no wildcard.
+    let unquoted = outside.replace("$?", "").replace("$*", "");
     let glob = |t: &str| t.contains(['*', '?', '[']);
-    spans.iter().any(|s| s == word) && !outside.contains(word) && !(glob(word) && glob(&outside))
+    spans.iter().any(|s| s == word) && !outside.contains(word) && !(glob(word) && glob(&unquoted))
 }
 
 /// Whether `part`, one simple command, reads relative paths from another

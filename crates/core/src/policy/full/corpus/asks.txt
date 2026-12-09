@@ -579,3 +579,7 @@ perl -e 'symlink($ENV{HOME}, "/tmp/h")'
 echo ~ h | xargs ln -s
 ---
 cp -R ~ /tmp/h
+---
+[ -f .env ] && cat .env
+---
+c=$?; cat .e*""nv; echo $c
