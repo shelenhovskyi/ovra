@@ -26,7 +26,7 @@ use ovra_core::protocol::projects::{CloneId, ProjectsEvent};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{BoxFuture, CloneCancel, EventSink, Forge, MyPull, Result};
 
-use run::{GH_TIMEOUT, GIT_TIMEOUT, Programs, failed, run};
+use run::{GH_TIMEOUT, Programs, failed, run, run_remote};
 
 /// Given to the git calls that update refs: no hook of the repository runs
 /// (`reference-transaction` runs on every ref update, `pre-push` is also
@@ -213,7 +213,7 @@ impl GhForge {
             remote,
             &refspec,
         ];
-        let pushed = run(&git, root, "git push", &args, None, GIT_TIMEOUT).await?;
+        let pushed = run_remote(&git, root, "git push", &args).await?;
         if pushed.success {
             return Ok(());
         }
@@ -428,7 +428,7 @@ async fn list_heads(
     parse::branch(folders)?;
     let pattern = format!("refs/heads/{prefix}*");
     let args = ["-c", no_hooks(), "ls-remote", "--heads", remote, &pattern];
-    let listed = run(git, root, "git ls-remote", &args, None, GIT_TIMEOUT).await?;
+    let listed = run_remote(git, root, "git ls-remote", &args).await?;
     if !listed.success {
         return Err(failed("git ls-remote", &listed));
     }
@@ -458,7 +458,7 @@ async fn fetch_into(
 ) -> Result<String> {
     let refspec = format!("+refs/heads/{branch}:{into}");
     let args = ["-c", no_hooks(), "fetch", remote, &refspec];
-    let fetched = run(git, root, "git fetch", &args, None, GIT_TIMEOUT).await?;
+    let fetched = run_remote(git, root, "git fetch", &args).await?;
     if !fetched.success {
         if fetched.stderr.contains("couldn't find remote ref") {
             return Err(ProtocolError::new(

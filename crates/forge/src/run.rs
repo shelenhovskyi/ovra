@@ -4,7 +4,8 @@
 //! and killed when the call is dropped. On Unix each runs in its own
 //! process group, which is killed with it, so a helper git started (`ssh`,
 //! a credential helper) ends too; on Windows only `gh` or `git` itself is
-//! killed.
+//! killed. Calls that reach a remote run ssh in batch mode, as a clone
+//! does.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -129,7 +130,65 @@ pub(crate) async fn run(
     stdin: Option<&str>,
     limit: Duration,
 ) -> Result<Output> {
+    run_with(program, dir, what, args, stdin, limit, None).await
+}
+
+/// `git <args>` in the repository at `root` that talks to a remote
+/// (`fetch`, `push`, `ls-remote`), with ssh in batch mode as a clone runs
+/// it: a host key or passphrase prompt fails at once instead of waiting
+/// on the terminal the daemon was started from until the timeout.
+pub(crate) async fn run_remote(
+    git: &Path,
+    root: &Path,
+    what: &str,
+    args: &[&str],
+) -> Result<Output> {
+    let env = std::env::var("GIT_SSH_COMMAND").ok();
+    let git_ssh = std::env::var_os("GIT_SSH").is_some();
+    let ssh = repo_ssh(git, root, env.as_deref(), git_ssh).await;
+    let ssh = ssh.as_deref().map(|ssh| ("GIT_SSH_COMMAND", ssh));
+    run_with(git, root, what, args, None, GIT_TIMEOUT, ssh).await
+}
+
+/// The `GIT_SSH_COMMAND` for a remote call in the repository at `root`:
+/// the ssh command git would use there (`env`, then the repository's
+/// effective `core.sshCommand`, includes resolved, then `GIT_SSH`, then
+/// `ssh`) in batch mode; `None` keeps git's own choice when the config
+/// could not be read.
+pub(crate) async fn repo_ssh(
+    git: &Path,
+    root: &Path,
+    env: Option<&str>,
+    git_ssh: bool,
+) -> Option<String> {
+    if env.is_some_and(|e| !e.trim().is_empty()) {
+        return crate::clone::batch_ssh(env, None, git_ssh);
+    }
+    let args = ["config", "--get", "core.sshCommand"];
+    let config = run(git, root, "git config", &args, None, GH_TIMEOUT)
+        .await
+        .ok()?;
+    let config = match config.code {
+        Some(0) => Some(config.stdout),
+        // "None set".
+        Some(1) => None,
+        _ => return None,
+    };
+    crate::clone::batch_ssh(None, config.as_deref(), git_ssh)
+}
+
+/// [`run`] with one more variable, which wins over the person's.
+async fn run_with(
+    program: &Path,
+    dir: &Path,
+    what: &str,
+    args: &[&str],
+    stdin: Option<&str>,
+    limit: Duration,
+    var: Option<(&str, &str)>,
+) -> Result<Output> {
     let mut command = Command::new(program);
+    command.envs(var);
     #[cfg(unix)]
     command.process_group(0);
     command
@@ -235,6 +294,61 @@ mod tests {
         let message = failed("git push", &output).message;
         assert!(!message.contains("cret"), "{message}");
         assert!(message.ends_with(&"b".repeat(980)), "{message}");
+    }
+
+    /// A script standing in for git: `config` answers `config` (exit 1
+    /// when `None`), anything else writes `GIT_SSH_COMMAND` to `ssh`.
+    #[cfg(unix)]
+    fn fake_git(dir: &Path, config: Option<&str>) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let answer = match config {
+            Some(command) => format!("echo '{command}'"),
+            None => "exit 1".to_owned(),
+        };
+        let script = dir.join("git");
+        let text = format!(
+            "#!/bin/sh\nif [ \"$1\" = config ]; then {answer}; exit; fi\n\
+             printf '%s' \"$GIT_SSH_COMMAND\" > \"{}\"\n",
+            dir.join("ssh").display()
+        );
+        std::fs::write(&script, text).unwrap_or_else(|e| panic!("{e}"));
+        let mode = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(&script, mode).unwrap_or_else(|e| panic!("{e}"));
+        script
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn remote_calls_keep_the_repositorys_ssh_and_never_ask() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let folder = |name: &str| {
+            let folder = dir.path().join(name);
+            std::fs::create_dir(&folder).unwrap_or_else(|e| panic!("{e}"));
+            folder
+        };
+        let (own, other, none) = (folder("own"), folder("other"), folder("none"));
+        let git = fake_git(&own, Some("ssh -i /k/id"));
+        let kept = Some("ssh -i /k/id -o BatchMode=yes".to_owned());
+        assert_eq!(repo_ssh(&git, dir.path(), None, false).await, kept);
+        let env = Some("ssh -p 2 -o BatchMode=yes".to_owned());
+        assert_eq!(
+            repo_ssh(&git, dir.path(), Some("ssh -p 2"), false).await,
+            env
+        );
+        // Another program than ssh may not take `-o`: git keeps its choice.
+        let plink = fake_git(&other, Some("plink -batch"));
+        assert_eq!(repo_ssh(&plink, dir.path(), None, false).await, None);
+        let unset = fake_git(&none, None);
+        let batch = Some("ssh -o BatchMode=yes".to_owned());
+        assert_eq!(repo_ssh(&unset, dir.path(), None, false).await, batch);
+        assert_eq!(repo_ssh(&unset, dir.path(), None, true).await, None);
+
+        if std::env::var_os("GIT_SSH_COMMAND").is_none() && std::env::var_os("GIT_SSH").is_none() {
+            let pushed = run_remote(&unset, dir.path(), "git push", &["push"]).await;
+            assert!(pushed.is_ok_and(|p| p.success));
+            let ssh = std::fs::read_to_string(none.join("ssh")).unwrap_or_default();
+            assert_eq!(ssh, "ssh -o BatchMode=yes");
+        }
     }
 
     #[cfg(target_os = "linux")]
