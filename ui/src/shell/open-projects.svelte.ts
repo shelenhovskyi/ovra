@@ -85,6 +85,15 @@ export class OpenProjects {
     return this.list[at + 1] ?? this.list[at - 1] ?? null;
   }
 
+  /** Moves `ids` (kept in their order) before `before`, or to the end without it. */
+  moveBefore(ids: ProjectId[], before: ProjectId | null): void {
+    const moving = this.list.filter((p) => ids.includes(p.id));
+    const rest = this.list.filter((p) => !ids.includes(p.id));
+    const at = before ? rest.findIndex((p) => p.id === before) : -1;
+    this.list = at < 0 ? [...rest, ...moving] : [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+    this.save();
+  }
+
   isFolded(id: ProjectId): boolean {
     return this.folded.includes(id);
   }

@@ -18,6 +18,7 @@ import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
+import UndoLine from "../kit/UndoLine.svelte";
 import type { Project, ProjectId, SessionId, TaskKind } from "../lib/protocol";
 import { type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
@@ -28,6 +29,8 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { openAnotherFolder } from "../shell/open-folder";
 import { closeBlock, openProjects } from "../shell/open-projects.svelte";
+import { type Arranged, arrange, offer, projectGroups } from "../shell/project-groups.svelte";
+import GroupBlock from "./GroupBlock.svelte";
 import { keepSame, underServed } from "./groups";
 import KindPicker from "./KindPicker.svelte";
 import { flashIfOpen, openAgentIn } from "./open-agent";
@@ -53,6 +56,8 @@ const approvals = approvalQueue(transport);
 const boards = taskBoards(transport);
 const waiting = liveNeeds(transport);
 const blocks = openProjects();
+const groups = projectGroups(transport);
+$effect(() => groups.watch());
 const apple = isApple();
 /** The keys as they work here: in a browser tab, Mod+N belongs to the browser and Alt+N stands in. */
 const hint = (keys: string) => formatShortcut(liveKeys(keys, inBrowserTab()), apple);
@@ -64,6 +69,18 @@ const projects = $derived.by((): Project[] => {
   return blocks.list.some((p) => p.id === own.id) ? blocks.list : [...blocks.list, own];
 });
 const several = $derived(projects.length > 1);
+/** The blocks as drawn: groups where their first open project stands (docs/specs/project-groups.md). */
+const arranged = $derived<Arranged[]>(
+  several ? arrange(projects, groups.list) : projects.map((project) => ({ kind: "project", project })),
+);
+/** Open projects in one folder and in no group: offered once as a group. */
+const offered = $derived(several ? offer(projects, groups.list, groups.declined) : null);
+/** What is being renamed: a project's or a group's id. */
+let renaming = $state<string | null>(null);
+/** What is being dragged: a project, or a group as a whole. */
+let dragging = $state<{ kind: "project" | "group"; id: string } | null>(null);
+/** The group just ungrouped, for Undo. */
+let ungrouped = $state<{ name: string; projects: ProjectId[] } | null>(null);
 /** The cards last drawn, by project and task: a card that did not change keeps its object, and its row stays as it is. */
 let drawn = new Map<ProjectId, Map<SessionId, Card>>();
 const byProject = $derived.by(() => {
@@ -230,13 +247,134 @@ function agentMenu(at: MenuAnchor, id: SessionId): void {
   ]);
 }
 
-/** A block's More menu: fold or unfold it, or close its project. */
+/** A block's More menu: fold or unfold it, rename it, take it out of its group, or close its project. */
 function headMenu(at: MenuAnchor, project: Project): void {
   const folded = blocks.isFolded(project.id);
+  const group = groups.of(project.id);
   openContextMenu(at, [
     { label: folded ? "Unfold" : "Fold", run: () => blocks.fold(project.id) },
+    { label: "Rename", run: () => (renaming = project.id) },
+    group && { label: "Take out of the group", run: () => void tried(groups.move(project.id, null)) },
     { label: "Close project", run: () => void closeProject(project) },
   ]);
+}
+
+/** A group's More menu: fold or unfold it, rename it, or ungroup it (with Undo). */
+function groupMenu(at: MenuAnchor, id: string): void {
+  const group = groups.list.find((g) => g.id === id);
+  if (!group) return;
+  const folded = blocks.isFolded(id);
+  openContextMenu(at, [
+    { label: folded ? "Unfold" : "Fold", run: () => blocks.fold(id) },
+    { label: "Rename", run: () => (renaming = id) },
+    { label: "Ungroup", run: () => void ungroup(id) },
+  ]);
+}
+
+/** Runs a change to the groups; a refusal is said, nothing else changes. */
+async function tried(change: Promise<unknown>): Promise<void> {
+  try {
+    await change;
+  } catch (err) {
+    announce(err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function ungroup(id: string): Promise<void> {
+  const group = groups.list.find((g) => g.id === id);
+  if (!group) return;
+  await tried(groups.ungroup(id));
+  ungrouped = { name: group.name, projects: group.projects };
+}
+
+async function undoUngroup(): Promise<void> {
+  if (!ungrouped) return;
+  const { name, projects: ids } = ungrouped;
+  ungrouped = null;
+  await tried(groups.create(name, ids));
+}
+
+/** Groups the offered projects under their folder's name. */
+async function groupOffered(): Promise<void> {
+  if (!offered) return;
+  await tried(
+    groups.create(
+      offered.name,
+      offered.projects.map((p) => p.id),
+    ),
+  );
+}
+
+/** A new group of the window's project, named at once. */
+async function newGroup(): Promise<void> {
+  const own = workspace.project;
+  if (!own) return;
+  try {
+    const group = await groups.create("New group", [own.id]);
+    renaming = group.id;
+  } catch (err) {
+    announce(err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function renameProject(project: Project, name: string | null): Promise<void> {
+  renaming = null;
+  if (!name) return;
+  try {
+    const renamed = (await transport.call({ method: "projects.rename", params: { id: project.id, name } })).data;
+    blocks.join(renamed);
+    if (workspace.project?.id === renamed.id) workspace.project = renamed;
+  } catch (err) {
+    announce(err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function renameGroup(id: string, name: string | null): Promise<void> {
+  renaming = null;
+  if (name) await tried(groups.rename(id, name));
+}
+
+/** The ids a dragged block carries: a project's own, or every open project of a group. */
+function carried(): ProjectId[] {
+  if (!dragging) return [];
+  if (dragging.kind === "project") return [dragging.id];
+  const id = dragging.id;
+  return projects.filter((p) => groups.list.find((g) => g.id === id)?.projects.includes(p.id)).map((p) => p.id);
+}
+
+/** Dropped on a project's block: into its group before it, or before it at the top. */
+async function dropOnProject(target: ProjectId): Promise<void> {
+  const what = dragging;
+  const ids = carried();
+  dragging = null;
+  if (!what || ids.includes(target)) return;
+  const group = groups.of(target);
+  blocks.moveBefore(ids, target);
+  if (what.kind === "group") return;
+  const own = groups.of(what.id);
+  if (group) await tried(groups.move(what.id, group.id, target));
+  else if (own) await tried(groups.move(what.id, null));
+}
+
+/** Dropped on a group: a project goes in at its end. */
+async function dropOnGroup(id: string): Promise<void> {
+  const what = dragging;
+  dragging = null;
+  if (!what || what.kind === "group") return;
+  const last = groups.list.find((g) => g.id === id)?.projects.at(-1);
+  if (last && last !== what.id)
+    blocks.moveBefore([what.id], projects[projects.findIndex((p) => p.id === last) + 1]?.id ?? null);
+  await tried(groups.move(what.id, id));
+}
+
+/** Dropped under the blocks: out of its group, to the end. */
+async function dropAtEnd(): Promise<void> {
+  const what = dragging;
+  const ids = carried();
+  dragging = null;
+  if (!what) return;
+  blocks.moveBefore(ids, null);
+  if (what.kind === "project" && groups.of(what.id)) await tried(groups.move(what.id, null));
 }
 
 /** Closes a block's project; for the window's own, the next block opens first, and with none left the start screen shows. */
@@ -306,6 +444,35 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
 }
 </script>
 
+{#snippet block(project: Project)}
+  <ProjectBlock
+        {project}
+        all={byProject.get(project.id) ?? []}
+        {sessions}
+        {held}
+        {now}
+        {stop}
+        head={several}
+        {rail}
+        folded={several && blocks.isFolded(project.id) && openIn !== project.id}
+        onopen={(id) => void open(id)}
+        onmenu={menu}
+        onfold={() => blocks.fold(project.id)}
+        onheadmenu={(at) => headMenu(at, project)}
+        coordinator={{
+          open: selected === "coordinator" && workspace.project?.id === project.id,
+          ...(workspace.project?.id === project.id ? coordinator : { text: "", fresh: false, replies: 0 }),
+          title: `${project.name}'s Coordinator: tell it what to do`,
+        }}
+        oncoordinator={() => void openCoordinatorOf(project.id)}
+    renaming={renaming === project.id}
+    onrename={(name) => void renameProject(project, name)}
+    onstartrename={several ? () => (renaming = project.id) : undefined}
+    ondrag={several ? (id) => (dragging = id ? { kind: "project", id } : null) : undefined}
+    ondropon={several ? () => void dropOnProject(project.id) : undefined}
+  />
+{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <nav
   class="list"
@@ -336,32 +503,57 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     </button>
   </div>{/if}
   <div class="body">
-    {#each projects as project (project.id)}<ProjectBlock
-        {project}
-        all={byProject.get(project.id) ?? []}
-        {sessions}
-        {held}
-        {now}
-        {stop}
-        head={several}
-        {rail}
-        folded={several && blocks.isFolded(project.id) && openIn !== project.id}
-        onopen={(id) => void open(id)}
-        onmenu={menu}
-        onfold={() => blocks.fold(project.id)}
-        onheadmenu={(at) => headMenu(at, project)}
-        coordinator={{
-          open: selected === "coordinator" && workspace.project?.id === project.id,
-          ...(workspace.project?.id === project.id ? coordinator : { text: "", fresh: false, replies: 0 }),
-          title: `${project.name}'s Coordinator: tell it what to do`,
+    {#if offered}
+      <div class="offer">
+        <span>{offered.projects.map((p) => p.name).join(", ")} are in one folder, {offered.name}. Group them?</span>
+        <span class="acts">
+          <button type="button" class="btn sm primary" onclick={() => void groupOffered()}>Group</button>
+          <button type="button" class="btn sm" onclick={() => offered && groups.decline(offered.path)}>Not now</button>
+        </span>
+      </div>
+    {/if}
+    {#if ungrouped}<div class="offer"><UndoLine text="Ungrouped {ungrouped.name}." onundo={() => void undoUngroup()} /></div>{/if}
+    {#each arranged as item (item.kind === "group" ? item.group.id : item.project.id)}
+      {#if item.kind === "group"}
+        {@const group = item.group}
+        <GroupBlock
+          {group}
+          count={item.projects.length}
+          folded={blocks.isFolded(group.id) && !item.projects.some((p) => p.id === openIn)}
+          renaming={renaming === group.id}
+          onfold={() => blocks.fold(group.id)}
+          onmenu={(at) => groupMenu(at, group.id)}
+          onrename={(name) => void renameGroup(group.id, name)}
+          onstartrename={() => (renaming = group.id)}
+          ondropon={() => void dropOnGroup(group.id)}
+          ondrag={(id) => (dragging = id ? { kind: "group", id } : null)}
+          >{#each item.projects as project (project.id)}{@render block(project)}{/each}</GroupBlock
+        >
+      {:else}
+        {@render block(item.project)}
+      {/if}
+    {/each}
+    {#if dragging?.kind === "project" && groups.of(dragging.id)}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="drop-end"
+        ondragover={(event) => event.preventDefault()}
+        ondrop={(event) => {
+          event.preventDefault();
+          void dropAtEnd();
         }}
-        oncoordinator={() => void openCoordinatorOf(project.id)}
-      />{/each}
+      >
+        Drop here to take it out of the group
+      </div>
+    {/if}
   </div>
   <div class="foot" data-toasts-above>
     <button type="button" class="row" title={rail ? "Open a folder…" : undefined} onclick={() => void openAnotherFolder()}>
       <Icon name="folder" /><span class="grow">Open a folder…</span>
     </button>
+    {#if several}<button type="button" class="row" title={rail ? "New group…" : undefined} onclick={() => void newGroup()}>
+        <Icon name="plus" /><span class="grow">New group…</span>
+      </button>{/if}
     <button type="button" class="row" title={rail ? "Earlier tasks" : undefined} onclick={() => run("agents.history")}>
       <Icon name="clock" /><span class="grow">Earlier tasks</span>
     </button>
@@ -479,6 +671,31 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
 
 
 
+  .offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+    color: var(--text);
+    font: var(--t-small);
+    background: var(--accent-soft);
+    border-radius: var(--r-md);
+  }
+  .offer .acts {
+    display: flex;
+    gap: var(--btn-gap);
+  }
+  .drop-end {
+    margin-top: var(--sp-2);
+    padding: var(--sp-3);
+    color: var(--text-2);
+    font: var(--t-caption);
+    text-align: center;
+    border: 1px dashed var(--separator);
+    border-radius: var(--r-md);
+  }
   .foot {
     display: flex;
     flex: none;

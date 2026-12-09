@@ -247,6 +247,8 @@ export class FakeCore implements Transport {
         const parent = path === "/" ? null : path.slice(0, path.lastIndexOf("/")) || "/";
         return { type: "projects.folders", data: { path, parent, folders, truncated: false } };
       }
+      case "projects.group":
+        return { type: "projects.group", data: { id: "g1", ...request.params } };
       case "projects.get_state":
         return { type: "projects.state", data: this.state(request.params.id) };
       case "git.hot_files":

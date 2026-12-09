@@ -4,6 +4,7 @@
 
 import type { CloneId, CloneStage, CoreEvent, Project, ProtocolError } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+import { openProjects } from "../shell/open-projects.svelte";
 
 /** A Unix path, a Windows drive path, or a UNC path (`\\server\share`). */
 const ABSOLUTE = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
@@ -56,6 +57,23 @@ export class FolderOpener {
         this.error = "Use the full path to a folder, for example /home/you/my-app.";
         return false;
       }
+      const repos = await this.reposInside(path);
+      if (repos) {
+        // A folder of repositories: each is a project, together a group (docs/specs/project-groups.md).
+        const added: Project[] = [];
+        for (const root of repos.roots)
+          added.push((await this.transport.call({ method: "projects.add", params: { root } })).data);
+        await this.transport.call({
+          method: "projects.group",
+          params: { name: repos.name, projects: added.map((p) => p.id) },
+        });
+        const [first, ...rest] = added;
+        if (first) {
+          for (const p of rest) openProjects().join(p);
+          this.onopen((await this.transport.call({ method: "projects.open", params: { id: first.id } })).data);
+        }
+        return true;
+      }
       const project = (await this.transport.call({ method: "projects.add", params: { root: path } })).data;
       this.onopen((await this.transport.call({ method: "projects.open", params: { id: project.id } })).data);
       return true;
@@ -64,6 +82,30 @@ export class FolderOpener {
       return false;
     } finally {
       this.busy = false;
+    }
+  }
+
+  /**
+   * The git repositories right inside `path` when there are two or more and
+   * `path` is not one itself; null otherwise, or when the core cannot say.
+   */
+  private async reposInside(path: string): Promise<{ name: string; roots: string[] } | null> {
+    try {
+      const inside = (await this.transport.call({ method: "projects.folders", params: { path } })).data;
+      const repos = inside.folders.filter((f) => f.git);
+      if (repos.length < 2 || inside.parent === null) return null;
+      const name =
+        inside.path
+          .replace(/[/\\]+$/, "")
+          .split(/[/\\]/)
+          .at(-1) ?? "";
+      const above = (await this.transport.call({ method: "projects.folders", params: { path: inside.parent } })).data;
+      if (!name || above.folders.find((f) => f.name === name)?.git !== false) return null;
+      const sep = inside.path.includes("\\") && !inside.path.includes("/") ? "\\" : "/";
+      const base = inside.path.replace(/[/\\]+$/, "");
+      return { name, roots: repos.map((r) => `${base}${sep}${r.name}`) };
+    } catch {
+      return null;
     }
   }
 

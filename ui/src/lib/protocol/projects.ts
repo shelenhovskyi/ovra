@@ -78,7 +78,24 @@ export type ProjectsRequest =
    */
   | { method: "projects.clone"; params: { url: string; parent: string; name: string } }
   /** Stops a clone and removes its folder; answers `ok`, also for one that ended. */
-  | { method: "projects.clone_cancel"; params: { id: CloneId } };
+  | { method: "projects.clone_cancel"; params: { id: CloneId } }
+  /** The groups (ADR 0038), each with its projects in order. */
+  | { method: "projects.groups" }
+  /** Makes a group, taking each project out of its old group; `bad_request` for a bad name or none. */
+  | { method: "projects.group"; params: { name: string; projects: ProjectId[] } }
+  | { method: "projects.rename_group"; params: { id: GroupId; name: string } }
+  /** Removes the group; its projects stay with their tasks. */
+  | { method: "projects.ungroup"; params: { id: GroupId } }
+  /** Into `group` before `before` (its end without it), or out of any group without `group`. */
+  | { method: "projects.move"; params: { id: ProjectId; group?: GroupId; before?: ProjectId } }
+  /** Ovra's display name for the project; its folder keeps its own. */
+  | { method: "projects.rename"; params: { id: ProjectId; name: string } };
+
+/** Assigned by the core (ADR 0038). */
+export type GroupId = string;
+
+/** Open projects kept together; each keeps its own Coordinator and tasks. */
+export type Group = { id: GroupId; name: string; projects: ProjectId[] };
 
 /** Assigned by the core when a clone starts. */
 export type CloneId = number;
@@ -92,7 +109,9 @@ export type ProjectsResponse =
   | { type: "projects.state"; data: ProjectState }
   | { type: "projects.folders"; data: FolderListing }
   | { type: "projects.clone_started"; data: { id: CloneId } }
-  | { type: "projects.shown"; data: Shown | null };
+  | { type: "projects.shown"; data: Shown | null }
+  | { type: "projects.groups"; data: Group[] }
+  | { type: "projects.group"; data: Group };
 
 /** What a window shows (`projects.set_shown`). */
 export type Shown = {

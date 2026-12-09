@@ -28,8 +28,10 @@ import { shortPath } from "../tree/start";
 import AgentRows from "./AgentRows.svelte";
 import { agentFold } from "./agent-fold.svelte";
 import { doneRows } from "./done-rows.svelte";
+import { carriesProject, dragProject, droppedProject } from "./drag";
 import { folderOf } from "./folder";
 import { type Arrangement, arrange, foldDone, nest, type Place, placeOf, toEarlier } from "./groups";
+import NameField from "./NameField.svelte";
 import { besideNow } from "./open-agent";
 import Row from "./Row.svelte";
 import { urgent } from "./urgent";
@@ -50,6 +52,11 @@ let {
   coordinator = null,
   oncoordinator,
   rail = false,
+  renaming = false,
+  onrename,
+  onstartrename,
+  ondrag,
+  ondropon,
 }: {
   project: Project;
   /** The project's tasks, as the list draws them. */
@@ -75,7 +82,19 @@ let {
   oncoordinator?: () => void;
   /** The list is folded to its glyphs (List's `rail`). */
   rail?: boolean;
+  /** The head's name is a field: the person renames the project. */
+  renaming?: boolean;
+  /** The new name, or null when it stays (docs/specs/project-groups.md). */
+  onrename?: (name: string | null) => void;
+  /** Double-click on the name. */
+  onstartrename?: () => void;
+  /** The head is dragged (its id), or the drag ended (null). */
+  ondrag?: (id: string | null) => void;
+  /** A dragged project was dropped on this block. */
+  ondropon?: (id: string) => void;
 } = $props();
+
+let over = $state(false);
 
 const { transport, workspace } = useOvra();
 /** The Coordinator's unread replies in words (tooltip, screen readers): a dot on the mark says it; none while its page is open. */
@@ -306,8 +325,28 @@ $effect(() => {
   class="block"
   class:boxed={head}
   class:quiet
-  bind:this={block} aria-label={head ? projectTitle(project) : undefined} data-project={project.id}>
-  {#if head}
+  class:over
+  bind:this={block} aria-label={head ? projectTitle(project) : undefined} data-project={project.id}
+  ondragover={(event) => {
+    if (!head || !ondropon || !carriesProject(event)) return;
+    event.preventDefault();
+    over = true;
+  }}
+  ondragleave={() => (over = false)}
+  ondrop={(event) => {
+    over = false;
+    const id = droppedProject(event);
+    if (!id || !ondropon) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (id !== project.id) ondropon(id);
+  }}>
+  {#if head && renaming}
+    <div class="head renaming">
+      <span class="badge"><ProjectMark {project} /></span>
+      <NameField value={project.name} label="Name of {project.name}" onsave={(name) => onrename?.(name)} />
+    </div>
+  {:else if head}
     <div class="head">
       <!-- The head is the project's Coordinator (owner, 2026-12-04, variant 3): its name, "Coordinator" under it. -->
       <button
@@ -318,7 +357,20 @@ $effect(() => {
         tabindex={coordinator?.open || (stop === null && workspace.project?.id === project.id) ? 0 : -1}
         title="Open the {projectTitle(project)} Coordinator\n{shortPath(project.root)}{replies ? `\n${replies}` : ''}"
         onclick={() => oncoordinator?.()}
+        ondblclick={() => onstartrename?.()}
         oncontextmenu={(event) => onheadmenu(event)}
+        onkeydown={(event) => {
+          if (event.code === "F2" && onstartrename) {
+            event.preventDefault();
+            onstartrename();
+          }
+        }}
+        draggable={ondrag ? "true" : undefined}
+        ondragstart={(event) => {
+          dragProject(event, project.id);
+          ondrag?.(project.id);
+        }}
+        ondragend={() => ondrag?.(null)}
       >
         <span class="badge"
           ><ProjectMark {project} /><span class="mini" aria-hidden="true"><Icon name="network" small /></span
@@ -480,6 +532,15 @@ $effect(() => {
     align-items: center;
     gap: 2px;
     border-radius: var(--r-sm);
+  }
+  .head.renaming {
+    gap: var(--sp-3);
+    min-height: var(--row);
+    padding: var(--sp-1) var(--sp-3);
+  }
+  /* A dragged project would land here. */
+  .block.over {
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
   /* The head opens the project's Coordinator: a row of its own, two lines. */
   .who {
