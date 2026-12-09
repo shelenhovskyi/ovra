@@ -1229,6 +1229,41 @@ async fn a_link_outside_the_project_opens_anywhere_but_keys_and_ovras_data() {
             "{refused}"
         );
     }
+    // Neither a folder nor a plain file (a pipe), anywhere.
+    fs.specials
+        .lock()
+        .expect("lock")
+        .insert(PathBuf::from("/srv/app/feed"));
+    assert_eq!(
+        read("/srv/app/feed").await.err().map(|e| e.code),
+        Some(ErrorCode::Forbidden)
+    );
+    // A file swapped for a link to a key while it is read does not show.
+    fs.put(Path::new("/srv/app"), "notes.md", "notes");
+    fs.put(Path::new("/srv/app"), "clip.mov", "mov");
+    for name in ["notes.md", "clip.mov"] {
+        *fs.swap_on_read.lock().expect("lock") = Some((
+            PathBuf::from(format!("/srv/app/{name}")),
+            PathBuf::from("/srv/app/.env"),
+        ));
+        let path = format!("/srv/app/{name}");
+        let got = if name.ends_with(".mov") {
+            core.handle(Request::Fs(FsRequest::ReadPart {
+                project: None,
+                path,
+                offset: 0,
+            }))
+            .await
+        } else {
+            read(&path).await
+        };
+        assert_eq!(
+            got.err().map(|e| e.code),
+            Some(ErrorCode::Forbidden),
+            "{name}"
+        );
+        fs.leads.lock().expect("lock").pop();
+    }
     let leaked = OpenRequest::RevealOutside {
         path: "~/notes/plan.md".into(),
     };

@@ -32,15 +32,28 @@ fn not_a_file(path: &RelPath) -> ProtocolError {
 
 pub(crate) fn read(root: &Path, path: &RelPath) -> Result<FileContent> {
     let (_, real) = resolve::existing(root, path)?;
-    let meta = fs::metadata(&real).map_err(|e| io_error(path, &e))?;
-    // A device or pipe reports no size and may never end (`/dev/zero`).
+    // A device or pipe reports no size and may never end (`/dev/zero`):
+    // asked before opening, as opening a pipe waits for a writer, and again
+    // of what was opened, in case it was swapped in between.
+    if !fs::metadata(&real)
+        .map_err(|e| io_error(path, &e))?
+        .is_file()
+    {
+        return Err(not_a_file(path));
+    }
+    let file = fs::File::open(&real).map_err(|e| io_error(path, &e))?;
+    let meta = file.metadata().map_err(|e| io_error(path, &e))?;
     if !meta.is_file() {
         return Err(not_a_file(path));
     }
     let body = if meta.len() > MAX_FILE_BYTES {
         FileBody::TooLarge
     } else {
-        let bytes = fs::read(&real).map_err(|e| io_error(path, &e))?;
+        use std::io::Read as _;
+        let mut bytes = Vec::new();
+        file.take(MAX_FILE_BYTES)
+            .read_to_end(&mut bytes)
+            .map_err(|e| io_error(path, &e))?;
         FileBody::of(path.as_str(), bytes)
     };
     Ok(FileContent {
@@ -69,7 +82,11 @@ pub(crate) fn read_part(
         return Err(not_a_file(path));
     }
     let mut file = fs::File::open(&real).map_err(|e| io_error(path, &e))?;
-    let size = file.metadata().map_err(|e| io_error(path, &e))?.len();
+    let meta = file.metadata().map_err(|e| io_error(path, &e))?;
+    if !meta.is_file() {
+        return Err(not_a_file(path));
+    }
+    let size = meta.len();
     file.seek(SeekFrom::Start(offset.min(size)))
         .map_err(|e| io_error(path, &e))?;
     let mut bytes = Vec::new();

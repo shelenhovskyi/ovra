@@ -14,8 +14,10 @@ use crate::protocol::{ErrorCode, ProtocolError};
 
 /// Logins and passwords [`KEYS_IN_HOME`] leaves to the sandboxes' own
 /// rules but a click must not show: other browsers' profiles, other
-/// agents' and tools' logins, mail. Matched as a run of folder names.
-const KEYS_TO_SHOW: [&str; 17] = [
+/// agents' and tools' logins, mail, Windows' saved passwords. Matched as
+/// a run of folder names. Arc on Windows (`Packages/TheBrowserCompany.Arc_…`)
+/// is not matched: its folder name carries a hash.
+const KEYS_TO_SHOW: [&str; 28] = [
     ".claude.json",
     ".config/github-copilot",
     ".config/bravesoftware",
@@ -33,6 +35,18 @@ const KEYS_TO_SHOW: [&str; 17] = [
     "AppData/Local/Microsoft/Edge",
     "AppData/Local/BraveSoftware",
     "AppData/Roaming/Mozilla",
+    "AppData/Roaming/Opera Software",
+    "AppData/Local/Vivaldi",
+    "AppData/Roaming/Thunderbird",
+    "AppData/Local/github-copilot",
+    "AppData/Roaming/Microsoft/Credentials",
+    "AppData/Local/Microsoft/Credentials",
+    "AppData/Roaming/Microsoft/Protect",
+    // Flatpak apps keep their settings in `config` (no dot).
+    "config/google-chrome",
+    "config/chromium",
+    "config/bravesoftware",
+    "config/microsoft-edge",
 ];
 
 /// The system's live files: devices, processes (their environments hold
@@ -59,9 +73,10 @@ impl Core {
             .ok_or_else(|| {
                 ProtocolError::new(ErrorCode::BadRequest, "name a file by its full path")
             })?;
-        self.refuse(Path::new(parts), raw).await?;
+        let data = self.real_data().await;
+        refuse(Path::new(parts), &data, raw)?;
         let real = self.inner.fs.real_path(given.to_owned()).await?;
-        self.refuse(&real.path, raw).await?;
+        refuse(&real.path, &data, raw)?;
         if !real.folder && !real.file {
             return Err(ProtocolError::new(
                 ErrorCode::Forbidden,
@@ -83,38 +98,50 @@ impl Core {
     pub(crate) async fn still_shown(&self, raw: &str) -> Result<(), ProtocolError> {
         let given = raw.strip_suffix('/').unwrap_or(raw);
         let real = self.inner.fs.real_path(given.to_owned()).await?;
-        self.refuse(&real.path, raw).await
+        refuse(&real.path, &self.real_data().await, raw)
     }
 
-    /// Refuses a path that holds keys, passwords or logins, anywhere on the
-    /// computer, the system's live files, or Ovra's own data.
-    async fn refuse(&self, path: &Path, raw: &str) -> Result<(), ProtocolError> {
-        let held = names(path);
-        let system =
-            path.is_absolute() && held.first().is_some_and(|n| SYSTEM.contains(&n.as_str()));
-        let keys = KEYS_IN_HOME.iter().chain(&KEYS_TO_SHOW).any(|entry| {
-            let parts = names(Path::new(entry));
-            held.windows(parts.len()).any(|w| w == parts.as_slice())
-        });
-        if system || keys || crate::context::names_key(&held.join("/")) {
-            return Err(ProtocolError::new(
-                ErrorCode::Forbidden,
-                format!("{raw} holds keys or passwords"),
-            ));
+    /// Ovra's data folder, as given and where it leads.
+    async fn real_data(&self) -> Vec<PathBuf> {
+        let Some(data) = self.data_dir() else {
+            return Vec::new();
+        };
+        let mut both = vec![data.to_path_buf()];
+        if let Ok(real) = self.inner.fs.real_path(data.display().to_string()).await {
+            both.push(real.path);
         }
-        if let Some(data) = self.data_dir() {
-            // Also where the data folder itself leads.
-            let real = self.inner.fs.real_path(data.display().to_string()).await;
-            let within = |data: &Path| held.starts_with(&names(data));
-            if within(data) || real.is_ok_and(|real| within(&real.path)) {
-                return Err(ProtocolError::new(
-                    ErrorCode::Forbidden,
-                    format!("{raw} is Ovra's own data"),
-                ));
-            }
-        }
-        Ok(())
+        both
     }
+}
+
+/// Refuses a path that holds keys, passwords or logins, anywhere on the
+/// computer, the system's live files, or Ovra's own `data`.
+fn refuse(path: &Path, data: &[PathBuf], raw: &str) -> Result<(), ProtocolError> {
+    let held = names(path);
+    let system = path.is_absolute() && held.first().is_some_and(|n| SYSTEM.contains(&n.as_str()));
+    if system {
+        return Err(ProtocolError::new(
+            ErrorCode::Forbidden,
+            format!("{raw} is a live system file"),
+        ));
+    }
+    let keys = KEYS_IN_HOME.iter().chain(&KEYS_TO_SHOW).any(|entry| {
+        let parts = names(Path::new(entry));
+        held.windows(parts.len()).any(|w| w == parts.as_slice())
+    });
+    if keys || crate::context::names_key(&held.join("/")) {
+        return Err(ProtocolError::new(
+            ErrorCode::Forbidden,
+            format!("{raw} holds keys or passwords"),
+        ));
+    }
+    if data.iter().any(|data| held.starts_with(&names(data))) {
+        return Err(ProtocolError::new(
+            ErrorCode::Forbidden,
+            format!("{raw} is Ovra's own data"),
+        ));
+    }
+    Ok(())
 }
 
 /// `path`'s folder and file names in lower case: compared whole, so

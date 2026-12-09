@@ -214,6 +214,18 @@ async fn missing_and_wrong_kind() {
     assert_eq!(code(write.await), ErrorCode::NotFound);
 }
 
+/// A device reports no size and may never end: neither read takes it.
+#[cfg(unix)]
+#[tokio::test]
+async fn only_plain_files_are_read() {
+    let fs = FsIndex::new();
+    let dev = std::path::PathBuf::from("/dev");
+    let read = fs.read_file(dev.clone(), rel("zero")).await;
+    assert_eq!(code(read), ErrorCode::BadRequest);
+    let part = fs.read_part(dev, rel("zero"), 0, 4).await;
+    assert_eq!(code(part), ErrorCode::BadRequest);
+}
+
 /// A `.git` file that sends git to a repository in a folder of the project
 /// is not followed: that repository, and its config, may be an agent's.
 #[tokio::test]

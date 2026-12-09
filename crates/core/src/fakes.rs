@@ -293,6 +293,12 @@ pub struct MemoryFs {
     /// Absolute links for `real_path`: a path at or below the first leads
     /// to the same place below the second.
     pub leads: Mutex<Vec<(PathBuf, PathBuf)>>,
+    /// Paths `real_path` finds neither a folder nor a plain file (a device,
+    /// a pipe).
+    pub specials: Mutex<BTreeSet<PathBuf>>,
+    /// A link added to `leads` by the next `read_file` or `read_part`: a file swapped while
+    /// it is read.
+    pub swap_on_read: Mutex<Option<(PathBuf, PathBuf)>>,
 }
 
 impl MemoryFs {
@@ -407,7 +413,8 @@ impl FsService for MemoryFs {
                 .chain(lock(&self.dirs).iter().map(|(r, p)| r.join(p)))
                 .collect();
             let folder = all.iter().any(|f| f != &real && f.starts_with(&real));
-            if !folder && !all.contains(&real) {
+            let special = lock(&self.specials).contains(&real);
+            if !folder && !special && !all.contains(&real) {
                 return Err(ProtocolError::new(
                     ErrorCode::NotFound,
                     format!("no such file: {path}"),
@@ -416,7 +423,7 @@ impl FsService for MemoryFs {
             Ok(crate::services::RealPath {
                 path: real,
                 folder,
-                file: !folder,
+                file: !folder && !special,
             })
         })
     }
@@ -547,6 +554,9 @@ impl FsService for MemoryFs {
     fn read_file(&self, root: PathBuf, path: RelPath) -> BoxFuture<'_, Result<FileContent>> {
         Box::pin(async move {
             use base64::Engine as _;
+            if let Some(swap) = lock(&self.swap_on_read).take() {
+                lock(&self.leads).push(swap);
+            }
             let key = (root, path.to_string());
             let files = lock(&self.files);
             let (text, mtime) = files.get(&key).ok_or_else(|| not_found(&path))?;
@@ -577,6 +587,9 @@ impl FsService for MemoryFs {
         max: u64,
     ) -> BoxFuture<'_, Result<(Vec<u8>, u64)>> {
         Box::pin(async move {
+            if let Some(swap) = lock(&self.swap_on_read).take() {
+                lock(&self.leads).push(swap);
+            }
             let key = (root, path.to_string());
             let bytes = match lock(&self.binaries).get(&key) {
                 Some(bytes) => bytes.clone(),
