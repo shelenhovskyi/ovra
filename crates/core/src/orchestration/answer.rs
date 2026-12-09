@@ -920,17 +920,24 @@ fn names(text: &str, name: &str) -> bool {
 
 /// Tells the front ends the answer to `reply_to` as it is written, once
 /// its first line shows it is a reply and not one of the answers that
-/// start, pass on, go on or answer (those never show).
+/// start, pass on, go on or answer (those never show), and each tool call
+/// it runs on the way.
 fn streamed(core: &Core, project: &ProjectId, reply_to: u64) -> crate::services::Partial {
     let (core, project) = (core.downgrade(), project.clone());
-    Box::new(move |text| {
-        let (Some(core), Some(text)) = (core.upgrade(), shown_partial(text)) else {
+    Box::new(move |progress| {
+        let Some(core) = core.upgrade() else {
             return;
         };
+        let text = shown_partial(progress.text);
+        // A step it runs shows even while its words may still be a start.
+        if text.is_none() && progress.doing.is_none() {
+            return;
+        }
         core.emit(crate::protocol::coordinator::CoordinatorEvent::Partial {
             project: project.clone(),
             reply_to,
-            text,
+            text: text.unwrap_or_default(),
+            doing: progress.doing.cloned(),
         });
     })
 }

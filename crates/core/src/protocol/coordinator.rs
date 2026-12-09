@@ -591,6 +591,10 @@ pub enum CoordinatorEvent {
         project: ProjectId,
         reply_to: u64,
         text: String,
+        /// The tool call it runs now (an answer that reads, searches or
+        /// runs commands before it writes), so the person sees it work.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        doing: Option<crate::protocol::agents::Activity>,
     },
     /// The project's notes changed: all of them, as `coordinator.notes`
     /// answers.
@@ -797,6 +801,7 @@ mod tests {
                     project,
                     reply_to: 5,
                     text: "You are on".into(),
+                    doing: None,
                 }),
             ],
         }));

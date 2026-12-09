@@ -10,9 +10,10 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ovra_core::protocol::agents::{Activity, AgentMessage};
 use ovra_core::protocol::levels::Level;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{AgentSpec, Conversed, Partial, Result, Sandbox};
+use ovra_core::services::{AgentSpec, Conversed, Partial, Progress, Result, Sandbox};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdout};
 
@@ -252,6 +253,14 @@ async fn read_stream<R: AsyncBufRead + Unpin>(
     partial: &Partial,
 ) -> Result<Option<String>> {
     let (mut text, mut result, mut line) = (String::new(), None, Vec::new());
+    // The calls running now, oldest first: the last is what it does.
+    let mut open: Vec<(String, Activity)> = Vec::new();
+    let tell = |text: &str, open: &[(String, Activity)]| {
+        partial(Progress {
+            text,
+            doing: open.last().map(|(_, a)| a),
+        });
+    };
     loop {
         line.clear();
         let read = (&mut reader)
@@ -275,11 +284,37 @@ async fn read_stream<R: AsyncBufRead + Unpin>(
         };
         match streamed(line) {
             Streamed::Text(more) => {
+                // Writing again: whatever ran is over, even when its
+                // result's line was too long to read.
+                open.clear();
                 text.push_str(&more);
-                partial(&text);
+                tell(&text, &open);
             }
             Streamed::NewMessage => text.clear(),
             Streamed::Result => result = Some(line.to_owned()),
+            Streamed::Messages(messages) => {
+                let before = open.last().map(|(id, _)| id.clone());
+                for message in messages {
+                    match message {
+                        AgentMessage::ToolUse {
+                            id,
+                            name,
+                            call,
+                            parent: None,
+                            ..
+                        } => open.push((id, Activity { name, call })),
+                        AgentMessage::ToolResult {
+                            tool_use_id,
+                            parent: None,
+                            ..
+                        } => open.retain(|(id, _)| *id != tool_use_id),
+                        _ => {}
+                    }
+                }
+                if before != open.last().map(|(id, _)| id.clone()) {
+                    tell(&text, &open);
+                }
+            }
             Streamed::Other => {}
         }
     }
@@ -351,6 +386,8 @@ enum Streamed {
     NewMessage,
     /// The result line, with the answer.
     Result,
+    /// Whole messages: the tool calls it makes and their results.
+    Messages(Vec<AgentMessage>),
     Other,
 }
 
@@ -358,6 +395,7 @@ fn streamed(line: &str) -> Streamed {
     match crate::wire::parse(line) {
         crate::wire::Incoming::TextDelta(text) => return Streamed::Text(text),
         crate::wire::Incoming::TurnEnd { .. } => return Streamed::Result,
+        crate::wire::Incoming::Messages(messages) => return Streamed::Messages(messages),
         _ => {}
     }
     let v: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
@@ -627,7 +665,45 @@ mod tests {
         );
         assert_eq!(
             streamed(r#"{"type":"assistant","message":{"content":[]}}"#),
-            Streamed::Other
+            Streamed::Messages(Vec::new())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_streamed_turn_tells_the_call_it_runs_until_its_result_or_more_text() {
+        let delta = |t: &str| {
+            format!(
+                r#"{{"type":"stream_event","parent_tool_use_id":null,"event":{{"type":"content_block_delta","index":0,"delta":{{"type":"text_delta","text":"{t}"}}}}}}"#
+            )
+        };
+        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"git log -3"}}]}}"#;
+        let done = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"abc"}]}}"#;
+        let result = r#"{"type":"result","subtype":"success","is_error":false,"result":"Done."}"#;
+        let stream = format!(
+            "{}\n{call}\n{done}\n{call}\n{}\n{result}\n",
+            delta("Looking."),
+            delta("Done.")
+        );
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let into = seen.clone();
+        let partial: Partial = Box::new(move |p: Progress<'_>| {
+            let doing = p.doing.map(|a| a.name.clone());
+            into.lock().expect("lock").push((p.text.to_owned(), doing));
+        });
+        let read = read_stream(stream.as_bytes(), &partial).await;
+        assert_eq!(read.ok().flatten().as_deref(), Some(result));
+        let bash = Some("Bash".to_owned());
+        assert_eq!(
+            *seen.lock().expect("lock"),
+            [
+                ("Looking.".to_owned(), None),
+                ("Looking.".to_owned(), bash.clone()),
+                ("Looking.".to_owned(), None),
+                ("Looking.".to_owned(), bash),
+                // The second call's result never came (a line too long to
+                // read): writing again ends it.
+                ("Looking.Done.".to_owned(), None),
+            ]
         );
     }
 
@@ -643,7 +719,8 @@ mod tests {
         let stream = format!("{tool}{tool}{huge}{delta}\n{result}\n");
         let seen = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
         let into = seen.clone();
-        let partial: Partial = Box::new(move |t: &str| *into.lock().expect("lock") = t.to_owned());
+        let partial: Partial =
+            Box::new(move |p: Progress<'_>| *into.lock().expect("lock") = p.text.to_owned());
         let read = read_stream(stream.as_bytes(), &partial).await;
         assert_eq!(read.ok().flatten().as_deref(), Some(result));
         assert_eq!(*seen.lock().expect("lock"), "Done.");

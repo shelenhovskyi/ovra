@@ -1490,6 +1490,9 @@ pub struct ScriptedAgent {
     pub aside_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// The Coordinator's turns (`converse`) answer once this is notified, if set.
     pub converse_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// A tool call each kept-conversation answer runs before it writes,
+    /// told to its `partial` first.
+    pub converse_doing: Mutex<Option<crate::protocol::agents::Activity>>,
     /// What `ask_once` answers; `None` refuses, as a runtime that cannot.
     pub once: Mutex<Option<String>>,
     /// Every `ask_once` spec, in order.
@@ -2056,7 +2059,10 @@ impl AgentRuntime for ScriptedAgent {
             let mut so_far = String::new();
             for word in answer.split_inclusive(' ') {
                 so_far.push_str(word);
-                partial(&so_far);
+                partial(crate::services::Progress {
+                    text: &so_far,
+                    doing: None,
+                });
             }
             Ok(answer)
         })
@@ -2078,6 +2084,12 @@ impl AgentRuntime for ScriptedAgent {
         };
         let context_tokens = lock(&self.context_tokens).unwrap_or(1000);
         let gate = lock(&self.converse_gate).clone();
+        if let Some(doing) = lock(&self.converse_doing).as_ref() {
+            partial(crate::services::Progress {
+                text: "",
+                doing: Some(doing),
+            });
+        }
         let answer = self.answer_streaming(spec, partial);
         Box::pin(async move {
             if let Some(gate) = gate {

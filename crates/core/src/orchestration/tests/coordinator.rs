@@ -1471,6 +1471,55 @@ async fn a_reply_streams_as_it_is_written_and_a_start_never_shows() {
 }
 
 #[tokio::test]
+async fn a_step_the_coordinator_runs_shows_while_it_works_even_before_a_start() {
+    use crate::protocol::agents::{Activity, ToolCall};
+    use crate::protocol::coordinator::CoordinatorEvent;
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let doing = Activity {
+        name: "Bash".into(),
+        call: ToolCall::default(),
+    };
+    *agent
+        .converse_doing
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(doing.clone());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent)
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    // A start never shows its words, but the step before it does.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Add a dark theme"}}),
+    )
+    .await;
+    loop {
+        match Core::next_event(&mut events).await {
+            Some(Event::Coordinator(CoordinatorEvent::Partial {
+                reply_to: 1,
+                text,
+                doing: shown,
+                ..
+            })) => {
+                assert_eq!((text.as_str(), shown), ("", Some(doing)));
+                break;
+            }
+            Some(Event::Coordinator(CoordinatorEvent::Message {
+                entry: Some(entry), ..
+            })) => assert_ne!(entry.said.reply_to(), Some(1), "no step shown"),
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    }
+}
+
+#[tokio::test]
 async fn set_to_ask_first_the_coordinator_proposes_a_task_and_starts_it_on_the_person_s_yes() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");

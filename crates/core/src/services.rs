@@ -22,7 +22,7 @@ pub use crate::agents::{AgentHost, BeforeTool, ToolRequest};
 pub use crate::lsp::ServerHost;
 use crate::path::RelPath;
 use crate::protocol::agents::{
-    AgentKind, AgentMessage, AgentSettings, AgentSetup, ContextBreakdown, PlanWindow,
+    Activity, AgentKind, AgentMessage, AgentSettings, AgentSetup, ContextBreakdown, PlanWindow,
     ProjectAgentConfig, ProviderInfo, SessionId, SessionInfo, SessionMode, SetupState, ToolCall,
 };
 use crate::protocol::audit::{AuditEntry, AuditEvent, AuditRange};
@@ -61,9 +61,18 @@ use crate::protocol::{ErrorCode, Event, ProtocolError};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// Told an answer's text so far, each time it grows
-/// ([`AgentRuntime::answer_streaming`]).
-pub type Partial = Box<dyn Fn(&str) + Send + Sync>;
+/// Told an answer so far, each time its text grows or the tool call it
+/// runs changes ([`AgentRuntime::answer_streaming`]).
+pub type Partial = Box<dyn Fn(Progress<'_>) + Send + Sync>;
+
+/// An answer so far ([`Partial`]): the text of the message being written
+/// and the tool call running now, if one is (an answer that acts reads,
+/// searches and runs between its messages).
+#[derive(Debug, Clone, Copy)]
+pub struct Progress<'a> {
+    pub text: &'a str,
+    pub doing: Option<&'a Activity>,
+}
 
 /// An answer in a kept conversation ([`AgentRuntime::converse`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
