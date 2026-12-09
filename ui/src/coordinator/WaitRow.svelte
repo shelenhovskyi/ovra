@@ -158,6 +158,10 @@ function press(): void {
   .inline {
     margin: var(--sp-1) 0 var(--sp-3) var(--line-indent);
   }
+  /* The warm card already insets it: the decision bar adds no panel padding of its own. */
+  .inline > :global([data-testid="review-decision"]) {
+    padding: 0;
+  }
   .done {
     display: flex;
     align-items: center;
