@@ -46,3 +46,5 @@ layout of `docs/specs/redesign-board.md`):
   lessons the person can discard (accepted).
 - [0038](0038-groups-of-projects-and-home.md) Groups of projects, read
   only projects, and Home (accepted).
+- [0039](0039-later.md) Later: work kept for later, started by the
+  person (accepted).
