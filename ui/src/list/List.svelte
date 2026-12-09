@@ -6,6 +6,7 @@
 // pointer is over the list or the keyboard is in it, no row moves.
 // Keys: Up and Down walk the rows, Home and End jump, Enter opens.
 import { agentSessions } from "../agents/sessions.svelte";
+import { canStartAgain, startAgainFrom } from "../agents/start-again";
 import { isBusy, isEnded } from "../agents/status";
 import { repliesWords } from "../agents/unread.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
@@ -222,6 +223,12 @@ function menu(at: MenuAnchor, id: SessionId): void {
             announce(err instanceof Error ? err.message : String(err));
           }
         },
+      },
+    info &&
+      !busy &&
+      canStartAgain(info, kept?.state === "rejected") && {
+        label: "Start again",
+        run: () => tried(startAgainFrom(transport, workspace, id)),
       },
     !busy && {
       label: "Archive",

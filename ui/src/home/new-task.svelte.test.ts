@@ -90,6 +90,21 @@ describe("the Coordinator field", () => {
     ]);
   });
 
+  it("takes a task's effort and chips when it is started again, in place of the chips before", async () => {
+    const core = new FakeAgentCore();
+    const drafts = new ContextDrafts(core);
+    const composer = new Composer(new AgentSessions(core), new Accounts(core), drafts, () => "p1", {
+      prefs: { planFirst: false, attempts: false, multiRepo: false },
+      startable: () => [],
+    });
+    await drafts.add("p1", composer.target, { kind: "file", path: "old.ts" });
+    composer.take({ text: "Fix it", how: "solo", effort: "high", context: [{ kind: "file", path: "src/a.ts" }] });
+    await vi.waitFor(() =>
+      expect(drafts.items(composer.target).map((i) => i.kind === "file" && i.path)).toEqual(["src/a.ts"]),
+    );
+    expect([composer.effort, composer.how]).toEqual(["high", "solo"]);
+  });
+
   it("runs another agent alone in a copy, since only Claude coordinates", async () => {
     const { core, composer } = setup();
     composer.agent = "gemini";

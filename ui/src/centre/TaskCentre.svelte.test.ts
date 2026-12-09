@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { coordinatorThread } from "../coordinator/thread.svelte";
+import { handOffs } from "../home/hand-off.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { Workspace } from "../shell/workspace.svelte";
@@ -371,6 +372,11 @@ it("stands Undo beside Discarded in the header, where Discard's line says it is"
   const header = document.querySelector("[data-testid=centre]");
   expect(header?.querySelector("[data-testid=task-state]")?.textContent).toContain("Discarded");
   expect(header?.querySelector("[data-testid=review-undo]")?.textContent).toBe("Undo");
+  // Start again beside it: the new-task box opens with the task's ask and how it ran.
+  header?.querySelector<HTMLElement>("[data-testid=review-start-again]")?.click();
+  await settle();
+  expect(handOffs.waiting).toMatchObject({ text: "Fix the typo", how: "folder", agent: "claude", context: [] });
+  handOffs.waiting = null;
   // Its day is over: nothing to undo, no button.
   reviewInbox(core).items = [review("r1", { session: "s1", mode: "isolated", state: "rejected", can_undo: false })];
   await settle();

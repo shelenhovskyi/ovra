@@ -28,7 +28,8 @@ commands and tasks) and **Settings** (Cmd+,).
   its conversation in the middle, and its header's arrow goes back to the
   task.
 - Right-click (or More) on a task: Open, Change icon…, Stop, Undo keep,
-  Archive. On a project: Rename, Take out of the group, Close project.
+  Start again (a new task from its first ask), Archive. On a project:
+  Rename, Take out of the group, Close project.
 - At the foot: **Open a folder…** adds a project, **New group…** groups
   projects.
 - Cmd+B hides the list; dragging its edge narrow folds it to icons.
@@ -64,8 +65,8 @@ does small work itself and starts tasks.
   [Keep, Discard and Undo](keep-and-undo.md).
 - More: **Details**, **What it did without asking**, **Rename…**,
   **Terminal**, **Preview**, **Continue in terminal**, **Upload and open a
-  pull request…**, **Next task on top of this…**, Find, Copy or Save as
-  Markdown, **Archive**.
+  pull request…**, **Next task on top of this…**, **Start again**, Find,
+  Copy or Save as Markdown, **Archive**.
 
 ## Side panel
 

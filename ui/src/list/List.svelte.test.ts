@@ -125,9 +125,9 @@ it("gives each row a menu and lists the tasks in Search or run", async () => {
   await settle();
   // A working task can be stopped, a finished one archived.
   expect(labels("s1")).toEqual(["Open", "Change icon…", "Stop"]);
-  expect(labels("s2")).toEqual(["Open", "Change icon…", "Archive"]);
+  expect(labels("s2")).toEqual(["Open", "Change icon…", "Start again", "Archive"]);
   // A keep stays undoable from its row until it is committed.
-  expect(labels("s3")).toEqual(["Open", "Change icon…", "Undo keep", "Archive"]);
+  expect(labels("s3")).toEqual(["Open", "Change icon…", "Undo keep", "Start again", "Archive"]);
   const undo = contextMenu.open?.entries.find((e) => e !== "separator" && e.label === "Undo keep");
   if (undo && undo !== "separator") await undo.run();
   expect(core.sent("review.undo_keep")[0]?.params).toEqual({ id: "r3" });

@@ -25,6 +25,9 @@ export async function undoDecision(review: OpenReview, from: Element | null | un
 // The button goes once it worked, so it says what happened and hands the
 // focus to the decision bar that is back, not to the page. A keep's Undo lasts
 // until its files are committed; Commit… beside it opens the project's Git.
+// After a Discard, Start again beside it opens the new-task box with the task's
+// first ask and run settings (agents/start-again.ts).
+import { startAgainFrom } from "../agents/start-again";
 import { useOvra } from "../shell/context";
 import { keptWhere } from "./open-review.svelte";
 
@@ -37,8 +40,9 @@ let {
   commit?: boolean;
 } = $props();
 
-const { workspace } = useOvra();
+const { transport, workspace } = useOvra();
 const kept = $derived(review.undoable.some((i) => i.state === "approved"));
+const discarded = $derived(review.undoable.some((i) => i.state === "rejected"));
 
 let button = $state<HTMLButtonElement>();
 
@@ -55,6 +59,15 @@ const undo = () => undoDecision(review, button);
     bind:this={button}
     onclick={() => void undo()}>Undo</button
   >
+  {#if discarded}
+    <button
+      type="button"
+      class="btn sm quiet"
+      data-testid="review-start-again"
+      onclick={() => void startAgainFrom(transport, workspace, review.session).catch((err) => announce(String(err)))}
+      >Start again</button
+    >
+  {/if}
   {#if kept && commit}
     <button
       type="button"

@@ -42,6 +42,11 @@ Discard of a copy cannot be undone, so it asks once. Discard puts back
 files only: it cannot take back what a command did, such as a package it
 installed or a request it sent.
 
+To try a task again, **Start again** (beside Undo after a Discard, and in
+the task's menu once it stopped, failed or finished) opens the new-task box
+with its first ask, what you attached to it and how it ran; edit it and
+press Start for a new task.
+
 ## Undo
 
 - **Undo keep**: after a keep the task says it was kept, not committed yet,

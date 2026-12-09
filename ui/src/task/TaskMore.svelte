@@ -20,6 +20,7 @@ import SaveMarkdown from "../agents/SaveMarkdown.svelte";
 import { sandboxGaps, sandboxLine, sandboxState } from "../agents/sandbox";
 import { agentSessions, usageText } from "../agents/sessions.svelte";
 import { billedShort, paidText } from "../agents/setup/claude-texts";
+import { canStartAgain, startAgainFrom } from "../agents/start-again";
 import { isBusy, isEnded } from "../agents/status";
 import PrDialog from "../inbox/PrDialog.svelte";
 import { canOpenKeptPr } from "../inbox/pull-request";
@@ -201,6 +202,9 @@ function opens(to: typeof open): () => void {
 
 function menu(): void {
   const box = button?.getBoundingClientRect();
+  const role = sessions.roles.get(session.id);
+  // A part's ask is its lead's, not the person's: Start again belongs to the task.
+  const part = role?.kind === "worker" && !!role.coordinator;
   // A function, so the open menu follows the task: Undo once a Keep lands, Archive once it stopped.
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: button ?? null }, () => [
     ...actions,
@@ -219,6 +223,12 @@ function menu(): void {
     toTerminal && { label: "Continue in terminal", run: () => void continueInTerminal() },
     kept !== null && canOpenKeptPr(kept) && { label: "Upload and open a pull request…", run: opens("pr") },
     followable && { label: "Next task on top of this…", run: opens("next") },
+    !part &&
+      !isBusy(session.status) &&
+      canStartAgain(session, sessions.reviews.get(session.id)?.state === "rejected") && {
+        label: "Start again",
+        run: () => startAgainFrom(transport, workspace, session.id),
+      },
     "separator",
     findHere.current && { label: "Find in conversation", keys: "Mod+F", run: () => void findHere.current?.show() },
     { label: "Copy as Markdown", run: () => void copy() },

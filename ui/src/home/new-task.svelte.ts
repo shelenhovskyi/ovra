@@ -103,19 +103,24 @@ export class Composer {
     },
   ) {}
 
-  /** Takes what another place handed over: its text and how it runs, nothing else carried from before. */
+  /** Takes what another place handed over: its text, chips and how it runs, nothing else carried from before. */
   take(what: HandOff): void {
     this.text = what.text;
     this.how = what.how;
     this.agent = what.agent ?? "claude";
     this.account = what.account ?? null;
     this.model = what.model ?? null;
-    this.effort = null;
+    this.effort = what.effort ?? null;
     this.modelTyped = false;
     this.plan = false;
     this.tries = 1;
     this.repos = [];
     this.error = null;
+    const project = this.project();
+    if (!what.context || !project) return;
+    this.drafts.clear(this.target);
+    // A chip the core no longer takes (its file is gone) is left out; the text still says what it was.
+    for (const item of what.context) void this.drafts.add(project, this.target, item).catch(() => {});
   }
 
   /** Plan first is on in Extras and fits how it runs. */
