@@ -710,7 +710,8 @@ textarea:focus-visible {
   color: var(--s1);
   background-color: var(--warn);
 }
-/* The passage a reply quoted (agents/quote.ts), marked a moment after a press on its quote. */
+/* The passage a reply quoted (agents/quote.ts), marked a moment after a press on its quote;
+   1.6 s like a whole panel's flash (FLASH_MS in kit/flash.ts). */
 .quoted-flash {
   animation: quoted-flash 1.6s ease-out;
   border-radius: var(--r-control);

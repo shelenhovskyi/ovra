@@ -9,6 +9,7 @@ import { type Snippet, tick, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { describeTool } from "../approvals/describe";
 import { SKIPPED } from "../board/boards.svelte";
+import { flashPassage } from "../kit/flash";
 import { type FollowEnd, followEnd } from "../kit/follow-end";
 import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
@@ -402,10 +403,7 @@ export async function showMessage(index: number): Promise<boolean> {
   if (!el) return false;
   follower?.stop();
   el.scrollIntoView({ block: "start" });
-  el.classList.remove("quoted-flash");
-  void el.offsetWidth;
-  el.classList.add("quoted-flash");
-  el.addEventListener("animationend", () => el.classList.remove("quoted-flash"), { once: true });
+  flashPassage(el);
   return true;
 }
 

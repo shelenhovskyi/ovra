@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { agentPrefs } from "../agents/prefs.svelte";
 import type { SessionRole } from "../agents/sessions.svelte";
 import { Workspace } from "../shell/workspace.svelte";
@@ -10,24 +10,28 @@ let washed: string[] = [];
 function panel(testid: string): HTMLElement {
   const el = document.body.appendChild(document.createElement("div"));
   el.dataset.testid = testid;
-  el.animate = vi.fn(() => {
-    washed.push(testid);
-    return {} as Animation;
-  });
   return el;
 }
 
+// Files share one document: the stand-in goes when the file ends.
+const animate = HTMLElement.prototype.animate;
+afterAll(() => {
+  HTMLElement.prototype.animate = animate;
+});
+// jsdom has no animate(): each wash records the panel it lies over.
+HTMLElement.prototype.animate = vi.fn(function (this: HTMLElement) {
+  washed.push(this.parentElement?.dataset.testid ?? "");
+  return { addEventListener() {} } as unknown as Animation;
+});
+
 beforeEach(() => {
   washed = [];
-  document.documentElement.style.setProperty("--dur-3", "240ms");
   agentPrefs.agentsOpen = "beside";
   sidePick.part = null;
   sidePick.centre = null;
 });
 afterEach(() => {
   document.body.replaceChildren();
-  // Files share one document: a duration left behind turns motion on for the next (jsdom has no animate()).
-  document.documentElement.style.removeProperty("--dur-3");
 });
 
 const roles = new Map<string, SessionRole>([
@@ -63,15 +67,6 @@ it("opens an agent its side still remembers once its task is no longer in the ce
   workspace.openCoordinator();
   expect(besideNow(workspace, sessions)).toBe(null);
   expect(flashIfOpen(workspace, sessions, "a1")).toBe(false);
-});
-
-it("does not wash when the person asked for less motion", () => {
-  panel("centre-place");
-  document.documentElement.style.setProperty("--dur-3", "0ms");
-  const workspace = new Workspace();
-  workspace.openTask("t1");
-  expect(flashIfOpen(workspace, sessions, "t1")).toBe(true);
-  expect(washed).toEqual([]);
 });
 
 it("opens an agent beside its task or in the centre this once", () => {

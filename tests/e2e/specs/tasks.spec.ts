@@ -637,6 +637,32 @@ test("a reply to one item of an earlier answer quotes it, and the quote finds th
   await expect(item).toHaveClass(/quoted-flash/);
 });
 
+test("a press on the row of the task already open flashes its conversation over what it shows, then lets it be", async ({
+  page,
+}) => {
+  await openProject(page, "ovra-tasks-flash-");
+  await startInFolder(page, "Find bugs");
+  const task = page.getByRole("main", { name: "Task" });
+  await page
+    .getByRole("navigation", { name: "Tasks" })
+    .getByRole("button", { name: /^Find bugs/ })
+    .click();
+  const wash = task.locator(":scope > [data-flash]");
+  await expect(wash).toHaveCount(1);
+  // The wash lies over the conversation, whose own background once hid it.
+  const over = await task.evaluate((main) => {
+    const layer = main.querySelector<HTMLElement>(":scope > [data-flash]");
+    if (!layer) return false;
+    layer.style.pointerEvents = "auto";
+    const r = main.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === layer;
+    layer.style.pointerEvents = "none";
+    return hit;
+  });
+  expect(over).toBe(true);
+  await expect(wash).toHaveCount(0, { timeout: 4000 });
+});
+
 test("the person edits their own message from its toolbar, and it shows the new words, edited", async ({ page }) => {
   await openProject(page, "ovra-tasks-edit-", { git: true });
   await startInFolder(page, "Find bugs");

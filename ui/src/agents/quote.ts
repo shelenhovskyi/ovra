@@ -6,6 +6,7 @@
 // agent may no longer have (its context was compacted or started over below
 // it) goes fuller, so the agent can read it again; the bubble stays short.
 
+import { flashPassage } from "../kit/flash";
 import { scrollBehavior } from "../kit/motion";
 
 /** A quote longer than this is cut: enough for the agent to know the passage, not a copy of it. */
@@ -115,10 +116,7 @@ export function showQuoted(el: HTMLElement): void {
   // The folded section opens on its next render.
   requestAnimationFrame(() => {
     el.scrollIntoView({ block: "center", behavior: scrollBehavior() });
-    el.classList.remove("quoted-flash");
-    void el.offsetWidth;
-    el.classList.add("quoted-flash");
-    el.addEventListener("animationend", () => el.classList.remove("quoted-flash"), { once: true });
+    flashPassage(el);
   });
 }
 
