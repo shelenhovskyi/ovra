@@ -38,7 +38,7 @@ let {
   /** What the last answer given in this row did. */
   said: Said | null;
   title: string;
-  /** Alone in the tray: changes that wait open at once too, so Keep is one press. */
+  /** In the Coordinator's conversation: changes that wait open at once too, so Keep is one press. */
   atOnce?: boolean;
   onsaid: (said: Said) => void;
   /** The row opened or closed: the page keeps an open row while its answer goes through. */

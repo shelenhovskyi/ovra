@@ -372,11 +372,12 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
     "Anything else? Reply",
   ]);
   // Questions are not listed again among what else waits.
-  expect(target.querySelector(".waits")).toBeNull();
+  expect(target.querySelector('[data-testid="coordinator-wait"]')).toBeNull();
+  // Whole, never in a tooltip over the conversation.
+  expect(rows().some((r) => r.title)).toBe(false);
 
-  // A row opens its options with their consequences; a digit picks one, the row then shows it.
-  rows()[0]?.click();
-  await settle();
+  // The first question is open at once, with its options and their consequences; a digit picks one, the row then shows it.
+  expect(rows()[0]?.getAttribute("aria-expanded")).toBe("true");
   expect(block?.querySelector('[role="radiogroup"]')?.textContent).toContain("Needs the designer's files");
   expect(block?.querySelector(".fine")?.textContent).toBe("No files to wait for. Meanwhile: Fixing spacing");
   rows()[0]?.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit2", bubbles: true }));
@@ -686,7 +687,7 @@ it("offers another Claude account on this computer when this project's is signed
   expect(core.sent("agents.set_default_account")[0]?.params).toEqual({ account: "account-1" });
 });
 
-it("keeps what waits on the box, so the conversation stays in the order it was said", async () => {
+it("keeps what waits where it began to wait, so the conversation stays in the order it was said", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Broken build", { state: "failed", message: "exit 1" });
   const workspace = new Workspace();
@@ -696,19 +697,23 @@ it("keeps what waits on the box, so the conversation stays in the order it was s
   const talk = () =>
     [...target.querySelectorAll<HTMLElement>(".talk > li")]
       .slice(1)
-      .map((li) => (li.classList.contains("you") ? "you" : "said"));
-  const waits = () => target.querySelector("[data-testid=coordinator-waits]");
-  // What waits sits on the box, out of the conversation: the person's line is always the last there.
-  const last = () => waits()?.closest("[data-testid=centre-dock]") !== null && waits()?.nextElementSibling !== null;
-  expect(target.querySelector(".talk [data-testid=coordinator-waits]")).toBeNull();
-  expect(last()).toBe(true);
+      .map((li) => (li.classList.contains("you") ? "you" : li.classList.contains("waits") ? "waits" : "said"));
+  // What waits is a card where it began to wait; the person's later lines go under it, in the order said.
+  expect(target.querySelector(".talk [data-testid=coordinator-waits]")).not.toBeNull();
+  expect(target.querySelector("[data-testid=centre-dock] [data-testid=coordinator-waits]")).toBeNull();
+  expect(talk()).toEqual(["waits"]);
+  // Out of sight (no layout here: never in the frame), one slim line over the box brings it into view and focus.
+  const line = target.querySelector<HTMLButtonElement>("[data-testid=coordinator-wait-line]");
+  expect(line?.textContent?.trim()).toBe("1 waiting");
+  line?.click();
+  await settle();
+  expect(target.querySelector(".talk [data-testid=coordinator-waits]")?.contains(document.activeElement)).toBe(true);
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Fix the build");
   await settle();
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "these");
   await settle();
-  // The conversation only grows at its end, in the order things were said.
-  expect(talk()).toEqual(["you", "said", "you", "said"]);
-  expect(last()).toBe(true);
+  // The conversation only grows at its end, in the order things were said: the card stays where it was.
+  expect(talk()).toEqual(["waits", "you", "said", "you", "said"]);
 });
 
 it("says how much the Coordinator decides alone, and set to ask first starts a task on the person's Start", async () => {
@@ -852,8 +857,7 @@ it("says why an agent asks for a setting under the row that names the change", a
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
-  target.querySelector<HTMLButtonElement>('[data-testid="coordinator-questions"] button[data-row]')?.click();
-  await settle();
+  // The first question is open at once.
   expect(target.querySelector('[data-testid="settings-why"]')?.textContent).toBe(
     "The merge cannot write its git folder.",
   );

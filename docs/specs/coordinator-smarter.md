@@ -170,7 +170,7 @@ Coordinator page each such line is now one of:
   Undo), settings applied, the digest's two counts, a check-in (clock, the
   task, "2 h", Stop), the away line (clock, "40 min" or "9 h", the tasks'
   lines);
-- nothing: "This needs a task" (the tray asks it), the report's counts line
+- nothing: "This needs a task" (its card in the conversation asks it), the report's counts line
   and "N files now in the project" (the task lines' glyphs and the
   Coordinator's own follow-up say it), "Not started." (only Start stays).
 

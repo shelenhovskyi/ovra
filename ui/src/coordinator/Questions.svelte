@@ -60,6 +60,10 @@ const picked = keptPicks;
 const words = keptWords;
 const ticked = keptTicks;
 let open = $state<string | null>(null);
+/** Rows whose long question shows whole: past four lines it folds, with Show all (owner, 2026-12-09). */
+let whole = $state<string[]>([]);
+/** Rows whose question is cut at four lines. */
+let cut = $state<string[]>([]);
 
 let busy = $state(false);
 let failed = $state(false);
@@ -74,9 +78,32 @@ $effect(() => {
 });
 
 const drawn = $derived(groups(list, picked, words, ticked));
+/** The person opened, closed, picked or typed: which row is open is theirs from then on. */
+let steered = false;
+// In the conversation a question reads as one: the first opens at once, with its options under it, and stays
+// the first one as more questions come, until the person opens another.
+$effect(() => {
+  const row = drawn[0]?.rows[0];
+  if (steered || !row || open === row.key) return;
+  open = row.key;
+  openWords = words.get(row.key) ?? "";
+});
+
+/** Notes whether a question's text runs past its four lines. */
+function folds(node: HTMLElement, key: string) {
+  const check = () => {
+    const over = node.scrollHeight > node.clientHeight + 1;
+    if (over !== cut.includes(key)) cut = over ? [...cut, key] : cut.filter((k) => k !== key);
+  };
+  check();
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+  observer?.observe(node);
+  return { destroy: () => observer?.disconnect() };
+}
 const sending = $derived(toSend(drawn));
 
 function toggle(row: Row): void {
+  steered = true;
   open = open === row.key ? null : row.key;
   openWords = open === null ? "" : (words.get(row.key) ?? "");
   // A settings row's answer is Apply: the focus goes there, not to the field under it (SR-4).
@@ -85,6 +112,7 @@ function toggle(row: Row): void {
 }
 
 function pick(row: Row, option: number): void {
+  steered = true;
   if (row.ticks) {
     // A question that takes several: a press ticks or unticks the option.
     const now = row.ticks.includes(option) ? row.ticks.filter((i) => i !== option) : [...row.ticks, option];
@@ -182,15 +210,22 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
               data-row
               data-need={row.key}
               aria-expanded={open === row.key}
-              title={row.text}
               onclick={() => toggle(row)}
             >
-              <span class="q">{rowText(row, group.lead)}</span>
+              <span class="q" class:whole={whole.includes(row.key)} use:folds={row.key}>{rowText(row, group.lead)}</span>
               <span class="a" class:still={!typed && sends === undefined}
                 >{typed || (sends ?? (row.choices.settings?.length ? "Needs your OK" : "Reply"))}</span
               >
               <span class="chev" class:down={open === row.key}><Icon name="chevron-right" small /></span>
             </button>
+            {#if cut.includes(row.key) || whole.includes(row.key)}
+              <button
+                type="button"
+                class="btn quiet sm all"
+                onclick={() => (whole = whole.includes(row.key) ? whole.filter((k) => k !== row.key) : [...whole, row.key])}
+                >{whole.includes(row.key) ? "Show less" : "Show all"}</button
+              >
+            {/if}
             {#if open === row.key}
               <div class="more">
                 {#if row.choices.settings?.length && sessions.byId.get(group.lead)}
@@ -241,7 +276,10 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
                   bind:this={openField}
                   bind:value={openWords}
                   use:focusWhenAlone={options.length === 0 && !row.choices.settings?.length}
-                  oninput={() => openFiles?.refresh()}
+                  oninput={() => {
+                    steered = true;
+                    openFiles?.refresh();
+                  }}
                   onclick={() => openFiles?.refresh()}
                 ></textarea>
                 <ContextInput
@@ -284,7 +322,8 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
     width: 100%;
     min-width: 0;
     min-height: var(--ctl);
-    max-height: 30vh;
+    /* Six lines at most: a long answer scrolls inside, the card never outgrows the window (owner, 2026-12-09). */
+    max-height: calc(6lh + var(--ctl) - 1lh);
     /* One line until the answer wraps: then the field grows with it. */
     field-sizing: content;
     resize: none;
@@ -340,11 +379,20 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  /* Closed, a question is one line (its whole text in the tooltip); Reply opens it in full (owner, 2026-12-06). */
-  .row[aria-expanded="false"] .q {
+  /* A question reads in the conversation, up to four lines; past them Show all opens the rest in place,
+     never a tooltip over the conversation (owner, 2026-12-09). */
+  .q:not(.whole) {
+    display: -webkit-box;
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
+  .row {
+    align-items: flex-start;
+  }
+  .all {
+    margin: calc(-1 * var(--sp-2)) 0 var(--sp-1) var(--sp-2);
   }
   .a {
     flex: none;
@@ -441,27 +489,25 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
     font: var(--t-caption) !important;
     font-weight: 400 !important;
   }
-  /* Send stays in sight at the bottom of the conversation while its questions scroll (owner 2026-12-06).
-     It wears the tray's own colour and reaches over the tray's end room, so rows scroll under one calm
-     surface, never past a strip of another colour or out under the button. */
+  /* Send stays in sight at the bottom of the conversation while its questions scroll (owner 2026-12-06),
+     in the card's own colour, so rows scroll under one calm surface. */
   .send {
-    --below: calc(var(--sp-2) + var(--end-room, 0px));
     position: sticky;
-    bottom: calc(-1 * var(--below));
+    bottom: 0;
     z-index: 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-3);
-    margin: var(--sp-2) 0 calc(-1 * var(--below)) !important;
-    padding: var(--sp-2) 0 var(--below);
+    margin: var(--sp-2) 0 0 !important;
+    padding: var(--sp-2) 0 0;
     background: var(--tray-bg, var(--s1));
   }
   /* What takes the focus or is scrolled to stops above the Send row, never under it. */
   .row,
   .opt,
   .field {
-    scroll-margin-bottom: calc(var(--ctl) + 3 * var(--sp-2) + var(--end-room, 0px));
+    scroll-margin-bottom: calc(var(--ctl) + 3 * var(--sp-2));
   }
   .send span {
     flex: 1;

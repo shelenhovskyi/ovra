@@ -6,8 +6,8 @@ import { expect, loadProject, stopAgents, test } from "../test";
 
 // Questions that wait (docs/specs/deferred-questions.md). With --fake-agent a
 // task that starts with "Questions" asks the person two questions on the board
-// and keeps working; the Coordinator page lists them one row each, and Send
-// answers both.
+// and keeps working; the Coordinator page lists them one row each in a card
+// where they were asked, and Send answers both.
 test.afterEach(({ page }) => stopAgents(page));
 
 test("an agent's questions wait on the Coordinator page, one row each, and Send answers them", async ({ page }) => {
@@ -28,23 +28,19 @@ test("an agent's questions wait on the Coordinator page, one row each, and Send 
   const rows = questions.locator("button[data-row]");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Switch to SF Symbols");
-  // What waits sits on the box where the person writes, out of the conversation's lines.
-  await expect(coordinator.locator(".dock [data-testid=coordinator-waits]")).toHaveCount(1);
-  await expect(coordinator.locator(".talk [data-testid=coordinator-waits]")).toHaveCount(0);
-  await rows.first().click();
+  // What waits is a card in the conversation where it was asked, never on the box; the first question is open.
+  await expect(coordinator.locator(".talk [data-testid=coordinator-waits]")).toHaveCount(1);
+  await expect(coordinator.locator(".dock [data-testid=coordinator-waits]")).toHaveCount(0);
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
   await expect(questions.getByRole("radio", { name: /Redraw at @3x/ })).toContainText("needs the designer's files");
   await questions.getByRole("radio", { name: /Redraw at @3x/ }).click();
   await expect(rows.first()).toContainText("Redraw at @3x");
-  // In a short window the tray never takes more than a part of it, and Send stays whole in sight.
+  // In a short window Send stays whole in sight, the box stays free.
   await page.setViewportSize({ width: 1100, height: 560 });
   const send = questions.getByRole("button", { name: "Send 2 answers" });
   await send.scrollIntoViewIfNeeded();
   await expect(send).toBeInViewport({ ratio: 1 });
-  const share = await coordinator
-    .getByTestId("coordinator-waits")
-    .evaluate((tray) => tray.getBoundingClientRect().height / window.innerHeight);
-  expect(share).toBeLessThanOrEqual(0.41);
-  // The Send row wears the tray's colour: one warm surface, no strip of the page's own under the button.
+  // The Send row wears the card's colour: one warm surface, no strip of the page's own under the button.
   const look = (el: Element) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`;
   expect(await send.locator("..").evaluate(look)).toBe(
     await coordinator.getByTestId("coordinator-waits").evaluate(look),
@@ -110,7 +106,8 @@ test("a screenshot goes with a message to the Coordinator and with an answer, as
   const questions = coordinator.getByTestId("coordinator-questions");
   const rows = questions.locator("button[data-row]");
   await expect(rows).toHaveCount(2);
-  await rows.first().click();
+  // The first question is open at once.
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
   const field = questions.getByRole("textbox", { name: "Answer in your words" });
   await field.fill("Like ");
   await field.press("End");

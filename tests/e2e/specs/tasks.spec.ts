@@ -770,6 +770,9 @@ test("an answer's time never lies over the task line hung under it", { tag: "@lo
   // "16m ago" is longer than "now", long enough to reach the task's title past its hook.
   await page.clock.fastForward("16:00");
   await expect(said.getByTestId("sent-at")).toHaveAttribute("data-ago", "16m ago");
+  // The parts' approvals wait as cards under it, in the conversation: the person scrolls up to the answer.
+  await conversation.hover();
+  await page.mouse.wheel(0, -4000);
   await said.hover({ position: { x: 4, y: 4 } });
   await expect(said.getByTestId("sent-at")).toHaveCSS("opacity", "1");
   expect(await conversation.evaluate(coveredWords, { buttons: '[data-testid="sent-at"]' })).toEqual([]);

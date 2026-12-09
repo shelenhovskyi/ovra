@@ -31,9 +31,6 @@ const row = (title: string) =>
   [...document.querySelectorAll<HTMLElement>('[data-testid="coordinator-wait"]')].find((r) =>
     r.textContent?.includes(title),
   );
-const pager = () => document.querySelector('[data-testid="coordinator-waits-pager"] span')?.textContent;
-const next = () =>
-  document.querySelector<HTMLButtonElement>('[data-testid="coordinator-waits-pager"] [aria-label="Next"]')?.click();
 const button = (within: Element | undefined, start: string) =>
   [...(within?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) =>
     b.textContent?.trim().startsWith(start),
@@ -56,9 +53,8 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace } });
   await settle();
 
-  // One thing at a time on the box, open at once: what is asked, with Allow and Deny, not only a link.
-  expect(rows()).toHaveLength(1);
-  expect(pager()).toBe("1 of 3");
+  // Each in the conversation, open at once: what is asked, with Allow and Deny, not only a link.
+  expect(rows()).toHaveLength(3);
   expect(rows()[0]).toMatch(/^Upgrade sqlx Wants approval/);
   expect(button(row("Upgrade sqlx"), "Deny")).toBeDefined();
 
@@ -68,9 +64,9 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   button(row("Upgrade sqlx"), "Allow")?.click();
   await settle();
   expect(core.sent("permissions.answer").map((c) => c.params.decision)).toEqual(["allow"]);
-  // Its line stays in the conversation, where it was answered, and the next thing takes the tray; Allow once says nothing more (owner).
-  expect(document.querySelector('.talk [data-testid="coordinator-wait"]')?.textContent?.trim()).toBe("Upgrade sqlx");
-  expect(pager()).toBe("1 of 2");
+  // Its line stays in the conversation, where it was answered; Allow once says nothing more (owner).
+  expect(row("Upgrade sqlx")?.textContent?.trim()).toBe("Upgrade sqlx");
+  expect(rows()).toHaveLength(3);
   // The focus goes on in the Coordinator's box, never to the page.
   expect(document.activeElement?.id).toBe("coordinator-dock");
   expect(workspace.selected).toBe("coordinator");
@@ -81,11 +77,9 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   expect(workspace.selected).toBe(failed.id);
   workspace.openCoordinator();
   await settle();
-  expect(rows()).toEqual(["Broken build Failed"]);
-  next();
-  await settle();
+  expect(rows()[0]).toBe("Broken build Failed");
   // Changes that wait open at once there too: Keep is one press.
-  expect(rows()[0]).toMatch(/^Add slugify Ready for review/);
+  expect(rows()[1]).toMatch(/^Add slugify Ready for review/);
 
   // Changes: Show changes opens the task with them in the side.
   // Show changes waits in More, beside Discard: the row holds Ask for changes and Keep.
@@ -98,8 +92,6 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
 
   // Keep works from the row, seen or not, and Undo stays beside it.
   workspace.openCoordinator();
-  await settle();
-  next();
   await settle();
   button(row("Add slugify"), "Keep")?.click();
   await settle();

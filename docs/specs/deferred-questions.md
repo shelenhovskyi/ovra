@@ -44,14 +44,19 @@ person from the project's tasks:
   sent. Open a row to change it.", and one accent button, **Send N
   answers**. It answers every question that has an answer shown, on each
   task's board, as the person (`board.answer`), and the rows leave.
-- No figures and no tags on this block. Since 2026-12-08 (owner, variant B)
-  what waits is a tray on the Coordinator's box, one thing at a time with
-  "1 of N" and Previous/Next: each start to confirm, each task's approval,
-  review or failure (open at once), then this block of questions as one
-  thing. No sentence stands over it. It is never taller than 40% of the
-  window and scrolls inside itself. An answer leaves the tray and stays as
-  one quiet line in the conversation, after the line that was last then:
-  the question and the answer, with **Change**.
+- No figures and no tags on this block. Since 2026-12-09 (owner, variant A;
+  the tray on the box of 2026-12-08 covered the conversation once a question
+  was long) what waits is a warm card in the conversation, after the line
+  that was last when it began to wait, and it stays there: the person's
+  later lines go under it. A start to confirm waits at its own line; each
+  task's approval, review or failure opens at once; the questions asked
+  then are one block. No sentence stands over it, and the box stays free.
+  While no card is in sight, one slim line over the box, "N waiting" with an
+  arrow towards them, brings the nearest into view and focus. A question
+  shows up to four lines, then **Show all**; never a tooltip with its whole
+  text. The first question opens at once. The answer field grows to six
+  lines and scrolls inside. An answer leaves the card and stays as one quiet
+  line in its place: the question and the answer, with **Change**.
 - Rows do not move while the pointer or the focus is in the block; new
   questions join at the end of their group.
 
