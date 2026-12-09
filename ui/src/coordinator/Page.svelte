@@ -1006,6 +1006,17 @@ export function focus(): void {
                   onclick={() => workspace.openTask(session)}
                 />
               </li>
+            {:else if entry.kind === "handed"}
+              <!-- An ask the group's or Home's Coordinator handed here (ADR 0038): the person's, in its words. -->
+              <li class="said" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" data-testid="coordinator-handed" in:rise>
+                <p class="who" data-copy-skip>From {entry.name}</p>
+                <AgentText text={entry.text} onlink={openLink} />
+              </li>
+            {:else if entry.kind === "handed_to"}
+              <li class="said" data-entry={entry.id} tabindex="-1">
+                <p class="who" data-copy-skip>Coordinator</p>
+                <p>{@render mark("send", "Handed on")}{entry.text}</p>
+              </li>
             {:else if entry.kind === "forwarded"}
               {@const session = entry.session}
               <li class="said" data-entry={entry.id} tabindex="-1">

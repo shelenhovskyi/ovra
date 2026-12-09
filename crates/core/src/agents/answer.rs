@@ -36,6 +36,30 @@ pub(crate) async fn ask(
     ctx.runtime.answer_streaming(spec, partial).await
 }
 
+/// The answer of the Coordinator over several projects (ADR 0038): as
+/// [`ask`], in `project`'s folder, and reading the other projects'
+/// folders `also` too, still read only. Not streamed.
+pub(crate) async fn over(
+    ctx: &Ctx<'_>,
+    project: &ProjectId,
+    also: Vec<PathBuf>,
+    account: Option<&str>,
+    prompt: String,
+) -> Result<String> {
+    let (mut spec, _proxy) = once_spec(
+        ctx,
+        "coordinator-over",
+        project,
+        account,
+        prompt,
+        Level::default(),
+    )
+    .await?;
+    spec.sandbox.read.extend(also.iter().cloned());
+    spec.add_dirs = also;
+    ctx.runtime.answer_streaming(spec, Box::new(|_| {})).await
+}
+
 /// [`ask`] in the project Coordinator's kept conversation (ADR 0028): goes
 /// on with `resume` when set, else starts one. The same read-only sandbox
 /// and tools, unless it `acts` (`docs/specs/coordinator-acts.md`): then it

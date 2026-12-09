@@ -15,7 +15,7 @@ const BUDGET: &str = include_str!("../../../../../agents/roles/prompt-budget.jso
 
 /// Each role's fixed instructions, as the CLI gets them
 /// (`agent-runtime/src/launch.rs`, `aside.rs`, and this module's prompts).
-const ROLES: [(&str, &[&str]); 9] = [
+const ROLES: [(&str, &[&str]); 10] = [
     (
         "lead",
         &[
@@ -63,6 +63,12 @@ const ROLES: [(&str, &[&str]); 9] = [
         "by rules",
         &[include_str!(
             "../../../../../agents/roles/coordinator-rules.md"
+        )],
+    ),
+    (
+        "coordinator over",
+        &[include_str!(
+            "../../../../../agents/roles/coordinator-over.md"
         )],
     ),
     (

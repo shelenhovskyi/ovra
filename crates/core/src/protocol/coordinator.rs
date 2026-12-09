@@ -79,6 +79,21 @@ pub enum Said {
         task: TaskId,
         session: SessionId,
     },
+    /// The Coordinator of a group or of Home (`from`, called `name`)
+    /// handed this project's Coordinator an ask (ADR 0038): answered as
+    /// the person's line would be.
+    Handed {
+        from: ProjectId,
+        name: String,
+        text: String,
+    },
+    /// A group's or Home's Coordinator handed part of the person's line
+    /// `reply_to` to the Coordinator of `project` (ADR 0038).
+    HandedTo {
+        reply_to: u64,
+        project: ProjectId,
+        text: String,
+    },
     /// The person's line `reply_to` asked to go on with stopped or failed
     /// work: the sessions continued, each with its own access level, and
     /// those that could not, with why.
@@ -368,11 +383,13 @@ impl Said {
             | Self::Applied { .. }
             | Self::Reacted { .. }
             | Self::Edited { .. }
+            | Self::Handed { .. }
             | Self::Digest { .. } => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
             | Self::NotStarted { reply_to, .. }
             | Self::Forwarded { reply_to, .. }
+            | Self::HandedTo { reply_to, .. }
             | Self::Resumed { reply_to, .. }
             | Self::Answered { reply_to, .. }
             | Self::Settings { reply_to, .. }

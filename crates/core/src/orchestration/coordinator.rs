@@ -272,7 +272,7 @@ impl Log {
 pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -> Result<Response> {
     match request {
         CoordinatorRequest::History { project } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             let orchestration = core.orchestration_state();
             let state = orchestration.lock();
             let log = state.coordinator.get(&project);
@@ -287,12 +287,12 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             )))
         }
         CoordinatorRequest::Stop { project } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             core.orchestration_state().answers.stop(&project);
             Ok(Response::Ok(OkResponse::Ok))
         }
         CoordinatorRequest::Read { project } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             let orchestration = core.orchestration_state();
             let mut state = orchestration.lock();
             if let Some(log) = state.coordinator.get_mut(&project)
@@ -323,7 +323,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             access,
             account,
         } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             crate::agents::check_text(&text)?;
             let phone = matches!(by, DecidedBy::Phone { .. });
             // From a phone: the project's level below Bypass, or the lower
@@ -370,7 +370,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             Ok(Response::Ok(OkResponse::Ok))
         }
         CoordinatorRequest::StartOver { project } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             let fresh = {
                 let orchestration = core.orchestration_state();
                 let state = orchestration.lock();
@@ -422,13 +422,13 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             Ok(Response::Ok(OkResponse::Ok))
         }
         CoordinatorRequest::Notes { project } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             Ok(Response::Coordinator(CoordinatorResponse::Notes {
                 notes: newest_first(notes(core, &project)),
             }))
         }
         CoordinatorRequest::NoteEdit { project, id, text } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             crate::agents::check_text(&text)?;
             let text = text.trim();
             change_notes(core, &project, |notes, _| {
@@ -440,7 +440,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             Ok(Response::Ok(OkResponse::Ok))
         }
         CoordinatorRequest::Forget { project, id } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             change_notes(core, &project, |notes, _| {
                 let at = notes.iter().position(|n| n.id == id)?;
                 notes.remove(at);
@@ -449,7 +449,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             Ok(Response::Ok(OkResponse::Ok))
         }
         CoordinatorRequest::Unforget { project, note } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             crate::agents::check_text(&note.text)?;
             change_notes(core, &project, |notes, made| {
                 // Only a note this project had: its id was made here.
@@ -475,13 +475,13 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             emoji,
             on,
         } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             crate::agents::reactions::check_emoji(&emoji)?;
             react(core, &project, id, &emoji, on, by)?;
             Ok(Response::Ok(OkResponse::Ok))
         }
         CoordinatorRequest::Edit { project, id, text } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             crate::agents::check_text(&text)?;
             edit(core, &project, id, &text, by)?;
             Ok(Response::Ok(OkResponse::Ok))
@@ -494,7 +494,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             ))
         }
         CoordinatorRequest::UndoStartOver { project, id } => {
-            core.project_store().get(&project)?;
+            known(core, &project)?;
             let orchestration = core.orchestration_state();
             let mut state = orchestration.lock();
             let Some(log) = state.coordinator.get_mut(&project) else {
@@ -707,6 +707,55 @@ fn keep_waiting(core: &Core, message: &super::answer::Message) {
     };
     log.waiting.insert(message.reply_to, waiting);
     orchestration.save(&state);
+}
+
+/// The Coordinator over several projects (`from`, called `name`) hands
+/// `text` to `project`'s Coordinator (ADR 0038): a line of its own in the
+/// project's conversation, answered as the person's line would be, at the
+/// project's own level and account. From a phone it stays below Bypass.
+pub(super) fn handed(
+    core: &Core,
+    project: &ProjectId,
+    from: &ProjectId,
+    name: &str,
+    text: String,
+    phone: bool,
+) {
+    let stops = super::answer::stops_of(core, project);
+    let said = Said::Handed {
+        from: from.clone(),
+        name: name.to_owned(),
+        text: text.clone(),
+    };
+    let reply_to = say(core, project, said);
+    let message = super::answer::Message {
+        project: project.clone(),
+        reply_to,
+        text,
+        context: Vec::new(),
+        agent: Default::default(),
+        levels: Default::default(),
+        access: phone.then(|| phone_cap(core, project)),
+        account: None,
+        phone,
+        words: None,
+        task_words: None,
+    };
+    keep_waiting(core, &message);
+    let core = core.downgrade();
+    tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
+}
+
+/// The project, or the group or Home a conversation is over (ADR 0038),
+/// is known.
+fn known(core: &Core, key: &ProjectId) -> Result<()> {
+    if super::over::is_over(key) {
+        return super::over::members(core, key)
+            .map(|_| ())
+            .ok_or_else(|| super::not_found("the group"));
+    }
+    core.project_store().get(key)?;
+    Ok(())
 }
 
 /// Ovra's note on a line sent again after a restart.
@@ -922,13 +971,18 @@ fn phone_access(core: &Core, project: &ProjectId, by: &DecidedBy) -> Option<Acce
     if !matches!(by, DecidedBy::Phone { .. }) {
         return None;
     }
+    Some(phone_cap(core, project))
+}
+
+/// The project's level as a phone may use it: below Bypass.
+fn phone_cap(core: &Core, project: &ProjectId) -> AccessLevel {
     let level = core
         .project_store()
         .policy(project)
         .map(|p| crate::policy::access::level(&p))
         // In doubt, the level that asks.
         .unwrap_or(AccessLevel::AskFirst);
-    Some(crate::companion::capped(core, level))
+    crate::companion::capped(core, level)
 }
 
 /// The tasks started in `entries`, oldest first.
@@ -1352,6 +1406,9 @@ pub(super) fn started(
 /// cannot answer now keeps them.
 pub(super) fn retain(core: &Core, logs: &mut std::collections::BTreeMap<ProjectId, Log>) {
     logs.retain(|project, _| {
+        if super::over::is_over(project) {
+            return project.0 == super::over::HOME || super::over::members(core, project).is_some();
+        }
         !matches!(core.project_store().get(project), Err(e) if e.code == ErrorCode::NotFound)
     });
 }

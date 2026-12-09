@@ -82,6 +82,10 @@ function blockOf(
       };
     case "forwarded":
       return { who: "Coordinator", text: `Passed on to "${title(entry.session)}".` };
+    case "handed":
+      return { who: `${entry.name} Coordinator`, text: entry.text };
+    case "handed_to":
+      return { who: "Coordinator", text: `Handed on: ${entry.text}` };
     case "not_started":
       return { who: "Coordinator", text: `Could not start it: ${entry.message}` };
     case "proposed":

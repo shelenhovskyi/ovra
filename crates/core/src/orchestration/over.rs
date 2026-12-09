@@ -1,0 +1,274 @@
+//! The Coordinator over several projects (ADR 0038): a group's, keyed
+//! `group:<id>`, and Home's, keyed `home`, which is over all projects. It
+//! has no tasks and only reads: it answers from what the projects show,
+//! or hands each part of an ask to the project's own Coordinator, which
+//! answers it as it would the person's line. Its conversation and notes
+//! are kept like a project's, under its key.
+
+use super::{answer, coordinator};
+use crate::Core;
+use crate::protocol::coordinator::Said;
+use crate::protocol::projects::{Project, ProjectId};
+use crate::provenance::escaped;
+
+/// What it is told before the facts and the message.
+const PROMPT: &str = include_str!("../../../../agents/roles/coordinator-over.md");
+
+/// The key of Home's conversation.
+pub(crate) const HOME: &str = "home";
+
+/// What starts a group's key.
+const GROUP: &str = "group:";
+
+/// The answer's label that hands what follows to a project's Coordinator.
+const HAND: &str = "HAND";
+
+/// How many of each project's latest agents the facts list.
+const TASKS: usize = 5;
+
+/// The most asks one answer hands on.
+const HANDS: usize = 8;
+
+/// The longest ask handed on, in characters.
+const HANDED: usize = 4_000;
+
+/// Whether `key` is a conversation over several projects, not a project's.
+pub(crate) fn is_over(key: &ProjectId) -> bool {
+    key.0 == HOME || key.0.starts_with(GROUP)
+}
+
+/// Its name and the projects it is over, in their order; `None` when the
+/// group is gone, or `key` is a project's.
+pub(crate) fn members(core: &Core, key: &ProjectId) -> Option<(String, Vec<Project>)> {
+    let store = core.project_store();
+    if key.0 == HOME {
+        return Some(("Home".to_owned(), store.list().ok()?));
+    }
+    let id = key.0.strip_prefix(GROUP)?;
+    let groups = core.groups().ok()?;
+    let group = groups.list.into_iter().find(|g| g.id.0 == id)?;
+    let projects = group
+        .projects
+        .iter()
+        .filter_map(|p| store.get(p).ok())
+        .collect();
+    Some((group.name, projects))
+}
+
+/// Answers the person's line in the conversation over several projects.
+pub(super) async fn answer(
+    core: &Core,
+    message: answer::Message,
+    stops: tokio::sync::watch::Receiver<u64>,
+) {
+    let key = message.project.clone();
+    let reply_to = message.reply_to;
+    let Some((name, projects)) = members(core, &key) else {
+        let said = Said::NotStarted {
+            reply_to,
+            message: "the group is gone".into(),
+        };
+        coordinator::say(core, &key, said);
+        return;
+    };
+    let Some(first) = projects.first() else {
+        let text = "There are no projects here yet. Open a folder first.".to_owned();
+        coordinator::say(core, &key, Said::Reply { reply_to, text });
+        return;
+    };
+    let prompt = prompt(core, &key, &name, &projects, reply_to, &message.text).await;
+    let ctx = core.agents_ctx();
+    // It runs in the first project's folder and reads the others' too.
+    let also = projects
+        .iter()
+        .skip(1)
+        .map(|p| std::path::PathBuf::from(&p.root))
+        .collect();
+    let said = tokio::select! {
+        biased;
+        () = answer::stopped(stops) => {
+            coordinator::answered_by_what_follows(core, &key, reply_to);
+            return;
+        }
+        said = crate::agents::answer_over(
+            &ctx,
+            &first.id,
+            also,
+            message.account.as_deref(),
+            prompt,
+        ) => said,
+    };
+    let said = match said {
+        Ok(said) => said,
+        Err(error) => {
+            let said = Said::NotStarted {
+                reply_to,
+                message: format!("the Coordinator could not answer: {}", error.message),
+            };
+            coordinator::say(core, &key, said);
+            return;
+        }
+    };
+    let (said, notes) = answer::remembered(&said);
+    for (kind, subject, text) in notes {
+        coordinator::remember(core, &key, kind, subject.as_deref(), &text, reply_to);
+    }
+    let (reply, hands) = hands(&said);
+    if let Some(text) = reply.as_deref().and_then(answer::parsed) {
+        coordinator::say(core, &key, Said::Reply { reply_to, text });
+    }
+    for (to, text) in hands {
+        let Some(project) = projects.iter().find(|p| p.name.eq_ignore_ascii_case(&to)) else {
+            let said = Said::NotStarted {
+                reply_to,
+                message: format!("there is no project called {to} here"),
+            };
+            coordinator::say(core, &key, said);
+            continue;
+        };
+        let said = Said::HandedTo {
+            reply_to,
+            project: project.id.clone(),
+            text: text.clone(),
+        };
+        coordinator::say(core, &key, said);
+        coordinator::handed(core, &project.id, &key, &name, text, message.phone);
+    }
+    // Nothing said at all: the person's line still counts as answered.
+    coordinator::answered_by_what_follows(core, &key, reply_to);
+}
+
+/// The answer split into what it says to the person and the asks it hands
+/// on, by project name, at most [`HANDS`] of them.
+fn hands(answer: &str) -> (Option<String>, Vec<(String, String)>) {
+    let mut reply = String::new();
+    let mut hands: Vec<(String, String)> = Vec::new();
+    let mut fenced = false;
+    for line in answer.lines() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        let bare = line.trim().trim_matches('`');
+        let to = (!fenced)
+            .then(|| bare.strip_prefix(HAND))
+            .flatten()
+            .filter(|rest| rest.starts_with(' '))
+            .map(str::trim)
+            .filter(|to| !to.is_empty());
+        match (to, hands.last_mut()) {
+            (Some(to), _) => hands.push((to.to_owned(), String::new())),
+            (None, Some((_, text))) => {
+                text.push_str(line);
+                text.push('\n');
+            }
+            (None, None) => {
+                reply.push_str(line);
+                reply.push('\n');
+            }
+        }
+    }
+    let hands = hands
+        .into_iter()
+        .filter_map(|(to, text)| {
+            let text = text.trim();
+            (!text.is_empty()).then(|| (to, text.chars().take(HANDED).collect()))
+        })
+        .take(HANDS)
+        .collect();
+    let reply = reply.trim();
+    ((!reply.is_empty()).then(|| reply.to_owned()), hands)
+}
+
+/// The whole prompt: instructions, each project's facts, its notes, the
+/// conversation so far and the message.
+async fn prompt(
+    core: &Core,
+    key: &ProjectId,
+    name: &str,
+    projects: &[Project],
+    reply_to: u64,
+    text: &str,
+) -> String {
+    let mut out = PROMPT.to_owned();
+    let notes = answer::notes_lines(core, key);
+    if !notes.is_empty() {
+        out.push_str(&format!("\n<notes>\n{notes}</notes>\n"));
+    }
+    let over = if key.0 == HOME {
+        "Home: all of the person's projects".to_owned()
+    } else {
+        format!("Group: {}", escaped(name))
+    };
+    out.push_str(&format!("\n<ovra-facts>\n{over}\n"));
+    for project in projects {
+        out.push_str(&facts(core, project).await);
+    }
+    out.push_str("</ovra-facts>\n");
+    let conversation = answer::conversation(core, key, reply_to);
+    out.push_str(&format!(
+        "\n<conversation>\n{conversation}</conversation>\n\n<message>\n{text}\n</message>\n"
+    ));
+    out
+}
+
+/// One project's lines: its name, folder, git state and latest tasks.
+async fn facts(core: &Core, project: &Project) -> String {
+    let mut out = format!(
+        "\nProject: {}\nFolder: {}\n",
+        escaped(&project.name),
+        escaped(&project.root)
+    );
+    out.push_str(&answer::git_line(core, &project.root).await);
+    let sessions = core.sessions().list(&project.id);
+    let leads: Vec<_> = sessions.iter().rev().take(TASKS).collect();
+    if leads.is_empty() {
+        out.push_str("Agents: none\n");
+    } else {
+        out.push_str("Latest agents, newest first:\n");
+        for info in leads {
+            let title = crate::untrusted::untrusted("agent", &info.title);
+            out.push_str(&format!("- {title}: {}\n", answer::words(&info.status)));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hands_split_the_answer_by_project() {
+        let (reply, handed) = hands(
+            "Two parts.\nHAND ios\nAdd the button.\n\nHAND backend\nAdd the endpoint.\n```\nHAND x\n```\n",
+        );
+        assert_eq!(reply.as_deref(), Some("Two parts."));
+        assert_eq!(
+            handed,
+            [
+                ("ios".to_owned(), "Add the button.".to_owned()),
+                (
+                    "backend".to_owned(),
+                    "Add the endpoint.\n```\nHAND x\n```".to_owned()
+                ),
+            ]
+        );
+        let (reply, handed) = hands("Just an answer.\nHANDLE it.");
+        assert_eq!(
+            (reply.as_deref(), handed.len()),
+            (Some("Just an answer.\nHANDLE it."), 0)
+        );
+        assert!(hands_of("HAND ios\n").is_empty());
+    }
+
+    fn hands_of(answer: &str) -> Vec<(String, String)> {
+        hands(answer).1
+    }
+
+    #[test]
+    fn keys_tell_groups_and_home_from_projects() {
+        assert!(is_over(&ProjectId("group:g1".into())));
+        assert!(is_over(&ProjectId(HOME.into())));
+        assert!(!is_over(&ProjectId("p1".into())));
+    }
+}

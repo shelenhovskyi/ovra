@@ -29,6 +29,10 @@ export type Said =
     }
   /** The person's line `reply_to` was passed on, unchanged, to the running task led by `session`. */
   | { kind: "forwarded"; reply_to: number; task: TaskId; session: SessionId }
+  /** The Coordinator of a group or of Home (`from`, called `name`) handed this project's Coordinator an ask (ADR 0038), answered as the person's line would be. */
+  | { kind: "handed"; from: ProjectId; name: string; text: string }
+  /** A group's or Home's Coordinator handed part of the person's line `reply_to` to `project`'s Coordinator (ADR 0038). */
+  | { kind: "handed_to"; reply_to: number; project: ProjectId; text: string }
   /** The person's line `reply_to` asked to go on with stopped or failed work: the sessions continued, each at its own access level, and those that could not, with why. */
   | { kind: "resumed"; reply_to: number; sessions?: SessionId[]; not_resumed?: NotResumed[] }
   /** The person's line `reply_to` answered questions open on tasks' boards in words: the Coordinator sent each picked option as the person; `left`: what it could not send, with why. */

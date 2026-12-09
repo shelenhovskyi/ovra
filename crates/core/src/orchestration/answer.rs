@@ -228,7 +228,11 @@ pub(super) async fn reply(
         }
     };
     let Some(core) = core.upgrade() else { return };
-    answer(&core, message, stops).await;
+    if super::over::is_over(&message.project) {
+        super::over::answer(&core, message, stops).await;
+    } else {
+        answer(&core, message, stops).await;
+    }
 }
 
 async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiver<u64>) {
@@ -1337,7 +1341,7 @@ pub(super) fn offer(core: &Core, project: &ProjectId, reply_to: u64, steps: Vec<
 
 /// What a new conversation gets of the notes, oldest first, escaped as
 /// agent text: `- preference: ...` per line.
-fn notes_lines(core: &Core, project: &ProjectId) -> String {
+pub(super) fn notes_lines(core: &Core, project: &ProjectId) -> String {
     let notes = coordinator::notes(core, project);
     // Grouped by subject (ADR 0037): notes without one first, then each
     // subject in the order it first came.
@@ -1571,6 +1575,42 @@ pub(super) async fn prompt(
     ))
 }
 
+/// The folder's git state in one line.
+pub(super) async fn git_line(core: &Core, root: &str) -> String {
+    let status = core
+        .git_service()
+        .status(std::path::PathBuf::from(root))
+        .await;
+    match status {
+        Ok(Some(git)) => {
+            let at = match (&git.branch, &git.head) {
+                (Some(branch), _) => format!("on branch {}", escaped(branch)),
+                (None, Some(head)) => format!("HEAD detached at {}", head.get(..7).unwrap_or(head)),
+                (None, None) => "no commit yet".to_owned(),
+            };
+            let upstream = git.upstream.as_ref().map_or_else(
+                || " (no upstream)".to_owned(),
+                |up| {
+                    format!(
+                        " (upstream {}, {} ahead, {} behind)",
+                        escaped(up),
+                        git.ahead,
+                        git.behind
+                    )
+                },
+            );
+            let changed = git.files.len() + git.truncated as usize;
+            let operation = git
+                .operation
+                .map(|op| format!(", in the middle of a {op:?}").to_lowercase())
+                .unwrap_or_default();
+            format!("Git: {at}{upstream}, {changed} changed files in the folder{operation}\n")
+        }
+        Ok(None) => "Git: not a git repository\n".to_owned(),
+        Err(_) => "Git: unknown\n".to_owned(),
+    }
+}
+
 /// The group the person put the project in, with the other projects in
 /// it (ADR 0038); empty when it is in none.
 fn group(core: &Core, project: &ProjectId) -> String {
@@ -1610,38 +1650,7 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
         escaped(&found.root)
     ));
     out.push_str(&group(core, project));
-    let status = core
-        .git_service()
-        .status(std::path::PathBuf::from(&found.root))
-        .await;
-    out.push_str(&match status {
-        Ok(Some(git)) => {
-            let at = match (&git.branch, &git.head) {
-                (Some(branch), _) => format!("on branch {}", escaped(branch)),
-                (None, Some(head)) => format!("HEAD detached at {}", head.get(..7).unwrap_or(head)),
-                (None, None) => "no commit yet".to_owned(),
-            };
-            let upstream = git.upstream.as_ref().map_or_else(
-                || " (no upstream)".to_owned(),
-                |up| {
-                    format!(
-                        " (upstream {}, {} ahead, {} behind)",
-                        escaped(up),
-                        git.ahead,
-                        git.behind
-                    )
-                },
-            );
-            let changed = git.files.len() + git.truncated as usize;
-            let operation = git
-                .operation
-                .map(|op| format!(", in the middle of a {op:?}").to_lowercase())
-                .unwrap_or_default();
-            format!("Git: {at}{upstream}, {changed} changed files in the folder{operation}\n")
-        }
-        Ok(None) => "Git: not a git repository\n".to_owned(),
-        Err(_) => "Git: unknown\n".to_owned(),
-    });
+    out.push_str(&git_line(core, &found.root).await);
     out.push_str(&super::git_facts::lines(core, &found.root).await);
     out.push_str(&rules(core, &found.root).await);
     let sessions = core.sessions().list(project);
@@ -1818,7 +1827,7 @@ fn busy(status: &AgentStatus) -> bool {
     )
 }
 
-fn words(status: &AgentStatus) -> &'static str {
+pub(super) fn words(status: &AgentStatus) -> &'static str {
     match status {
         AgentStatus::Queued => "waits for a free place",
         AgentStatus::Preparing => "its copy is being prepared",
@@ -1833,7 +1842,7 @@ fn words(status: &AgentStatus) -> &'static str {
 
 /// The conversation's last lines before `reply_to`, one per line; none
 /// from before the person last started it over.
-fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
+pub(super) fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
     let entries = coordinator::entries(core, project);
     let before: Vec<&Entry> = coordinator::since_fresh(&entries)
         .iter()
@@ -1964,6 +1973,17 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
     let line = match &entry.said {
         Said::You { text, .. } => format!("Person: {text}"),
         Said::Reply { text, .. } => format!("Coordinator: {text}"),
+        Said::Handed { name, text, .. } => {
+            format!("Person, through the Coordinator of {name}: {text}")
+        }
+        Said::HandedTo { project, text, .. } => {
+            let name = core
+                .project_store()
+                .get(project)
+                .map(|p| p.name)
+                .unwrap_or_default();
+            format!("Coordinator: handed to {name}'s Coordinator: {text}")
+        }
         Said::Started { session, .. } => {
             let title = core
                 .sessions()

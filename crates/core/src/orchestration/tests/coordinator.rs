@@ -221,6 +221,104 @@ async fn the_coordinator_knows_its_group_and_the_projects_in_it() {
 }
 
 #[tokio::test]
+async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(Arc::new(MemoryWorktrees::default()))
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    let api = crate::test_path!("/spark/api");
+    for root in [ROOT, api, crate::test_path!("/other")] {
+        ok(
+            &core,
+            json!({"method": "projects.add", "params": {"root": root}}),
+        )
+        .await;
+    }
+    ok(
+        &core,
+        json!({"method": "projects.group", "params": {"name": "spark", "projects": ["p1", "p2"]}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    // The scripted Coordinator answers a bracketed message with its words.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "group:g1", "text": "[Asking api.\nHAND API\nWhich branch is it on?]"}}),
+    )
+    .await;
+    let mut group = Vec::new();
+    let mut project = Vec::new();
+    while project.len() < 2 {
+        if let Ok(Event::Coordinator(CoordinatorEvent::Message {
+            project: p,
+            entry: Some(entry),
+            ..
+        })) = events.recv().await
+        {
+            match p.0.as_str() {
+                "group:g1" => group.push(entry.said),
+                "p2" => project.push(entry.said),
+                other => panic!("a line in {other}"),
+            }
+        }
+    }
+    assert!(matches!(&group[0], Said::You { .. }));
+    assert_eq!(
+        group[1..],
+        [
+            Said::Reply {
+                reply_to: 1,
+                text: "Asking api.".into()
+            },
+            Said::HandedTo {
+                reply_to: 1,
+                project: ProjectId("p2".into()),
+                text: "Which branch is it on?".into()
+            },
+        ]
+    );
+    assert_eq!(
+        project[0],
+        Said::Handed {
+            from: ProjectId("group:g1".into()),
+            name: "spark".into(),
+            text: "Which branch is it on?".into()
+        }
+    );
+    assert!(
+        matches!(&project[1], Said::Reply { text, .. } if text.starts_with("Answer: Which branch"))
+    );
+    // The group's answer ran in the first project's folder, reading the
+    // other's, read only, and saw both and not the third.
+    let asked = agent
+        .answered_once
+        .lock()
+        .map(|a| a.clone())
+        .unwrap_or_default();
+    let over = &asked[0];
+    assert_eq!(over.cwd, PathBuf::from(ROOT));
+    assert_eq!(over.add_dirs, [PathBuf::from(api)]);
+    assert_eq!(over.sandbox.read, [PathBuf::from(api)]);
+    assert!(
+        over.sandbox.work_dir_read_only && over.sandbox.write.is_empty() && over.tools.is_none()
+    );
+    assert!(over.prompt.contains(&format!("Group: spark\n\nProject: ")));
+    assert!(over.prompt.contains(&format!("Folder: {api}\n")));
+    assert!(!over.prompt.contains(crate::test_path!("/other")));
+    // Unknown groups are refused.
+    let refused = call(
+        &core,
+        json!({"method": "coordinator.history", "params": {"project": "group:g9"}}),
+    )
+    .await;
+    assert_eq!(code(refused), ErrorCode::NotFound);
+}
+
+#[tokio::test]
 async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");
