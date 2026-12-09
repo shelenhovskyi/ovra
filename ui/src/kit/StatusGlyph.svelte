@@ -6,6 +6,7 @@
 // is as long as the share of steps done. With every step done the arc closes
 // to a ring with a small gap that keeps turning, and a check stands inside:
 // apart from Done (a closed grey ring) by the gap, from Ready by the empty middle.
+import { keepTurning, SPIN_MS } from "./keep-turning";
 import { arcShare, type Progress } from "./progress";
 import type { GlyphKind } from "./status";
 
@@ -29,8 +30,6 @@ const drawn = $derived(kind === "working" && !still && progress !== null && prog
 const all = $derived(drawn !== null && drawn.done >= drawn.total);
 const arc = $derived(drawn === null ? 0 : RING * arcShare(drawn));
 
-/** One turn of the working ring, as in the style below. */
-const SPIN_MS = 1100;
 /**
  * Every working ring turns in step with the clock: one drawn again (its
  * line re-rendered, its state back to working) goes on where it would be,
@@ -40,6 +39,7 @@ const phase = `-${Date.now() % SPIN_MS}ms`;
 </script>
 
 {#if drawn}<span
+    {@attach keepTurning}
     class="glyph working plan"
     class:all
     data-status={kind}
@@ -56,13 +56,18 @@ const phase = `-${Date.now() % SPIN_MS}ms`;
       /></svg
     >{#if all}<svg class="check" viewBox="0 0 14 14" focusable="false"><path d="M4.6 7.2 6.3 8.8 9.4 5.4" /></svg
       >{/if}</span
-  >{:else}<span
+  >{:else if kind === "working" && !still}<span
+    {@attach keepTurning}
+    class="glyph working"
+    data-status={kind}
+    aria-hidden="true"
+    style:animation-delay={phase}
+  ></span>{:else}<span
     class="glyph {kind}"
     class:still
     class:enter
     data-status={kind}
     aria-hidden="true"
-    style:animation-delay={kind === "working" && !still ? phase : undefined}
   ></span>{/if}
 
 <style>
