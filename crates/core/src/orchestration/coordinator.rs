@@ -733,6 +733,8 @@ pub(super) fn handed(
     };
     let reply_to = say(core, project, said);
     // The Coordinator reads whose words they are; a task gets the words.
+    // A model wrote them: escaped, as any coordinator's text.
+    let text = crate::provenance::escaped(&text);
     let note = format!(
         "{text}\n\n<ovra-note>\nThe Coordinator of {} wrote this from the person's message to it.\n</ovra-note>",
         crate::provenance::escaped(name)
