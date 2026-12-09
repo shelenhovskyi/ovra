@@ -22,6 +22,7 @@ async function settle() {
 
 it("talks with a group's Coordinator and shows where it handed each part", async () => {
   const core = new FakeAgentCore();
+  core.projects.push({ id: "p9", name: "backend", root: "/backend", last_opened_ms: null, trusted: false });
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   workspace.openOver("group:g1", "spark");
@@ -40,6 +41,10 @@ it("talks with a group's Coordinator and shows where it handed each part", async
   await settle();
   const handed = target.querySelector("[data-testid=over-handed]");
   expect(handed?.textContent).toContain("Add the endpoint.");
+  // Home is over every project, open in the window or not: each is named.
+  core.say("group:g1", { kind: "handed_to", reply_to: 1, project: "p9", text: "Add the page." });
+  await settle();
+  expect(target.querySelectorAll("[data-testid=over-handed]")[1]?.textContent).toContain("backend");
   // Opening a project's Coordinator leaves the group's.
   workspace.openCoordinator();
   await settle();

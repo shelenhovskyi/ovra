@@ -5,9 +5,10 @@
 // project's own Coordinator, whose page then shows it and its work.
 import AgentText from "../agents/AgentText.svelte";
 import Pulse from "../kit/Pulse.svelte";
-import type { ProjectId } from "../lib/protocol";
+import type { Project, ProjectId } from "../lib/protocol";
 import { intoProject } from "../needs/project";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import { openProjects, projectMark } from "../shell/open-projects.svelte";
 import { coordinatorThread } from "./thread.svelte";
 
@@ -39,9 +40,18 @@ async function send(): Promise<void> {
   }
 }
 
-/** The project an ask went to, by id, among those open in the window. */
+/** Every project, open in the window or not: Home is over all of them. */
+let known = $state<Project[]>([]);
+$effect(() => {
+  void transport.call({ method: "projects.list" }).then(
+    (r) => (known = r.data),
+    () => {},
+  );
+});
+
+/** The project an ask went to, by id. */
 function projectName(id: ProjectId): string {
-  return openProjects().list.find((p) => p.id === id)?.name ?? "a project";
+  return (openProjects().list.find((p) => p.id === id) ?? known.find((p) => p.id === id))?.name ?? "a project";
 }
 
 /** Opens that project's Coordinator, where the handed ask and its work show. */
@@ -81,16 +91,17 @@ async function openProject(id: ProjectId): Promise<void> {
     {#if answering}<li class="said thinking"><Pulse word="Reading the projects" /></li>{/if}
   </ol>
   <form
-    class="box"
+    class="msg-field bare"
     onsubmit={(event) => {
       event.preventDefault();
       void send();
     }}
   >
     <textarea
+      class="msg-text"
       aria-label="Message to the {name} Coordinator"
       placeholder="Ask about {name}, or what to do across it"
-      rows="2"
+      rows="1"
       bind:value={text}
       onkeydown={(event) => {
         if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -99,7 +110,9 @@ async function openProject(id: ProjectId): Promise<void> {
         }
       }}
     ></textarea>
-    <button type="submit" class="btn filled sm" disabled={!text.trim() || sending}>Send</button>
+    <button type="submit" class="btn primary icon msg-send" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || sending}
+      ><Icon name="send" /></button
+    >
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
@@ -165,13 +178,7 @@ async function openProject(id: ProjectId): Promise<void> {
   .error {
     color: var(--danger);
   }
-  .box {
-    display: flex;
-    align-items: flex-end;
-    gap: var(--gap-ctl);
-  }
-  textarea {
-    flex: 1;
-    resize: none;
+  .msg-field {
+    flex: none;
   }
 </style>
