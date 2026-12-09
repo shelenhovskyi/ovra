@@ -85,9 +85,14 @@ before.
    A message that answers or allows what one part asked goes to that part
    instead (`TASK A<n>`), and one that answers a question in the person's
    own words answers it on the board unchanged (`SAY Q<n>`, ADR 0025).
-7. **Catch-up.** Back after a break of ten minutes or more, the page's
-   "While you were away" line also counts the reports written meanwhile
-   ("2 done, 1 failed") above the live list of what waits.
+7. **Catch-up.** Back after a real break of ten minutes or more (the
+   window hidden, or Ovra's window not open since the person last read the
+   conversation), the page's "While you were away" line lists the tasks
+   that settled during the break, by their lines, failed ones with why,
+   above what came meanwhile. Time spent on other pages of the window is
+   no break, and what settled after the person came back stays in place.
+   An agent's last sentence is not repeated there: the Coordinator's own
+   note (8) says what came of each task (owner, 2026-12-09).
 
 8. **On its own.** After a report in which a task came to something other
    than a wait, the Coordinator looks once more, read-only
@@ -95,9 +100,12 @@ before.
    the person's own lines asked it to take the work on, it goes on with
    what failed (`RESUME`, never what the person stopped, each at its own
    access level (ADR 0032), once per session, the person's latest
-   line passed on as theirs after Ovra's note); when they asked to be kept
-   informed, it writes a short note in their language; otherwise it says
-   nothing. The owner asked for this on 2026-12-04.
+   line passed on as theirs after Ovra's note); otherwise it writes a short
+   note in their language, one sentence per task that settled (the tasks
+   of one report in one note), and stays quiet only when its last word
+   already said it. The owner asked for this on 2026-12-04; since
+   2026-12-09 the note is the default, not only on "keep me posted": the
+   person is kept informed as each task ends.
 
 The Coordinator stays read-only: the answer run keeps `Read`, `Grep` and
 `Glob` only; reports, retries and passing a message on are Ovra's own code,

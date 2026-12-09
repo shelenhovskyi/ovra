@@ -9,7 +9,7 @@ it("keeps a break of ten minutes or more, taken once by each project's page", ()
   expect(awayWatch.take("p1")).toBeNull();
   awayWatch.visibility(true, 10 * 60_000);
   awayWatch.visibility(false, 50 * 60_000);
-  expect(awayWatch.take("p1")).toEqual({ from: 10 * 60_000, words: "40 min" });
+  expect(awayWatch.take("p1")).toEqual({ from: 10 * 60_000, to: 50 * 60_000, words: "40 min" });
   expect(awayWatch.take("p1")).toBeNull();
   expect(awayWatch.take("p2")?.from).toBe(10 * 60_000);
 });

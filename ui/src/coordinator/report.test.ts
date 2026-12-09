@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { CoordinatorEntry, ReportItem } from "../lib/protocol";
-import { awayLine, keptWords, outcomeLine, reportView, shownReports, sinceItems, withoutAway } from "./report";
+import { awayLine, keptWords, reportView, shownReports, sinceItems, withoutAway } from "./report";
 
 const item = (session: string, outcome: ReportItem["outcome"], text?: string): ReportItem => ({
   task: `t-${session}`,
@@ -65,6 +65,10 @@ it("sums the reports written while the person was away", () => {
   ];
   expect(sinceItems(entries, 3).map((i) => i.session)).toEqual(["s3", "s2"]);
   expect(sinceItems(entries, 9)).toEqual([]);
+  // Only up to when the person came back: what settled after it is said in place.
+  expect(sinceItems(entries, 0, 3).map((i) => i.session)).toEqual(["s1"]);
+  // A task that brought an answer stays in place, where the answer reads whole.
+  expect(sinceItems([report(5, [{ ...item("s4", { state: "done" }), answer: "Three issues." }])], 0)).toEqual([]);
 });
 
 it("counts each task once, by its latest report, and leaves what waits to the rows under the line", () => {
@@ -84,9 +88,6 @@ it("counts each task once, by its latest report, and leaves what waits to the ro
   const items = sinceItems(entries, 0);
   // Three reports asked about s1: no "3 need you" over its one row of what waits.
   expect(items.map((i) => i.session)).toEqual(["s3", "s2"]);
-  expect(outcomeLine(items[1]?.text)).toBe("Added the screen.");
-  expect(outcomeLine("Fixed `a.ts` in **two** places")).toBe("Fixed a.ts in two places");
-  expect(outcomeLine(undefined)).toBeNull();
 });
 
 it("shows each task once, in its latest report, and leaves what needs the person to the rows of what waits", () => {
@@ -137,7 +138,7 @@ it("leaves out a task whose Started line is right above, as one task", () => {
   expect(shownReports([you, started(2, "s1"), reply, report(5, [done("s1")])]).get(5)).toEqual([done("s1")]);
 });
 
-it("says what turned ready meanwhile too, and why a task failed in plain words", () => {
+it("says what turned ready meanwhile too, and only why a task failed, in plain words", () => {
   const report = (at_ms: number, items: ReportItem[]): CoordinatorEntry => ({
     id: at_ms,
     at_ms,
@@ -148,7 +149,8 @@ it("says what turned ready meanwhile too, and why a task failed in plain words",
   const entries = [report(5, [item("s1", { state: "review" }, "Wrote the notes."), failed])];
   const items = sinceItems(entries, 0);
   expect(items.map((i) => i.session)).toEqual(["s1", "s2"]);
-  expect(items.map(awayLine)).toEqual(["Wrote the notes.", "Claude's servers are busy right now."]);
+  // An agent's last sentence means little alone: the Coordinator says what came of it in place.
+  expect(items.map(awayLine)).toEqual([null, "Claude's servers are busy right now."]);
 });
 
 it("leaves out of the reports the rows the away block says, only those written while the person was away", () => {
@@ -164,12 +166,18 @@ it("leaves out of the reports the rows the away block says, only those written w
     [1, before.kind === "report" ? before.items : []],
     [5, during.kind === "report" ? during.items : []],
   ]);
-  const away = { from: 3, done: [item("s1", { state: "done", decided: "approved" })] };
+  const away = { from: 3, to: 9, done: [item("s1", { state: "done", decided: "approved" })] };
   const left = withoutAway(rows, [before, during], away);
   expect(left.get(1)?.map((i) => i.session)).toEqual(["s1"]);
   expect(left.get(5)?.map((i) => i.session)).toEqual(["s2"]);
   expect(
-    withoutAway(rows, [before, during], { from: 3, done: [...away.done, item("s2", { state: "done" })] }).has(5),
+    withoutAway(rows, [before, during], { from: 3, to: 9, done: [...away.done, item("s2", { state: "done" })] }).has(5),
   ).toBe(false);
   expect(withoutAway(rows, [before, during], null)).toBe(rows);
+  // A report after the person came back stays whole.
+  expect(
+    withoutAway(rows, [before, during], { ...away, to: 4 })
+      .get(5)
+      ?.map((i) => i.session),
+  ).toEqual(["s1", "s2"]);
 });

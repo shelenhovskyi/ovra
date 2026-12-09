@@ -468,26 +468,32 @@ function openAtNew(): boolean {
  */
 const away = $derived(project ? (awayWatch.byProject[project.id] ?? null) : null);
 const awayDone = $derived(away?.done ?? []);
-const awayAfter = $derived(away?.after ?? null);
-/** How long the person was away and the tasks done, failed or ready meanwhile, from the reports since `since`. */
-function cameBack(list: readonly CoordinatorEntry[], since: number, words: string): void {
+const awayBefore = $derived(away?.before ?? null);
+/**
+ * How long the person was away and the tasks done, failed or ready from `since` to `until`, when they came back:
+ * only that, however long after it this page shows the project (2026-12-09: a pile of what settled while the person
+ * worked on other pages read as the Coordinator keeping silent).
+ */
+function cameBack(list: readonly CoordinatorEntry[], since: number, until: number, words: string): void {
   if (!project) return;
-  const done = sinceItems(list, since);
+  const done = sinceItems(list, since, until);
+  const before = list.find((e) => e.at_ms >= since)?.id ?? null;
   if (done.length === 0) delete awayWatch.byProject[project.id];
-  else awayWatch.byProject[project.id] = { words, from: since, done, after: list.at(-1)?.id ?? null };
+  else awayWatch.byProject[project.id] = { words, from: since, to: until, done, before };
 }
 $effect(() => {
   const id = project?.id;
   if (!id || !awayWatch.last || !threads.loaded(id)) return;
   untrack(() => {
     const taken = awayWatch.take(id);
-    if (taken) cameBack(all, taken.from, taken.words);
+    if (taken) cameBack(all, taken.from, taken.to, taken.words);
   });
 });
 
 /**
  * The same line when the person comes back to Ovra itself after a break (ADR 0034, "Since you left"): from when they
- * last read the conversation, once per project while this page is open.
+ * last read the conversation to when this window opened, once per project while this page is open. Read in this
+ * window, or read long ago but in Ovra since: no break.
  */
 const greeted = new Set<string>();
 $effect(() => {
@@ -496,8 +502,9 @@ $effect(() => {
   if (!id || readAt === null || greeted.has(id)) return;
   greeted.add(id);
   untrack(() => {
-    const words = awayWords(Date.now() - readAt);
-    if (words && sinceItems(all, readAt).length > 0) cameBack(all, readAt, words);
+    const opened = awayWatch.openedAt;
+    const words = awayWords(opened - readAt);
+    if (words && sinceItems(all, readAt, opened).length > 0) cameBack(all, readAt, opened, words);
   });
 });
 
@@ -860,6 +867,7 @@ export function focus(): void {
           {@render quietAt(0)}
           {#each entries as entry (entry.id)}
             {#if entry.id === newAt}<NewLine />{/if}
+            {#if away && entry.id === awayBefore}{@render awayBlock()}{/if}
             {#if entry.kind === "fresh"}
               <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider" data-forgets>
                 <p>New conversation</p>
@@ -1130,9 +1138,8 @@ export function focus(): void {
             {@const ran = runs.filter((r) => r.after_seq === entry.id)}
             {#if ran.length > 0}<li class="ran"><CommandRuns runs={ran} agent="the Coordinator" /></li>{/if}
             {@render quietAt(entry.id)}
-            {#if away && entry.id === awayAfter}{@render awayBlock()}{/if}
           {/each}
-          {#if away && (awayAfter === null || !entries.some((e) => e.id === awayAfter))}{@render awayBlock()}{/if}
+          {#if away && (awayBefore === null || !entries.some((e) => e.id === awayBefore))}{@render awayBlock()}{/if}
           {#if lastRuns.length > 0}<li class="ran"><CommandRuns runs={lastRuns} agent="the Coordinator" /></li>{/if}
           {#if thinking}
             <!-- Not read out: the answer that follows is (one action, one announcement). Its Stop is in the box. -->
@@ -1173,7 +1180,7 @@ export function focus(): void {
     }}>{titleOf(session)}</span
   >{/snippet}
 
-<!-- What finished while the person was away, where they came back. -->
+<!-- What finished while the person was away, where they left: what the Coordinator said of it follows, in place. -->
 {#snippet awayBlock()}
   {#if awayDone.length > 0}
     <li class="said" data-testid="coordinator-away-line" in:rise>

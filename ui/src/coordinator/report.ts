@@ -152,23 +152,22 @@ export function reportView(
 }
 
 /**
- * What came of the tasks the reports since `since` (ms) name, for "While you
- * were away": each task once, as its latest report says: done, failed and
- * ready to look at (round 13: what turned ready is news too). An approval or
- * a question is the rows of what waits, under this line, as it waits now: a
- * count of old reports would say "4 need you" over one row.
+ * What came of the tasks the reports from `since` to `until` (ms) name, for "While you were away": each task once,
+ * as its latest report says: done, failed and ready to look at (round 13: what turned ready is news too). An approval
+ * or a question is the rows of what waits, under this line, as it waits now: a count of old reports would say
+ * "4 need you" over one row. A task that brought an answer stays in place, where its answer reads whole.
  */
-export function sinceItems(entries: readonly CoordinatorEntry[], since: number): ReportItem[] {
+export function sinceItems(entries: readonly CoordinatorEntry[], since: number, until = Infinity): ReportItem[] {
   const latest = new Map<SessionId, ReportItem>();
   for (const entry of entries) {
-    if (entry.kind !== "report" || entry.at_ms < since) continue;
+    if (entry.kind !== "report" || entry.at_ms < since || entry.at_ms > until) continue;
     for (const item of entry.items) {
       latest.delete(item.session);
       latest.set(item.session, item);
     }
   }
   return [...latest.values()]
-    .filter((item) => item.outcome.state !== "approval" && item.outcome.state !== "question")
+    .filter((item) => item.outcome.state !== "approval" && item.outcome.state !== "question" && !item.answer)
     .sort((a, b) => ORDER.indexOf(groupOf(a.outcome)) - ORDER.indexOf(groupOf(b.outcome)));
 }
 
@@ -179,11 +178,13 @@ export function sinceItems(entries: readonly CoordinatorEntry[], since: number):
 export function withoutAway(
   rows: ReadonlyMap<number, ReportItem[]>,
   entries: readonly CoordinatorEntry[],
-  away: { from: number; done: readonly ReportItem[] } | null,
+  away: { from: number; to: number; done: readonly ReportItem[] } | null,
 ): ReadonlyMap<number, ReportItem[]> {
   if (!away || away.done.length === 0) return rows;
   const named = new Set(away.done.map((i) => i.session));
-  const during = new Set(entries.filter((e) => e.kind === "report" && e.at_ms >= away.from).map((e) => e.id));
+  const during = new Set(
+    entries.filter((e) => e.kind === "report" && e.at_ms >= away.from && e.at_ms <= away.to).map((e) => e.id),
+  );
   const out = new Map<number, ReportItem[]>();
   for (const [id, items] of rows) {
     const kept = during.has(id) ? items.filter((i) => !named.has(i.session)) : items;
@@ -192,25 +193,19 @@ export function withoutAway(
   return out;
 }
 
-/** The one line under a task in the away block: why it failed, in plain words, or the first sentence of its outcome. */
+/**
+ * The one line under a task in the away block: why it failed, in plain words. What a task that settled otherwise
+ * came to, the Coordinator says in its own words in place (`coordinator-follow.md`): an agent's last sentence
+ * means little on its own ("No separate commit was needed.").
+ */
 export function awayLine(item: ReportItem): string | null {
-  if (item.outcome.state === "failed") return plainError(item.outcome.message || item.text || "");
-  return outcomeLine(item.text);
+  if (item.outcome.state !== "failed") return null;
+  return plainError(item.outcome.message || item.text || "") || null;
 }
 
 /** The row word of a report item, as the task list says it. */
 export function itemWord(item: ReportItem): Word {
   return outcomeWord(item.outcome);
-}
-
-/** The first sentence of what a task's lead last said: one line of outcome under its title. */
-export function outcomeLine(text: string | undefined): string | null {
-  const flat = text
-    ?.replace(/[`*_#>]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!flat) return null;
-  return /^(.+?[.!?])(?:\s|$)/.exec(flat)?.[1] ?? flat;
 }
 
 /**

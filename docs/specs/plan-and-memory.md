@@ -53,9 +53,10 @@ something to show.
 ## 2. Since you left
 
 - When the person opens the Coordinator after a break since they last
-  read it, the conversation says what came meanwhile in the line the
+  read it (Ovra's window was not open since then; time on other pages of
+  the window is no break), the conversation says what came meanwhile in the line the
   window already shows after a break (a clock, "9 h", and the lines of the
-  tasks done or failed meanwhile), where the person came back. Built by the UI from
+  tasks done or failed meanwhile), above what came during the break. Built by the UI from
   the reports since then (no agent, no tokens); with a plan, the next
   stop is named too. One line rather than a second card: the screen says
   it once, and what waits is listed right under it.

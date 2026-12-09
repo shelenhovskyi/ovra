@@ -1016,9 +1016,41 @@ it("says what came while the person was away from Ovra itself, from when they la
   expect(target.querySelector("[data-testid=coordinator-waits]")?.textContent ?? "").not.toContain(
     "While you were away",
   );
-  // Each task done meanwhile with its one line of outcome.
-  expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).toContain("Login fixed.");
-  expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).not.toContain("Tests pass.");
+  // Each task done meanwhile by its line, where the person left; no agent's sentence out of place.
+  expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).not.toContain("Login fixed.");
+  // Above what came meanwhile, under "New": the Coordinator's own words follow it in place.
+  const lines = [
+    ...target.querySelectorAll("[data-testid=new-divider], [data-testid=coordinator-away-line], [data-entry]"),
+  ];
+  expect(lines.map((l) => l.getAttribute("data-testid") ?? l.getAttribute("data-entry")).slice(0, 3)).toEqual([
+    "1",
+    "new-divider",
+    "coordinator-away-line",
+  ]);
+});
+
+it("takes no time the person spent in this window, on other pages, for a break", async () => {
+  const core = new FakeAgentCore();
+  // Read an hour ago, but Ovra's window was open since: they were here.
+  core.readAt.set("p1", Date.now() - 3_600_000);
+  awayWatch.openedAt = Date.now() - 2 * 3_600_000;
+  core.coordinator.set("p1", {
+    read: 0,
+    entries: [
+      {
+        id: 1,
+        at_ms: Date.now() - 1_800_000,
+        kind: "report",
+        items: [{ task: "t9", session: "s9", outcome: { state: "done" }, text: "Loader fixed." }],
+      },
+    ],
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelector("[data-testid=coordinator-away-line]")).toBeNull();
+  expect(target.querySelector("[data-testid=coordinator-report]")).not.toBeNull();
 });
 
 it("keeps one project's away line and its reports out of another project's conversation", async () => {
@@ -1041,16 +1073,16 @@ it("keeps one project's away line and its reports out of another project's conve
   workspace.project = { id: "p1", name: "ios", root: "/ios", last_opened_ms: null, trusted: true };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
-  expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).toContain("Loader fixed.");
+  expect(target.querySelector("[data-testid=coordinator-away] li")).not.toBeNull();
   workspace.project = { id: "p2", name: "slides", root: "/slides", last_opened_ms: null, trusted: true };
   await settle();
   expect(target.textContent).toContain("Make slides");
   expect(target.querySelector("[data-testid=coordinator-away-line]")).toBeNull();
-  expect(target.textContent).not.toContain("Loader fixed.");
+  expect(target.querySelector("[data-testid=coordinator-report]")).toBeNull();
   // Back in its own project, the line is where it was.
   workspace.project = { id: "p1", name: "ios", root: "/ios", last_opened_ms: null, trusted: true };
   await settle();
-  expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).toContain("Loader fixed.");
+  expect(target.querySelector("[data-testid=coordinator-away] li")).not.toBeNull();
 });
 
 it("notices a break taken on another page, and says each task once there: Failed and why", async () => {
@@ -1062,11 +1094,18 @@ it("notices a break taken on another page, and says each task once there: Failed
     entries: [
       { id: 1, at_ms: now - 50 * 60_000, kind: "you", text: "Fix the build" },
       { id: 2, at_ms: now - 30 * 60_000, kind: "report", items: [{ task: "t1", session: "s1", outcome: failed }] },
+      // Settled after the person came back, while they worked on another page: said in place, not in the pile.
+      {
+        id: 3,
+        at_ms: now - 60_000,
+        kind: "report",
+        items: [{ task: "t2", session: "s2", outcome: { state: "done" } }],
+      },
     ],
   });
-  // The window was hidden on a task page 40 minutes ago; the Coordinator page was not there to see it.
-  awayWatch.visibility(true, now - 40 * 60_000);
-  awayWatch.visibility(false, now);
+  // The window was hidden on a task page 40 minutes ago, back 5 minutes ago; the Coordinator page was not there.
+  awayWatch.visibility(true, now - 45 * 60_000);
+  awayWatch.visibility(false, now - 5 * 60_000);
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
@@ -1075,8 +1114,10 @@ it("notices a break taken on another page, and says each task once there: Failed
   expect(block?.textContent).toContain("While you were away · 40 min");
   expect(block?.textContent).toContain("Failed");
   expect(block?.textContent).toContain("Claude's servers are busy right now.");
-  // The report written meanwhile is not said again above it.
-  expect(target.querySelector("[data-testid=coordinator-report]")).toBeNull();
+  // The report written meanwhile is not said again; the one after the person came back stays where it came.
+  const reports = target.querySelectorAll("[data-testid=coordinator-report]");
+  expect([...reports].map((r) => r.getAttribute("data-entry"))).toEqual(["3"]);
+  expect(block?.querySelectorAll("[data-testid=coordinator-away] > li")).toHaveLength(1);
 });
 
 it("says each change of the plan in the conversation, and Change opens the plan", async () => {

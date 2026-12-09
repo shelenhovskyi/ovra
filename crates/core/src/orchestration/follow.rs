@@ -1,8 +1,9 @@
 //! The Coordinator acts on its own after a report, within what the person
 //! asked (`docs/specs/coordinator-lead.md`, "On its own"): when they asked it
 //! to take the work on, it goes on once with a task or part that failed;
-//! when they asked to be kept informed, it writes a short progress note.
-//! Otherwise it stays quiet. It only reads, as every answer does.
+//! otherwise it writes a short note on what the settled tasks came to, so
+//! the person hears of each task as it ends, and stays quiet only when it
+//! said that already. It only reads, as every answer does.
 
 use super::{answer, coordinator, lead};
 use crate::Core;

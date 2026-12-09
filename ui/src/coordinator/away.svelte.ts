@@ -6,15 +6,21 @@ import type { ProjectId, ReportItem } from "../lib/protocol";
 import { awayWords } from "./waits";
 
 /**
- * One project's away line: how long, from when, the tasks done, failed or ready meanwhile (each with its one line
- * of outcome), and the line it follows, where the person came back.
+ * One project's away line: how long, from when to when, the tasks done, failed or ready meanwhile, and the line it
+ * goes before, the first one written after the person left (none: at the end). What the Coordinator said meanwhile
+ * follows it in place, in the order it came.
  */
-export type Away = { words: string; from: number; done: ReportItem[]; after: number | null };
+export type Away = { words: string; from: number; to: number; done: ReportItem[]; before: number | null };
 
 /** A break of ten minutes or more: from when the window was hidden to when it came back. */
-export type Break = { from: number; words: string };
+export type Break = { from: number; to: number; words: string };
 
 class AwayWatch {
+  /**
+   * When this window opened: the person was not in Ovra before it, and is from then on. Time spent on other pages
+   * of the window is not a break: what the Coordinator said meanwhile waits in place, under "New".
+   */
+  openedAt = Date.now();
   /** The latest break, until a newer one. */
   last = $state<Break | null>(null);
   /** Each project's away line, once its page has drawn it. */
@@ -31,7 +37,7 @@ class AwayWatch {
     }
     if (this.#leftAt === null) return;
     const words = awayWords(now - this.#leftAt);
-    if (words) this.last = { from: this.#leftAt, words };
+    if (words) this.last = { from: this.#leftAt, to: now, words };
     this.#leftAt = null;
   }
 
@@ -45,6 +51,7 @@ class AwayWatch {
 
   /** Tests: as a fresh window. */
   reset(): void {
+    this.openedAt = Date.now();
     this.last = null;
     this.#leftAt = null;
     this.#taken.clear();

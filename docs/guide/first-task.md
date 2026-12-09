@@ -62,10 +62,12 @@ own copy of the project. [How a task runs](task-modes.md) has the details.
 
 A task or Coordinator that answered while you were elsewhere has a dot on its
 icon in the list; its tooltip says how many replies. Opening it, a **New** line
-marks where the replies you have not read begin. After a break of ten minutes
-or more, wherever you left the window, the Coordinator's conversation sums up
-**While you were away**: each task that finished, failed or became ready once,
-with its state and one line, a failure's reason included.
+marks where the replies you have not read begin. When a task it started ends,
+the Coordinator says in a sentence or two what came of it. After a break of
+ten minutes or more away from the window, its conversation lists **While you
+were away** where you left: each task that finished, failed or became ready
+during the break once, with its state and a failure's reason; the
+Coordinator's own words about them follow.
 
 ## 4. Answer what it asks
 
