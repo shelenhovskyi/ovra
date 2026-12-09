@@ -7,7 +7,7 @@
 
 import type { EditorView } from "@codemirror/view";
 import { cut, registerViewSource, sees, type View } from "../agents/sees.svelte";
-import { shownView } from "../editor/search";
+import { shownView } from "../editor/shown-view";
 import type { Workspace } from "../shell/workspace.svelte";
 import { codeHost } from "./host.svelte";
 import { taskFiles } from "./task-links";

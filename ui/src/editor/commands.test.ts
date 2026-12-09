@@ -1,13 +1,17 @@
 import { EditorView } from "@codemirror/view";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { listCommands } from "../keys/commands";
 import { Workspace } from "../shell/workspace.svelte";
 import { Buffers } from "./buffers.svelte";
 import { registerEditorCommands } from "./commands";
 import { Drafts } from "./drafts.svelte";
 import { FakeCore, MemoryStorage } from "./fake-core";
+import { loadEngine } from "./load-engine";
 import { OpenFiles, tabs, unsavedText } from "./open-files.svelte";
-import { hideView, showView } from "./search";
+import { hideView, showView } from "./shown-view";
+
+// As once a project is open: the commands then wait for no chunk before they act.
+beforeAll(() => loadEngine());
 
 afterEach(() => {
   tabs.current = null;

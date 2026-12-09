@@ -15,11 +15,12 @@ import { CoreError, type Transport } from "../lib/transport";
 import type { GroupIndex, MainMode, Workspace } from "../shell/workspace.svelte";
 import { movedPath } from "../tree/ops";
 import { autoSaver } from "./autosave";
-import { Buffers } from "./buffers.svelte";
+import type { Buffers } from "./buffers.svelte";
 import { drafts } from "./drafts.svelte";
 import { highlighter } from "./highlight/highlighter";
+import { type Engine, engine, loadEngine } from "./load-engine";
 import { localHistory } from "./local-history";
-import { LanguageClients } from "./lsp/clients";
+import type { LanguageClients } from "./lsp/clients";
 import { modeMemory } from "./mode-memory";
 
 /** Beyond this many tabs, the leftmost inactive unpinned tab without unsaved text is closed. */
@@ -669,6 +670,31 @@ export function persistOpenFiles(transport: Transport, workspace: Workspace): ()
         workspace.group = 0;
       });
       if (!project) return;
+      let live = true;
+      let stop = () => {};
+      // The editor's CodeMirror part loads with the first project (load-engine.ts); the tabs wait for it.
+      const start = ({ Buffers, LanguageClients }: Engine) => {
+        if (live) stop = openProject(project, name, Buffers, LanguageClients);
+      };
+      const loaded = engine();
+      if (loaded) start(loaded);
+      else
+        loadEngine().then(start, () => {
+          if (live) tabs.notice = "The editor did not load. Open the project again to retry.";
+        });
+      return () => {
+        live = false;
+        stop();
+      };
+    });
+
+    /** Opens the project's tabs, buffers and language servers; returns a function that closes them. */
+    function openProject(
+      project: ProjectId,
+      name: string,
+      Buffers: Engine["Buffers"],
+      LanguageClients: Engine["LanguageClients"],
+    ): () => void {
       const buffers = new Buffers({
         transport,
         project,
@@ -728,7 +754,7 @@ export function persistOpenFiles(transport: Transport, workspace: Workspace): ()
         lsp.close();
         buffers.close();
       };
-    });
+    }
 
     $effect(() => {
       const path = workspace.openPath;

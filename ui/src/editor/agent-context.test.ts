@@ -3,7 +3,8 @@ import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, expect, it } from "vitest";
 import { agentAsks } from "../agents/context.svelte";
-import { askAbout, editorSuggestions, fitBytes, problemAt, selectionOf, withAsk } from "./agent-context";
+import { fitBytes } from "./agent-ask";
+import { askAbout, editorSuggestions, problemAt, selectionOf, withAsk } from "./agent-context";
 
 let view: EditorView | null = null;
 

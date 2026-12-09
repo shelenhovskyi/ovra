@@ -9,7 +9,7 @@ import { tick } from "svelte";
 import { registerCommand } from "../keys/commands";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { askAboutProblem } from "./agent-context";
+import { askAboutProblem } from "./agent-ask";
 import { type Problem, problems, problemsDock } from "./lsp/problems.svelte";
 
 const { workspace } = useOvra();

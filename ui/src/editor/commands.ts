@@ -1,15 +1,14 @@
 // Commands owned by the editor that work in any mode.
 
-import { toggleComment } from "@codemirror/commands";
 import { registerCommand } from "../keys/commands";
+import { registerContextKeys } from "../keys/context-keys";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { showList } from "../palette/mode.svelte";
 import type { Workspace } from "../shell/workspace.svelte";
-import { registerEditorContext } from "./agent-context";
-import { foldCommands } from "./folding";
-import { editorReady, goToChange, readBlame, showChangeAtCursor, toggleBlame } from "./git/extension";
+import { registerEditorContext } from "./agent-ask";
+import type { foldCommands } from "./folding";
 import { showLocalHistory } from "./history-list";
-import { openEditBox } from "./inline-edit";
+import { type Engine, loadEngine, engine as loadedEngine } from "./load-engine";
 import type { LspAction } from "./lsp/actions";
 import { modeMemory } from "./mode-memory";
 import { registerNavigation } from "./navigation.svelte";
@@ -28,8 +27,19 @@ import {
   tabs,
 } from "./open-files.svelte";
 import { editorPrefs } from "./prefs.svelte";
-import { REPLACE_KEYS, runSearch, type SearchAction, shownView } from "./search";
-import { symbolSource } from "./symbols";
+import { REPLACE_KEYS, type SearchAction, shownView } from "./shown-view";
+
+// The editor's own keys, for Settings > Keyboard; the editor handles them itself.
+// Folding takes Ctrl+Shift off macOS, where Ctrl+Alt is AltGr (editor/folding.ts).
+const fold = isApple() ? "Mod+Alt" : "Ctrl+Shift";
+registerContextKeys(
+  [
+    { keys: "Shift+F10", title: "Open the menu at the cursor (also the Menu key)" },
+    { keys: "Shift+F8", title: "Go to previous problem" },
+    { keys: `${fold}+[`, title: "Fold at cursor" },
+    { keys: `${fold}+]`, title: "Unfold at cursor" },
+  ].map((key) => ({ ...key, where: "Editor" })),
+);
 
 type Target = Pick<
   Workspace,
@@ -51,7 +61,7 @@ async function goToSymbol(workspace: Target): Promise<void> {
   const view = shownView();
   const path = workspace.openPath;
   if (!view || !path) return;
-  const list = await symbolSource(view, path);
+  const list = await (loadedEngine() ?? (await loadEngine())).symbolSource(view, path);
   if (workspace.openPath === path && shownView() === view) showList(list, workspace);
 }
 
@@ -92,12 +102,12 @@ export async function toggle(workspace: Target): Promise<void> {
  * first (the markers live there), and the action waits for its changes. A
  * file that cannot be edited says why instead, as Alt+Mod+E does.
  */
-function inEditor(workspace: Target, action: () => unknown, switched?: string): () => Promise<void> {
+function inEditor(workspace: Target, action: (engine: Engine) => unknown, switched?: string): () => Promise<void> {
   // A function, so the check after `toggle` is not narrowed away.
   const editing = () => workspace.mode === "edit";
   return async () => {
     if (!editing()) {
-      const ready = editorReady();
+      const ready = (loadedEngine() ?? (await loadEngine())).editorReady();
       await toggle(workspace);
       if (!editing()) return;
       // Said when the person asked only to look, not to edit.
@@ -105,7 +115,7 @@ function inEditor(workspace: Target, action: () => unknown, switched?: string): 
         tabs.notice = `${switched} View (${formatShortcut(liveKeys("Alt+Mod+E", inBrowserTab()), isApple())}) goes back.`;
       await ready;
     }
-    await action();
+    await action(loadedEngine() ?? (await loadEngine()));
   };
 }
 
@@ -155,10 +165,10 @@ export function registerEditorCommands(workspace: Target): () => void {
     const active = tabs.current?.active;
     if (active) tabs.current?.shift(active, offset);
   };
-  const nextChange = inEditor(workspace, () => goToChange(1));
-  const previousChange = inEditor(workspace, () => goToChange(-1));
-  const readCursorBlame = inEditor(workspace, readBlame);
-  const showChange = inEditor(workspace, showChangeAtCursor);
+  const nextChange = inEditor(workspace, (engine) => engine.goToChange(1));
+  const previousChange = inEditor(workspace, (engine) => engine.goToChange(-1));
+  const readCursorBlame = inEditor(workspace, (engine) => engine.readBlame());
+  const showChange = inEditor(workspace, (engine) => engine.showChangeAtCursor());
   const unregister = [
     registerEditorContext(workspace),
     registerNavigation(workspace),
@@ -232,7 +242,11 @@ export function registerEditorCommands(workspace: Target): () => void {
           if (workspace.mode !== "edit") await toggle(workspace);
         }),
     }),
-    registerCommand({ id: "editor.toggle_blame", title: "Git: toggle blame", run: toggleBlame }),
+    registerCommand({
+      id: "editor.toggle_blame",
+      title: "Git: toggle blame",
+      run: async () => (loadedEngine() ?? (await loadEngine())).toggleBlame(),
+    }),
     registerCommand({ id: "editor.read_blame", title: "Git: read blame of cursor line", run: readCursorBlame }),
     registerCommand({ id: "editor.show_git_change", title: "Git: show change at cursor", run: showChange }),
     // As VS Code's inline chat; the editor's own binding answers it while the text has focus.
@@ -241,9 +255,9 @@ export function registerEditorCommands(workspace: Target): () => void {
       title: "Edit selection with agent",
       keys: "Mod+I",
       keywords: ["claude", "change", "rewrite", "inline"],
-      run: inEditor(workspace, () => {
+      run: inEditor(workspace, (engine) => {
         const view = shownView();
-        if (view) openEditBox(view);
+        if (view) engine.openEditBox(view);
       }),
     }),
     registerCommand({
@@ -343,9 +357,9 @@ export function registerEditorCommands(workspace: Target): () => void {
         id: `editor.${action}`,
         title,
         keywords: ["collapse", "expand"],
-        run: inEditor(workspace, () => {
+        run: inEditor(workspace, (engine) => {
           const view = shownView();
-          if (view) foldCommands[action](view);
+          if (view) engine.foldCommands[action](view);
         }),
       }),
     ),
@@ -355,9 +369,9 @@ export function registerEditorCommands(workspace: Target): () => void {
       title: "Comment or uncomment lines",
       keys: "Mod+/",
       where: "Editor",
-      run: inEditor(workspace, () => {
+      run: inEditor(workspace, (engine) => {
         const view = shownView();
-        if (view) toggleComment(view);
+        if (view) engine.toggleComment(view);
       }),
     }),
     ...SEARCH_ACTIONS.map(([action, title, keys]) =>
@@ -365,7 +379,7 @@ export function registerEditorCommands(workspace: Target): () => void {
         id: `editor.${action}`,
         title,
         keys,
-        run: inEditor(workspace, () => runSearch(action), "Switched to Edit."),
+        run: inEditor(workspace, (engine) => engine.runSearch(action), "Switched to Edit."),
       }),
     ),
   ];

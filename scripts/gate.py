@@ -19,7 +19,7 @@ unstaged and new files), and runs the checks and tests those files reach:
   here: `just e2e-extra` runs them on demand, CI runs them without failing.
 - Lint tools that only read manifests (cargo-deny, machete, knip) run when
   their inputs changed; the repo rules (English, crate graph, names,
-  spacing) always run, they take a second.
+  spacing, first script) always run, they take a second.
 
 The full suite (`just test && just e2e && just lint`) and the time budgets run
 in CI on each batch of pushes to main. A pass is remembered by the change's
@@ -242,7 +242,7 @@ def describe(p: dict) -> list[str]:
             lines.append(f"cargo-{k}" if k != "knip" else "knip")
     if p["scripts"]:
         lines.append("scripts unit tests")
-    lines.append("repo rules (English, crate graph, names, spacing)")
+    lines.append("repo rules (English, crate graph, names, spacing, first script)")
     return lines
 
 
@@ -252,6 +252,7 @@ def steps(p: dict, base: str) -> list[list[str]]:
         ["python3", "scripts/check_crate_graph.py"],
         ["python3", "scripts/check_case_names.py"],
         ["python3", "scripts/check_spacing.py"],
+        ["python3", "scripts/check_first_script.py"],
     ]
     if p["fmt"]:
         run.append(["cargo", "fmt", "--all", "--check"])

@@ -9,7 +9,7 @@ import { pathEntries } from "../editor/context-menu";
 import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
 import type { LspAction } from "../editor/lsp/actions";
-import { serverLanguageFor } from "../editor/lsp/clients";
+import { serverLanguageFor } from "../editor/lsp/server-languages";
 import { forgetTabs, requestClose, tabs, unsavedText } from "../editor/open-files.svelte";
 import { editorPrefs } from "../editor/prefs.svelte";
 import { clearFacts, detectIndent, lineEndingOf, publishFacts } from "../editor/status.svelte";

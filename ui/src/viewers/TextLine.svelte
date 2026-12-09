@@ -2,11 +2,11 @@
 // One numbered line of a read-only file view (Viewer, Quick Look): the number
 // in the editor's gutter place, then the code. Where `Lines` wraps, a long
 // line goes on under its own indentation plus two columns, as in the editor
-// (editor/wrap-indent.ts).
+// (editor/wrap-hang.ts).
 import Code from "../editor/highlight/Code.svelte";
 import type { Segment } from "../editor/highlight/static";
 import { editorPrefs } from "../editor/prefs.svelte";
-import { hangOf, leadOf } from "../editor/wrap-indent";
+import { hangOf, leadOf } from "../editor/wrap-hang";
 import { splitSegments } from "./lines";
 
 let {

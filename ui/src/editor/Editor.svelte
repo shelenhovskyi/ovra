@@ -1,20 +1,3 @@
-<script lang="ts" module>
-import { registerContextKeys } from "../keys/context-keys";
-import { isApple as apple } from "../keys/shortcut";
-
-// This panel's own keys, for Settings > Keyboard; the panel handles them itself.
-// Folding takes Ctrl+Shift off macOS, where Ctrl+Alt is AltGr (editor/folding.ts).
-const fold = apple() ? "Mod+Alt" : "Ctrl+Shift";
-registerContextKeys(
-  [
-    { keys: "Shift+F10", title: "Open the menu at the cursor (also the Menu key)" },
-    { keys: "Shift+F8", title: "Go to previous problem" },
-    { keys: `${fold}+[`, title: "Fold at cursor" },
-    { keys: `${fold}+]`, title: "Unfold at cursor" },
-  ].map((key) => ({ ...key, where: "Editor" })),
-);
-</script>
-
 <script lang="ts">
 // The editor for workspace.openPath (an editor group in "edit" mode). One
 // view shows the active tab's buffer; buffers keep their own text, undo
@@ -23,28 +6,28 @@ registerContextKeys(
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { untrack } from "svelte";
+import { parseHunks } from "../inbox/hunks";
+import { reviewInbox } from "../inbox/reviews.svelte";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import type { DebugMark } from "../lib/protocol";
 import { isMenuKey, openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
 import type { TextSpot } from "../shell/workspace.svelte";
-import type { Buffer } from "./buffers.svelte";
-import { toggle } from "./commands";
+import { agentFile } from "./agent-file";
+import { agentParts, setAgentParts } from "./agent-parts";
 import { AutoSaver, autoSaver } from "./autosave";
 import Breadcrumbs from "./Breadcrumbs.svelte";
-import { editorMenu } from "./context-menu";
-import { answerClose, tabs } from "./open-files.svelte";
-import { focusMoved } from "./focus-moved";
-import { editorPrefs } from "./prefs.svelte";
-import { noteCursor } from "./navigation.svelte";
-import { hideView, showView } from "./search";
-import { indentLabel } from "./indent";
-import { clearFacts, cursorOf, type FileFacts, publishFacts } from "./status.svelte";
-import { parseHunks } from "../inbox/hunks";
-import { reviewInbox } from "../inbox/reviews.svelte";
-import { agentParts, setAgentParts } from "./agent-parts";
+import type { Buffer } from "./buffers.svelte";
+import { toggle } from "./commands";
 import { marksOf, setDebugMarks } from "./debug-marks";
-import type { DebugMark } from "../lib/protocol";
-import { agentFile } from "./agent-file";
+import { editorMenu } from "./editor-menu";
+import { focusMoved } from "./focus-moved";
+import { indentLabel } from "./indent";
+import { noteCursor } from "./navigation.svelte";
+import { answerClose, tabs } from "./open-files.svelte";
+import { editorPrefs } from "./prefs.svelte";
+import { hideView, showView } from "./shown-view";
+import { clearFacts, cursorOf, type FileFacts, publishFacts } from "./status.svelte";
 
 const { workspace, transport } = useOvra();
 const inbox = reviewInbox(transport);
@@ -66,7 +49,11 @@ $effect(() => {
     parent: host,
     dispatchTransactions: (transactions, target) => {
       target.update(transactions);
-      if (shownView === target) track(target, transactions.some((t) => t.docChanged));
+      if (shownView === target)
+        track(
+          target,
+          transactions.some((t) => t.docChanged),
+        );
       if (shownView === target && workspace.focused) publish(target);
     },
   });

@@ -10,7 +10,7 @@
 // that language. Stopping a server turns its language off again. A failed or unsandboxed server
 // still shows its item next to the offer.
 import { tick, untrack } from "svelte";
-import { serverLanguageFor } from "../editor/lsp/clients";
+import { serverLanguageFor } from "../editor/lsp/server-languages";
 import { focusMain } from "../editor/open-files.svelte";
 import { listCommands } from "../keys/commands";
 import { runCommand } from "../keys/keybindings";

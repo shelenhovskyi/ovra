@@ -1,7 +1,8 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { expect, test } from "vitest";
-import { hangOf, indentColumns, leadOf, wrapLines } from "./wrap-indent";
+import { hangOf, indentColumns, leadOf } from "./wrap-hang";
+import { wrapLines } from "./wrap-indent";
 
 test("indentation counts spaces, and tabs to their next stop", () => {
   expect([

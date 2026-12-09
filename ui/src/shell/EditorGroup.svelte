@@ -3,7 +3,8 @@
 // strip or its file. Panels inside see the workspace as this group's
 // (`groupView`). Focus or a click inside focuses the group, and a tab
 // dragged from the other group can be dropped here.
-import Editor from "../editor/Editor.svelte";
+
+import { engine, loadEngine } from "../editor/load-engine";
 import { dragging, moveTab } from "../editor/open-files.svelte";
 import Tabs from "../editor/Tabs.svelte";
 import Viewer from "../viewers/Viewer.svelte";
@@ -57,7 +58,8 @@ function focus(): void {
   {#if part === "tabs"}
     <Tabs {group} />
   {:else if own.mode === "edit"}
-    <Editor />
+    <!-- At once when the editor's CodeMirror part has loaded (load-engine.ts), as it has once a project is open. -->
+    {#await engine() ?? loadEngine() then { Editor }}<Editor />{/await}
   {:else}
     <Viewer />
   {/if}

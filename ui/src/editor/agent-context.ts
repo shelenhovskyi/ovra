@@ -5,29 +5,12 @@
 import { type Diagnostic, forEachDiagnostic, linter } from "@codemirror/lint";
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { askAgent, registerContextSource, type Suggestion } from "../agents/context.svelte";
+import { askAgent, type Suggestion } from "../agents/context.svelte";
 import type { ContextWhat } from "../lib/protocol";
-import type { Problem } from "./lsp/problems.svelte";
-import { shownView } from "./search";
+import { fitBytes } from "./agent-ask";
 
-/** What the core takes of one text item, in UTF-8 bytes. */
-const MAX_BYTES = 16 * 1024;
 /** Problems the @ menu lists from one file. */
 const MAX_PROBLEMS = 20;
-
-/** The start of `text` that fits in `bytes` of UTF-8. */
-export function fitBytes(text: string, bytes = MAX_BYTES): string {
-  const encoder = new TextEncoder();
-  if (encoder.encode(text).length <= bytes) return text;
-  let low = 0;
-  let high = text.length;
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    if (encoder.encode(text.slice(0, mid)).length <= bytes) low = mid;
-    else high = mid - 1;
-  }
-  return text.slice(0, low);
-}
 
 /** The main selection of `view` as lines of `path`; null when nothing is selected. */
 export function selectionOf(view: EditorView, path: string): ContextWhat | null {
@@ -92,18 +75,6 @@ export function editorSuggestions(view: EditorView, path: string): Suggestion[] 
   return offered;
 }
 
-/** Offers the focused editor's selection and problems while the editor is in edit mode. */
-export function registerEditorContext(workspace: {
-  readonly openPath: string | null;
-  readonly mode: string;
-}): () => void {
-  return registerContextSource("editor", () => {
-    const view = shownView();
-    const path = workspace.openPath;
-    return view && path && workspace.mode === "edit" ? editorSuggestions(view, path) : [];
-  });
-}
-
 /** What the editor menu asks about: the selection, else the problem at the cursor, else the file. */
 export function askedAbout(view: EditorView, path: string): ContextWhat {
   return (
@@ -158,16 +129,4 @@ export function withAsk(diagnostics: readonly Diagnostic[], path: (view: EditorV
     ];
   }
   return [...diagnostics];
-}
-
-/** Ask agent from a row of the Problems list. */
-export function askAboutProblem(path: string, item: Problem): void {
-  askAgent({
-    kind: "problem",
-    path,
-    line: item.line,
-    severity: item.severity,
-    message: fitBytes(item.message, 4096),
-    source: item.source,
-  });
 }

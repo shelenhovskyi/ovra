@@ -3,7 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import { agentAsks } from "../agents/context.svelte";
-import { editorMenu } from "../editor/context-menu";
+import { editorMenu } from "../editor/editor-menu";
 import type { Request } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import type { MenuEntry, MenuItem } from "../menu/context-menu.svelte";
