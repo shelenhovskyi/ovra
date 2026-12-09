@@ -1560,6 +1560,9 @@ pub struct ScriptedAgent {
     pub aside_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// The Coordinator's turns (`converse`) answer once this is notified, if set.
     pub converse_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// The Coordinator's look after a report (`answer_once` without a
+    /// `<message>`) answers once this is notified, if set.
+    pub follow_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// A tool call each kept-conversation answer runs before it writes,
     /// told to its `partial` first.
     pub converse_doing: Mutex<Option<crate::protocol::agents::Activity>>,
@@ -2126,7 +2129,13 @@ impl AgentRuntime for ScriptedAgent {
         } else {
             "START_TASK".to_owned()
         };
-        Box::pin(async move { Ok(answer) })
+        let gate = follow.then(|| lock(&self.follow_gate).clone()).flatten();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.notified().await;
+            }
+            Ok(answer)
+        })
     }
 
     /// [`Self::answer_once`], telling `partial` the answer a word at a time.

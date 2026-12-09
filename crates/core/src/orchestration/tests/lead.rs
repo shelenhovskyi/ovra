@@ -1059,6 +1059,61 @@ async fn asked_to_keep_them_posted_the_coordinator_writes_a_note_and_is_quiet_ot
 }
 
 #[tokio::test(start_paused = true)]
+async fn stop_ends_the_coordinator_s_look_after_a_report_before_it_says_anything() {
+    let (core, agent) = core_with(Vec::new()).await;
+    let gate = Arc::new(tokio::sync::Notify::new());
+    *agent
+        .other
+        .follow_gate
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(gate.clone());
+    let mut rx = core.subscribe();
+    tell(&core, "Fix the login and Keep me posted").await;
+    next_report(&mut rx).await;
+    let follows = || {
+        agent.other.answered_once.lock().map_or(0, |a| {
+            a.iter()
+                .filter(|s| s.prompt.contains("Tasks you started just settled"))
+                .count()
+        })
+    };
+    // The look is under way, waiting on its answer.
+    while follows() == 0 {
+        tokio::task::yield_now().await;
+    }
+    ok(
+        &core,
+        json!({"method": "coordinator.stop", "params": {"project": "p1"}}),
+    )
+    .await;
+    // A permit kept, so an answer still waiting would go on.
+    gate.notify_one();
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    let replies = lines(&core, |s| match s {
+        Said::Reply { reply_to, .. } => Some(reply_to),
+        _ => None,
+    });
+    assert!(replies.is_empty(), "{replies:?}");
+    assert_eq!(follows(), 1);
+
+    // The next report is looked at as always; the earlier Stop does not
+    // hold it.
+    *agent
+        .other
+        .follow_gate
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    tell(&core, "Fix the signup and Keep me posted").await;
+    next_report(&mut rx).await;
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    let replies = lines(&core, |s| match s {
+        Said::Reply { reply_to, .. } => Some(reply_to),
+        _ => None,
+    });
+    assert_eq!(replies.len(), 1, "{replies:?}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn after_a_finished_task_the_coordinator_says_where_it_is_and_offers_next_steps() {
     let (core, _) = core_with(Vec::new()).await;
     let mut rx = core.subscribe();
