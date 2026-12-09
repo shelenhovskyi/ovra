@@ -10,7 +10,7 @@ import { errorText, type Phone, utcOffset } from "./phone.svelte";
 import { browserPushSupport, pushOn, turnPushOff, turnPushOn, unsubscribeHere } from "./push";
 import { clock, minutes } from "./quiet";
 import Screen from "./Screen.svelte";
-import { groupTasks, phoneNeeds, phoneTasks } from "./tasks";
+import { capacityLine, groupTasks, phoneNeeds, phoneTasks } from "./tasks";
 
 let { phone, name, onForgotten }: { phone: Phone; name: string; onForgotten: () => void } = $props();
 
@@ -146,7 +146,7 @@ async function forget(): Promise<void> {
         {#each working as { project, c } (project.id)}
           <li class="choice">
             <span>{project.name}</span>
-            <span class="fine">{c.working} of {c.limit} working{c.queued > 0 ? `, ${c.queued} waiting` : ""}</span>
+            <span class="fine">{capacityLine(c)}</span>
           </li>
         {/each}
       </ul>

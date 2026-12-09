@@ -1,6 +1,15 @@
 import { expect, it } from "vitest";
 import type { BoardEntry, PermissionRequest, Project, ReviewItem, SessionInfo, Task } from "../lib/protocol";
-import { groupTasks, isDone, phoneNeeds, phoneProjects, phoneTasks, type TaskSource, taskOf } from "./tasks";
+import {
+  capacityLine,
+  groupTasks,
+  isDone,
+  phoneNeeds,
+  phoneProjects,
+  phoneTasks,
+  type TaskSource,
+  taskOf,
+} from "./tasks";
 
 const session = (id: string, state: SessionInfo["status"]["state"], project = "p1"): SessionInfo =>
   ({
@@ -187,4 +196,11 @@ it("counts the lead's plan steps done, and every step once the work is over", ()
   const planned = { ...task("t", "c", []), steps };
   expect(phoneTasks(source({ sessions: [session("c", "working")], tasks: [planned] }))[0]?.steps).toBe("1/3");
   expect(phoneTasks(source({ sessions: [session("c", "working")], tasks: [task("t", "c", [])] }))[0]?.steps).toBe("");
+});
+
+it("says a project's agent places as running and queued, never as working or waiting", () => {
+  // The counts above say a task that waits for Allow waits; its agent still holds a place.
+  const places = { research_working: 0, research_limit: 2, waiting: [] };
+  expect(capacityLine({ working: 1, limit: 3, queued: 0, ...places })).toBe("1 of 3 running");
+  expect(capacityLine({ working: 3, limit: 3, queued: 2, ...places })).toBe("3 of 3 running, 2 queued");
 });

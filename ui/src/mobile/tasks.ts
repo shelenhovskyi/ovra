@@ -9,6 +9,7 @@ import { describeTool, verbAndObject } from "../approvals/describe";
 import { stepsDone } from "../home/cards";
 import { type Needs, type StatusKind, statusKind, type Word, word, wordStatus } from "../kit/status";
 import type {
+  AgentCapacity,
   AgentStatus,
   BoardEntry,
   PermissionRequest,
@@ -271,4 +272,13 @@ function note(
       // The word says it: Kept, Discarded or Stopped.
       return "";
   }
+}
+
+/**
+ * A project's agent places on the Computer screen: "1 of 3 running", with those queued for a place. Not
+ * "working": an agent that waits for the person's Allow still holds its place, and the counts above it say
+ * such a task waits, not works.
+ */
+export function capacityLine(c: AgentCapacity): string {
+  return `${c.working} of ${c.limit} running${c.queued > 0 ? `, ${c.queued} queued` : ""}`;
 }
