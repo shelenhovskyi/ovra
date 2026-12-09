@@ -135,7 +135,7 @@ test("the project name switches projects, each open one is a block, closing one 
   // Measured to what shows (the chevron), not to its button's edge.
   // A quiet project (no tasks here) is one line with no chevron: its name runs to the line's end.
   const gaps = () =>
-    list.locator(".head").evaluateAll((heads) =>
+    blocks.locator(".head").evaluateAll((heads) =>
       heads.map((head) => {
         const text = head.querySelector(".two")?.getBoundingClientRect();
         const quiet = head.closest(".quiet") !== null;
