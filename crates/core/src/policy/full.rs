@@ -2631,7 +2631,7 @@ fn quoted_in(word: &str, command: &str) -> bool {
     }
     // A copy split by quotes (`.*e""nv`) still globs: while any wildcard
     // stands outside quotes, a word with one is not taken as quoted. A
-    // shell's special parameter (`$?`, `$*`, `$@`) is no wildcard.
+    // shell's special parameter (`$?`, `$*`) is no wildcard.
     let unquoted = outside.replace("$?", "").replace("$*", "");
     let glob = |t: &str| t.contains(['*', '?', '[']);
     spans.iter().any(|s| s == word) && !outside.contains(word) && !(glob(word) && glob(&unquoted))
