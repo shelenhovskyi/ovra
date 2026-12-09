@@ -126,6 +126,27 @@ its own: it lives in the @ menu.
   branch tracks the person's fork, the pull request is in the parent
   repository) finds no pull request.
 
+## Other tasks (#)
+
+Added 2026-12-09 on the owner's request ("`#` in a message refers to
+another task").
+
+- **Typing `#`** at a word's start in any box that takes `@` opens the same
+  menu with the project's tasks: open, done and archived, newest first,
+  filtered by title as typed. A task's parts and the task the box replies
+  to are left out. `@#` stays GitHub's (a `#` right after `@` is not at a
+  word's start). Keys, Escape and the pill work as for `@`; the pill is
+  the task's title.
+- The item is the task's lead session only (`ContextWhat::Task { task }`).
+  When the message is sent the core reads the task itself: its state, and
+  inside `<untrusted origin="task">` its title, its lead's last message
+  (the `Done:`/`Checked:`/`Left:` report when it wrote one, cut to 6 000
+  characters) and the files each of its sessions changed, with what became
+  of them (kept, discarded, waiting for review), 100 at most. The note
+  points at `read_task` for more.
+- A task of another project is refused (`not_found`); a report that holds
+  something like a secret waits for Send anyway, as text items do.
+
 ## Images
 
 Added 2026-11-26: a pasted screenshot, or a PNG, JPEG, GIF or WebP image
@@ -184,7 +205,7 @@ when it is sent (`agents.start`, `agents.send`, `orchestration.start`):
 ## Protocol
 
 `protocol/context.rs`: `ContextItem` (`file`, `folder`, `selection`,
-`problem`, `terminal`, `page`, `issue`, `check`, each with `confirmed`), `context.check
+`problem`, `terminal`, `page`, `issue`, `check`, `task`, each with `confirmed`), `context.check
 { project, session?, items }` answering `context.checked { notes }` (one `null` or a
 warning per item). `agents.start`, `agents.send` and `orchestration.start`
 take an optional `context: ContextItem[]`.

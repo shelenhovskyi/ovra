@@ -1256,6 +1256,18 @@ fn inside(path: &str, folder: &str) -> bool {
     path == folder || path.starts_with(&format!("{folder}/"))
 }
 
+/// The paths `entry` changed: as the person decided them, else as they
+/// are now; none when they cannot be read (a copy that is gone).
+pub(super) async fn changed_paths(core: &Core, entry: &Entry) -> Vec<String> {
+    if !entry.decided.is_empty() {
+        return entry.decided.iter().map(|f| f.path.clone()).collect();
+    }
+    files(core, entry)
+        .await
+        .map(|files| files.into_iter().map(|f| f.path).collect())
+        .unwrap_or_default()
+}
+
 /// The entry's changed files as they are now.
 pub(super) async fn files(core: &Core, entry: &Entry) -> Result<Vec<FileChange>> {
     Ok(listed(core, entry, None).await?.0)

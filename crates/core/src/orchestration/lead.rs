@@ -651,7 +651,7 @@ fn last_words(core: &Core, lead: &SessionId) -> Option<String> {
 }
 
 /// The lead's last message of its latest turn, as it wrote it.
-fn last_message(core: &Core, lead: &SessionId) -> Option<String> {
+pub(super) fn last_message(core: &Core, lead: &SessionId) -> Option<String> {
     let transcript = core.sessions().find(lead, |s| s.transcript()).ok()?;
     transcript
         .iter()

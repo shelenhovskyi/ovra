@@ -214,3 +214,21 @@ async fn hidden_characters_and_a_task_that_may_do_more_are_refused() {
     let them = caller("s1", ToolRole::Coordinator);
     assert!(f.core.message_task(&them, &sid("s3"), "fyi").is_ok());
 }
+
+#[tokio::test]
+async fn a_task_named_in_a_message_brings_its_parts_changed_files() {
+    let f = fx().await;
+    let p1 = ProjectId("p1".into());
+    let note = f.core.task_note(&p1, &sid("s1")).await;
+    let note = note.unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        note.contains("Files it changed (waiting for review):\n- b.rs"),
+        "{note}"
+    );
+    assert!(
+        note.contains("<untrusted origin=\"task\">Title: "),
+        "{note}"
+    );
+    let elsewhere = f.core.task_note(&ProjectId("p2".into()), &sid("s1")).await;
+    assert_eq!(code(elsewhere), ErrorCode::NotFound);
+}
