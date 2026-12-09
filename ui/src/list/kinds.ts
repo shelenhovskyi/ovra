@@ -45,10 +45,13 @@ export const KINDS: Record<TaskKind, { name: string; svg: string }> = {
   },
   /** search */
   research: { name: "Research", svg: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>' },
-  /** circle-question-mark */
+  /**
+   * message-circle: no "?" in it, so a question task, done, never reads as
+   * one that asks the person something (the asks-you glyph's mark; owner, 2026-12-09).
+   */
   question: {
     name: "Question",
-    svg: '<circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/>',
+    svg: '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
   },
   /** list-checks */
   plan: {

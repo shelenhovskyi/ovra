@@ -273,7 +273,7 @@ describe("tasks with parts", () => {
     ]);
   });
 
-  it("a part that asked for review without changing anything says No changes, as the report does", () => {
+  it("a part that asked for review without changing anything says Nothing to review, as the report does", () => {
     const list = [session("c", { state: "idle" }), session("w1", { state: "idle" })];
     const reviews = new Map([["w1", review("w1", "open", { files: [] })]]);
     const [c] = cards(facts({ sessions: list, roles, reviews }));

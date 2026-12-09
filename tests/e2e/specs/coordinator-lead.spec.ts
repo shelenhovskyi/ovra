@@ -33,7 +33,7 @@ test("a task goes on when its part's report is in, and the Coordinator reports i
   // Started line right above it (one task, one row), which says its word now.
   const line = coordinator.getByTestId("coordinator-task").first();
   // Three agent turns end before it: on a loaded machine that takes longer than one step.
-  await expect(line).toContainText("No changes", { timeout: 6_000 });
+  await expect(line).toContainText("Nothing to review", { timeout: 6_000 });
   await expect(coordinator.getByTestId("coordinator-report")).toHaveCount(0);
   await line.getByRole("button", { name: /Triage the feedback/ }).click();
   await expect(page.getByTestId("transcript").getByText("Its report is in: 33 items in 6 areas.")).toBeVisible();

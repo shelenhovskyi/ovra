@@ -58,7 +58,7 @@ it("gives a task one of the fifteen words, what waits for the person first", () 
     "Failed",
     "Kept",
     "Discarded",
-    "No changes",
+    "Nothing to review",
     "Stopped",
     "Queued",
     "Waits for your plan",

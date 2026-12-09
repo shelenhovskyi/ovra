@@ -318,7 +318,7 @@ function part(facts: Facts, s: SessionInfo): Part {
 /**
  * Whether a review item says something of its task's word: an open one only
  * while its changes wait or its check failed. A part that asked for review
- * without changing anything has nothing to review (No changes), as the
+ * without changing anything has nothing to review (Nothing to review), as the
  * Coordinator's report says too.
  */
 function counts(facts: Facts, item: ReviewItem): boolean {

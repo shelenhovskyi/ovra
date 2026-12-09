@@ -29,7 +29,7 @@ function groupOf(outcome: Outcome): Group {
 /**
  * The row's word, as the task list says it (`kit/status.ts` `word`): a task
  * that failed is Failed there, its row says why; one with nothing to decide
- * is Kept, Discarded or No changes by what the person did with its changes.
+ * is Kept, Discarded or Nothing to review by what the person did with its changes.
  */
 function outcomeWord(outcome: Outcome): Word {
   switch (outcome.state) {

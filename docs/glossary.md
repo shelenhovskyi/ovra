@@ -118,7 +118,7 @@ check it yet. Merging the two tables is a follow-up.
 | Setup failed (status: an agent's copy could not be set up)                           | Stopped, Failed                                                    |
 | Kept (status)                                                                        | Done, Approved, Merged                                             |
 | Discarded (status)                                                                   | Rejected, Done                                                     |
-| No changes (status: finished its turn with nothing to review)                        | Done, Stopped                                                      |
+| Nothing to review (status: finished its turn with nothing to review; it may have committed itself) | No changes (false once it committed), Done, Stopped |
 | Stopped (status: stopped by the person, or failed)                                   | Failed, Ended, Interrupted                                         |
 | Queued (status)                                                                      | Waiting, Pending                                                   |
 | Waits for your plan (status: the plan's usage limit, until it resets)                | Rate limited, Paused, Failed                                       |

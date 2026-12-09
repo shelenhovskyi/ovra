@@ -75,7 +75,7 @@ export const WORD: Record<Word, string> = {
   failed: "Failed",
   kept: "Kept",
   discarded: "Discarded",
-  "no-changes": "No changes",
+  "no-changes": "Nothing to review",
   stopped: "Stopped",
   queued: "Queued",
   "waits-for-plan": "Waits for your plan",
@@ -194,7 +194,7 @@ export type Needs = "approval" | "question" | "failed" | "review";
  * set up (it waits for Retry or Start anyway): Setup failed. Any other failure
  * is Failed, never Stopped: Stopped is what the person did, and a failure
  * told only by a red toast was lost on people who do not see red (CV-2). A task that finished its turn with nothing to review
- * says No changes. `planWait`: an idle task whose plan hit its usage limit
+ * says Nothing to review. `planWait`: an idle task whose plan hit its usage limit
  * goes on by itself once the limit resets: Waits for your plan; `"retry"`: its
  * turn failed in passing and Ovra tries it again: Tries again soon. `background`:
  * nothing works on a turn but work left in the background runs (`inBackground`).
