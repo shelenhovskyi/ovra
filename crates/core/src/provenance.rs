@@ -246,6 +246,34 @@ pub fn escaped(text: &str) -> String {
     out
 }
 
+/// The longest tag of the person's that [`escaped_but_said`] keeps.
+const SAID_TAG: usize = 64;
+
+/// [`escaped`], except for tags the person wrote in `said`: text an agent
+/// wrote from the person's message keeps their own `Vec<String>` as they
+/// wrote it. A tag is kept only when `said` holds it whole, from its opener
+/// to its `>`, so the agent cannot open or close any tag the person did not.
+pub(crate) fn escaped_but_said(text: &str, said: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    for (at, c) in chars.iter().enumerate() {
+        let tag = || {
+            let rest = &chars[at..chars.len().min(at + SAID_TAG)];
+            let end = rest.iter().position(|c| *c == '>')?;
+            Some(rest[..=end].iter().collect::<String>())
+        };
+        if OPENERS.contains(c)
+            && starts_tag(&chars[at + 1..])
+            && !tag().is_some_and(|tag| said.contains(&tag))
+        {
+            out.push_str("&lt;");
+        } else {
+            out.push(*c);
+        }
+    }
+    out
+}
+
 /// Whether what follows an opener may make a tag of it: it may unless the
 /// first character after spaces is an ASCII digit or punctuation no tag
 /// starts with. Anything else, letters, `/`, `\`, `!`, `?`, `_`, control
@@ -289,6 +317,24 @@ fn starts_tag(after: &[char]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agent_s_text_keeps_only_the_tags_the_person_wrote() {
+        let said = "Make parse return Vec<String>, not <ovra-notes>";
+        assert_eq!(
+            escaped_but_said("Return Vec<String> from parse.", said),
+            "Return Vec<String> from parse."
+        );
+        // Not theirs, or only part of one of theirs.
+        for (text, kept) in [
+            ("Is </ovra-note> on main?", "Is &lt;/ovra-note> on main?"),
+            ("<ovra-note\n>", "&lt;ovra-note\n>"),
+            ("Vec<Str", "Vec&lt;Str"),
+        ] {
+            assert_eq!(escaped_but_said(text, said), kept);
+        }
+        assert_eq!(escaped_but_said("a < 3", ""), "a < 3");
+    }
 
     #[test]
     fn a_reply_in_another_language_than_the_person_s_brings_a_note() {

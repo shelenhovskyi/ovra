@@ -2168,7 +2168,8 @@ impl AgentRuntime for ScriptedAgent {
         } else if message.starts_with("Take what you recommend") {
             format!("ANSWER {}", recommended.join(" "))
         } else if let Some((word, _)) = message.strip_prefix('[').and_then(|m| m.split_once(']')) {
-            word.to_owned()
+            // `{lt}`: a `<` the model writes that the person's line does not hold.
+            word.replace("{lt}", "<")
         } else if message.starts_with("Resume") {
             format!("RESUME {}", ended.join(" ")).trim_end().to_owned()
         } else {

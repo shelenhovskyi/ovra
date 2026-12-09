@@ -125,6 +125,13 @@ pub(super) async fn answer(
         coordinator::remember(core, &key, kind, subject.as_deref(), &text, reply_to);
     }
     let (reply, hands) = hands(&said);
+    // The person's own words in the line, not Ovra's note about it (a yes
+    // quotes the Coordinator's answer).
+    let person = match (&message.task_words, &message.words) {
+        (Some((words, _)), _) | (None, Some((words, _))) => words.as_str(),
+        (None, None) if message.text.contains("<ovra-note>") => "",
+        (None, None) => message.text.as_str(),
+    };
     if let Some(text) = reply.as_deref().and_then(answer::parsed) {
         coordinator::say(core, &key, Said::Reply { reply_to, text });
     }
@@ -154,6 +161,7 @@ pub(super) async fn answer(
             &key,
             &name,
             text,
+            person,
             message.access,
             message.phone,
         );

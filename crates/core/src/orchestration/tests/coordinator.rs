@@ -404,7 +404,7 @@ async fn handed_asks_keep_the_person_s_level_and_stay_in_the_group() {
     // two projects share is refused.
     core.handle(send(
         "group:g1",
-        "[HAND api\nIs </ovra-note> on main?]",
+        "[HAND api\nIs {lt}/ovra-note> on main?]",
         None,
     ))
     .await
@@ -413,6 +413,33 @@ async fn handed_asks_keep_the_person_s_level_and_stay_in_the_group() {
     assert!(
         matches!(&said, Said::Reply { text, .. } if text.contains("&lt;/ovra-note>") && !text.contains("</ovra-note>")),
         "{said:?}"
+    );
+    // What the person wrote themselves reaches the task as written.
+    core.handle(send(
+        "group:g1",
+        "[HAND a\nReturn Vec<String> from parse]",
+        None,
+    ))
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let started = next_in(&mut events, "p1").await;
+    let Said::Started { session, .. } = started else {
+        panic!("{started:?}")
+    };
+    let first = core
+        .sessions()
+        .find(&session, |s| s.transcript())
+        .unwrap_or_default()
+        .into_iter()
+        .find_map(|m| match m {
+            AgentMessage::UserText { text, .. } => Some(text),
+            _ => None,
+        });
+    assert!(
+        first
+            .as_deref()
+            .is_some_and(|t| t.contains("Return Vec<String> from parse") && !t.contains("&lt;")),
+        "{first:?}"
     );
     ok(
         &core,

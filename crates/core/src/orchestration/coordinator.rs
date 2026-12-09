@@ -730,13 +730,16 @@ fn keep_waiting(core: &Core, message: &super::answer::Message) {
 /// `text` to `project`'s Coordinator (ADR 0038): a line of its own in the
 /// project's conversation, answered as the person's line would be, at the
 /// level the person chose (`None`: the project's) and the project's
-/// account. From a phone it stays below Bypass.
+/// account. From a phone it stays below Bypass. `said_by_person` is the
+/// person's own line it was written from.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn handed(
     core: &Core,
     project: &ProjectId,
     from: &ProjectId,
     name: &str,
     text: String,
+    said_by_person: &str,
     access: Option<AccessLevel>,
     phone: bool,
 ) {
@@ -748,8 +751,9 @@ pub(super) fn handed(
     };
     let reply_to = say(core, project, said);
     // The Coordinator reads whose words they are; a task gets the words.
-    // A model wrote them: escaped, as any coordinator's text.
-    let text = crate::provenance::escaped(&text);
+    // A model wrote them: escaped, as any coordinator's text, but for what
+    // the person wrote themselves (`Vec<String>` reaches the task as such).
+    let text = crate::provenance::escaped_but_said(&text, said_by_person);
     let note = format!(
         "{text}\n\n<ovra-note>\nThe Coordinator of {} wrote this from the person's message to it.\n</ovra-note>",
         crate::provenance::escaped(name)
