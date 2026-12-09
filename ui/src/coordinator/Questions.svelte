@@ -187,7 +187,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
             >
               <span class="q">{rowText(row, group.lead)}</span>
               <span class="a" class:still={!typed && sends === undefined}
-                >{typed || (sends ?? (row.choices.settings?.length ? "Change asked" : "Reply"))}</span
+                >{typed || (sends ?? (row.choices.settings?.length ? "Needs your OK" : "Reply"))}</span
               >
               <span class="chev" class:down={open === row.key}><Icon name="chevron-right" small /></span>
             </button>
@@ -196,7 +196,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
                 {#if row.choices.settings?.length && sessions.byId.get(group.lead)}
                   {@const asking = sessions.byId.get(group.lead) as SessionInfo}
                   <!-- The row says the change; why the agent asks for it shows here, not only in a tooltip. -->
-                  {#if row.text.trim() && row.text !== rowText(row, group.lead)}<p class="fine" data-testid="settings-why">{row.text}</p>{/if}
+                  {#if row.text.trim() && row.text !== rowText(row, group.lead) && !row.choices.settings.some((s) => s.key === "once")}<p class="fine" data-testid="settings-why">{row.text}</p>{/if}
                   <SettingsRequest
                     changes={row.choices.settings}
                     agreement={row.choices.agreement}

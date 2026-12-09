@@ -82,7 +82,7 @@ why it matters:
 - **Always allow** lets exactly this command run without asking from now
   on, in this project.
 - When the step needs one of Ovra's switches, **Turn on for this project**
-  answers it for good, and **Just this once** only now.
+  answers it for good, and **Run once** only now.
 
 How often agents ask depends on the project's access level; see
 [Access levels and the sandbox](safety.md).

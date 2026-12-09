@@ -186,7 +186,7 @@ function pickedIn(text: string, question: Asked | undefined): string[] {
 const CARD_WORDS = /^My answer to your question (\S+): ([\s\S]+)$/;
 
 /**
- * The words "Just this once" on a call Claude's check stopped sends as the person's (the core's
+ * The words "Run once" on a call Claude's check stopped sends as the person's (the core's
  * `board::answer_once`, ui/src/requests/changes.ts): the board's "Applied: …" answer brings them again.
  */
 const APPROVE_WORDS = /^I approve this exact action: `([^`\n]+)`$/;
@@ -501,7 +501,7 @@ export function entries(messages: AgentMessage[]): Entry[] {
   const asked = questionsIn(messages);
   /** Questions whose answer showed already, from the words a press on its card sent: the board's copy shows nothing more. */
   const said = new Set<string>();
-  /** The board's answers that a "Just this once" already showed, in their words ("Applied: I approve …."). */
+  /** The board's answers that a "Run once" already showed, in their words ("Applied: I approve …."). */
   const approved = new Set<string>();
   // Only now are results known: a read that failed keeps its own step.
   const out: Entry[] = [];
@@ -516,12 +516,12 @@ export function entries(messages: AgentMessage[]): Entry[] {
         ? APPROVE_WORDS.exec(item.message.text)
         : null;
     if (approval && item.kind === "message" && item.message.kind === "user_text") {
-      // One quiet answered card, the call it lets run once over "Just this once": never the approval's
+      // One quiet answered card, the call it lets run once over "Run once": never the approval's
       // words and then the board's "Applied:" line with them again (owner, 2026-12-08).
       approved.add(`Applied: ${item.message.text}.`);
       out.push({
         kind: "answer",
-        text: "Just this once",
+        text: "Run once",
         of: "",
         question: `Run once: ${approval[1] ?? ""}`,
         asker: null,

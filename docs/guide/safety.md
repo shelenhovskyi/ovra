@@ -31,9 +31,14 @@ project's; More > Access changes it.
 At **Auto**, a step that needs a switch that is off (reading outside the
 project, a site that is not allowed, a protected file) shows a card the
 first time an agent tries it: **Turn on for this project** turns the switch
-on for good, **Just this once** lets only this step run, and **Deny**
+on for good, **Run once** lets only this step run, and **Deny**
 refuses it. Gemini CLI and Codex keep their own asking mode, and their
 questions come to the same card.
+
+When Claude's own safety check stops a step, the card says in plain words
+what the agent wanted and why it was stopped, with the exact command under
+**Details**. **Run once** lets that step run and **Don't run** skips it;
+either way the task goes on, also one that had stopped.
 
 Before work that would ask again and again, an agent may propose an
 **agreement**: a short list of what its task may use without asking (a

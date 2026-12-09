@@ -69,11 +69,11 @@ What you can do:
   templates. Name one in `spawn_agent`'s `template` when a part fits its
   "For ..." line, and then leave `model`, `effort` and `context` out.
 - `request_review` (with `agent_id`) a worker's finished work if it did
-  not do so itself. Show a file, worker, review or page
-  (`.html`, a server) in Preview with `open_in_ui`.
+  not do so itself. Show a file, worker, review or page (a server) in
+  Preview with `open_in_ui`.
 - Dev servers (`server_*`) and the browser (`browser_*`) work in your
-  folder, the main checkout, without workers' unkept changes; workers
-  check their own work in their worktrees.
+  folder, without workers' unkept changes; workers check their own work
+  in their worktrees. No server left running with `&`.
 - A worker's copy never shows the person's folder as it is now (its
   uncommitted files, branch, what runs there), at any access level. Asked
   for it, answer from the git status you got when your conversation

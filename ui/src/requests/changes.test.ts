@@ -3,7 +3,7 @@ import type { Request, SessionInfo } from "../lib/protocol";
 import type { SettingsChange } from "../lib/protocol/board";
 import { CoreError, type Transport } from "../lib/transport";
 import { FakePolicyCore } from "../policy/fake-policy";
-import { AppliedSome, appliedAnswer, apply, describe } from "./changes";
+import { AppliedSome, appliedAnswer, apply, describe, onceTitle, onceWhy } from "./changes";
 
 const SANDBOX = { sandbox: true, computer: "this computer" };
 const session = {
@@ -64,12 +64,27 @@ group("a settings request", () => {
     // A call Claude's check stopped: the answer is the person's approval of that exact action.
     const once = describe({ key: "once", action: "git push --force", reason: "Force push" }, now);
     expect(appliedAnswer([once])).toBe("Applied: I approve this exact action: `git push --force`.");
-    expect(once.text).toBe("Run once: git push --force");
-    expect(once.risk).toBe("Claude's check stopped it: Force push");
+    expect(once.text).toBe("Run a command");
+    expect(once.risk).toBe("Claude's safety check paused it: Force push. Either way, the task goes on.");
     expect(describe({ key: "task_access", level: "auto" }, now).risk).toContain("Claude's check");
     const auto = { ...now, session: { access: "auto" as const } };
     expect(describe({ key: "task_access", level: "work_alone" }, auto).risk).toBeNull();
     expect(appliedAnswer(lines.slice(6, 8))).toBe("Applied: This task's model: Sonnet; This task's effort: Low.");
+  });
+
+  it("says a step Claude's check stopped in plain words: the agent's own summary, and a tag as a reason", () => {
+    const server = "cd site && (python3 -m http.server 8765 &) && curl -s localhost:8765";
+    expect(onceTitle({ action: server, summary: "Start a local web server and read the page" })).toBe(
+      "Start a local web server and read the page",
+    );
+    expect(onceTitle({ action: server })).toBe("Run a command");
+    expect(onceTitle({ action: 'WebFetch {"url":"https://example.com"}' })).toBe("Use WebFetch");
+    expect(onceWhy("[Undermining Oversight]")).toBe(
+      "Claude's safety check paused it: it could get around the checks that watch what agents do. Either way, the task goes on.",
+    );
+    expect(onceWhy("[Data Exfiltration] sends .env out")).toContain("send your data off this computer");
+    expect(onceWhy("[Something New]")).toContain("paused it: it looked risky.");
+    expect(onceWhy("")).toBe("Claude's safety check paused it. Either way, the task goes on.");
   });
 
   it("makes the changes with Settings' own methods, in order, and stops at the first refusal", async () => {

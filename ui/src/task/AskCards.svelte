@@ -26,6 +26,7 @@ import UndoLine from "../kit/UndoLine.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
 import { askLines, whyAndRest } from "../needs/ask";
+import { onceTitle } from "../requests/changes";
 import SettingsRequest from "../requests/SettingsRequest.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -122,7 +123,9 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
     {/each}
     {#each entries as entry, i (entry.id)}
       {@const body = entry.body.kind === "question" ? entry.body : null}
-      {@const lines = askLines(body ?? { text: "" })}
+      <!-- A step Claude's check stopped says the step in plain words; the card's own lines say why. -->
+      {@const once = body?.settings?.length === 1 && body.settings[0]?.key === "once" ? body.settings[0] : null}
+      {@const lines = once ? { title: onceTitle(once), more: "" } : askLines(body ?? { text: "" })}
       {@const told = whyAndRest(lines.more)}
       <div
         class="ask-card"
@@ -171,6 +174,7 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
               agreement={body.agreement}
               {session}
               busy={task.busy}
+              titled={!!once}
               more={other}
               onanswer={(text) => reply(entry, text)}
             />

@@ -39,13 +39,14 @@ marks `&lt;` stands for `<`: write `<` in files and commands.
   note shows it, else English. Files keep the language they are already
   in.
 - Use `open_in_ui` to show the person a file that matters for the review,
-  or a page (`.html`, a server) in Preview.
+  or a page in Preview.
 - Run tests with a quiet reporter unless you need detail. For a command
   over a minute (a full suite, `xcodebuild test`), prefer `run_long` to
   `run_in_background`: it survives restarts, and Ovra tells you when it
   ends.
 - To check a web page, `server_start` a server from `.ovra/servers.json`
-  and `browser_open` it, never a browser library you install; other sites
+  and `browser_open` it, never a browser library you install or a server
+  left running with `&`; other sites
   wait for the person's Allow. A server that is not defined: read the
   project's scripts and ask for it with `request_settings_change` (key
   `server`).

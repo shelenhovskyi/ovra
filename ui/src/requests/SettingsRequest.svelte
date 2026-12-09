@@ -12,7 +12,7 @@ import type { SessionInfo } from "../lib/protocol";
 import type { SettingsChange } from "../lib/protocol/board";
 import { ProjectPolicy } from "../policy/policy.svelte";
 import { useOvra } from "../shell/context";
-import { AppliedSome, appliedAnswer, apply, describe, NOT_APPLIED, WIDE_RISK } from "./changes";
+import { AppliedSome, appliedAnswer, apply, describe, NOT_APPLIED, SKIP_ONCE, WIDE_RISK } from "./changes";
 
 let {
   changes,
@@ -65,17 +65,38 @@ const once = $derived(changes.every((c) => c.key === "once"));
 
 /** The asking task stopped: nothing it asked for is needed until it goes on, so Apply changes nothing. */
 const ended = $derived(isEnded(session.status));
+/** A stopped step of a task that stopped since: either answer sets the task going again (owner, 2026-12-09). */
+const goesOn = $derived(once && ended);
+
+/** Answers, then starts a stopped task again with `words` as the person's, which Claude's check takes as their intent. */
+async function answer(text: string, words: string): Promise<void> {
+  await onanswer(text);
+  if (goesOn) await transport.call({ method: "agents.resume", params: { session: session.id, prompt: words } });
+}
 
 async function yes(wide = false): Promise<void> {
-  if (!armed || ended) return;
+  if (!armed || (ended && !goesOn)) return;
   applying = true;
   error = null;
   try {
     await apply(transport, session, changes, wide);
-    await onanswer(appliedAnswer(wide ? changes.map((change) => describe(change, now, true)) : lines));
+    const said = wide ? changes.map((change) => describe(change, now, true)) : lines;
+    await answer(appliedAnswer(said), said.map((l) => l.answer ?? l.text).join("\n"));
   } catch (err) {
     const made = err instanceof AppliedSome ? err.made : 0;
     error = made > 0 ? `${made} of ${changes.length} applied, then: ${errorText(err)}` : errorText(err);
+  } finally {
+    applying = false;
+  }
+}
+
+async function no(): Promise<void> {
+  applying = true;
+  error = null;
+  try {
+    await answer(NOT_APPLIED, SKIP_ONCE);
+  } catch (err) {
+    error = errorText(err);
   } finally {
     applying = false;
   }
@@ -97,7 +118,14 @@ function errorText(err: unknown): string {
   {/each}
 </ul>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
-{#if ended}<p class="ended" data-testid="settings-ended">Its task stopped.</p>{/if}
+{#if once}
+  <!-- The exact command, one press away: the plain words above are what the person reads. -->
+  <details class="exact" data-testid="once-details">
+    <summary>Details</summary>
+    {#each changes as change, i (i)}{#if change.key === "once"}<code>{change.action}</code>{/if}{/each}
+  </details>
+{/if}
+{#if ended && !goesOn}<p class="ended" data-testid="settings-ended">Its task stopped.</p>{/if}
 <!-- Right-aligned, the main button rightmost, as on macOS; the card's "Other" first. -->
 <span class="buttons">
   {@render more?.()}
@@ -117,15 +145,15 @@ function errorText(err: unknown): string {
     class="btn quiet sm"
     disabled={busy || applying}
     data-testid="settings-decline"
-    onclick={() => void onanswer(NOT_APPLIED)}>{once ? "No" : "Not now"}</button
+    onclick={() => void no()}>{once ? "Don't run" : "Not now"}</button
   >
   <button
     type="button"
     class="btn primary sm"
-    disabled={busy || applying || ended}
+    disabled={busy || applying || (ended && !goesOn)}
     aria-disabled={!armed}
     data-testid="settings-apply"
-    onclick={() => void yes()}>{once ? "Just this once" : agreement ? "Agree" : "Apply"}</button
+    onclick={() => void yes()}>{once ? "Run once" : agreement ? "Agree" : "Apply"}</button
   >
 </span>
 
@@ -146,6 +174,21 @@ function errorText(err: unknown): string {
   .text {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .exact {
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+  }
+  .exact summary {
+    cursor: default;
+    width: max-content;
+  }
+  .exact code {
+    display: block;
+    margin-top: var(--sp-1);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
   }
   .ended {
     margin: 0;

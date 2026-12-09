@@ -150,7 +150,7 @@ export async function actOnce(page: Page, answers: Answers, t0: number): Promise
           .evaluate(shownText)
           .catch(() => ""),
       );
-      if (!/^(Reply|Change asked)$/.test(state)) continue;
+      if (!/^(Reply|Needs your OK)$/.test(state)) continue;
       const context = squash((await row.getAttribute("title")) ?? (await row.evaluate(shownText)));
       if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
       // A setting the agent asks for (an access level, a site, a folder): the person agrees.

@@ -528,7 +528,7 @@ it("shows a refused settings request on its card, and Not now answers Not applie
   expect(core.sent("board.answer")[0]?.params).toMatchObject({ task: "t1", question: "b1", text: "Not applied." });
 });
 
-it("offers Just this once for a call Claude's check stopped, and answers with the person's approval", async () => {
+it("offers Run once for a call Claude's check stopped, and answers with the person's approval", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Push the fix", { state: "idle" });
   core.tasks.push({
@@ -561,8 +561,8 @@ it("offers Just this once for a call Claude's check stopped, and answers with th
   await settle();
   await settle();
   const yes = document.querySelector<HTMLButtonElement>("[data-testid=settings-apply]");
-  expect(yes?.textContent).toBe("Just this once");
-  expect(document.querySelector("[data-testid=settings-decline]")?.textContent).toBe("No");
+  expect(yes?.textContent).toBe("Run once");
+  expect(document.querySelector("[data-testid=settings-decline]")?.textContent).toBe("Don't run");
   await settle(ARM_MS);
   yes?.click();
   await settle();
@@ -572,6 +572,56 @@ it("offers Just this once for a call Claude's check stopped, and answers with th
     question: "b1",
     text: "Applied: I approve this exact action: `git push --force origin main`.",
   });
+});
+
+// Owner 2026-12-09: on a task that stopped since, the card's buttons did nothing.
+it("answers a stopped step of a task that stopped since and sets the task going again", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Check the page", { state: "stopped" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const action = "python3 -m http.server 8765";
+  core.boards.set("t1", [
+    {
+      id: "b1",
+      author: { kind: "coordinator" },
+      body: {
+        kind: "question",
+        to: { kind: "person" },
+        text: "Claude's check stopped a step of this task. Let it run once?",
+        must_answer: true,
+        settings: [{ key: "once", action, reason: "[Undermining Oversight]", summary: "Start a local web server" }],
+      },
+    },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  taskBoards(core).watch("t1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
+  await settle();
+  await settle(ARM_MS);
+  const card = document.querySelector("[data-testid=task-ask]");
+  expect(card?.textContent).toContain("Start a local web server");
+  expect(card?.textContent).toContain("checks that watch what agents do");
+  expect(card?.textContent).not.toContain("stopped");
+  expect(card?.querySelector("[data-testid=once-details] code")?.textContent).toBe(action);
+  const yes = document.querySelector<HTMLButtonElement>("[data-testid=settings-apply]");
+  expect(yes?.disabled).toBe(false);
+  yes?.click();
+  await settle();
+  await settle();
+  expect(core.sent("board.answer")[0]?.params).toMatchObject({ question: "b1" });
+  expect(core.sent("agents.resume").map((c) => c.params)).toEqual([
+    { session: lead.id, prompt: `I approve this exact action: \`${action}\`` },
+  ]);
 });
 
 it("offers no Apply for a settings request once its task stopped", async () => {

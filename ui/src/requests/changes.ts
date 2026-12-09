@@ -98,14 +98,55 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
       };
     case "once":
       // The answer is the person's approval of that exact action, which Claude's auto mode takes
-      // as their intent (ADR 0032); the core sends only one line of ASCII without a backtick.
+      // as their intent (ADR 0032); the core sends only one line of ASCII without a backtick. The
+      // card says the step in plain words; the command itself is under its Details.
       return {
-        text: `Run once: ${change.action}`,
-        risk: change.reason ? `Claude's check stopped it: ${change.reason}` : "Claude's check stopped it.",
+        text: onceTitle(change),
+        risk: onceWhy(change.reason),
         answer: `I approve this exact action: \`${change.action}\``,
       };
   }
 }
+
+type Once = Extract<SettingsChange, { key: "once" }>;
+
+/** A stopped step in plain words: the agent's own one-line description of it, else what kind of step it is. */
+export function onceTitle(change: Pick<Once, "action" | "summary">): string {
+  if (change.summary?.trim()) return change.summary.trim();
+  // Any tool but a command comes as its name and input (`WebFetch {...}`).
+  const tool = /^([A-Z]\w*) \{/.exec(change.action);
+  return tool ? `Use ${tool[1]}` : "Run a command";
+}
+
+/**
+ * Claude's check names why it stopped a step with a tag such as "[Undermining Oversight]", which
+ * tells a person nothing (owner, 2026-12-09): each kind in plain words, by the words it holds.
+ */
+const REASONS: [RegExp, string][] = [
+  [/oversight|monitor|audit|logging/i, "it could get around the checks that watch what agents do"],
+  [/exfil|leak|data/i, "it could send your data off this computer"],
+  [/credential|secret|token|password|\bkeys?\b/i, "it touches passwords or keys"],
+  [/destruct|delet|irreversib|wipe/i, "it could delete things that cannot be brought back"],
+  [/force.?push|\bgit\b/i, "it could overwrite work in git"],
+  [/deploy|production|\bprod\b/i, "it could change a live service"],
+  [/expos|tunnel|reverse shell|public/i, "it could open this computer to others"],
+  [/external|untrusted|download|remote code|\brce\b/i, "it runs code from outside the project"],
+  [/permission|security|weaken|sandbox|persist/i, "it could change how much agents may do"],
+];
+
+/** Why Claude's check stopped a step, in plain words, and what an answer does. */
+export function onceWhy(reason: string): string {
+  const tag = /^\s*\[([^\]]+)\]\s*/.exec(reason);
+  const rest = tag ? reason.slice(tag[0].length).trim() : reason.trim();
+  const plain = tag ? (REASONS.find(([words]) => words.test(tag[1] ?? ""))?.[1] ?? "it looked risky") : rest;
+  const why = plain
+    ? `Claude's safety check paused it: ${plain.replace(/[.\s]+$/, "")}.`
+    : "Claude's safety check paused it.";
+  return `${why} Either way, the task goes on.`;
+}
+
+/** What a stopped task is told as it goes on, when the person said no to the step Claude's check stopped. */
+export const SKIP_ONCE = "Don't run that step. Go on without it.";
 
 /**
  * Whether a paired phone may apply `change` (ADR 0014, amendment 2026-12-07): what loosens a task a
