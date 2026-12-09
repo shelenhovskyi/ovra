@@ -46,6 +46,7 @@ it("sums a task with its parts, puts the heaviest first and says sizes in few wo
       swap_total_bytes: 0,
       swap_used_bytes: 0,
       simulators_bytes: 0,
+      simulators: 0,
     }),
   ).toBe("9.6 of 16 GB · 35% CPU");
 });

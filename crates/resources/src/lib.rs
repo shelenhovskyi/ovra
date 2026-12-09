@@ -59,12 +59,14 @@ impl ResourceMonitor for SysResources {
         ResourceSample {
             system: SystemLoad {
                 memory_total_bytes: system.total_memory(),
-                memory_available_bytes: system.available_memory(),
+                memory_available_bytes: available(&system),
                 cpu_percent: percent(system.global_cpu_usage()),
                 swap_total_bytes: system.total_swap(),
                 swap_used_bytes: system.used_swap(),
                 memory_level: memory_level(),
                 simulators_bytes: devices_memory(&processes),
+                simulators: u32::try_from(processes.iter().filter(|p| p.device).count())
+                    .unwrap_or(u32::MAX),
             },
             trees: trees(&processes, roots),
             prompting: prompting(&processes, roots),
@@ -116,6 +118,20 @@ impl ResourceMonitor for SysResources {
             memory_total_bytes,
         })
     }
+}
+
+/// Memory that can be given to programs without swapping. On macOS
+/// `sysinfo` counts active pages as available, so a Mac swapping hard with
+/// a full compressor still reads a third free; what is not used (wired,
+/// app memory and the compressor) is the honest figure there.
+#[cfg(target_os = "macos")]
+fn available(system: &System) -> u64 {
+    system.total_memory().saturating_sub(system.used_memory())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn available(system: &System) -> u64 {
+    system.available_memory()
 }
 
 /// `name` as listed in [`PROMPT_PROGRAMS`], without `.exe`; `None` for

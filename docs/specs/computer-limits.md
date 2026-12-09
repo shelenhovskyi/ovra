@@ -59,6 +59,12 @@ sampling window): macOS keeps old swapped pages, so swap alone says
 nothing. Where the system has no pressure level (Linux, Windows), only
 free memory and swap count.
 
+Free memory on macOS is the total less what is used (wired, app memory
+and the compressor), not `sysinfo`'s figure, which counts active pages as
+free. Each running simulator or emulator, whoever started it, counts as
+at least 6 GiB: what its resident memory reads below that is taken off
+free memory, since its swapped and compressed pages come back.
+
 ## Places and queues
 
 A place is one of three kinds: agents, builds and devices. Each kind has

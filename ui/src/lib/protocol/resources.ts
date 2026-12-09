@@ -33,6 +33,7 @@ export type SystemLoad = {
   memory_level?: MemoryLevel;
   /** Resident memory of every running simulator and emulator. */
   simulators_bytes: number;
+  simulators: number;
 };
 
 /** How hard the system finds it to give programs memory. */
