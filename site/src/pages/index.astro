@@ -9,7 +9,7 @@ const adr = (id: string): string => `${base}docs/adr/${id}/`;
 const today = [
   {
     title: "A Coordinator per project",
-    body: "Tell it what you want. It answers quick questions itself, starts tasks, splits big ones among agents, answers the agents' questions and asks you only what it cannot decide.",
+    body: "Tell it what you want. It answers quick questions and does small work itself, starts tasks, splits big ones among agents, answers the agents' questions and asks you only what it cannot decide.",
   },
   {
     title: "Agents in their own copies",
@@ -20,8 +20,16 @@ const today = [
     body: "Questions, requests and results to review wait in one group at the top of the list, counted once in the title bar. Next walks you through them.",
   },
   {
-    title: "Keep, Ask for changes, Discard",
-    body: "One bar under the task, with Show changes beside it and Undo after a Keep. A split task keeps all its agents' work at once; an optional check runs before Keep.",
+    title: "Kept by itself, or looked at first",
+    body: "Ovra keeps finished work on its own when nothing about it needs you, with Undo. Look shows a task's work over the window, before and after first, and walks you from task to task.",
+  },
+  {
+    title: "A conversation like a chat",
+    body: "Edit a message you sent and the agent answers what changed. React with an emoji; a thumbs-up on its latest answer is a yes. Files, pictures and videos open over the conversation.",
+  },
+  {
+    title: "Limits for the whole computer",
+    body: "One setting says how many agents, builds and simulators run at once across all projects. More wait their turn, and new work waits while memory is short.",
   },
   {
     title: "Speed and your agents",
@@ -34,7 +42,7 @@ const today = [
 ];
 
 const extras = [
-  { title: "Phone companion", body: "Answer requests and reply from your phone, on your local network only." },
+  { title: "Phone companion", body: "Answer requests, reply and edit from your phone, on your local network only." },
   {
     title: "Extensions",
     body: "Formatters, linters, language servers, screens for file types and background helpers.",
@@ -164,11 +172,12 @@ const stateLabel: Record<string, string> = { done: "Done", now: "In progress", n
 
   <section class="wrap block split reverse">
     <div>
-      <h2>Review in one bar</h2>
+      <h2>Look, then keep</h2>
       <p>
-        A finished task says what it did, what it checked and what it left for you. <strong>Keep</strong>,
-        <strong>Ask for changes</strong> or <strong>Discard</strong> sit under it, and Show changes opens the diff beside the task.
-        Keep acts at once; Undo takes it back.
+        A finished task ends with <strong>Ready to look at</strong>. <strong>Look</strong> opens its work over the window:
+        what it did, what it checked, before and after pictures, and the diff a tab away. <strong>Keep</strong>,
+        <strong>Ask for changes</strong> or <strong>Discard</strong>, then on to the next task. By default Ovra keeps what
+        needs nothing from you by itself; Look shows that too, with Undo.
       </p>
       <p><a href={`${base}docs/guide/keep-and-undo/`}>Keep, Discard and Undo</a></p>
     </div>
@@ -177,7 +186,7 @@ const stateLabel: Record<string, string> = { done: "Done", now: "In progress", n
         src={shot("review")}
         width="1440"
         height="900"
-        alt="A split task whose agents are ready, with the decision bar under it and the changes open in the side panel."
+        alt="The Look window over a finished split task: what it did and what it checked, with Ask for changes and Show changes."
       />
     </figure>
   </section>
@@ -187,7 +196,9 @@ const stateLabel: Record<string, string> = { done: "Done", now: "In progress", n
       <h2>A light IDE beside the work</h2>
       <p>
         A rail of icons on the window's edge opens the side panel: the task's Agents, Changes, Commands, Preview, Logs,
-        Data and Activity, then the project's Files with an editor and language servers, Git and Terminal. Shortcuts match physical keys, so they work on any keyboard layout.
+        Data, Activity and Monitor, then the project's Files with an editor and language servers, Git, Terminal and, on a
+        Mac with Xcode, Simulator. Pages agents show you open in Preview, never in another browser. Themes in Settings
+        change colours, corners, spacing and fonts. Shortcuts match physical keys, so they work on any keyboard layout.
       </p>
     </div>
     <figure class="frame">

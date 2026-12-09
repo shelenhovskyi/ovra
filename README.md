@@ -18,22 +18,31 @@ think.
 
 - **One window, every project.** Each open project is a block in the task
   list, and its **Coordinator** comes first. A project with nothing going on
-  shrinks to one quiet line until work starts there. Tell the Coordinator what you
-  want (Cmd+N or Ctrl+N from anywhere). It answers quick questions itself
+  shrinks to one quiet line until work starts there, and a split task shows
+  its agents under it. Tell the Coordinator what you want (Cmd+N or Ctrl+N from anywhere). It answers quick questions itself
   and, at Auto and above, does small work itself as Claude Code would. It
   starts tasks, splits big ones among **agents**, follows them, answers their
   questions and asks you only what it cannot decide.
 - **Agents work in their own copies.** Each agent gets a git worktree in the
-  project's `.ovra-copies/` folder, so your files change only when you keep
-  the result. A small task can also run **In my folder**, with one agent
+  project's `.ovra-copies/` folder, so your files change only when the
+  result is kept. A small task can also run **In my folder**, with one agent
   and no copy.
 - **Needs you** is the one place for what waits for you: a question, a
   request, a result to review. The title bar counts it; Next (Cmd+J or
   Ctrl+J) walks you through it.
-- **Reviews** are one bar under the task: **Keep**, **Ask for changes** or
-  **Discard**, with Show changes beside them and Undo after a Keep. A split
-  task keeps all its agents' work at once. An optional check (your tests, or a
-  second agent) runs before Keep.
+- **Keep, or look first.** By default Ovra keeps a finished agent's work
+  by itself when nothing about it needs you (the check passed, no protected
+  files changed, no tests weakened, no clash), and Undo takes it back. Finished work
+  ends the task's conversation as **Ready to look at**; **Look** opens it
+  over the window, before and after pictures first and the diff a tab away,
+  with **Keep**, **Ask for changes** or **Discard**, and walks you on to the
+  next task, the ones Ovra kept included. A split task keeps all its agents'
+  work at once. An optional check (your tests, or a second agent) runs
+  before Keep.
+- **A conversation like a chat.** Edit a message you sent, and the agent
+  answers what changed. React with an emoji; a 👍 on its latest answer is
+  a yes. Agents react too. Files, pictures and videos named in the
+  conversation open over it, as in Quick Look.
 - **Git in your words.** "Commit and push" or "merge feature into dev":
   Ovra makes the commit, the merge commit and the push with your git, so
   agents never run git or hand it to you.
@@ -49,8 +58,8 @@ think.
   Coordinator splits. Templates say who does what, for example "Claude plans,
   Codex writes the code, Gemini checks it".
 - **One set of limits for the computer.** Settings > Computer sets how
-  many agents, builds and simulators run at once across all projects;
-  more wait their turn, and new work waits while memory is short. The
+  many agents, builds and simulators run at once across all projects (a
+  long build or test run keeps its place until it ends); more wait their turn, and new work waits while memory is short. The
   title bar says "Memory short" only after a minute of it. Simulators
   agents started turn off when idle, and agents reuse the project's own
   simulator instead of making and deleting one per check; one that grew
@@ -73,15 +82,19 @@ think.
   summary; each call is checked and logged as if made
   on its own.
 - **A light IDE beside it.** The side panel holds Changes, Files with an
-  editor and language servers, Terminal, Preview (a page a task made
-  shows there without a dev server and reloads as it changes; Point at
+  editor and language servers, Terminal, Preview (pages agents and the
+  Coordinator show you open there, never in another browser; a page a task
+  made shows without a dev server and reloads as it changes; Point at
   tells the agent which part to change; Follow shows where the
-  agent clicks and types, as it does), Logs, Data (what agents
+  agent clicks and types, as it does), Simulator on a Mac with Xcode, Logs, Data (what agents
   ran on your databases, with Undo for snapshots) and Activity. Search,
   a git panel and the command palette are a shortcut away. Buttons in the
   title bar hide or show the task list, the conversation and the side panel.
+- **Themes.** Settings > General > Themes changes colours, corners,
+  spacing and fonts, or takes a theme an agent made; the whole window is
+  the preview, and colours that grow hard to read are flagged with Fix.
 - **Extras, off until you turn them on**: a phone companion on your local
-  network (answer requests and reply from your phone), extensions
+  network (answer requests, reply and edit from your phone), extensions
   (formatters, linters, language servers, file screens, background
   helpers), scheduled tasks, tasks across several repositories, several
   attempts at one task, agents in Claude's cloud, and projects on other
@@ -100,6 +113,8 @@ your own plan.
   screens run on Linux only for now.
 - On macOS and Windows, agents' Python scripts are contained by the
   interpreter only, not by the OS sandbox as on Linux.
+- Editing a sent message does not rewind the agent: it gets the old and
+  new words as a note and answers what they change.
 
 ## Try it
 

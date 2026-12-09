@@ -106,13 +106,19 @@ through all of them in the conversation's order.
 
 ## 5. Keep the result
 
-When the work is done, the task says what it did, what it checked and what
-it left for you. Under it is one bar:
+When the work is done, the task's conversation ends with **Ready to look
+at**: the before and after pictures small, and what came of it in one line.
+**Look** opens the work over the window: Summary (what it did, what it
+checked, the pictures large) and Changes (the diff), with one bar:
 
-- **Keep** brings the changes into your folder. **Show changes** beside it
-  opens the diff in the side panel.
+- **Keep** brings the changes into your folder. For a big change, Keep
+  waits until you press **Show changes** and read them.
 - **Ask for changes** sends the agent back with your note.
 - **Discard** drops the changes.
+
+‹ and › in the Look window go to the next task to look at, and Keep moves
+on by itself. An eye on a task in the list, and **To look at** in Needs you,
+say what still waits; **Look at all** walks them in turn.
 
 By default Ovra keeps a finished agent's work by itself when nothing about it needs
 you (its check passed, no protected files, no clash); Undo takes it back.

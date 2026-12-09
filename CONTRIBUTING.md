@@ -6,11 +6,13 @@ is stable yet. That also means feedback now has a big effect.
 ## Two ways work lands
 
 - **The maintainer's agents** follow [`CLAUDE.md`](CLAUDE.md) and, for now,
-  push straight to `main` after the full test suite passes. See
+  land work on the `dev` branch with `just ship`: it rebases on `dev`, runs
+  the checks the change reaches and pushes. CI runs the full suite on `dev`,
+  and `main` moves forward to the newest `dev` commit that passed it. See
   [AI_POLICY.md](AI_POLICY.md#how-ovra-itself-is-built) for how that works.
-- **Everyone else** works on a fork and opens a pull request. `CLAUDE.md`
-  is written for agents. Its rules on code (layout, tests, Svelte 5 style)
-  apply to you too, but its "push to `main`" rule does not.
+- **Everyone else** works on a fork and opens a pull request.
+  `CLAUDE.md` is written for agents. Its rules on code (layout, tests,
+  Svelte 5 style) apply to you too, but its `just ship` rule does not.
 
 ## What we welcome
 
@@ -73,7 +75,8 @@ Read [`docs/architecture.md`](docs/architecture.md) (one page) and
 just test && just e2e && just lint
 ```
 
-CI runs the same commands. It also checks rules that are easy to miss:
+While you work, `just gate` runs only the checks your change reaches
+(`just gate --plan` prints which). CI runs the same commands. It also checks rules that are easy to miss:
 
 - **English only.** Code, comments and docs; CI fails on Cyrillic.
 - **Conventional Commits**, for example `fix(editor): keep the cursor on save`.

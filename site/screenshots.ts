@@ -105,10 +105,9 @@ export default async function screenshots(session: Session): Promise<void> {
   await settle(page);
   await page.screenshot({ path: join(OUT, "task.png") });
 
-  // The split task: answer its parts' requests, then review a part beside the task.
+  // The split task: answer its parts' requests, then look at its work.
   await list.getByRole("button", { name: /^Write the release notes/ }).click();
   const asks = dock.getByTestId("task-parts-ask");
-  const side = page.getByTestId("side");
   for (let i = 0; i < 3; i++) {
     const allow = asks
       .getByRole("button", { name: "Allow once" })
@@ -118,19 +117,20 @@ export default async function screenshots(session: Session): Promise<void> {
     await press(allow);
     await page.waitForTimeout(700);
   }
+  // Finished work ends the conversation as "Ready to look at"; Look opens it over the window.
   const task = page.getByRole("main", { name: "Task" });
-  await task.getByTestId("review-keep").or(task.getByTestId("review-show-changes")).first().waitFor();
-  const show = task.getByTestId("review-show-changes");
-  if (await show.isVisible()) await show.click();
-  await side.waitFor();
+  await task.getByTestId("ready-look").click();
+  await page.getByTestId("look").waitFor();
   await settle(page);
   await page.screenshot({ path: join(OUT, "review.png") });
+  await page.keyboard.press("Escape");
+  await page.getByTestId("look").waitFor({ state: "hidden" });
 
   // The project's own files and editor, in the side at full width.
   await list.getByRole("button", { name: /^Coordinator/ }).click();
-  await page.getByRole("main", { name: "Coordinator" }).getByRole("button", { name: "Files" }).click();
+  await page.getByTestId("side-tab-files").click();
   try {
-    await side.getByRole("button", { name: "Expand the side" }).click();
+    await page.keyboard.press("ControlOrMeta+Shift+Enter");
     const full = page.getByTestId("side-over");
     const tree = full.getByRole("tree", { name: "Files" });
     await tree.waitFor();

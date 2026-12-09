@@ -1,11 +1,12 @@
 # Keep, Discard and Undo
 
 Nothing an agent changes in a copy reaches your files until it is kept.
-When a task is done, it says what it did, what it checked and what it left
-for you, and one bar under it waits for one of three answers: **Keep**,
-**Ask for changes** or **Discard**. **Show changes** beside Keep opens the
-diff in the side panel; for a big change the bar counts the files you
-read.
+When a task is done, its conversation ends with **Ready to look at**, and
+**Look** opens the work over the window: what it did, what it checked and
+the before and after pictures, the diff under Changes, and one bar that
+waits for one of three answers: **Keep**, **Ask for changes** or
+**Discard**. From there it goes on to the next task to look at, tasks Ovra
+kept by itself included, so you can look over what it kept and Undo it.
 
 A task the Coordinator split among agents has one bar for all of them:
 **Keep all N** keeps the agents' work in order and merges what they both changed;
