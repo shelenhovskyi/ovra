@@ -26,6 +26,7 @@ let {
   beside,
   onopen,
   onmenu,
+  like = null,
 }: {
   /** The task whose agents these are: its fold and its "N done" are kept by its id. */
   task: SessionId;
@@ -38,19 +39,42 @@ let {
   onopen: (id: SessionId) => void;
   /** The agent's row menu, from a right click or the menu key. */
   onmenu?: (at: MenuAnchor, id: SessionId) => void;
+  /** The task's own state: two or more agents in it fold into one quiet line (round 13, 1A). */
+  like?: Word | null;
 } = $props();
 
 /** Finished agents shown before "+N more". */
 const LATEST = 3;
 const doneOpen = $derived(agentFold.doneOpen(task));
-const branch = $derived(branchOf(parts, !agentFold.isFolded(task), waits, selected));
+const branch = $derived(branchOf(parts, !agentFold.isFolded(task), waits, selected, like));
+const alikeOpen = $derived(agentFold.alikeOpen(task));
+/** "+3 agents ready for review": the agents that say what their task's row says. */
+const alikeWords = $derived.by(() => {
+  const n = branch.alike.length;
+  const plus = branch.live.length + branch.done.length > 0 ? "+" : "";
+  return like ? `${plus}${n} agents ${WORD[like].toLowerCase()}` : `${plus}${n} agents`;
+});
 const hidden = $derived(Math.max(branch.done.length - LATEST, 0));
 const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.slice(-LATEST));
 </script>
 
-{#if branch.live.length > 0 || branch.done.length > 0}
+{#if branch.live.length > 0 || branch.alike.length > 0 || branch.done.length > 0}
   <ul class="branch" aria-label="Agents" data-testid="agent-branch">
     {#each branch.live as part (part.id)}{@render row(part)}{/each}
+    {#if branch.alike.length > 0}
+      {#if alikeOpen}{#each branch.alike as part (part.id)}{@render row(part)}{/each}{/if}
+      <li>
+        <button
+          type="button"
+          class="agent more"
+          data-row="agents-alike:{task}"
+          data-testid="agents-alike"
+          tabindex="-1"
+          aria-expanded={alikeOpen}
+          onclick={() => agentFold.toggleAlike(task)}>{alikeOpen ? "Show less" : alikeWords}</button
+        >
+      </li>
+    {/if}
     {#each doneShown as part (part.id)}{@render row(part, true)}{/each}
     {#if hidden > 0}
       <li>

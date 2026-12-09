@@ -295,6 +295,7 @@ $effect(() => {
   {#if !rail && card.parts.length > 0}<AgentRows
       task={card.id}
       parts={card.parts}
+      like={card.word}
       waits={agentWaits}
       {selected}
       {beside}

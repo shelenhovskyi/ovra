@@ -91,3 +91,34 @@ it("outlines the agent open beside its task, and fills the one in the centre", (
   const again = show({ all: true, selected: "a" });
   expect(again.rows()[1]?.getAttribute("aria-current")).toBe("page");
 });
+
+it("folds the agents in their task's own state into one quiet line that shows them on a press", () => {
+  const team = [
+    { id: "a", name: "Docs", word: "ready-for-review" as const },
+    { id: "b", name: "Tests", word: "wants-approval" as const },
+    { id: "c", name: "Lint", word: "ready-for-review" as const },
+    { id: "d", name: "Icons", word: "ready-for-review" as const },
+  ];
+  app = mount(AgentRows, {
+    target,
+    props: {
+      task: "t1",
+      parts: team,
+      like: "ready-for-review",
+      waits: () => true,
+      selected: "t1",
+      beside: null,
+      onopen: () => {},
+    },
+  });
+  flushSync();
+  const rows = () =>
+    [...target.querySelectorAll<HTMLButtonElement>("[data-testid=agent-row]")].map((r) => r.dataset.row);
+  const line = () => target.querySelector<HTMLButtonElement>("[data-testid=agents-alike]");
+  expect(rows()).toEqual(["b"]);
+  expect(line()?.textContent).toBe("+3 agents ready for review");
+  line()?.click();
+  flushSync();
+  expect(rows()).toEqual(["b", "a", "c", "d"]);
+  expect([line()?.textContent, line()?.getAttribute("aria-expanded")]).toEqual(["Show less", "true"]);
+});

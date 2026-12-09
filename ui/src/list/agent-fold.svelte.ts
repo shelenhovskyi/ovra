@@ -8,6 +8,7 @@ import type { SessionId } from "../lib/protocol";
 
 const FOLDED = "ovra.list.agents_folded";
 const DONE = "ovra.list.agents_done_open";
+const ALIKE = "ovra.list.agents_alike_open";
 
 function read(key: string): SessionId[] {
   try {
@@ -31,11 +32,13 @@ const flip = (ids: SessionId[], id: SessionId) => (ids.includes(id) ? ids.filter
 class AgentFold {
   private folded = $state<SessionId[]>(read(FOLDED));
   private done = $state<SessionId[]>(read(DONE));
+  private alike = $state<SessionId[]>(read(ALIKE));
 
   /** Tests: every task unfolded again, as storage is cleared. */
   reset(): void {
     this.folded = [];
     this.done = [];
+    this.alike = [];
   }
 
   isFolded(task: SessionId): boolean {
@@ -54,6 +57,16 @@ class AgentFold {
   toggleDone(task: SessionId): void {
     this.done = flip(this.done, task);
     write(DONE, this.done);
+  }
+
+  /** The task's agents in its own state show one by one, not as one "+N agents" line. */
+  alikeOpen(task: SessionId): boolean {
+    return this.alike.includes(task);
+  }
+
+  toggleAlike(task: SessionId): void {
+    this.alike = flip(this.alike, task);
+    write(ALIKE, this.alike);
   }
 }
 
