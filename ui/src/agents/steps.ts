@@ -306,12 +306,36 @@ function note(text: string): Note {
     return { line: both.map((o) => `Workers ${o.names.join(" and ")} both changed ${o.files}.`).join(" "), rest: "" };
   const also = alsoChanged(plain);
   if (also) return also;
+  const fromTask = otherTask(plain);
+  if (fromTask) return fromTask;
   // The first line is for the person; the rest is Ovra's hints to the agent
   // ("For the coordinator: its agent_id is s70…", the board's raw entries).
   // The person never sees ids or tool names (owner, 2026-12-07: they read as
   // a glitch), so it stays out of the conversation, folded or not.
   const end = plain.indexOf("\n");
   return { line: end < 0 ? plain : plain.slice(0, end), rest: "" };
+}
+
+/** Ovra's words in a note, as data: `&lt;`, `&gt;` and `&amp;` back to what was written. */
+const unescaped = (text: string): string =>
+  text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+
+/**
+ * A message from another task's lead (the core's `other_tasks::message_task`):
+ * "Message from Fix login" and its words folded under it. The line meant for
+ * the agent names a tool and a session id, which the person never sees.
+ */
+function otherTask(text: string): Note | null {
+  const match =
+    /^a message from the task <untrusted origin="task title">([\s\S]*?)<\/untrusted>, whose lead wrote it\.[^\n]*\n<untrusted origin="task">([\s\S]*?)<\/untrusted>\s*$/.exec(
+      text,
+    );
+  if (!match) return null;
+  const title = unescaped(match[1] ?? "").trim();
+  return {
+    line: title ? `Message from ${title}` : "Message from another task",
+    rest: unescaped(match[2] ?? "").trim(),
+  };
 }
 
 /**
