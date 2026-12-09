@@ -3031,6 +3031,17 @@ pub trait SessionStore: Send + Sync + Debug {
     fn save(&self, session: &StoredSession) -> Result<()>;
     /// Adds a message to the end of a saved session's transcript.
     fn append(&self, session: &SessionId, message: &AgentMessage) -> Result<()>;
+    /// How many messages `session`'s transcript has; 0 for none or an
+    /// unknown session.
+    fn count(&self, session: &SessionId) -> Result<u64>;
+    /// `session`'s messages after its first `skip`, at most `take`, oldest
+    /// first: the core keeps only a transcript's end in memory and reads the
+    /// rest from here.
+    fn messages(&self, session: &SessionId, skip: u64, take: usize) -> Result<Vec<AgentMessage>>;
+    /// Like [`Self::messages`], but only the texts among them
+    /// ([`AgentMessage::UserText`], [`AgentMessage::AssistantText`]): what
+    /// the history search reads, without the tool output around it.
+    fn texts(&self, session: &SessionId, skip: u64, take: usize) -> Result<Vec<AgentMessage>>;
     /// Forgets a session and its transcript.
     fn remove(&self, session: &SessionId) -> Result<()>;
     /// The orchestration state (tasks and review items) as the core last
@@ -4471,6 +4482,15 @@ impl SessionStore for Unavailable {
     }
     fn append(&self, _: &SessionId, _: &AgentMessage) -> Result<()> {
         Ok(())
+    }
+    fn count(&self, _: &SessionId) -> Result<u64> {
+        Ok(0)
+    }
+    fn messages(&self, _: &SessionId, _: u64, _: usize) -> Result<Vec<AgentMessage>> {
+        Ok(Vec::new())
+    }
+    fn texts(&self, _: &SessionId, _: u64, _: usize) -> Result<Vec<AgentMessage>> {
+        Ok(Vec::new())
     }
     fn remove(&self, _: &SessionId) -> Result<()> {
         Ok(())

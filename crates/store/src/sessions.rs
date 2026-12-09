@@ -96,6 +96,43 @@ impl SessionStore for Store {
         Ok(())
     }
 
+    fn count(&self, session: &SessionId) -> Result<u64> {
+        let n: i64 = self
+            .db()
+            .prepare_cached("SELECT count(*) FROM agent_messages WHERE session_id = ?1")
+            .and_then(|mut q| q.query_row([&session.0], |row| row.get(0)))
+            .map_err(db_error)?;
+        Ok(u64::try_from(n).unwrap_or(0))
+    }
+
+    fn messages(&self, session: &SessionId, skip: u64, take: usize) -> Result<Vec<AgentMessage>> {
+        self.read(
+            "SELECT message FROM agent_messages WHERE session_id = ?1
+             ORDER BY id LIMIT ?2 OFFSET ?3",
+            session,
+            skip,
+            take,
+        )
+    }
+
+    fn texts(&self, session: &SessionId, skip: u64, take: usize) -> Result<Vec<AgentMessage>> {
+        // The core writes each message's kind first (serde's internal tag),
+        // so the long tool output is never parsed. The contract test holds
+        // it to that.
+        self.read(
+            "SELECT message FROM (
+                 SELECT id, message FROM agent_messages WHERE session_id = ?1
+                 ORDER BY id LIMIT ?2 OFFSET ?3
+             )
+             WHERE substr(message, 1, 20) = '{\"kind\":\"user_text\",'
+                OR substr(message, 1, 25) = '{\"kind\":\"assistant_text\",'
+             ORDER BY id",
+            session,
+            skip,
+            take,
+        )
+    }
+
     fn remove(&self, session: &SessionId) -> Result<()> {
         self.db()
             .execute("DELETE FROM agent_sessions WHERE id = ?1", [&session.0])
@@ -121,6 +158,32 @@ impl SessionStore for Store {
 }
 
 impl Store {
+    /// The messages `sql` selects for `session` with a limit (`?2`) and an
+    /// offset (`?3`), oldest first.
+    fn read(
+        &self,
+        sql: &str,
+        session: &SessionId,
+        skip: u64,
+        take: usize,
+    ) -> Result<Vec<AgentMessage>> {
+        let db = self.db();
+        let mut query = db.prepare_cached(sql).map_err(db_error)?;
+        let take = i64::try_from(take).unwrap_or(i64::MAX);
+        let skip = i64::try_from(skip).unwrap_or(i64::MAX);
+        query
+            .query_map(params![session.0, take, skip], |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(db_error)?
+            .map(|json| {
+                let json = json.map_err(db_error)?;
+                serde_json::from_str(&json)
+                    .map_err(|e| internal(format!("transcript of session {}: {e}", session.0)))
+            })
+            .collect()
+    }
+
     fn setting(&self, key: &str) -> Result<Option<String>> {
         self.db()
             .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
@@ -228,8 +291,43 @@ mod tests {
         let loaded = store.load(2).expect("load");
         assert_eq!(
             loaded,
-            [(a.clone(), vec![said("two"), said("three")]), (b, vec![])]
+            [
+                (a.clone(), vec![said("two"), said("three")]),
+                (b.clone(), vec![])
+            ]
         );
+        // The rest is read when asked for.
+        assert_eq!(store.count(&a.info.id).expect("count"), 3);
+        assert_eq!(store.count(&b.info.id).expect("count"), 0);
+        let read = store.messages(&a.info.id, 0, 1).expect("first");
+        assert_eq!(read, [said("one")]);
+        let read = store.messages(&a.info.id, 1, 5).expect("rest");
+        assert_eq!(read, [said("two"), said("three")]);
+        assert!(store.messages(&b.info.id, 0, 5).expect("none").is_empty());
+        // Only texts, from the same window: tool calls and output are left out.
+        let call = AgentMessage::ToolResult {
+            tool_use_id: "t".into(),
+            output: "out".into(),
+            is_error: false,
+            parent: None,
+        };
+        let asked = AgentMessage::UserText {
+            at_ms: None,
+            text: "go".into(),
+            from: ovra_core::protocol::agents::MessageFrom::Person,
+        };
+        store.append(&b.info.id, &asked).expect("append");
+        store.append(&b.info.id, &call).expect("append");
+        store.append(&b.info.id, &said("done")).expect("append");
+        let texts = store.texts(&b.info.id, 0, 10).expect("texts");
+        assert_eq!(texts, [asked.clone(), said("done")]);
+        assert_eq!(store.texts(&b.info.id, 1, 1).expect("texts"), []);
+        assert_eq!(
+            store.texts(&b.info.id, 1, 2).expect("texts"),
+            [said("done")]
+        );
+        let unknown = SessionId("nobody".into());
+        assert_eq!(store.count(&unknown).expect("count"), 0);
         store.remove(&SessionId("s2".into())).expect("remove");
         let ids: Vec<_> = store
             .load(10)

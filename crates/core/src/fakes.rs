@@ -1476,6 +1476,35 @@ impl SessionStore for MemorySessions {
         Ok(())
     }
 
+    fn count(&self, session: &SessionId) -> Result<u64> {
+        Ok(lock(&self.sessions)
+            .iter()
+            .find(|(s, _)| &s.info.id == session)
+            .map_or(0, |(_, m)| m.len() as u64))
+    }
+
+    fn messages(&self, session: &SessionId, skip: u64, take: usize) -> Result<Vec<AgentMessage>> {
+        let skip = usize::try_from(skip).unwrap_or(usize::MAX);
+        Ok(lock(&self.sessions)
+            .iter()
+            .find(|(s, _)| &s.info.id == session)
+            .map(|(_, m)| m.iter().skip(skip).take(take).cloned().collect())
+            .unwrap_or_default())
+    }
+
+    fn texts(&self, session: &SessionId, skip: u64, take: usize) -> Result<Vec<AgentMessage>> {
+        let all = self.messages(session, skip, take)?;
+        Ok(all
+            .into_iter()
+            .filter(|m| {
+                matches!(
+                    m,
+                    AgentMessage::UserText { .. } | AgentMessage::AssistantText { .. }
+                )
+            })
+            .collect())
+    }
+
     fn remove(&self, session: &SessionId) -> Result<()> {
         lock(&self.sessions).retain(|(s, _)| &s.info.id != session);
         Ok(())
