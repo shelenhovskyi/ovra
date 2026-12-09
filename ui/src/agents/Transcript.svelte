@@ -387,6 +387,28 @@ async function showQuote(quote: string, sentAt: HTMLElement): Promise<void> {
   showQuoted(found);
 }
 
+/**
+ * Shows message `index` (in `messages`) at the top of the log, drawing older entries when it is not drawn yet, with
+ * the flash a quoted passage gets: a report the Coordinator retold opens here (owner, 2026-12-09). False when no
+ * entry shows that message.
+ */
+export async function showMessage(index: number): Promise<boolean> {
+  const message = messages[index];
+  const at = shown.findIndex((entry) => entry.kind === "message" && entry.message === message);
+  if (!message || at < 0) return false;
+  if (at < from) await showAll();
+  await tick();
+  const el = box?.querySelector<HTMLElement>(`[data-copy-message="${at}"]`);
+  if (!el) return false;
+  follower?.stop();
+  el.scrollIntoView({ block: "start" });
+  el.classList.remove("quoted-flash");
+  void el.offsetWidth;
+  el.classList.add("quoted-flash");
+  el.addEventListener("animationend", () => el.classList.remove("quoted-flash"), { once: true });
+  return true;
+}
+
 /** Draws `MORE` older entries above, and keeps what the person reads where it was. */
 function showEarlier(): void {
   if (from === 0) return;

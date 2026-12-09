@@ -947,7 +947,7 @@ it("says when it kept a task's work itself, its check passed, with Undo", async 
   expect(core.sent("review.undo_keep").map((c) => c.params)).toEqual([{ id: "r1" }]);
 });
 
-it("shows a question's whole answer under its task line when the task changed nothing", async () => {
+it("hangs a task under the Coordinator's retelling, never the lead's whole report, and opens the task at it", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Redmine for me", { state: "idle" });
   core.tasks.push({
@@ -963,15 +963,22 @@ it("shows a question's whole answer under its task line when the task changed no
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
   core.say("p1", { kind: "started", reply_to: 1, task: "t1", session: lead.id });
-  const answer = "Three issues are yours.\n\n- #41 Login fails\n- #42 Typo";
-  core.say("p1", {
+  const answer = "Three issues are yours.\n\n## What changed\n\n- #41 Login fails\n- #42 Typo";
+  const report = core.say("p1", {
     kind: "report",
     items: [{ task: "t1", session: lead.id, outcome: { state: "done" }, text: "Three issues are yours.", answer }],
   });
+  core.say("p1", { kind: "reply", reply_to: 1, text: "Three issues are yours: the login one first." });
   await settle();
-  const shown = target.querySelector('[data-testid="report-answer"]');
-  expect(shown?.querySelectorAll("li")).toHaveLength(2);
-  expect(shown?.textContent).toContain("#41 Login fails");
+  expect(target.textContent).not.toContain("#41 Login fails");
+  // The retelling, then the task's line hung under it: the report's place above it is empty.
+  const said = [...target.querySelectorAll("[data-entry]")].map((el) => el.getAttribute("data-testid"));
+  expect(said.slice(-2)).toEqual(["coordinator-reply", "coordinator-report"]);
+  const foot = target.querySelector('[data-testid="coordinator-report"]');
+  expect(foot?.classList.contains("line")).toBe(true);
+  foot?.querySelector<HTMLButtonElement>('[data-testid="coordinator-task"] button')?.click();
+  expect(workspace.selected).toBe(lead.id);
+  expect(workspace.openAt).toEqual({ session: lead.id, at_ms: report.at_ms });
 });
 
 it("says what came while the person was away from Ovra itself, from when they last read the conversation", async () => {

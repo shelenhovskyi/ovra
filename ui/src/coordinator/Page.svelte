@@ -75,7 +75,16 @@ import { ofProject } from "./of-project";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
 import { type Answered as AnsweredRow, answeredByYou, type Decided as DecidedRow, decided } from "./questions";
-import { awayLine, itemWord, reportView, shownReports, sinceItems, startedAbove, withoutAway } from "./report";
+import {
+  awayLine,
+  footnotes,
+  itemWord,
+  reportView,
+  shownReports,
+  sinceItems,
+  startedAbove,
+  withoutAway,
+} from "./report";
 import SetupNote from "./SetupNote.svelte";
 import SetupPage from "./setup/SetupPage.svelte";
 import { setupPage } from "./setup/team.svelte";
@@ -194,8 +203,11 @@ const items = $derived([
 /** The one the tray shows; the next takes its place when it is answered. */
 let trayAt = $state(0);
 const item = $derived(items[Math.min(trayAt, items.length - 1)]);
+/** The reports whose tasks hang under the Coordinator's words after them, by the reply's id (owner, 2026-12-09). */
+const feet = $derived(footnotes(entries, shownReports(entries, true)));
+const footed = $derived(new Set([...feet.values()].flat()));
 /** One row per task across the reports, in the latest that names it; what needs the person is in the rows of what waits. */
-const reports = $derived(shownReports(entries));
+const reports = $derived(shownReports(entries, footed));
 /** The report rows the away block sums up are said once, there (round 13, 3A). */
 const reportRows = $derived(withoutAway(reports, entries, project ? (awayWatch.byProject[project.id] ?? null) : null));
 /** Tasks whose Started line is right above a report: there it adds only what they did, not their title again. */
@@ -995,6 +1007,10 @@ export function focus(): void {
                 />
                 <SentAt at={entry.at_ms} />
               </li>
+              {#each feet.get(entry.id) ?? [] as id (id)}
+                {@const under = entries.find((e) => e.id === id)}
+                {#if under?.kind === "report"}{@render report(under, true)}{/if}
+              {/each}
             {:else if entry.kind === "started"}
               {@const session = entry.session}
               <li class="said" class:line={!apart.has(entry.id)} data-entry={entry.id} tabindex="-1" in:rise>
@@ -1082,55 +1098,8 @@ export function focus(): void {
             {:else if entry.kind === "proposed"}
               <!-- The tray on the box asks it, with Start and Not now. -->
             {:else if entry.kind === "report"}
-              {@const items = reportRows.get(entry.id)}
-              {#if items}
-              {@const view = reportView(items, entry.working ?? [], titleOf)}
-              {@const above = beside.get(entry.id)}
-              {@const under = view.working.length === 0 && view.rows.every((r) => above?.has(r.item.session))}
-              <li class="said" class:line={under} data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
-                <p class="who" data-copy-skip>Coordinator</p>
-                <ul class="lines">
-                  {#each view.rows as row (row.item.task)}
-                    {@const auto = keptForYou(row.item.task)}
-                    <li>
-                      {#if !above?.has(row.item.session)}<TaskLine
-                          title={titleOf(row.item.session)}
-                          word={wordNow(row.item.session, row.key)}
-                          onclick={() => workspace.openTask(row.item.session)}
-                        />{/if}
-                      {#if row.item.answer}<div class="said-text" data-testid="report-answer">
-                          <AgentText text={row.item.answer} onlink={openLink} />
-                        </div>{/if}
-                      <!-- Kept by itself: its line's glyph says so, and Undo stays within reach. No sentence of Ovra's own. -->
-                      {#if auto.length > 0 && auto.every((i) => i.can_undo_keep)}
-                        <p class="said-text" data-testid="report-decided">
-                          {@render mark("check", "Kept, its check passed")}<button
-                            type="button"
-                            class="name"
-                            onclick={() => void undoKept(auto)}>Undo</button
-                          >
-                        </p>
-                      {/if}
-                    </li>
-                  {/each}
-                </ul>
-                {#if view.working.length > 0}
-                  <!-- What still works, as its lines with their live glyphs: no sentence of Ovra's own. -->
-                  <ul class="lines" data-testid="report-working">
-                    {#each view.working as session (session)}
-                      <li>
-                        <TaskLine
-                          title={titleOf(session)}
-                          word={wordNow(session)}
-                          before="Still working:"
-                          onclick={() => workspace.openTask(session)}
-                        />
-                      </li>
-                    {/each}
-                  </ul>
-                {/if}
-              </li>
-              {/if}
+              <!-- Under the Coordinator's words that follow it, when it said something of them. -->
+              {#if !footed.has(entry.id)}{@render report(entry, false)}{/if}
             {:else if entry.message === NOT_NOW}
               {@const begun = entries.some((e) => e.kind === "started" && e.reply_to === entry.reply_to)}
               <!-- The person said not now: only the way back, until it is started after all. -->
@@ -1190,6 +1159,57 @@ export function focus(): void {
       workspace.openTask(session);
     }}>{titleOf(session)}</span
   >{/snippet}
+
+<!-- What came of the tasks a report names: a line per task under the Coordinator's words. The title opens the task's own
+     conversation at its report, where the lead's whole report reads (owner, 2026-12-09): not again here. -->
+{#snippet report(entry: CoordinatorEntry & { kind: "report" }, foot: boolean)}
+  {@const items = reportRows.get(entry.id)}
+  {#if items}
+  {@const view = reportView(items, entry.working ?? [], titleOf)}
+  {@const above = foot ? undefined : beside.get(entry.id)}
+  {@const under = foot || (view.working.length === 0 && view.rows.every((r) => above?.has(r.item.session)))}
+  <li class="said" class:line={under} data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
+    <p class="who" data-copy-skip>Coordinator</p>
+    <ul class="lines">
+      {#each view.rows as row (row.item.task)}
+        {@const auto = keptForYou(row.item.task)}
+        <li>
+          {#if !above?.has(row.item.session)}<TaskLine
+              title={titleOf(row.item.session)}
+              word={wordNow(row.item.session, row.key)}
+              onclick={() => workspace.openTask(row.item.session, entry.at_ms)}
+            />{/if}
+          <!-- Kept by itself: its line's glyph says so, and Undo stays within reach. No sentence of Ovra's own. -->
+          {#if auto.length > 0 && auto.every((i) => i.can_undo_keep)}
+            <p class="said-text" data-testid="report-decided">
+              {@render mark("check", "Kept, its check passed")}<button
+                type="button"
+                class="name"
+                onclick={() => void undoKept(auto)}>Undo</button
+              >
+            </p>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    {#if view.working.length > 0}
+      <!-- What still works, as its lines with their live glyphs: no sentence of Ovra's own. -->
+      <ul class="lines" data-testid="report-working">
+        {#each view.working as session (session)}
+          <li>
+            <TaskLine
+              title={titleOf(session)}
+              word={wordNow(session)}
+              before="Still working:"
+              onclick={() => workspace.openTask(session)}
+            />
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </li>
+  {/if}
+{/snippet}
 
 <!-- What finished while the person was away, where they left: what the Coordinator said of it follows, in place. -->
 {#snippet awayBlock()}

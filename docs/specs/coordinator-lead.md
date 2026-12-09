@@ -37,8 +37,11 @@ before.
    Each item carries the lead's last words, cut to three sentences (an
    open question's own text for a question). A task that changed nothing
    (a question, a look-up) also carries `answer`, the lead's whole last
-   message (Markdown, up to 6,000 characters), shown under its row in the
-   conversation, so the answer never stays inside the task. A row's word is the task
+   message (Markdown, up to 6,000 characters), which the Coordinator's note
+   retells. The conversation never shows a lead's report itself (owner,
+   2026-12-09): each task of a report hangs as a line under the Coordinator's
+   words that follow it, and that line opens the task's conversation at the
+   report, flashed at the top. A row's word is the task
    list's (`docs/glossary.md`): a failed task is Stopped, retried or not, and
    the sentence says it failed; a done one is Kept, Discarded or No changes
    by what the person did with its changes (`decided`). A part that asked

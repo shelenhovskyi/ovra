@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { CoordinatorEntry, ReportItem } from "../lib/protocol";
-import { awayLine, keptWords, reportView, shownReports, sinceItems, withoutAway } from "./report";
+import { awayLine, footnotes, keptWords, reportView, shownReports, sinceItems, withoutAway } from "./report";
 
 const item = (session: string, outcome: ReportItem["outcome"], text?: string): ReportItem => ({
   task: `t-${session}`,
@@ -180,4 +180,24 @@ it("leaves out of the reports the rows the away block says, only those written w
       .get(5)
       ?.map((i) => i.session),
   ).toEqual(["s1", "s2"]);
+});
+
+it("hangs a report's tasks under the Coordinator's words that follow it, and keeps one with nothing after in place", () => {
+  const one: ReportItem = { task: "t1", session: "s1", outcome: { state: "done" } };
+  const entries: CoordinatorEntry[] = [
+    { id: 1, at_ms: 1, kind: "you", text: "Look it up" },
+    { id: 2, at_ms: 2, kind: "report", items: [one] },
+    { id: 3, at_ms: 3, kind: "reacted", to: 1, emoji: "👍" },
+    { id: 4, at_ms: 4, kind: "reply", reply_to: 1, text: "It found three." },
+    { id: 5, at_ms: 5, kind: "report", items: [{ ...one, task: "t2", session: "s2" }] },
+    { id: 6, at_ms: 6, kind: "you", text: "Thanks" },
+    { id: 7, at_ms: 7, kind: "reply", reply_to: 6, text: "Sure." },
+    { id: 8, at_ms: 8, kind: "report", items: [{ ...one, task: "t3", session: "s3" }] },
+  ];
+  const shown = new Map([
+    [2, [one]],
+    [5, [one]],
+    [8, [one]],
+  ]);
+  expect(footnotes(entries, shown)).toEqual(new Map([[4, [2]]]));
 });

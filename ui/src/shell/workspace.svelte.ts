@@ -119,11 +119,21 @@ export class Workspace {
   /** The window's side, whatever the centre shows. */
   side = $state<Side>({ ...SIDE_CLOSED });
 
-  /** Shows the task whose session (its coordinator, or its one agent) is `session` in the centre; a sheet over it goes. */
-  openTask(session: SessionId): void {
+  /**
+   * The message a task's conversation opens at, once: the lead's words written by `at_ms` (its report the
+   * Coordinator retold). Null: the conversation opens as it would.
+   */
+  openAt = $state<{ session: SessionId; at_ms: number } | null>(null);
+
+  /**
+   * Shows the task whose session (its coordinator, or its one agent) is `session` in the centre; a sheet over it goes.
+   * With `at_ms`, its conversation opens at what the lead wrote by then.
+   */
+  openTask(session: SessionId, at_ms?: number): void {
     this.over = null;
     this.place.sheet = null;
     this.selected = session;
+    this.openAt = at_ms === undefined ? null : { session, at_ms };
   }
 
   /** Shows the Coordinator page in the centre; a sheet over it goes. */

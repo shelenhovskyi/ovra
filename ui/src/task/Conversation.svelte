@@ -35,6 +35,7 @@ import CommandRuns from "./CommandRuns.svelte";
 import { taskCommands } from "./commands.svelte";
 import { ENDED } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
+import { reportAt } from "./report-at";
 import type { SheetFooter } from "./sheet-footer.svelte";
 
 let {
@@ -118,6 +119,16 @@ const starter = $derived({ agent: session.agent, account: null, model: session.m
 // A fresh report's Ready to start: the person agreed to those already, so they start with Undo, not a press.
 $effect(() => void task.autoStartReady(starter));
 let transcript = $state<Transcript>();
+// Opened from a report the Coordinator retold: the lead's words written by then show at the top, once.
+$effect(() => {
+  const at = workspace.openAt;
+  const messages = task.messages ?? [];
+  if (!at || at.session !== session.id || !transcript || messages.length === 0) return;
+  const index = reportAt(messages, at.at_ms);
+  untrack(() => (workspace.openAt = null));
+  if (index !== null) void transcript.showMessage(index);
+});
+
 let frame = $state<HTMLElement>();
 const find = new ConversationFind(
   () => transcript?.textRoot() ?? null,

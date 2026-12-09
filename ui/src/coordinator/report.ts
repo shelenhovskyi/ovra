@@ -92,24 +92,25 @@ function counts(groups: Record<Group, number>): string {
  * conversation's end, show what it needs now, and say nothing once it no
  * longer does. A task whose Started line is right above, with nothing said
  * between, is left out too, unless it names files it put into the project
- * or brings a question's answer:
+ * or hangs under the Coordinator's words after it (`footed`):
  * that line already shows its word now, and the
  * same title twice reads as two tasks. A report left with no rows is not
  * shown.
  */
-export function shownReports(entries: readonly CoordinatorEntry[]): Map<number, ReportItem[]> {
+export function shownReports(
+  entries: readonly CoordinatorEntry[],
+  footed: ReadonlySet<number> | true = new Set(),
+): Map<number, ReportItem[]> {
   const above = startedAbove(entries);
   const later = new Set<SessionId>();
   const out = new Map<number, ReportItem[]>();
   for (let n = entries.length - 1; n >= 0; n--) {
     const entry = entries[n];
     if (entry?.kind !== "report") continue;
-    const shown = above.get(entry.id);
+    // Hung under the Coordinator's words after it, a task's line no longer sits right under its Started line.
+    const shown = footed === true || footed.has(entry.id) ? undefined : above.get(entry.id);
     const rows = entry.items.filter(
-      (i) =>
-        groupOf(i.outcome) !== "needs" &&
-        !later.has(i.session) &&
-        !(shown?.has(i.session) && !i.kept?.length && !i.answer),
+      (i) => groupOf(i.outcome) !== "needs" && !later.has(i.session) && !(shown?.has(i.session) && !i.kept?.length),
     );
     for (const i of entry.items) later.add(i.session);
     if (rows.length > 0) out.set(entry.id, rows);
@@ -155,7 +156,7 @@ export function reportView(
  * What came of the tasks the reports from `since` to `until` (ms) name, for "While you were away": each task once,
  * as its latest report says: done, failed and ready to look at (round 13: what turned ready is news too). An approval
  * or a question is the rows of what waits, under this line, as it waits now: a count of old reports would say
- * "4 need you" over one row. A task that brought an answer stays in place, where its answer reads whole.
+ * "4 need you" over one row. A task that brought an answer stays in place, under the Coordinator's retelling of it.
  */
 export function sinceItems(entries: readonly CoordinatorEntry[], since: number, until = Infinity): ReportItem[] {
   const latest = new Map<SessionId, ReportItem>();
@@ -216,4 +217,30 @@ export function itemWord(item: ReportItem): Word {
 export function keptWords(files: readonly string[] | undefined): string | null {
   if (!files || files.length === 0) return null;
   return `${files.length} file${files.length === 1 ? "" : "s"} now in the project.`;
+}
+
+/** Lines the conversation draws nothing for: a report before them still hangs under the words that follow. */
+const UNSEEN = new Set<CoordinatorEntry["kind"]>(["applied", "lesson", "reacted", "edited", "proposed"]);
+
+/**
+ * The reports whose tasks hang under the Coordinator's words that follow them, by the reply's entry id
+ * (owner, 2026-12-09): the Coordinator retells what came of the tasks, and each task is a footnote line
+ * under its words that opens the task's own conversation at its report. A report with nothing said after
+ * it yet keeps its place.
+ */
+export function footnotes(
+  entries: readonly CoordinatorEntry[],
+  shown: ReadonlyMap<number, unknown>,
+): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  let waiting: number[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "report") {
+      if (shown.has(entry.id)) waiting.push(entry.id);
+    } else if (entry.kind === "reply") {
+      if (waiting.length > 0) out.set(entry.id, waiting);
+      waiting = [];
+    } else if (!UNSEEN.has(entry.kind)) waiting = [];
+  }
+  return out;
 }

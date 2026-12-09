@@ -153,3 +153,34 @@ it("a reply that comes while the window is behind another app waits under a New 
   const divider = document.querySelector("[data-testid=new-divider]");
   expect(divider?.nextElementSibling?.textContent).toContain("Fixed: the export keeps the header now.");
 });
+
+it("opened from a report the Coordinator retold, shows the lead's report at the top, once", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Redmine for me", { state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Which issues are mine?", from: "person" },
+    { kind: "assistant_text", text: "Three issues are yours.", at_ms: 20 },
+    { kind: "user_text", text: "And later?", from: "person" },
+    { kind: "assistant_text", text: "Later words.", at_ms: 90 },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  workspace.openTask("s1", 30);
+  await agentSessions(core).show("p1");
+  await agentSessions(core).loadTranscript("s1");
+  const seen: string[] = [];
+  const scroll = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element) {
+    seen.push(this.textContent ?? "");
+  };
+  try {
+    app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+    await settle();
+    await settle();
+  } finally {
+    Element.prototype.scrollIntoView = scroll;
+  }
+  expect(seen).toHaveLength(1);
+  expect(seen[0]).toContain("Three issues are yours.");
+  expect(workspace.openAt).toBeNull();
+});
