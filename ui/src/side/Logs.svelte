@@ -99,7 +99,10 @@ function ask(entry: LogEntry): void {
       {#each shown as line (line.n)}
         <li class={line.level}>
           <span class="at">{timeOf(line.at_ms)}</span>
-          {#if many && source === null}<span class="from">{sourceName(sources, line.source)}</span>{/if}
+          {#if many && source === null}
+            {@const name = sourceName(sources, line.source)}
+            <span class="from" title={name}>{name}</span>
+          {/if}
           <span class="text">{line.text}</span>
           {#if line.level === "error" && session}
             <button type="button" class="btn quiet sm fix" onclick={() => ask(line)}>Ask the agent to fix</button>
@@ -151,10 +154,23 @@ function ask(entry: LogEntry): void {
   .at,
   .from {
     color: var(--text-2);
+  }
+  .at {
     flex: none;
   }
+  /* A long source name (a long run's command, a page's address) is cut,
+     never the line: it took the row and left the text a letter wide. */
+  .from {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 18ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Too little room left beside the time: the text takes a row of its own. */
   .text {
-    flex: 1;
+    flex: 1 1 24ch;
     min-width: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
