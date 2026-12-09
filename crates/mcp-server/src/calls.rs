@@ -25,6 +25,12 @@ pub(crate) struct Nothing {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct About {
+    query: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct React {
     emoji: String,
     words: Option<String>,
@@ -569,6 +575,10 @@ pub(crate) async fn call(
                 "{}\nThe person sees it in your conversation and in Reviews.",
                 text(&json!({ "shot": id }))
             ))
+        }
+        "about_ovra" => {
+            let About { query } = parse(arguments)?;
+            core.about_ovra(caller, query.as_deref()).map_err(failed)
         }
         "react" => {
             let React { emoji, words } = parse(arguments)?;

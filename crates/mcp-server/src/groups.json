@@ -13,7 +13,7 @@
   },
   {
     "name": "ovra",
-    "about": "Agree with the person on what a task may use, ask for settings, show a file or server, start a task elsewhere."
+    "about": "Ovra itself and where things are in it; agree on what a task may use; settings; show files; tasks elsewhere."
   },
   { "name": "git", "about": "Push your changes to a branch on a remote." },
   { "name": "shell", "about": "Long commands outside your session; Python scripts chaining Ovra's tools." },

@@ -37,7 +37,7 @@ fn names(reply: &Option<Value>) -> Vec<&str> {
 #[test]
 fn every_tool_definition_is_a_closed_object_schema() {
     let tools: Vec<Value> = serde_json::from_str(TOOLS).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(tools.len(), 117);
+    assert_eq!(tools.len(), 118);
     for tool in &tools {
         let name = tool["name"].as_str().unwrap_or("");
         assert!(
@@ -1016,4 +1016,38 @@ async fn a_new_worker_for_files_a_worker_holds_is_refused_before_it_is_set_up() 
     );
     let (listed, _) = tool(&core, boss, "list_agents", json!({})).await;
     assert!(!listed.contains("site-v2"), "nothing was set up: {listed}");
+}
+
+#[tokio::test]
+async fn about_ovra_answers_from_the_guide_with_the_task_s_level_now() {
+    let core = task().await;
+    for role in [ToolRole::Coordinator, ToolRole::Worker] {
+        let (found, error) = tool(
+            &core,
+            caller(role),
+            "about_ovra",
+            json!({"query": "pair a phone"}),
+        )
+        .await;
+        assert!(!error, "{found}");
+        assert!(
+            found.starts_with("## Where each setting is > Phone"),
+            "{found}"
+        );
+        assert!(found.contains("\n\nNow:\n- This task runs at "), "{found}");
+    }
+    // Without words: the guide's contents.
+    let (contents, _) = tool(&core, caller(ToolRole::Worker), "about_ovra", json!({})).await;
+    assert!(
+        contents.contains("Where each setting is\n- General"),
+        "{contents}"
+    );
+    let (_, error) = tool(
+        &core,
+        caller(ToolRole::Worker),
+        "about_ovra",
+        json!({"query": "x", "more": 1}),
+    )
+    .await;
+    assert!(error);
 }

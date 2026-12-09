@@ -320,6 +320,22 @@
     }
   },
   {
+    "name": "about_ovra",
+    "group": "ovra",
+    "description": "Ovra's own guide: where a setting, tab or button is and how Ovra works, with this task's access level now. Look here before you answer the person about Ovra itself; never guess at its screens.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "English words of what to find, e.g. \"turn on the sandbox\". Leave out for the contents."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "react",
     "group": "ovra",
     "description": "React with one emoji to the latest message you got, as in chat: 👀 when you take it on, 👍 for yes or thanks, instead of a reply that only acknowledges.",

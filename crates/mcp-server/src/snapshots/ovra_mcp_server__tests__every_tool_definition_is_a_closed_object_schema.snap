@@ -400,6 +400,22 @@ expression: tools
     "name": "show_image"
   },
   {
+    "description": "Ovra's own guide: where a setting, tab or button is and how Ovra works, with this task's access level now. Look here before you answer the person about Ovra itself; never guess at its screens.",
+    "group": "ovra",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "description": "English words of what to find, e.g. \"turn on the sandbox\". Leave out for the contents.",
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "about_ovra"
+  },
+  {
     "description": "React with one emoji to the latest message you got, as in chat: 👀 when you take it on, 👍 for yes or thanks, instead of a reply that only acknowledges.",
     "group": "ovra",
     "inputSchema": {

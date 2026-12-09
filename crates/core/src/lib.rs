@@ -25,6 +25,7 @@ pub mod ext;
 pub mod fakes;
 mod git;
 mod groups;
+mod guide;
 mod logs;
 mod lsp;
 mod net;
