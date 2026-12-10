@@ -26,7 +26,8 @@ On the second line reply with the one English word from this list that best says
 /// model given one hands the example back for every request (seen on a
 /// Mac, 2026-12-10); its kind is held to `TASK_KINDS` by guided generation.
 const ON_DEVICE: &str = "You name tasks for a list of tasks. \
-Name the task that the person's request starts: two to six words that say its goal, \
+Name the task that the person's request starts: two to six words that say its goal \
+and keep the names of the things it names, \
 in the language the request is written in. \
 Never only answer, correct or point back at earlier words. \
 Then pick the kind of work it is.";
