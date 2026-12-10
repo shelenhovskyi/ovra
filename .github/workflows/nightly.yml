@@ -1,0 +1,149 @@
+name: Nightly
+
+# Long or paid checks that never block a push (`docs/testing.md`):
+# - live: the live suite (`just agents-live record`) against the newest
+#   Claude Code, only when a version came out that has not passed yet, so
+#   it costs a few cents a version (haiku). It fails when Ovra no longer
+#   works with that version, and reports in the issue labelled
+#   `live-claude` (scripts/live_report.py) when the sessions it records no
+#   longer have the shape of the committed fixtures. It needs the
+#   OVRA_TEST_API_KEY secret, an Anthropic API key for test runs; without
+#   it the job says so and stops.
+# - fuzz: each fuzz target of fuzz/ for five minutes (`just fuzz`).
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run the live suite even if this Claude Code version passed before
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: Live suite (newest Claude Code)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.23.5
+          cache: pnpm
+      - name: Newest Claude Code
+        id: claude
+        env:
+          FORCE: ${{ inputs.force }}
+          HAS_KEY: ${{ secrets.OVRA_TEST_API_KEY != '' }}
+        run: |
+          version=$(npm view @anthropic-ai/claude-code version)
+          last=$(python3 scripts/live_report.py last)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEY" != true ]; then
+            echo "::notice::No OVRA_TEST_API_KEY secret: the live suite needs an Anthropic API key for test runs."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$version" = "$last" ] && [ "$FORCE" != "true" ]; then
+            echo "Claude Code $version passed before; nothing to check."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        if: steps.claude.outputs.run == 'true'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.claude.outputs.run == 'true'
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        if: steps.claude.outputs.run == 'true'
+        with:
+          tool: just
+      # The newest release is the point of this job, not a locked one.
+      - name: Claude Code
+        if: steps.claude.outputs.run == 'true'
+        env:
+          VERSION: ${{ steps.claude.outputs.version }}
+        run: npm install -g "@anthropic-ai/claude-code@$VERSION" # zizmor: ignore[adhoc-packages]
+      - name: System packages
+        if: steps.claude.outputs.run == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ripgrep bubblewrap
+          # Ubuntu 24.04 confines unprivileged user namespaces with AppArmor.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          pnpm install --frozen-lockfile
+          pnpm --filter @ovra/agents-live exec playwright install --with-deps chromium
+          cp -r crates/agent-runtime/fixtures "$RUNNER_TEMP/fixtures"
+      - name: Build
+        if: steps.claude.outputs.run == 'true'
+        run: just build-headless
+      # `just agents-live record` without its build: the key reaches this
+      # step alone, not the installs and builds before it.
+      - name: Live suite
+        id: suite
+        if: steps.claude.outputs.run == 'true'
+        continue-on-error: true
+        env:
+          OVRA_TEST_API_KEY: ${{ secrets.OVRA_TEST_API_KEY }}
+          OVRA_UPDATE_FIXTURES: "1"
+        run: pnpm --filter @ovra/agents-live test
+      - name: Compare the recorded sessions with the fixtures
+        if: steps.claude.outputs.run == 'true'
+        run: |
+          if node tests/agents/shape.ts "$RUNNER_TEMP/fixtures" crates/agent-runtime/fixtures > "$RUNNER_TEMP/shape.txt"; then
+            rm "$RUNNER_TEMP/shape.txt"
+          else
+            { echo '```diff'; cat "$RUNNER_TEMP/shape.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Report
+        if: steps.claude.outputs.run == 'true'
+        env:
+          VERSION: ${{ steps.claude.outputs.version }}
+          OUTCOME: ${{ steps.suite.outcome }}
+        run: |
+          result=failed
+          [ "$OUTCOME" = success ] && result=passed
+          python3 scripts/live_report.py record "$VERSION" "$result" "$RUNNER_TEMP/shape.txt"
+          [ "$result" = passed ]
+
+  fuzz:
+    name: Fuzz (five minutes a target)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: nightly
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz -> target
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: just,cargo-fuzz
+      - run: just fuzz full_access 300
+      - run: just fuzz hosts 300
+        if: ${{ !cancelled() }}
+      - run: just fuzz proxy_url 300
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts

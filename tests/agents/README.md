@@ -12,6 +12,10 @@ Opt-in only: it needs Claude Code installed and signed in, it uses the
 plan's limits, and real turns take seconds each, so it is not part of
 `just test`, `just e2e` or the time budgets. Run it after a Claude Code
 update and before raising the supported version range. Linux and macOS.
+The nightly workflow runs it on each new Claude Code version with an API
+key (`OVRA_TEST_API_KEY`, passed to the daemon as `ANTHROPIC_API_KEY`) and
+reports there when it fails or the recorded sessions change shape
+(`shape.ts`; `docs/testing.md`).
 
 - `global-setup.ts` starts the daemon with the environment a person's own
   shell would give it: variables of a Claude Code session the suite may run

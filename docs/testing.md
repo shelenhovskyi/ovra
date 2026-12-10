@@ -20,6 +20,34 @@ anchoring, selection, the clipboard, a load cancelled by a reload) starts as a
 failing test. A spec that must differ by engine reads Playwright's
 `browserName` and says why next to it. `just gate` runs Chromium only.
 
+## Property tests and fuzzing
+
+Code that reads text an agent or a project controls (Full access's
+command checks, rule globs, project paths, the proxy's hosts and URLs)
+also has property tests (`proptest`, files named `props.rs` beside the
+module's `tests.rs`): generated input, with the invariant stated once
+(an asking command wrapped in `sudo` or `sh -c` still asks; a parsed path
+stays under the root). They run in `just test` at 256 cases each, a few
+tens of milliseconds; `PROPTEST_CASES=20000 just test` searches longer.
+A case they find becomes a plain example test as well.
+
+Fuzz targets in `fuzz/` (cargo-fuzz, nightly Rust) feed the same checks
+arbitrary bytes and catch panics and hangs: `just fuzz <target>
+[seconds]`. They are outside `just gate`, `just test` and the budgets;
+the nightly workflow (`.github/workflows/nightly.yml`) runs each for five
+minutes. A crash or hang is saved in `fuzz/artifacts/`; fix it with a
+regression test.
+
+## The live suite every night
+
+`.github/workflows/nightly.yml` also runs the live suite
+(`tests/agents/README.md`) against the newest Claude Code, once per
+version, with the `OVRA_TEST_API_KEY` secret. It fails when Ovra no
+longer works with that version, and compares the shape of the sessions
+it records with `crates/agent-runtime/fixtures` (`tests/agents/shape.ts`).
+Both are reported in the issue labelled `live-claude`, which keeps the
+last version that passed.
+
 ## Which tests run before a push
 
 `just gate` (`scripts/gate.py`) runs only what a change can reach: clippy
