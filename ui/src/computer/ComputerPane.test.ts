@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
-import type { Limits, Load, Request, ResponseFor, SetLimits } from "../lib/protocol";
+import type { Limits, Load, PoolDevice, Request, ResponseFor, SetLimits } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
 import PaneTestHost from "./PaneTestHost.svelte";
 
@@ -55,7 +55,7 @@ class LimitsCore extends FakeAgentCore {
       case "computer.load":
         return { type: "computer.load", data: CALM } as ResponseFor<R>;
       case "computer.devices":
-        return { type: "computer.devices", data: [] } as ResponseFor<R>;
+        return { type: "computer.devices", data: [] as PoolDevice[] } as ResponseFor<R>;
       default:
         return super.call(request);
     }
@@ -82,7 +82,7 @@ async function settle(): Promise<void> {
 it("turns on fewer agents on battery with two, and builds wait", async () => {
   document.body.append(target);
   const core = new LimitsCore();
-  app = mount(PaneTestHost, { target, props: { transport: core, workspace: new Workspace(core) } });
+  app = mount(PaneTestHost, { target, props: { transport: core, workspace: new Workspace() } });
   await settle();
   const field = () => target.querySelector<HTMLInputElement>("#computer-battery-agents");
   // Off by default: only the switch shows.
