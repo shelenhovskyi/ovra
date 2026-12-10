@@ -94,6 +94,7 @@ import { ideResult, shotIds, spawnedAgent } from "./tool-results";
  * `bursts`: every run of steps between two messages folds into one line (the task sheet).
  * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
  * `shot`: a screenshot the agent took, by its id, as a `data:` URL; given, each one shows under its step.
+ * `screen`: a tool server's screen under the finished call it belongs to, by the call's id (MCP Apps).
  * `video`: how a video the agent made is read to play it, by its path as the step names it; none where it
  *   cannot be read. Pictures and videos open over the conversation and page with ← and → through all of them.
  * `agentLine`: an agent this session started (`spawn_agent`), by its session id, drawn hung under the steps that
@@ -132,6 +133,7 @@ let {
   bursts = false,
   live = true,
   shot,
+  screen,
   video,
   onreply,
   asks = [],
@@ -184,6 +186,7 @@ let {
   bursts?: boolean;
   live?: boolean;
   shot?: (id: number) => Promise<string>;
+  screen?: Snippet<[string]>;
   video?: (path: string) => ((offset: number) => Promise<FilePart>) | null;
   onreply?: (quote: string, fuller: string | null) => void;
   /** What the agent asked on Ovra's own cards, which its answers' Needs you does not repeat. */
@@ -896,6 +899,7 @@ const LITERAL: ReadonlySet<string> = new Set([
       {/if}
     </div>
   </details>
+  {#if screen && step.use && step.result && !failed && !denied}{@render screen(step.use.id)}{/if}
   {@const kept = shot && step.use && step.result && !failed ? shotIds(step.use.name, step.result.output) : []}
   {#if shot}
     <!-- The core keeps the last few; an older one shows nothing. -->

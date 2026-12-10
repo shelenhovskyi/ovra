@@ -19,6 +19,8 @@ import { thinkingFirst } from "../agents/steps";
 import Transcript from "../agents/Transcript.svelte";
 import { unreadReplies } from "../agents/unread.svelte";
 import { videoParts } from "../agents/video-parts";
+import ScreenFrame from "../apps/ScreenFrame.svelte";
+import { screens } from "../apps/screens.svelte";
 import TaskLine from "../coordinator/TaskLine.svelte";
 import { isApple } from "../keys/shortcut";
 import Pulse from "../kit/Pulse.svelte";
@@ -64,6 +66,15 @@ let {
 } = $props();
 
 const { transport, workspace } = useOvra();
+const toolScreens = screens(transport);
+$effect(() => toolScreens.load(session.id));
+
+/** A screen's message goes into the reply box only while it is empty: it never touches what the person typed. */
+function draftFromScreen(text: string): boolean {
+  if (task.reply.trim()) return false;
+  task.reply = text;
+  return true;
+}
 const sessions = agentSessions(transport);
 const needs = liveNeeds(transport);
 /** An agent this task started: its state, as its row in the list and the side say it; null once it is gone. */
@@ -228,6 +239,7 @@ const ready = $derived(
     live={false}
     {newFrom}
     {shot}
+    screen={toolScreen}
     video={(path) => videoParts(transport, workspace.project, root, path)}
     onreply={(quote, fuller) => void task.replyTo(quote, fuller)}
     asks={task.asks}
@@ -244,6 +256,11 @@ const ready = $derived(
   />{/key}
   <!-- An agent the task started, hung under the steps that started it (owner, 2026-12-08): it opens in the centre,
        its header's chevron back to the task. -->
+  <!-- A tool server's screen under the call that brought it (MCP Apps). -->
+  {#snippet toolScreen(id: string)}
+    {@const found = toolScreens.of(session.id, id)}
+    {#if found}<ScreenFrame screen={found} draft={draftFromScreen} />{/if}
+  {/snippet}
   {#snippet agentLine(id: string)}
     <TaskLine
       title={sessions.partTitle(id) ?? sessions.name(id)}
