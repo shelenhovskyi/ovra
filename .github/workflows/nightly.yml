@@ -82,12 +82,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      # Caches are read, never saved: this job runs code from npm and
+      # agents, which must not reach other jobs through a cache.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22.23.5
-          cache: pnpm
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: just
@@ -121,7 +124,10 @@ jobs:
         run: |
           if ! node tests/agents/shape.ts "$RUNNER_TEMP/fixtures" crates/agent-runtime/fixtures > "$RUNNER_TEMP/shape.txt"; then
             { echo '```diff'; cat "$RUNNER_TEMP/shape.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-            { echo "diff<<SHAPE_END"; cat "$RUNNER_TEMP/shape.txt"; echo "SHAPE_END"; } >> "$GITHUB_OUTPUT"
+            # A random end word no line of the diff can hold; at most 60 kB,
+            # as an issue comment holds 64 kB.
+            end="SHAPE_$(openssl rand -hex 16)"
+            { echo "diff<<$end"; head -c 60000 "$RUNNER_TEMP/shape.txt"; echo; echo "$end"; } >> "$GITHUB_OUTPUT"
           fi
 
   # Writes the result to the issue from a fresh checkout: nothing the live

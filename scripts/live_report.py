@@ -73,6 +73,10 @@ def record(version: str, result: str, shape: str) -> None:
                    body={"title": TITLE, "body": body, "labels": [LABEL]})
     else:
         gh(f"repos/{repo}/issues/{found['number']}", "-X", "PATCH", body={"body": body})
+    # Longer than any run of backquotes in the text, so it cannot close
+    # the block early and turn the rest into Markdown (mentions, links).
+    longest = max((len(r) for r in re.findall(r"`+", shape)), default=0)
+    fence = "`" * max(3, longest + 1)
     lines = []
     if result != "passed":
         lines.append(f"The live suite failed on Claude Code `{version}`: Ovra may not work with it. [Run]({run}).")
@@ -81,7 +85,7 @@ def record(version: str, result: str, shape: str) -> None:
             f"Sessions recorded with Claude Code `{version}` differ in shape from the committed fixtures "
             "(`crates/agent-runtime/fixtures`): record them again (`just agents-live record`) and check "
             f"what the driver must handle. [Run]({run}).",
-            "", "```diff", shape.strip(), "```",
+            "", f"{fence}diff", shape.strip(), fence,
         ]
     if lines:
         gh(f"repos/{repo}/issues/{found['number']}/comments", "-X", "POST", body={"body": "\n".join(lines)})
