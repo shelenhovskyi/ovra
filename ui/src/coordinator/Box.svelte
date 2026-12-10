@@ -296,20 +296,23 @@ export function focus(): void {
   }}
 >
   {#if command === null && composer.quote}<span class="above"><QuoteChip quote={composer.quote} oncancel={() => (composer.quote = null)} /></span>{/if}
-  <button
-    type="button"
-    class="btn quiet icon msg-plus"
-    aria-label="Add context"
-    title="Add a file or an issue (@)"
-    disabled={command !== null}
-    onclick={() => context?.start()}><Icon name="plus" /></button
-  >
-  <CaptureButton capture={async () => context?.capture()} disabled={command !== null} />
+  {#if command !== null}
+    <p class="msg-command" data-testid="command-chip"><Icon name="terminal" small /><b>Command</b> <span>Runs in the project's folder; what it prints shows here</span></p>
+  {:else}
+    <button
+      type="button"
+      class="btn quiet icon msg-plus"
+      aria-label="Add context"
+      title="Add a file or an issue (@)"
+      onclick={() => context?.start()}><Icon name="plus" /></button
+    >
+    <CaptureButton capture={async () => context?.capture()} />
+  {/if}
   <textarea
     {id}
     class="msg-text"
     aria-label={command !== null ? "Command to run in the project's folder" : "Tell the Coordinator what to do"}
-    placeholder={command !== null ? "Run a command in the project's folder" : "Type / for commands or ! for the shell"}
+    placeholder={command !== null ? "" : "Type / for commands or ! for the shell"}
     spellcheck={command === null}
     autocorrect="off"
     bind:this={field}
@@ -342,8 +345,7 @@ export function focus(): void {
   />
   {/if}
   {#if command !== null}
-    <span class="msg-pill" data-testid="command-chip" title="Runs as in your terminal">shell</span>
-    <button type="submit" class="btn primary icon msg-send" aria-label="Run" disabled={!command || commandRuns} title="Run (Enter)"
+    <button type="submit" class="btn primary icon msg-send run" aria-label="Run" disabled={!command || commandRuns} title="Run (Enter)"
       ><Icon name="play" /></button
     >
   {:else if answering && onstop && !composer.canStart}

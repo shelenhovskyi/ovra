@@ -1171,10 +1171,11 @@ it("runs ! in the Coordinator's box as a command in the project's folder, shows 
   field.value = "! ls";
   field.dispatchEvent(new Event("input", { bubbles: true }));
   await settle();
-  // The box turns into a command line before Enter: its own chip, Run instead of Start, no task chips.
+  // The box turns into a command line before Enter: a "Command" line, Run instead of Start, no "+" or task chips.
   const box = field.closest("form");
   expect(box?.classList.contains("command")).toBe(true);
-  expect(box?.querySelector("[data-testid=command-chip]")?.textContent?.trim()).toBe("shell");
+  expect(box?.querySelector("[data-testid=command-chip] b")?.textContent).toBe("Command");
+  expect(box?.querySelector('[aria-label="Add context"]')).toBeNull();
   expect(box?.querySelector("[type=submit]")?.getAttribute("aria-label")).toBe("Run");
   // The field drops the `!`: the mode says it.
   expect(field.value).toBe("ls");

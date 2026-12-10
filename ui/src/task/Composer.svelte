@@ -157,20 +157,23 @@ function onkeydown(event: KeyboardEvent): void {
         {/each}
       </ul>
     {/if}
-    <button
-      type="button"
-      class="btn quiet icon msg-plus"
-      aria-label="Add context"
-      title="Add a file, selection, problem or terminal output (@)"
-      disabled={command}
-      onclick={() => context?.start()}><Icon name="plus" /></button
-    >
-    <CaptureButton capture={async () => context?.capture()} disabled={command} />
+    {#if command}
+      <p class="msg-command" data-testid="command-chip"><Icon name="terminal" small /><b>Command</b> <span>Runs in this task's folder; what it prints shows here</span></p>
+    {:else}
+      <button
+        type="button"
+        class="btn quiet icon msg-plus"
+        aria-label="Add context"
+        title="Add a file, selection, problem or terminal output (@)"
+        onclick={() => context?.start()}><Icon name="plus" /></button
+      >
+      <CaptureButton capture={async () => context?.capture()} />
+    {/if}
     <textarea
       id="task-message"
       class="msg-text"
       rows="1"
-      placeholder={command ? "Run a command in this task's folder" : placeholder}
+      placeholder={command ? "" : placeholder}
       spellcheck={!command}
       autocorrect="off"
       bind:this={field}
@@ -203,10 +206,10 @@ function onkeydown(event: KeyboardEvent): void {
       wide
     />
     {/if}
-    {#if command}<span class="msg-pill" data-testid="command-chip" title="Runs as in your terminal">shell</span>{/if}
     <button
       type="submit"
       class="btn primary icon msg-send"
+      class:run={command}
       aria-label={task.sendLabel}
       title={task.sendTitle ?? task.sendLabel}
       disabled={!task.canSend}><Icon name={command ? "play" : "send"} /></button
