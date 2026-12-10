@@ -156,7 +156,8 @@ impl Core {
 /// computer, the system's live files, or Ovra's own `data`.
 fn refuse(path: &Path, data: &[PathBuf], raw: &str) -> Result<(), ProtocolError> {
     let held = names(path);
-    let system = path.is_absolute() && held.first().is_some_and(|n| SYSTEM.contains(&n.as_str()));
+    // `has_root`: on Windows `/proc` has no drive, so is not absolute.
+    let system = path.has_root() && held.first().is_some_and(|n| SYSTEM.contains(&n.as_str()));
     if system {
         return Err(ProtocolError::new(
             ErrorCode::Forbidden,
