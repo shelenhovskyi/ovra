@@ -174,6 +174,9 @@ impl std::fmt::Display for RelPath {
 }
 
 #[cfg(test)]
+mod props;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

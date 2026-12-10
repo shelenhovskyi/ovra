@@ -28,6 +28,7 @@ url = "=2.5.9"
 
 [dev-dependencies]
 ovra-services = { workspace = true, features = ["fakes"] }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 insta.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt", "test-util"] }
 tracing-subscriber.workspace = true

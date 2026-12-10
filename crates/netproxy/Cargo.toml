@@ -19,6 +19,7 @@ tokio-rustls = { version = "=0.26.6", default-features = false, features = ["rin
 zeroize = "=1.9.2"
 
 [dev-dependencies]
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 ovra-core = { workspace = true, features = ["fakes"] }
 insta.workspace = true
 tokio = { workspace = true, features = ["macros", "test-util"] }

@@ -670,4 +670,6 @@ async fn accept(
 }
 
 #[cfg(test)]
+mod props;
+#[cfg(test)]
 mod tests;

@@ -231,4 +231,6 @@ fn v6_reachable(ip: Ipv6Addr) -> bool {
 }
 
 #[cfg(test)]
+mod props;
+#[cfg(test)]
 mod tests;

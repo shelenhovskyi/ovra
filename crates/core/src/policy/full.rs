@@ -3208,5 +3208,7 @@ fn shell_words(command: &str) -> Vec<Vec<String>> {
     parts
 }
 
+#[cfg(all(test, unix))]
+mod props;
 #[cfg(test)]
 mod tests;
