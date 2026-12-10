@@ -3,12 +3,12 @@
 // cursor, which opens "Go to line…", then language, indentation, line endings
 // and "No wrap" while long lines do not wrap, which one press turns back on.
 import { listCommands } from "../keys/commands";
-import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import { shownKeys } from "../keys/keybindings";
 import { editorPrefs } from "./prefs.svelte";
 import { cursorLabel, fileStatus } from "./status.svelte";
 
 const facts = $derived(fileStatus.facts);
-const wrapKeys = formatShortcut(liveKeys("Alt+Z", inBrowserTab()), isApple());
+const wrapKeys = $derived(shownKeys("editor.toggle_word_wrap", "Alt+Z"));
 
 function goToLine(): void {
   void listCommands()

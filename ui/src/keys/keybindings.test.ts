@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { keyBindings } from "./bindings.svelte";
 import { registerCommand } from "./commands";
 import { installKeybindings, runMenuCommand } from "./keybindings";
 
@@ -14,6 +15,20 @@ function keydown(init: KeyboardEventInit): KeyboardEvent {
 }
 
 describe("keybindings", () => {
+  it("runs a command by the keys the person chose and keeps its old keys from the menu bar", () => {
+    const run = vi.fn();
+    cleanups.push(registerCommand({ id: "t.save", title: "Save", keys: "Mod+S", run }));
+    cleanups.push(installKeybindings(window, true, false));
+    keyBindings.set("t.save", "Mod+Alt+S", "Mod+S");
+    cleanups.push(() => keyBindings.resetAll());
+
+    const old = keydown({ key: "s", code: "KeyS", metaKey: true });
+    expect(run).not.toHaveBeenCalled();
+    expect(old.defaultPrevented).toBe(true);
+    keydown({ key: "\u00df", code: "KeyS", metaKey: true, altKey: true });
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it("runs the command bound to the pressed shortcut and prevents the default", () => {
     const run = vi.fn();
     cleanups.push(registerCommand({ id: "t.save", title: "Save", keys: "Mod+S", run }));

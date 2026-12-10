@@ -8,7 +8,7 @@ import { EditorView } from "@codemirror/view";
 import { untrack } from "svelte";
 import { parseHunks } from "../inbox/hunks";
 import { reviewInbox } from "../inbox/reviews.svelte";
-import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import { shownKeys } from "../keys/keybindings";
 import type { DebugMark } from "../lib/protocol";
 import { isMenuKey, openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
@@ -31,8 +31,8 @@ import { clearFacts, cursorOf, type FileFacts, publishFacts } from "./status.sve
 
 const { workspace, transport } = useOvra();
 const inbox = reviewInbox(transport);
-const viewKeys = formatShortcut(liveKeys("Alt+Mod+E", inBrowserTab()), isApple());
-const saveKeys = formatShortcut("Mod+S", isApple());
+const viewKeys = $derived(shownKeys("editor.toggle", "Alt+Mod+E"));
+const saveKeys = $derived(shownKeys("editor.save", "Mod+S"));
 
 let host = $state<HTMLDivElement>();
 let view: EditorView | null = null;

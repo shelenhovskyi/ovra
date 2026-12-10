@@ -23,7 +23,7 @@ import type { AgentSessions } from "../agents/sessions.svelte";
 import { updatedText } from "../inbox/behind";
 import { gitWarning, notCopiedHint } from "../inbox/describe";
 import { registerBoardCommand } from "../keys/board-commands";
-import { formatShortcut, isApple } from "../keys/shortcut";
+import { shownKeys } from "../keys/keybindings";
 import { announce } from "../kit/announce.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import type { ReviewItem } from "../lib/protocol";
@@ -154,7 +154,7 @@ const readFirst = $derived.by(() => {
   return count ? `${count} ` : "";
 });
 const keepTitle = $derived(keepLine(keeps, review.branch));
-const keepKeys = formatShortcut("Mod+Shift+K", isApple());
+const keepKeys = $derived(shownKeys("review.keep", "Mod+Shift+K"));
 
 let asking = $state(false);
 let barEl = $state<HTMLDivElement>();

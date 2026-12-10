@@ -2,7 +2,8 @@
 
 import { registerCommand } from "../keys/commands";
 import { registerContextKeys } from "../keys/context-keys";
-import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import { shownKeys } from "../keys/keybindings";
+import { isApple } from "../keys/shortcut";
 import { showList } from "../palette/mode.svelte";
 import type { Workspace } from "../shell/workspace.svelte";
 import { registerEditorContext } from "./agent-ask";
@@ -111,8 +112,7 @@ function inEditor(workspace: Target, action: (engine: Engine) => unknown, switch
       await toggle(workspace);
       if (!editing()) return;
       // Said when the person asked only to look, not to edit.
-      if (switched)
-        tabs.notice = `${switched} View (${formatShortcut(liveKeys("Alt+Mod+E", inBrowserTab()), isApple())}) goes back.`;
+      if (switched) tabs.notice = `${switched} View (${shownKeys("editor.toggle", "Alt+Mod+E")}) goes back.`;
       await ready;
     }
     await action(loadedEngine() ?? (await loadEngine()));

@@ -16,6 +16,7 @@ import type { RowStatus } from "../coordinator/thread.svelte";
 import { type Card, cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
 import { registerContextKeys } from "../keys/context-keys";
+import { shownKeys } from "../keys/keybindings";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
@@ -525,7 +526,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       data-row="coordinator"
       aria-current={selected === "coordinator" && !workspace.over ? "page" : undefined}
       tabindex={stop === null ? 0 : -1}
-      title="The Coordinator: tell it what to do ({hint('Mod+N')} from anywhere) · {hint(`${rowKeys(inBrowserTab())}1`)}{replies ? ` · ${replies}` : ''}"
+      title="The Coordinator: tell it what to do ({shownKeys('agents.new_session', 'Mod+N')} from anywhere) · {hint(`${rowKeys(inBrowserTab())}1`)}{replies ? ` · ${replies}` : ''}"
       onclick={() => workspace.openCoordinator()}
     >
       <span class="badge"><Icon name="network" />{#if replies}<span class="new"></span>{/if}</span>

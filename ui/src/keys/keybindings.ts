@@ -1,8 +1,8 @@
 // Global keyboard shortcuts: a keydown on the window runs the registered
 // command whose `keys` match.
 
-import { type Command, listCommands } from "./commands";
-import { inBrowserTab, isApple, liveKeys, matchesShortcut, parseShortcut } from "./shortcut";
+import { type Command, defaultKeys, listCommands } from "./commands";
+import { formatShortcut, inBrowserTab, isApple, liveKeys, matchesShortcut, parseShortcut } from "./shortcut";
 
 type KeyEventLike = Parameters<typeof matchesShortcut>[0];
 
@@ -10,6 +10,21 @@ function findCommand(event: KeyEventLike, commands: Command[], apple: boolean, b
   return commands.find((command) => {
     if (!command.keys) return false;
     const shortcut = parseShortcut(liveKeys(command.keys, browser), apple);
+    return shortcut !== null && matchesShortcut(event, shortcut);
+  });
+}
+
+/**
+ * Whether `event` is the default keys of a command the person bound to other
+ * keys. With Ctrl or Cmd such keys are still a menu bar item's, which would
+ * run the command they no longer stand for.
+ */
+function replaced(event: KeyEventLike, commands: Command[], apple: boolean, browser: boolean): boolean {
+  if (!event.ctrlKey && !event.metaKey) return false;
+  return commands.some((command) => {
+    const keys = defaultKeys(command.id);
+    if (!keys || keys === command.keys) return false;
+    const shortcut = parseShortcut(liveKeys(keys, browser), apple);
     return shortcut !== null && matchesShortcut(event, shortcut);
   });
 }
@@ -58,8 +73,12 @@ export function installKeybindings(target: Window, apple = isApple(), browser = 
   const onKeydown = (event: KeyboardEvent): void => {
     // AltGr arrives as Ctrl+Alt on Windows and types a character (€, ę): never a shortcut.
     if (event.isComposing || event.getModifierState?.("AltGraph")) return;
-    const command = findCommand(event, listCommands(), apple, browser);
-    if (!command) return;
+    const commands = listCommands();
+    const command = findCommand(event, commands, apple, browser);
+    if (!command) {
+      if (replaced(event, commands, apple, browser)) event.preventDefault();
+      return;
+    }
     // Also when it does not run here: the menu bar's echo of the key must not run it either.
     pressed = { id: command.id, at: Date.now() };
     if (event.defaultPrevented) return;
@@ -71,4 +90,14 @@ export function installKeybindings(target: Window, apple = isApple(), browser = 
   // Mod-s) calls preventDefault first, and the command does not run twice.
   target.addEventListener("keydown", onKeydown);
   return () => target.removeEventListener("keydown", onKeydown);
+}
+
+/**
+ * Command `id`'s keys as shown where the UI runs (`⌥⌘E`): the person's own
+ * or the default, `fallback` before the command is registered. Read in a
+ * template or `$derived`, it follows a change in Settings > Keyboard.
+ */
+export function shownKeys(id: string, fallback: string): string {
+  const keys = listCommands().find((c) => c.id === id)?.keys ?? fallback;
+  return formatShortcut(liveKeys(keys, inBrowserTab()), isApple());
 }

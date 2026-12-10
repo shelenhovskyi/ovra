@@ -6,7 +6,7 @@
 // most recently opened first, and, tucked away, a field to type a folder's path. In the
 // app a folder dropped onto the window opens too (Tree).
 import { tick } from "svelte";
-import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import { shownKeys } from "../keys/keybindings";
 import type { Project } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import Icon from "../shell/Icon.svelte";
@@ -41,7 +41,7 @@ let cloneButton = $state<HTMLButtonElement>();
 
 const KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 const error = $derived(opener.error ?? loadError);
-const pickKeys = formatShortcut(liveKeys("Mod+O", inBrowserTab()), isApple());
+const pickKeys = $derived(shownKeys("tree.open_folder", "Mod+O"));
 const now = Date.now();
 
 function load(): void {

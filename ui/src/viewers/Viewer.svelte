@@ -15,7 +15,8 @@ import { editorPrefs } from "../editor/prefs.svelte";
 import { clearFacts, detectIndent, lineEndingOf, publishFacts } from "../editor/status.svelte";
 import ExtScreen from "../extensions/ExtScreen.svelte";
 import { choose, chosen, TEXT } from "../extensions/screen-choice";
-import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import { shownKeys } from "../keys/keybindings";
+import { isApple } from "../keys/shortcut";
 import type { ExtViewer } from "../lib/protocol/ext";
 import { CoreError } from "../lib/transport";
 import { languageServers } from "../lsp/servers.svelte";
@@ -38,7 +39,7 @@ const navigable = $derived.by(() => {
   const language = workspace.openPath ? serverLanguageFor(workspace.openPath) : null;
   return !!language && lsp.on.has(language) && lsp.status?.trusted === true;
 });
-const editKeys = formatShortcut(liveKeys("Alt+Mod+E", inBrowserTab()), isApple());
+const editKeys = $derived(shownKeys("editor.toggle", "Alt+Mod+E"));
 
 /** The editor's text size and line height (1.65, editor/theme.ts). */
 const fontSize = $derived(editorPrefs.fontSize);

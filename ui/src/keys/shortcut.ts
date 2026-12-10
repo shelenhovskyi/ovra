@@ -100,7 +100,7 @@ type KeyEventLike = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" |
  * works whatever the input language; so does a dead key (Option+N on a Mac
  * starts a tilde), which has no character of its own.
  */
-function pressedKey(event: KeyEventLike): string {
+export function pressedKey(event: KeyEventLike): string {
   const key = event.key.toLowerCase();
   const typed = key === "dead" ? "" : key;
   if (typed.length > 1) return typed;
