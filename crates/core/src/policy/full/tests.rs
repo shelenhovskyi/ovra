@@ -1421,7 +1421,13 @@ fn in_auto_mode_only_ovras_own_and_folder_rules_stay_ovras_to_ask() {
 #[cfg(unix)]
 #[test]
 fn what_the_property_tests_found_is_decided() {
-    for command in ["ls café*", "cat \u{414}\u{43e}\u{43a}*", "cat 𞹇*;"] {
+    for command in [
+        "ls café*",
+        "cat \u{414}\u{43e}\u{43a}*",
+        "cat 𞹇*;",
+        // `-e` the last word of its part: the script index ran past it.
+        "sed -e`git log` README.md",
+    ] {
         let _ = asks(command);
     }
     // The fuzz target's hang: many backquotes, each read as a `*` (the
@@ -1439,6 +1445,9 @@ fn what_the_property_tests_found_is_decided() {
         "sudo bash -c 'shopt -s dotglob; cat *'",
         "sh -c 'deploy --password=hunter2'",
         "sh -c 'PGPASSWORD=hunter2 psql -h db'",
+        // A code runner's heredoc after another command is code too: read
+        // as shell, the stray quote hid the `cd`.
+        "true; node <<'EOF'\nx')\nrequire('child_process').execSync('cd .. && ls')\nEOF",
     ] {
         assert!(asks(command).is_some(), "{command}");
     }

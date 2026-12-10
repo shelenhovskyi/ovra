@@ -2548,7 +2548,8 @@ fn script_word(part: &[String]) -> Option<usize> {
             || (perl && w == "-E")
     });
     if let Some(at) = after_e {
-        return Some(at + 1);
+        // `-e` may be the last word (`sed -e`git …``, split at the quote).
+        return (at + 1 < part.len()).then_some(at + 1);
     }
     if !sed
         || part
@@ -2768,7 +2769,17 @@ fn heredocs(command: &str) -> (String, Vec<String>, Vec<String>) {
         let code = code_line(bare);
         if open || (bare.contains("<<") && written.is_none() && code.is_none()) {
             shell.push_str(line);
-            shell.extend(lines);
+            let rest: Vec<&str> = lines.collect();
+            shell.extend(rest.iter().copied());
+            // A code runner's quoted heredoc in a line not read here
+            // (`true; node <<'EOF'`) is also checked as code: read as
+            // shell, its quotes may hide what the code runs.
+            if let Some(end) = quoted_end(bare).filter(|_| runs_code_from_heredoc(bare)) {
+                let body = rest
+                    .iter()
+                    .take_while(|l| l.trim_end_matches(['\n', '\r']) != end);
+                codes.push(body.copied().collect());
+            }
             break;
         }
         first = false;
@@ -2801,6 +2812,36 @@ fn heredocs(command: &str) -> (String, Vec<String>, Vec<String>) {
         }
     }
     (shell, codes, files)
+}
+
+/// Whether the program before the first `<<` on `line` (past `-`
+/// words) runs code: Python, Node, Ruby, Perl and the like.
+fn runs_code_from_heredoc(line: &str) -> bool {
+    let before = line.split("<<").next().unwrap_or_default();
+    before
+        .split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | '`'))
+        .rev()
+        .find(|w| !w.is_empty() && *w != "-")
+        .is_some_and(|w| {
+            super::program(w).iter().any(|n| {
+                matches!(
+                    n.as_str(),
+                    "python" | "node" | "nodejs" | "ruby" | "perl" | "php" | "deno" | "bun" | "tsx"
+                )
+            })
+        })
+}
+
+/// The end word of the first quoted heredoc on `line` (`<<'EOF'`,
+/// `<<-"END"`), wherever it is.
+fn quoted_end(line: &str) -> Option<&str> {
+    let at = line.find("<<")?;
+    let rest = line[at + 2..]
+        .trim_start_matches('-')
+        .trim_start_matches([' ', '\t']);
+    let quote = rest.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    let end = &rest[1..1 + rest[1..].find(quote)?];
+    (!end.is_empty()).then_some(end)
 }
 
 /// Whether `text` ends outside any quote, `$(`, `(` or backquote.
