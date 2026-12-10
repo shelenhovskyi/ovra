@@ -5226,6 +5226,45 @@ async fn a_stale_hunk_is_refused_and_an_undone_discard_is_not_told() {
 }
 
 #[tokio::test]
+async fn a_discard_for_files_the_person_did_not_see_is_refused() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.put(&worker.worktree, "a.rs", "zero\none\nend\n");
+    let fingerprint = |item: ReviewItem| item.fingerprint.unwrap_or_default();
+    let seen = fingerprint(reviews(&f.core).await.remove(0));
+    // The worker writes more after the person looked.
+    f.wt.put(&worker.worktree, "b.rs", "new\n");
+    let text = || f.wt.files(&worker.worktree).get("a.rs").cloned();
+    let first = hunk((1, 1), (1, 2), &["+zero", " one"]);
+    let mut asked = discard("r1", "a.rs", first.clone());
+    asked["params"]["expected"] = json!(seen);
+    assert_eq!(code(call(&f.core, asked).await), ErrorCode::Conflict);
+    assert_eq!(text().as_deref(), Some("zero\none\nend\n"));
+
+    // As the person sees it now: it goes.
+    let now = fingerprint(reviews(&f.core).await.remove(0));
+    let mut asked = discard("r1", "a.rs", first);
+    asked["params"]["expected"] = json!(now);
+    ok(&f.core, asked).await;
+    assert_eq!(text().as_deref(), Some("one\nend\n"));
+
+    // The undo too, against what the person saw last.
+    let after = fingerprint(reviews(&f.core).await.remove(0));
+    f.wt.put(&worker.worktree, "b.rs", "newer\n");
+    let undo = |expected: &str| json!({"method": "review.undo_discard", "params": {"id": "r1", "expected": expected}});
+    assert_eq!(code(call(&f.core, undo(&after)).await), ErrorCode::Conflict);
+    assert_eq!(text().as_deref(), Some("one\nend\n"));
+    let now = fingerprint(reviews(&f.core).await.remove(0));
+    ok(&f.core, undo(&now)).await;
+    assert_eq!(text().as_deref(), Some("zero\none\nend\n"));
+}
+
+#[tokio::test]
 async fn the_person_discards_one_hunk_of_a_worker_and_keeps_the_rest() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();

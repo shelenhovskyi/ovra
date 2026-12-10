@@ -43,7 +43,13 @@ impl Discarded {
 type Done = (ReviewItem, Vec<String>, Vec<String>);
 
 /// `review.discard_hunk`.
-pub(super) async fn discard(core: &Core, id: &ReviewId, path: &str, hunk: Hunk) -> Result<Done> {
+pub(super) async fn discard(
+    core: &Core,
+    id: &ReviewId,
+    path: &str,
+    hunk: Hunk,
+    expected: Option<String>,
+) -> Result<Done> {
     hunk.check()?;
     let path = RelPath::parse(path)?;
     let entry = review::find(core, id)?;
@@ -81,8 +87,10 @@ pub(super) async fn discard(core: &Core, id: &ReviewId, path: &str, hunk: Hunk) 
     let ws = entry.workspace.clone();
     let worktrees = core.worktrees();
     let rel = path.clone();
+    let seen = entry.clone();
     let write = async move {
         let before = worktrees.snapshot(ws.dir.clone()).await?;
+        still(core, &seen, Some(&before), expected.as_ref()).await?;
         if kind == ChangeKind::Deleted {
             // Still deleted as the diff showed it, or nothing is written.
             let now = worktrees
@@ -127,7 +135,7 @@ pub(super) async fn discard(core: &Core, id: &ReviewId, path: &str, hunk: Hunk) 
 
 /// `review.undo_discard`: the file as it was just before the last discard,
 /// if nobody changed it since.
-pub(super) async fn undo(core: &Core, id: &ReviewId) -> Result<Done> {
+pub(super) async fn undo(core: &Core, id: &ReviewId, expected: Option<String>) -> Result<Done> {
     let entry = review::find(core, id)?;
     let Some(discarded) = entry.discarded.clone() else {
         return Err(conflict("there is no discard to undo"));
@@ -137,7 +145,9 @@ pub(super) async fn undo(core: &Core, id: &ReviewId) -> Result<Done> {
     let ws = entry.workspace.clone();
     let worktrees = core.worktrees();
     let rel = path.clone();
+    let seen = entry.clone();
     let write = async move {
+        still(core, &seen, None, expected.as_ref()).await?;
         let since = worktrees
             .changes(ws.dir.clone(), discarded.after.clone())
             .await?;
@@ -167,6 +177,32 @@ pub(super) async fn undo(core: &Core, id: &ReviewId) -> Result<Done> {
     })?;
     let item = review::item(core, &entry).await?;
     Ok((item, Vec::new(), vec![path.to_string()]))
+}
+
+/// Refuses when the person named the fingerprint they looked at
+/// (`expected`) and the worker's files, as in `at` or else now, are no
+/// longer those. Only a worker's item has one.
+async fn still(
+    core: &Core,
+    entry: &Entry,
+    at: Option<&String>,
+    expected: Option<&String>,
+) -> Result<()> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    if entry.mode != SessionMode::Isolated {
+        return Err(conflict(
+            "only a worker's changes have a fingerprint to compare",
+        ));
+    }
+    let (_, now, _) = review::listed(core, entry, at).await?;
+    if now.as_ref() != Some(expected) {
+        return Err(conflict(
+            "the worker's files changed since you looked at them; review them again",
+        ));
+    }
+    Ok(())
 }
 
 /// Refuses to change a decided item's workspace, or one the agent works in.
