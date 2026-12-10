@@ -387,6 +387,34 @@ pub trait PowerSource: Send + Sync + Debug {
     fn on_battery(&self) -> bool;
 }
 
+/// What a computer can do by itself (`ondevice.*`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OnDeviceCan {
+    /// Speech to text, with the microphone.
+    pub dictation: bool,
+    /// A small model of its own for text.
+    pub model: bool,
+}
+
+/// Dictation and a small text model that run on the computer itself,
+/// offline and free (implemented by `ovra-ondevice`; macOS 26 only today,
+/// `docs/specs/on-device.md`).
+pub trait OnDevice: Send + Sync + Debug {
+    /// What this computer can do. The first call may take a moment; later
+    /// ones answer from what it found.
+    fn can(&self) -> BoxFuture<'_, OnDeviceCan>;
+    /// The model's answer to `prompt`, which holds its whole instructions.
+    /// `unavailable` where there is none, or for a language it lacks.
+    fn ask(&self, prompt: String) -> BoxFuture<'_, Result<String>>;
+    /// Starts listening to the microphone; emits `ondevice.heard` as words
+    /// come and `ondevice.stopped` once it ends, through `sink`. Ends a
+    /// listening already going. `Ok` once it listens.
+    fn listen(&self, sink: EventSink) -> BoxFuture<'_, Result<()>>;
+    /// Stops listening; the last words and `ondevice.stopped` still come.
+    /// Not listening, does nothing.
+    fn stop(&self);
+}
+
 /// An extension's folder as read (ADR 0031): its manifest and a hash of
 /// its files (`files` of them, `bytes` in all).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4374,6 +4402,19 @@ impl Debuggers for Unavailable {
         Box::pin(async move { err })
     }
     fn stop(&self, _: &str) {}
+}
+
+impl OnDevice for Unavailable {
+    fn can(&self) -> BoxFuture<'_, OnDeviceCan> {
+        Box::pin(async { OnDeviceCan::default() })
+    }
+    fn ask(&self, _: String) -> BoxFuture<'_, Result<String>> {
+        self.later()
+    }
+    fn listen(&self, _: EventSink) -> BoxFuture<'_, Result<()>> {
+        self.later()
+    }
+    fn stop(&self) {}
 }
 
 impl KeepAwake for Unavailable {

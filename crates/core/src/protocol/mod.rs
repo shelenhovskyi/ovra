@@ -25,6 +25,7 @@ pub mod logs;
 pub mod lsp;
 pub mod net;
 pub mod netproxy;
+pub mod ondevice;
 pub mod open;
 pub mod orchestration;
 pub mod permissions;
@@ -78,6 +79,7 @@ pub enum Request {
     Pr(pr::PrRequest),
     Computer(computer::ComputerRequest),
     Power(power::PowerRequest),
+    OnDevice(ondevice::OnDeviceRequest),
     Profiles(profiles::ProfilesRequest),
     Debug(debug::DebugRequest),
     Context(context::ContextRequest),
@@ -124,6 +126,7 @@ pub enum Response {
     Pr(pr::PrResponse),
     Computer(computer::ComputerResponse),
     Power(power::PowerResponse),
+    OnDevice(ondevice::OnDeviceResponse),
     Profiles(profiles::ProfilesResponse),
     Debug(debug::DebugResponse),
     Context(context::ContextResponse),
@@ -178,6 +181,7 @@ pub enum Event {
     Resources(resources::ResourcesEvent),
     Computer(computer::ComputerEvent),
     Power(power::PowerEvent),
+    OnDevice(ondevice::OnDeviceEvent),
     Profiles(profiles::ProfilesEvent),
     Debug(debug::DebugEvent),
     Remote(remote::RemoteEvent),
@@ -403,6 +407,12 @@ impl From<computer::ComputerEvent> for Event {
 impl From<power::PowerEvent> for Event {
     fn from(e: power::PowerEvent) -> Self {
         Self::Power(e)
+    }
+}
+
+impl From<ondevice::OnDeviceEvent> for Event {
+    fn from(e: ondevice::OnDeviceEvent) -> Self {
+        Self::OnDevice(e)
     }
 }
 

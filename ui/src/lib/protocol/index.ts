@@ -27,6 +27,7 @@ import type { LogsRequest, LogsResponse, LogsResponseFor } from "./logs";
 import type { LspEvent, LspRequest, LspResponse } from "./lsp";
 import type { NetRequestMsg, NetResponse } from "./net";
 import type { NetproxyEvent, NetproxyRequest, NetproxyResponse } from "./netproxy";
+import type { OnDeviceEvent, OnDeviceRequest, OnDeviceResponse, OnDeviceResponseFor } from "./ondevice";
 import type { OpenRequest } from "./open";
 import type { OrchestrationEvent, OrchestrationRequest, OrchestrationResponse } from "./orchestration";
 import type { PermissionsEvent, PermissionsRequest, PermissionsResponse } from "./permissions";
@@ -77,6 +78,7 @@ export type * from "./lsp";
 export type { ServerId, ServerInfo } from "./lsp";
 export type * from "./net";
 export type * from "./netproxy";
+export type * from "./ondevice";
 export type * from "./open";
 export type * from "./orchestration";
 export type * from "./permissions";
@@ -125,6 +127,7 @@ export type Request =
   | BrowserRequest
   | PrRequest
   | PowerRequest
+  | OnDeviceRequest
   | SimulatorRequest
   | ContextRequest
   | BoardRequest
@@ -167,6 +170,7 @@ export type Response =
   | BrowserResponse
   | PrResponse
   | PowerResponse
+  | OnDeviceResponse
   | SimulatorResponse
   | ContextResponse
   | BoardResponse
@@ -208,6 +212,7 @@ export type CoreEvent =
   | PrEvent
   | ResourcesEvent
   | PowerEvent
+  | OnDeviceEvent
   | ExtEvent
   | BoardEvent
   | RemoteEvent
@@ -534,4 +539,7 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                                     ? ComputerResponseFor<R["method"]>
                                                                     : R extends { method: "agents.watch_text" }
                                                                       ? Extract<Response, { type: "agents.watch_text" }>
-                                                                      : never;
+                                                                      : LastResponseFor<R>;
+
+/** The newest domains, split off again so TypeScript keeps up. */
+type LastResponseFor<R extends Request> = R extends OnDeviceRequest ? OnDeviceResponseFor<R["method"]> : never;

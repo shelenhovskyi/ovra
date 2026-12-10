@@ -1095,6 +1095,10 @@ pub struct AgentSettings {
     /// "Wait when memory is short" turned off; on by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub memory_guard_off: bool,
+    /// "Name tasks on this computer" turned off; on by default, where the
+    /// computer has a model of its own (`docs/specs/on-device.md`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ondevice_names_off: bool,
     /// Minutes before a simulator an agent started is turned off when
     /// idle, `0` never; `None` follows the level.
     #[serde(default, skip_serializing_if = "Option::is_none")]

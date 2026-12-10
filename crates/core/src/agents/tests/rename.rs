@@ -197,3 +197,74 @@ async fn a_word_off_the_list_is_other_and_the_person_s_kind_stays() {
     let gone = json!({"method": "agents.set_kind", "params": {"session": "s9", "kind": "bug"}});
     assert_eq!(code(&core, gone).await, ErrorCode::NotFound);
 }
+
+fn core_on_device(agent: &Arc<ScriptedAgent>, here: &Arc<crate::fakes::FakeOnDevice>) -> Core {
+    Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .on_device(here.clone())
+        .build()
+}
+
+#[tokio::test]
+async fn the_computer_s_own_model_names_a_task_before_claude() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
+    *agent.once.lock().expect("lock") = Some("Claude's name\nbug\n".into());
+    let here = Arc::new(crate::fakes::FakeOnDevice::new(
+        "",
+        Some("Fix login page\nbug"),
+    ));
+    let core = core_on_device(&agent, &here);
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(
+        &core,
+        start("the login page breaks when the password is long"),
+    )
+    .await;
+    assert_eq!(renamed(&mut rx).await, "Fix login page");
+    assert_eq!(kind_heard(&mut rx).await, "bug");
+    let asked = here.asked.lock().expect("lock").clone();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].contains("<request>\nthe login page breaks"));
+    assert!(agent.asked_once.lock().expect("lock").is_empty());
+}
+
+#[tokio::test]
+async fn claude_names_it_when_the_own_model_answers_off_language_or_is_turned_off() {
+    // A Ukrainian request named in English by the computer's model.
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
+    *agent.once.lock().expect("lock") = Some("\u{412}\u{438}\u{43f}\u{440}\u{430}\u{432}\u{438}\u{442}\u{438} \u{432}\u{445}\u{456}\u{434}\nbug\n".into());
+    let here = Arc::new(crate::fakes::FakeOnDevice::new(
+        "",
+        Some("Fix the login\nbug"),
+    ));
+    let core = core_on_device(&agent, &here);
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("\u{441}\u{442}\u{43e}\u{440}\u{456}\u{43d}\u{43a}\u{430} \u{432}\u{445}\u{43e}\u{434}\u{443} \u{43b}\u{430}\u{43c}\u{430}\u{454}\u{442}\u{44c}\u{441}\u{44f}")).await;
+    assert_eq!(
+        renamed(&mut rx).await,
+        "\u{412}\u{438}\u{43f}\u{440}\u{430}\u{432}\u{438}\u{442}\u{438} \u{432}\u{445}\u{456}\u{434}"
+    );
+    assert_eq!(agent.asked_once.lock().expect("lock").len(), 1);
+
+    // Turned off: the computer's model is not asked at all.
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
+    *agent.once.lock().expect("lock") = Some("Fix login page\nbug\n".into());
+    let here = Arc::new(crate::fakes::FakeOnDevice::new(
+        "",
+        Some("Mend the login\nbug"),
+    ));
+    let core = core_on_device(&agent, &here);
+    project(&core).await;
+    ok(
+        &core,
+        json!({"method": "ondevice.set_names", "params": {"on": false}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    ok(&core, start("the login page breaks")).await;
+    assert_eq!(renamed(&mut rx).await, "Fix login page");
+    assert!(here.asked.lock().expect("lock").is_empty());
+}

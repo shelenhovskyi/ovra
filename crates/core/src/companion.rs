@@ -292,6 +292,9 @@ pub(crate) fn allows(request: &Request) -> bool {
         // Profiles are a flame graph beside the task, on the computer.
         Request::Profiles(_) => false,
         Request::Net(_) => false,
+        // The computer's microphone listens to the person at the computer;
+        // a phone has its own dictation.
+        Request::OnDevice(_) => false,
         // Debug marks show in the editor, at the computer.
         Request::Debug(_) => false,
     }
@@ -463,6 +466,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Profiles(_)
         | Event::Desktop(_)
         | Event::Debug(_)
+        | Event::OnDevice(_)
         | Event::Resources(_)
         | Event::Fs(_)
         | Event::Terminals(_)

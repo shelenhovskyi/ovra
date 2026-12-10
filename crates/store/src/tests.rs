@@ -157,6 +157,7 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
         builds_at_once: Some(3),
         devices_at_once: Some(1),
         memory_guard_off: true,
+        ondevice_names_off: true,
         idle_device_off_min: Some(0),
         sim_auto_clean: true,
         sim_steer: true,

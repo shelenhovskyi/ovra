@@ -1,7 +1,8 @@
 //! Task names: Claude Code names only the sessions it runs in a terminal,
 //! so a task's title starts as the first sentence of its first message
-//! (`requests::task_title`). As the first turn starts, Ovra asks the agent once, on its smallest model and without
-//! tools, for a name of two to six words. A name the person gave
+//! (`requests::task_title`). As the first turn starts, Ovra asks the
+//! computer's own model (`crate::ondevice`), or else the agent once, on its
+//! smallest model and without tools, for a name of two to six words. A name the person gave
 //! (`agents.rename`) is never replaced, before or after.
 
 use super::requests::title;
@@ -71,7 +72,18 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
     let (core, session) = (core.downgrade(), session.clone());
     runtime.spawn(async move {
         let Some(asked) = core.upgrade() else { return };
-        let answer = asked.agents_ctx().runtime.ask_once(spec).await;
+        // The computer's own model first, where it has one: free and
+        // offline. A name that would be dropped below asks Claude instead.
+        let here = crate::ondevice::name(&asked, spec.prompt.clone())
+            .await
+            .filter(|answer| {
+                let name = cleaned(answer);
+                !name.is_empty() && same_language(&words, &name) && short(&name)
+            });
+        let answer = match here {
+            Some(answer) => Ok(answer),
+            None => asked.agents_ctx().runtime.ask_once(spec).await,
+        };
         drop(asked);
         let answer = match answer {
             Ok(answer) => answer,

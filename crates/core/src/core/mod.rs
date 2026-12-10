@@ -58,6 +58,7 @@ pub struct CoreBuilder {
     forge: Arc<dyn Forge>,
     resources: Option<Arc<dyn ResourceMonitor>>,
     keep_awake: Arc<dyn KeepAwake>,
+    on_device: Arc<dyn crate::services::OnDevice>,
     power_source: Option<Arc<dyn crate::services::PowerSource>>,
     backups: Option<Arc<dyn crate::services::Backups>>,
     extensions: Arc<dyn Extensions>,
@@ -196,6 +197,12 @@ impl CoreBuilder {
         self
     }
 
+    /// Dictation and a small model on the computer itself (`ondevice.*`).
+    pub fn on_device(mut self, on_device: Arc<dyn crate::services::OnDevice>) -> Self {
+        self.on_device = on_device;
+        self
+    }
+
     /// Tells when the computer runs on battery, for "On battery: at most
     /// N agents at once" (`docs/specs/computer-limits.md`).
     pub fn power_source(mut self, source: Arc<dyn crate::services::PowerSource>) -> Self {
@@ -329,6 +336,7 @@ impl CoreBuilder {
                 lsp_servers: crate::lsp::Servers::default(),
                 audit_state: crate::audit::State::default(),
                 power: crate::power::State::new(self.keep_awake),
+                on_device: self.on_device,
                 battery: crate::computer::battery::Battery::new(self.power_source),
                 backups: crate::backup::State::new(self.backups),
                 ext: crate::ext::handle::State::new(self.extensions, netproxy),
@@ -419,6 +427,7 @@ struct Inner {
     forge: Arc<dyn Forge>,
     resources: crate::resources::Resources,
     power: crate::power::State,
+    on_device: Arc<dyn crate::services::OnDevice>,
     battery: crate::computer::battery::Battery,
     backups: crate::backup::State,
     ext: crate::ext::handle::State,
@@ -573,6 +582,7 @@ impl Core {
             forge: Arc::new(Unavailable("pull requests")),
             resources: None,
             keep_awake: Arc::new(Unavailable("keeping the computer awake")),
+            on_device: Arc::new(Unavailable("dictation")),
             power_source: None,
             backups: None,
             extensions: Arc::new(Unavailable("extensions")),
@@ -719,6 +729,7 @@ impl Core {
             Request::Browser(r) => Box::pin(crate::browser::handle(self, r)).await,
             Request::Pr(r) => Box::pin(crate::pr::handle(self, r)).await,
             Request::Power(r) => crate::power::handle(self, r),
+            Request::OnDevice(r) => Box::pin(crate::ondevice::handle(self, r)).await,
             Request::Computer(r) => Box::pin(crate::computer::handle(self, r)).await,
             Request::Team(r) => Box::pin(crate::team::handle(self, r)).await,
             Request::Context(r) => Box::pin(crate::context::handle(self, r)).await,
@@ -981,6 +992,10 @@ impl Core {
 
     pub(crate) fn power(&self) -> &crate::power::State {
         &self.inner.power
+    }
+
+    pub(crate) fn on_device(&self) -> &Arc<dyn crate::services::OnDevice> {
+        &self.inner.on_device
     }
 
     pub(crate) fn battery(&self) -> &crate::computer::battery::Battery {
