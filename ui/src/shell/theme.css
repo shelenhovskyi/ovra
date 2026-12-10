@@ -50,6 +50,10 @@
      --s3 on --s1 does not show there. */
   --btn: var(--s3);
   --btn-h: var(--s4);
+  /* The same in a menu: --s3 is the dark menu's own colour, so a button there
+     showed only its word (Stop all in the running list, 2026-12-10). */
+  --btn-menu: #45423e;
+  --btn-menu-h: #504d48;
   /* Under the pointer: a row, a menu item, a fold, a segment. Text at 7% over
      whatever ground it is on, so it shows on every island (--s2 on --s1 is one
      shade and did not: owner, 2026-12-08). Lighter than the selection (--sel). */
@@ -116,6 +120,8 @@
   --danger: #8c0d33;
   --btn: #ebe8e2;
   --btn-h: #dfdbd4;
+  --btn-menu: #ebe8e2;
+  --btn-menu-h: #dfdbd4;
   --hover-lift: brightness(0.92);
   --sel: #efece7;
   --sel-focus: rgba(47, 69, 197, 0.1);
@@ -167,6 +173,8 @@
     --danger: #8c0d33;
     --btn: #ebe8e2;
     --btn-h: #dfdbd4;
+    --btn-menu: #ebe8e2;
+    --btn-menu-h: #dfdbd4;
     --hover-lift: brightness(0.92);
     --sel: #efece7;
     --sel-focus: rgba(47, 69, 197, 0.1);

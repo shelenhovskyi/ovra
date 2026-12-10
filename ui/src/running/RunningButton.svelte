@@ -150,9 +150,7 @@ let anchor = $state<HTMLDivElement>();
           {/if}
           {#if stoppable > 1}
             <div class="all">
-              <button type="button" class="btn sm" data-testid="running-stop-all" aria-disabled={busy} onclick={() => !busy && void stopAll()}
-                >Stop all</button
-              >
+              <StopButton word="Stop all" testid="running-stop-all" {busy} onclick={() => void stopAll()} />
             </div>
           {/if}
           {#if running.tasks.length > 0}

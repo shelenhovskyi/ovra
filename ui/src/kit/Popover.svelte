@@ -120,6 +120,8 @@ $effect(() => {
     padding: var(--sp-2) var(--sp-2) calc(var(--sp-2) + var(--end-room, 0px));
     border-radius: var(--r-md);
     background: var(--menu);
+    --btn: var(--btn-menu);
+    --btn-h: var(--btn-menu-h);
     backdrop-filter: var(--menu-blur);
     box-shadow: var(--card-shadow);
     animation: pop-in var(--dur-2) var(--ease-out);

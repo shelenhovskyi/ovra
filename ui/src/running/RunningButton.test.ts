@@ -240,7 +240,19 @@ it("stops every task and command at once, and Undo lets the tasks go on", async 
   button()?.click();
   await settle();
 
-  target.querySelector<HTMLButtonElement>("[data-testid=running-stop-all]")?.click();
+  // Stop all and each row's Stop look the same: the stop square on a plain
+  // button; a row's says Stop in its tooltip and names what in its label.
+  const all = target.querySelector<HTMLButtonElement>("[data-testid=running-stop-all]");
+  const row = rows()[0]?.querySelector<HTMLButtonElement>("button[aria-label='Stop Fix login redirect']");
+  for (const b of [all, row]) {
+    expect(b?.className).toMatch(/\bbtn sm stop\b/);
+    expect(b?.querySelector("svg.icon")).not.toBeNull();
+  }
+  expect(words(all)).toBe("Stop all");
+  expect(row?.title).toBe("Stop");
+  expect(row?.classList.contains("quiet")).toBe(false);
+
+  all?.click();
   await settle();
   // Tasks and commands stop; a server is no task's work and stays.
   expect(core.stopped).toEqual(["s1", "s2"]);
