@@ -3029,9 +3029,11 @@ fn quotes_question(message: &str, asked: &str) -> bool {
     if !quote.is_empty() {
         quotes.push(flat(&quote));
     }
-    quotes
-        .iter()
-        .any(|q| q.contains(&first) || (q.len() >= 12 && first.contains(q.as_str())))
+    // A long passage is quoted cut, with an ellipsis (ui/src/agents/quote.ts).
+    quotes.iter().any(|q| {
+        let q = q.trim_end_matches('…').trim_end();
+        q.contains(&first) || (q.len() >= 12 && first.contains(q))
+    })
 }
 
 /// Where the lead's latest report is in `transcript` and what its
@@ -3298,6 +3300,32 @@ mod tests {
 
     fn texts(report: &str) -> Vec<String> {
         needs_items(report).into_iter().map(|a| a.text).collect()
+    }
+
+    #[test]
+    fn a_quote_cut_with_an_ellipsis_still_answers_its_question() {
+        let asked = format!(
+            "{} 96 %:\n```\nHi!\n```",
+            "Forward this to the backend ".repeat(10)
+        );
+        let cut: String = asked
+            .lines()
+            .next()
+            .unwrap_or("")
+            .chars()
+            .take(150)
+            .collect();
+        assert!(quotes_question(
+            &format!("> {cut}…\n\nUnder a second."),
+            &asked
+        ));
+        // The whole passage, line by line (an agent that may no longer have it).
+        let fuller: String = asked.lines().map(|l| format!("> {l}\n")).collect();
+        assert!(quotes_question(
+            &format!("{fuller}\nUnder a second."),
+            &asked
+        ));
+        assert!(!quotes_question("> Something else…\n\nok", &asked));
     }
 
     #[test]
