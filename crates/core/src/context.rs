@@ -20,6 +20,8 @@ use crate::protocol::{ErrorCode, ProtocolError, Response};
 use crate::provenance::escaped;
 use crate::services::AgentImage;
 use crate::untrusted::untrusted;
+pub use ovra_services::secret_names::names_secret;
+use ovra_services::secret_names::{SECRET_FOLDERS, SECRET_NAMES};
 
 pub(crate) mod attachments;
 
@@ -37,57 +39,6 @@ const MAX_IMAGES: usize = 8;
 const MAX_IMAGE: usize = 3_750_000;
 /// What an image's name ends with, in lower case.
 const IMAGE_TYPES: [&str; 5] = [".png", ".jpg", ".jpeg", ".gif", ".webp"];
-
-/// File names that usually hold secrets, compared in lower case; a name
-/// ending in `*` matches by its start.
-const SECRET_NAMES: [&str; 30] = [
-    ".env*",
-    "*.env",
-    "*.pem",
-    "*.key",
-    "*.p12",
-    "*.pfx",
-    "*.tfvars",
-    "*.tfstate",
-    "id_rsa*",
-    "id_ed25519*",
-    "id_ecdsa*",
-    ".npmrc",
-    ".netrc",
-    ".pgpass",
-    ".git-credentials",
-    "credentials*",
-    "service-account*",
-    "kubeconfig*",
-    "secrets.*",
-    // Agent and command-line logins: Claude's, Codex's, gcloud's, gh's.
-    ".credentials*",
-    "auth.json",
-    "application_default_credentials*",
-    "hosts.yml",
-    ".pypirc",
-    ".vault-token",
-    "id_dsa*",
-    "*.ppk",
-    "*.kdbx",
-    "*.jks",
-    "*.keystore",
-];
-
-/// Folder names whose files usually are secrets, compared in lower case.
-const SECRET_FOLDERS: [&str; 11] = [
-    "secrets",
-    ".ssh",
-    ".aws",
-    ".kube",
-    ".docker",
-    ".gnupg",
-    ".claude",
-    ".codex",
-    ".gemini",
-    "gcloud",
-    ".password-store",
-];
 
 /// Words that start a secret's assignment in config text, compared in
 /// lower case (`aws_secret_access_key = ...`, `PASSWORD=...`); code that
@@ -499,35 +450,6 @@ fn path_warning(path: &str) -> Option<ContextWarning> {
     names_secret(path).then_some(ContextWarning::SecretFile)
 }
 
-/// Whether `path` (`/` separators) names a file that usually holds a
-/// secret, or one in a folder of such files: what always asks (ADR 0019).
-pub fn names_secret(path: &str) -> bool {
-    let names: Vec<String> = path.split('/').map(str::to_lowercase).collect();
-    let Some((file, folders)) = names.split_last() else {
-        return false;
-    };
-    // A template of one (`.env.example`) holds no secret.
-    let template = file.starts_with(".env")
-        && [".example", ".sample", ".template", ".dist"]
-            .iter()
-            .any(|t| file.ends_with(t));
-    let secret_name = !template
-        && SECRET_NAMES.iter().any(|pattern| {
-            if let Some(start) = pattern.strip_suffix('*') {
-                file.starts_with(start)
-            } else if let Some(end) = pattern.strip_prefix('*') {
-                file.ends_with(end)
-            } else {
-                file == pattern
-            }
-        });
-    let in_secrets = names
-        .iter()
-        .take(folders.len() + 1)
-        .any(|n| SECRET_FOLDERS.contains(&n.as_str()));
-    secret_name || in_secrets || git_config(folders, file)
-}
-
 /// Whether `path` (`/` separators) names a key or password file: as
 /// [`names_secret`], but in an agent's own folder (`.claude`, `.codex`,
 /// `.gemini`) only its login (`.credentials.json`, `auth.json`,
@@ -667,12 +589,6 @@ fn without_braced_variables(path: &str) -> String {
     }
     out.push_str(rest);
     out
-}
-
-/// Whether `file` in `folders` is a repository's `.git/config`, where a
-/// remote's URL may hold a token.
-fn git_config<S: AsRef<str>>(folders: &[S], file: &str) -> bool {
-    folders.last().is_some_and(|f| f.as_ref() == ".git") && file == "config"
 }
 
 fn holds_secret(text: &str, known: &[SecretValue]) -> bool {

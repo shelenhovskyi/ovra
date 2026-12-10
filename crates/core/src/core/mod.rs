@@ -670,7 +670,7 @@ impl Core {
 
     /// A handle services use to push events.
     pub fn sink(&self) -> EventSink {
-        EventSink(self.events.clone())
+        EventSink::new(self.events.clone())
     }
 
     /// Pushes an event to every subscriber.

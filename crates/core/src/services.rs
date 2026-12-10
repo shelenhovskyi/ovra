@@ -1,117 +1,19 @@
-//! Seams between the core and the outside world. Each trait has a real
-//! implementation in its own crate and a fake in [`crate::fakes`].
+//! Seams between the core and the outside world. Most live in
+//! `ovra-services` (ADR 0043) and are re-exported here; the ones that name
+//! the core's own types stay: agent runtimes, code mode, language servers
+//! and the phone companion. Each has a fake in [`crate::fakes`].
 
-use crate::protocol::agents::Activity;
-use crate::protocol::{ErrorCode, Event, ProtocolError};
-use std::fmt::Debug;
-use std::future::Future;
-use std::pin::Pin;
-use tokio::sync::broadcast;
+pub use ovra_services::*;
 
 pub use crate::agents::{AgentHost, BeforeTool, ToolRequest};
 pub use crate::lsp::ServerHost;
 
 mod agents;
-mod apps;
-mod browser;
 mod code;
-mod db;
-mod ext;
-mod forge;
-mod fs;
-mod git;
 mod lsp;
-mod machine;
-mod netproxy;
 mod remote;
-mod sandbox;
-mod servers;
-mod simulator;
-mod store;
-mod terminal;
-mod worktree;
 
 pub use agents::*;
-pub use apps::*;
-pub use browser::*;
 pub use code::*;
-pub use db::*;
-pub use ext::*;
-pub use forge::*;
-pub use fs::*;
-pub use git::*;
 pub use lsp::*;
-pub use machine::*;
-pub use netproxy::*;
 pub use remote::*;
-pub use sandbox::*;
-pub use servers::*;
-pub use simulator::*;
-pub use store::*;
-pub use terminal::*;
-pub use worktree::*;
-
-pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
-
-/// Told an answer so far, each time its text grows or the tool call it
-/// runs changes ([`AgentRuntime::answer_streaming`]).
-pub type Partial = Box<dyn Fn(Progress<'_>) + Send + Sync>;
-
-/// An answer so far ([`Partial`]): the text of the message being written
-/// and the tool call running now, if one is (an answer that acts reads,
-/// searches and runs between its messages).
-#[derive(Debug, Clone, Copy)]
-pub struct Progress<'a> {
-    pub text: &'a str,
-    pub doing: Option<&'a Activity>,
-}
-
-/// An answer in a kept conversation ([`AgentRuntime::converse`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Conversed {
-    pub text: String,
-    /// The conversation to go on with; `None` when it was not kept.
-    pub conversation: Option<String>,
-    /// How many tokens of context the turn read, cached or not.
-    pub context_tokens: u64,
-}
-
-pub type Result<T> = std::result::Result<T, ProtocolError>;
-
-/// Lets services push events to every connected front end.
-#[derive(Debug, Clone)]
-pub struct EventSink(pub(crate) broadcast::Sender<Event>);
-
-impl EventSink {
-    /// Pushes an event. Having no subscribers is fine.
-    pub fn emit(&self, event: impl Into<Event>) {
-        let _ = self.0.send(event.into());
-    }
-
-    /// Events not yet received by every subscriber. A service that can wait
-    /// (terminal output) holds back while this is high, so that subscribers
-    /// do not fall behind and miss events.
-    pub fn backlog(&self) -> usize {
-        self.0.len()
-    }
-}
-
-/// Placeholder for services a front end has not wired in.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Unavailable(pub(crate) &'static str);
-
-impl Unavailable {
-    fn err<T>(&self) -> Result<T> {
-        Err(ProtocolError::new(
-            ErrorCode::Unavailable,
-            format!("{} is not available in this build", self.0),
-        ))
-    }
-}
-
-impl Unavailable {
-    fn later<T: Send + 'static>(&self) -> BoxFuture<'static, Result<T>> {
-        let result = self.err();
-        Box::pin(async move { result })
-    }
-}

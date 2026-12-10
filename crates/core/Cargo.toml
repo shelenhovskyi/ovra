@@ -9,10 +9,11 @@ publish = false
 
 [features]
 # In-memory fakes of all services, for tests in other crates.
-fakes = ["tokio/rt"]
+fakes = ["tokio/rt", "ovra-services/fakes"]
 
 [dependencies]
 ovra-protocol.workspace = true
+ovra-services.workspace = true
 base64 = "=0.22.1"
 # Local times of schedules from a bundled time-zone database (ADR 0017).
 jiff = { version = "=1.0.3", default-features = false, features = ["std", "tzdb-bundle-always"] }
@@ -26,6 +27,7 @@ tracing.workspace = true
 url = "=2.5.9"
 
 [dev-dependencies]
+ovra-services = { workspace = true, features = ["fakes"] }
 insta.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt", "test-util"] }
 tracing-subscriber.workspace = true

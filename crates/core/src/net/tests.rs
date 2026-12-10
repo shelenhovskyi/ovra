@@ -105,7 +105,7 @@ fn a_netproxys_reporter_hands_passed_requests_and_refusals_to_the_core() {
     let core = Core::new("test");
     let (p, s) = (ProjectId("p".into()), SessionId("s".into()));
     let reporter = crate::services::NetReporter::new(p.clone(), s.clone(), core.sink())
-        .with_core(Some(core.downgrade()));
+        .with_core(crate::net::link(Some(core.downgrade())));
     reporter.passed(record("a.test", Some(200)));
     reporter.refused("evil.example:443", "not on the list");
     let page = core.net().page(&Owners::all_of(&p), Some(0));
@@ -121,6 +121,23 @@ fn a_netproxys_reporter_hands_passed_requests_and_refusals_to_the_core() {
             ("evil.example", 443, Some("not on the list"))
         ]
     );
+}
+
+#[test]
+fn a_reporter_whose_core_is_gone_still_tells_the_front_ends() {
+    let core = Core::new("test");
+    let mut events = core.subscribe();
+    let (p, s) = (ProjectId("p".into()), SessionId("s".into()));
+    let reporter = crate::services::NetReporter::new(p.clone(), s.clone(), core.sink())
+        .with_core(crate::net::link(Some(core.downgrade())));
+    drop(core);
+    reporter.passed(record("a.test", Some(200)));
+    reporter.secret_used("TOKEN", "a.test");
+    reporter.refused("evil.example:443", "not on the list");
+    let refused = std::iter::from_fn(|| events.try_recv().ok())
+        .filter(|e| matches!(e, crate::protocol::Event::Netproxy(_)))
+        .count();
+    assert_eq!(refused, 1);
 }
 
 #[test]

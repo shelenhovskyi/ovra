@@ -6,13 +6,6 @@ use crate::protocol::projects::ProjectId;
 use std::fmt::Debug;
 use std::time::Duration;
 
-/// Which IDE tools a session gets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToolRole {
-    Coordinator,
-    Worker,
-}
-
 /// Answers the calls an agent's script makes (`docs/specs/code-mode.md`):
 /// a tool's name and its keyword arguments as a JSON object.
 pub trait CodeHost: Send + Sync {

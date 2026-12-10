@@ -61,7 +61,7 @@ pub(super) fn start(core: &Core, session: &SessionId) {
     looks.watching(entry.workspace.dir.clone(), id(session), tx.subscribe());
     let watched = core
         .fs_service()
-        .watch(id(session), entry.workspace.dir, EventSink(tx));
+        .watch(id(session), entry.workspace.dir, EventSink::new(tx));
     if watched.is_err() {
         looks.unwatched(&id(session));
         state.lock().watches.remove(session);

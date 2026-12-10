@@ -48,7 +48,7 @@ fn destinations_cannot_carry_options_ports_or_shell() {
 #[test]
 fn daemon_paths_are_safe_for_the_remote_shell() {
     assert_eq!(
-        DaemonPath::parse(None).map(|d| d.0),
+        DaemonPath::parse(None).map(|d| d.as_str().to_owned()),
         Ok("ovra-daemon".into())
     );
     for good in [
@@ -94,7 +94,7 @@ fn daemon_paths_are_safe_for_the_remote_shell() {
 #[test]
 fn names_are_short_and_visible() {
     assert_eq!(
-        MachineName::parse("  Build box ").map(|n| n.0),
+        MachineName::parse("  Build box ").map(|n| n.as_str().to_owned()),
         Ok("Build box".into())
     );
     for bad in [

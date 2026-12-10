@@ -7,16 +7,18 @@
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::Core;
+use crate::core::WeakCore;
 use crate::logs::Owners;
 use crate::protocol::agents::SessionId;
+use crate::protocol::audit::AuditEvent;
 use crate::protocol::browser::PageId;
 use crate::protocol::net::{NetFrom, NetPage, NetRequest, NetRequestMsg, NetResponse};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ProtocolError, Response};
-use crate::services::NetRecord;
+use crate::services::{NetCore, NetRecord};
 
 type Result<T> = std::result::Result<T, ProtocolError>;
 
@@ -372,6 +374,35 @@ impl Core {
         self.net().pull(self, &owners);
         Ok(self.net().page(&owners, since))
     }
+}
+
+/// The core behind a netproxy's reporter, held weakly: once the core is
+/// gone the reporter's calls do nothing.
+#[derive(Debug)]
+struct NetLink(WeakCore);
+
+impl NetCore for NetLink {
+    fn audit(&self, project: &ProjectId, session: &SessionId, event: AuditEvent) {
+        if let Some(core) = self.0.upgrade() {
+            crate::audit::record(&core, project, Some(session), event);
+        }
+    }
+    fn record(&self, project: &ProjectId, session: &SessionId, record: NetRecord) {
+        if let Some(core) = self.0.upgrade() {
+            core.net().record(project, session, record);
+        }
+    }
+    fn browser_refused(&self, session: &SessionId, host: &str, reason: &str) {
+        if let Some(core) = self.0.upgrade() {
+            crate::browser::refused(&core, session, host, reason);
+        }
+    }
+}
+
+/// What a [`crate::services::NetReporter`] reports to besides the front
+/// ends: this core, while it lives.
+pub(crate) fn link(core: Option<WeakCore>) -> Option<Arc<dyn NetCore>> {
+    core.map(|core| Arc::new(NetLink(core)) as Arc<dyn NetCore>)
 }
 
 pub(crate) fn handle(core: &Core, request: NetRequestMsg) -> Result<Response> {

@@ -37,7 +37,7 @@ impl Sessions {
         let allow = projects.allowlist(project)?;
         let core = lock(&self.ide).as_ref().map(|link| link.core.clone());
         let mut reporter = NetReporter::new(project.clone(), session.clone(), sink.clone())
-            .with_core(core.clone());
+            .with_core(crate::net::link(core.clone()));
         // Without a core nobody can be asked: no key is added.
         if let Some(core) = core {
             let consent = super::keys::consent(core, project.clone(), session.clone(), sink);
@@ -103,7 +103,8 @@ impl Sessions {
         };
         // Refusals are audited like a session's; nobody is asked for keys.
         let core = lock(&self.ide).as_ref().map(|link| link.core.clone());
-        let reporter = NetReporter::new(project.clone(), id.clone(), sink).with_core(core);
+        let reporter =
+            NetReporter::new(project.clone(), id.clone(), sink).with_core(crate::net::link(core));
         let started = net
             .start(
                 id.clone(),

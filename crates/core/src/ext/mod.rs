@@ -4,13 +4,13 @@
 //! brings more than the person accepted, and level 2's formatters and
 //! linters. Only `handle` and `run` call services; the rest is pure.
 
-mod accepted;
+use ovra_services::ext::accepted;
 pub(crate) mod agent_side;
 pub(crate) mod background;
 mod commands;
 mod drafts;
 pub(crate) mod handle;
-mod manifest;
+pub(crate) use ovra_services::ext::manifest;
 mod python;
 mod reach;
 pub(crate) mod run;

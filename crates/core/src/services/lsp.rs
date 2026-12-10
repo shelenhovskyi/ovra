@@ -64,15 +64,6 @@ pub trait LanguageServers: Send + Sync + Debug {
     }
 }
 
-/// One running language server.
-pub trait RunningServer: Send + Sync + Debug {
-    /// Writes one message to the server.
-    fn send(&self, message: serde_json::Value) -> Result<()>;
-    /// Kills the server if it still runs; [`ServerHost::exited`] follows.
-    /// The core asks it to shut down politely first.
-    fn stop(&self);
-}
-
 impl LanguageServers for Unavailable {
     fn known(&self, _: Vec<ExtServer>) -> BoxFuture<'_, Vec<KnownServer>> {
         Box::pin(async { Vec::new() })

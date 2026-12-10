@@ -4242,6 +4242,7 @@ dependencies = [
  "insta",
  "jiff 1.0.3",
  "ovra-protocol",
+ "ovra-services",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4583,6 +4584,18 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "ovra-services"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ovra-protocol",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "tokio",
 ]
 

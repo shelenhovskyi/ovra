@@ -412,7 +412,7 @@ async fn once(core: &Core, ext: AcceptedExt, events: Vec<(ProjectId, Sent)>) {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let session = SessionId(format!("ext-{id}-{n}"));
         let reporter = NetReporter::new(project.clone(), session.clone(), core.sink())
-            .with_core(Some(core.downgrade()));
+            .with_core(crate::net::link(Some(core.downgrade())));
         let started = net
             .start_hosts(session.clone(), background.hosts.clone(), reporter)
             .await;

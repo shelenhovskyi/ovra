@@ -86,7 +86,7 @@ async fn start_proxy(
     let store = core.project_store();
     let allow = store.allowlist(project)?;
     let reporter = NetReporter::new(project.clone(), session.clone(), core.sink())
-        .with_core(Some(core.downgrade()));
+        .with_core(crate::net::link(Some(core.downgrade())));
     let started = net
         .start(session.clone(), None, allow.clone(), reporter, Vec::new())
         .await?;
