@@ -57,11 +57,7 @@ fn options(program: &str) -> Option<Options> {
         "tr" => opts("dsc", ""),
         "nl" => opts("", "b"),
         "sort" => opts("nruhVfbs", "kt"),
-        "diff" => Options {
-            long: &["--brief", "--unified"],
-            // No `-r`: a folder diff prints files no path names.
-            ..opts("uqNwbi", "U")
-        },
+        // No `diff`: two folders print files no path names (`diff -N . src`).
         "cmp" => opts("sl", ""),
         "grep" | "egrep" | "fgrep" => Options {
             long: &["--color", "--line-number", "--recursive", "--ignore-case"],
@@ -443,7 +439,16 @@ fn git_words(args: &[String]) -> Option<Vec<(&str, bool)>> {
         return None;
     }
     let mut kept = Vec::new();
+    // Outside a repository `git diff a b` (or `a -- b`, `-- a b`) diffs
+    // two folders as `--no-index` does: a second word is refused.
+    let mut words = 0;
     for arg in rest {
+        if arg != "--" && !arg.starts_with('-') {
+            words += 1;
+            if sub == "diff" && words > 1 {
+                return None;
+            }
+        }
         if let Some(long) = arg.strip_prefix("--") {
             let name = format!("--{}", long.split('=').next().unwrap_or_default());
             // Git takes any unique start of a long option.
