@@ -1,6 +1,7 @@
 import json
 import pathlib
 import unittest
+from unittest import mock
 
 import gate
 
@@ -28,6 +29,21 @@ class Plan(unittest.TestCase):
         self.assertEqual(p["e2e"], {"terminal", "terminal-sessions", "commands"})
         self.assertIsNone(p["vitest"])
         self.assertFalse(p["deny"])
+
+    def test_changed_crates_and_their_dependents_are_checked_for_windows(self):
+        p = plan(["crates/pty/src/lib.rs"])
+        self.assertEqual(p["windows"], {"ovra-pty", "ovra-daemon"})
+        self.assertEqual(plan(["docs/testing.md"])["windows"], set())
+
+    def test_the_windows_check_builds_tests_with_warnings_as_errors(self):
+        p = plan(["crates/pty/src/lib.rs"])
+        with mock.patch.object(gate, "windows_ready", return_value=True):
+            cmd = next(c for c in gate.steps(p, "base") if "check" in c)
+        self.assertEqual(cmd[:2], ["env", "RUSTFLAGS=-D warnings"])
+        self.assertIn("x86_64-pc-windows-gnu", cmd)
+        self.assertIn("--tests", cmd)
+        with mock.patch.object(gate, "windows_ready", return_value=False):
+            self.assertFalse(any("check" in c for c in gate.steps(p, "base")))
 
     def test_the_core_runs_its_own_flows_not_every_crate_s(self):
         p = plan(["crates/core/src/orchestration/mod.rs"])

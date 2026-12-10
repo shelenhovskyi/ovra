@@ -8,7 +8,11 @@ unstaged and new files), and runs the checks and tests those files reach:
 
 - Rust: clippy on the changed crates and every crate that depends on them
   (so a changed API that breaks a dependent fails here), and the tests of
-  the changed crates. Dependents' tests run in CI: compiling every test
+  the changed crates. The same crates are also checked for Windows
+  (`cargo check --tests` for x86_64-pc-windows-gnu with warnings as
+  errors, as CI builds): a Unix-only helper or import used to break the
+  Windows build only after a push. It needs the Rust target and mingw-w64,
+  which cloud sessions install at start; elsewhere the gate says it skipped. Dependents' tests run in CI: compiling every test
   binary after a core change took 5 of the gate's 12 minutes.
 - UI: biome on the changed files, svelte-check, and the Vitest files that
   import a changed file (`vitest --changed`).
@@ -33,6 +37,7 @@ import json
 import pathlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -42,6 +47,7 @@ AREAS = ROOT / "tests" / "e2e" / "areas.json"
 STAMP = ROOT / "target" / "gate" / "passed"
 
 # Files whose change reaches every Rust crate.
+WINDOWS = "x86_64-pc-windows-gnu"
 RUST_ALL = ["Cargo.toml", "Cargo.lock", ".cargo/*", "rust-toolchain*", ".config/nextest.toml", "clippy.toml", "rustfmt.toml"]
 # Files outside a crate that a crate builds in (`include_str!`): the user
 # guide (`ovra-core`'s guide) and the role prompts.
@@ -138,6 +144,7 @@ def plan(files: list[str], dirs: dict[str, str], users: dict[str, set[str]], are
         "fmt": False,
         "clippy": set(),
         "clippy_app": False,
+        "windows": set(),
         "nextest": set(),
         "biome": [],
         "svelte_check": False,
@@ -176,6 +183,7 @@ def plan(files: list[str], dirs: dict[str, str], users: dict[str, set[str]], are
     out["nextest"] = set(changed_crates)
     out["clippy"] = {c for c in reach if c != "ovra-app"}
     out["clippy_app"] = "ovra-app" in reach
+    out["windows"] = set(out["clippy"])
     out["deny"] = any(matches(f, ["Cargo.lock", "deny.toml"]) or f.endswith("Cargo.toml") for f in files)
     out["machete"] = any(f.endswith("Cargo.toml") for f in files)
 
@@ -226,6 +234,9 @@ def describe(p: dict) -> list[str]:
         lines.append(f"clippy: {len(p['clippy'])} crates ({', '.join(sorted(p['clippy']))})")
     if p["clippy_app"]:
         lines.append("clippy: ovra-app")
+    if p["windows"]:
+        ready = "" if windows_ready() else " (skipped here: needs `rustup target add x86_64-pc-windows-gnu` and mingw-w64)"
+        lines.append(f"Windows build check: {len(p['windows'])} crates{ready}")
     if p["nextest"]:
         lines.append(f"Rust tests: {len(p['nextest'])} crates ({', '.join(sorted(p['nextest']))})")
     if p["biome"]:
@@ -246,6 +257,14 @@ def describe(p: dict) -> list[str]:
     return lines
 
 
+def windows_ready() -> bool:
+    """Whether this machine can build for Windows: the Rust target and a mingw C compiler."""
+    if shutil.which("x86_64-w64-mingw32-gcc") is None:
+        return False
+    out = subprocess.run(["rustup", "target", "list", "--installed"], cwd=ROOT, capture_output=True, text=True)
+    return WINDOWS in out.stdout.split()
+
+
 def steps(p: dict, base: str) -> list[list[str]]:
     run: list[list[str]] = [
         ["scripts/check-english.sh"],
@@ -263,6 +282,9 @@ def steps(p: dict, base: str) -> list[list[str]]:
         run.append(["cargo", "clippy", *pk, "--all-targets", "--all-features", "--", "-D", "warnings"])
     if p["clippy_app"]:
         run.append(["cargo", "clippy", "-p", "ovra-app", "--all-targets", "--", "-D", "warnings"])
+    if p["windows"] and windows_ready():
+        pk = [a for c in sorted(p["windows"]) for a in ("-p", c)]
+        run.append(["env", "RUSTFLAGS=-D warnings", "cargo", "check", "--target", WINDOWS, "--tests", *pk])
     if p["svelte_check"]:
         run.append(["pnpm", "--filter", "@ovra/ui", "check"])
     if p["vitest"] == "all":

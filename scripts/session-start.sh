@@ -48,10 +48,10 @@ tool cargo-machete 0.9.1 \
 
 # --- System packages: only the missing ones. ---------------------------------
 # webkit/gtk for `cargo clippy -p ovra-app` (just lint), bubblewrap for the
-# Linux sandbox.
+# Linux sandbox, mingw-w64 for the gate's Windows build check.
 missing=()
 for p in pkg-config libssl-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
-  libayatana-appindicator3-dev bubblewrap; do
+  libayatana-appindicator3-dev bubblewrap gcc-mingw-w64-x86-64; do
   dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p")
 done
 if [ ${#missing[@]} -gt 0 ] && command -v apt-get >/dev/null; then
@@ -61,6 +61,11 @@ if [ ${#missing[@]} -gt 0 ] && command -v apt-get >/dev/null; then
   DEBIAN_FRONTEND=noninteractive $sudo apt-get install -y -q --no-install-recommends \
     "${missing[@]}" >/dev/null
   say "installed ${missing[*]}"
+fi
+
+# --- Rust target for the gate's Windows build check (`cargo check` only). ---
+if ! rustup target list --installed | grep -qx x86_64-pc-windows-gnu; then
+  rustup target add x86_64-pc-windows-gnu >/dev/null 2>&1 && say "added the Windows target"
 fi
 
 # --- JavaScript packages: again only when a manifest or the lockfile changed.
