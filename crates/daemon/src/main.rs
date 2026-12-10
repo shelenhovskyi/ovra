@@ -227,20 +227,22 @@ async fn serve() -> anyhow::Result<()> {
     let (remote, restore) = phone_access(&args);
     let tunnels = Arc::new(ovra_tunnel::PersonTunnels::default());
     let closing = Arc::clone(&tunnels);
-    let core = services(&args, Core::builder("headless"), dev_servers)?
-        .opener(Arc::new(SystemOpener::new()))
-        .keep_awake(keep_awake(&args))
-        .extensions(Arc::new(
-            ovra_ext_host::ExtHost::open(&args.data_dir)
-                .context("opening the extensions folder")?,
-        ))
-        .simulators(simulators(&args))
-        .databases(Arc::new(ovra_db::PersonDatabases))
-        .code(ovra_code_mode::runner())
-        .tunnels(tunnels.clone())
-        .debuggers(Arc::new(ovra_debugger::Adapters::new()))
-        .remote(remote)
-        .build();
+    let core = power_source(
+        &args,
+        services(&args, Core::builder("headless"), dev_servers)?,
+    )
+    .opener(Arc::new(SystemOpener::new()))
+    .keep_awake(keep_awake(&args))
+    .extensions(Arc::new(
+        ovra_ext_host::ExtHost::open(&args.data_dir).context("opening the extensions folder")?,
+    ))
+    .simulators(simulators(&args))
+    .databases(Arc::new(ovra_db::PersonDatabases))
+    .code(ovra_code_mode::runner())
+    .tunnels(tunnels.clone())
+    .debuggers(Arc::new(ovra_debugger::Adapters::new()))
+    .remote(remote)
+    .build();
     // Work the last run left mid-turn goes on by itself.
     let going_on = core.clone();
     tokio::spawn(async move { going_on.go_on_after_restart().await });
@@ -764,6 +766,21 @@ fn keep_awake(args: &Args) -> Arc<dyn KeepAwake> {
         return Arc::new(ovra_core::fakes::FakeKeepAwake::default());
     }
     Arc::new(ovra_power::SystemKeepAwake::default())
+}
+
+#[cfg(not(feature = "fake-agent"))]
+fn power_source(_: &Args, builder: ovra_core::CoreBuilder) -> ovra_core::CoreBuilder {
+    builder.power_source(Arc::new(ovra_power::SystemPowerSource))
+}
+
+/// With the fake agent, no power source: the real power never changes
+/// what tests see.
+#[cfg(feature = "fake-agent")]
+fn power_source(args: &Args, builder: ovra_core::CoreBuilder) -> ovra_core::CoreBuilder {
+    if args.fake_agent {
+        return builder;
+    }
+    builder.power_source(Arc::new(ovra_power::SystemPowerSource))
 }
 
 #[cfg(not(feature = "fake-agent"))]

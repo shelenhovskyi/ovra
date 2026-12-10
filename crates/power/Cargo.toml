@@ -1,6 +1,6 @@
 [package]
 name = "ovra-power"
-description = "Keeps the computer from sleeping while agents work (implements ovra_core::services::KeepAwake)."
+description = "Keeps the computer from sleeping while agents work and tells when it runs on battery (implements ovra_core::services::KeepAwake and PowerSource)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,6 +10,9 @@ publish = false
 [dependencies]
 ovra-core.workspace = true
 keepawake = "=0.6.1"
+
+[dev-dependencies]
+tempfile = "=3.27.0"
 
 [lints]
 workspace = true
