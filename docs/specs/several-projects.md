@@ -36,7 +36,8 @@ does not see what waits in the others until they open the menu.
    them; the fold is remembered per project.
 
    **A quiet block** (owner, 2026-12-08, variant A): a project where no task
-   works or waits, the Coordinator says nothing new, finished tasks are
+   works or waits, the Coordinator neither works nor says anything new (in
+   every open project, not only the window's: 2026-12-10), finished tasks are
    folded and no kept changes wait for a commit is one line in its place: the small mark, the name in grey, no frame,
    no folder line, no chevron; "N done" at its end opens its finished tasks.
    It grows back into its card as soon as work appears or something waits, and

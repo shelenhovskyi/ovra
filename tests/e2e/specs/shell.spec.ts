@@ -147,6 +147,18 @@ test("the project name switches projects, each open one is a block, closing one 
     );
   // Polled: a block that turns quiet narrows its chevron away over --dur-3.
   await expect.poll(async () => (await gaps()).map((gap) => gap >= 0 && gap <= 8)).toEqual([true, true]);
+  // The chevron's fill keeps the block's inset above it and beside it alike (owner, 2026-12-10).
+  const insets = () =>
+    list.locator(".block:not(.quiet) .fold").evaluateAll((folds) =>
+      folds.map((fold) => {
+        const box = fold.getBoundingClientRect();
+        const block = fold.closest(".block")?.getBoundingClientRect();
+        return block ? Math.round(box.top - block.top) - Math.round(block.right - box.right) : NaN;
+      }),
+    );
+  // A kept draft makes the window's block a card.
+  await centre.getByRole("textbox").first().fill("Tidy the readme");
+  await expect.poll(async () => await insets()).toEqual([0]);
   await page.reload();
   await expect(name).toContainText(basename(second));
   await expect(centre).toBeVisible();

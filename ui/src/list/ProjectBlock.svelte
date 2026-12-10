@@ -404,14 +404,15 @@ $effect(() => {
               >{/if}</span
           >
         </span>
-        {#if folded && top && !quiet}
-          {@const g = WORD_GLYPH[top]}
-          <span class="glyph" title={WORD[top]}><StatusGlyph kind={g.kind} still={g.still} /></span>
-          <span class="visually-hidden">{WORD[top]}</span>
-        {/if}
+        {#if folded && top && !quiet}<span class="visually-hidden">{WORD[top]}</span>{/if}
       </button>
       <!-- More shows over the name's end under the pointer or focus and keeps no room of its own, so the name runs to the ring or the chevron (owner, 2026-12-06). -->
       <span class="end">
+        <!-- The folded block's glyph stands in the end, so More shows before it and never over it. -->
+        {#if folded && top && !quiet}
+          {@const g = WORD_GLYPH[top]}
+          <span class="glyph" title={WORD[top]} aria-hidden="true"><StatusGlyph kind={g.kind} still={g.still} /></span>
+        {/if}
         <button
           type="button"
           class="more"
@@ -734,13 +735,15 @@ $effect(() => {
     display: inline-flex;
     flex: none;
   }
-  /* As narrow as a pointer target may be (24 px), so the chevron stands close to the name. */
+  /* As narrow as a pointer target may be (24 px), so the chevron stands close to the name; as tall as
+     the head, so its fill keeps the block's inset above, beside and below it (owner, 2026-12-10). */
   .fold {
     display: grid;
     flex: none;
     place-items: center;
+    align-self: stretch;
     width: 24px;
-    height: var(--row);
+    min-height: var(--row);
     color: var(--text-2);
     background: transparent;
     border: 0;
@@ -748,7 +751,7 @@ $effect(() => {
     cursor: pointer;
     transition:
       width var(--dur-3) var(--ease-out),
-      height var(--dur-3) var(--ease-out),
+      min-height var(--dur-3) var(--ease-out),
       opacity var(--dur-2) var(--ease-out),
       visibility var(--dur-3);
   }
@@ -756,6 +759,7 @@ $effect(() => {
   .quiet .fold {
     width: 0;
     height: 0;
+    min-height: 0;
     padding: 0;
     overflow: hidden;
     opacity: 0;
@@ -817,6 +821,7 @@ $effect(() => {
     position: relative;
     display: flex;
     flex: none;
+    align-self: stretch;
     align-items: center;
     gap: 2px;
   }

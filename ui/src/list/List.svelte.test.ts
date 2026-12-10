@@ -251,6 +251,8 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   expect(text("[data-row] .title")).toEqual(["Home", "Fix the login form"]);
   expect(target.querySelector('[data-project="p2"] .fold')?.getAttribute("aria-expanded")).toBe("false");
   expect(target.querySelector('[data-project="p2"] .visually-hidden')?.textContent).toBe("Wants approval");
+  // The glyph stands at the head's end, where More (which shows before the end) never covers it.
+  expect(target.querySelector('[data-project="p2"] .end > .glyph')).not.toBeNull();
   target.querySelectorAll<HTMLElement>(".fold")[1]?.click();
   await settle();
 
@@ -347,6 +349,36 @@ it("draws a project with nothing going on as one quiet line, and grows it back i
   await settle();
   expect(quiet()).toEqual([true, false]);
   expect(text('[data-project="p2"] [data-row] .title')).toEqual(["Add share sheet"]);
+});
+
+it("keeps a project whose Coordinator works a card while another project is open, and says so", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const shop = { id: "p1", name: "shop", root: "/Users/h/Projects/shop", last_opened_ms: null, trusted: false };
+  const ios = { id: "p2", name: "ios", root: "/Users/h/apps/ios", last_opened_ms: null, trusted: false };
+  core.projects.push(shop, ios);
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  core.addSession("p2", "Add share sheet", { state: "stopped" });
+  // ios's Coordinator answers the person's line; the window shows shop.
+  core.say("p2", { kind: "you", text: "Tidy the readme" });
+  const log = core.coordinator.get("p2");
+  if (log) log.answering = [1];
+  openProjects().join(shop);
+  openProjects().join(ios);
+  const workspace = new Workspace();
+  workspace.project = shop;
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const quiet = () => [...target.querySelectorAll(".block")].map((b) => b.classList.contains("quiet"));
+
+  // Something goes on there (owner, 2026-12-10): a card with its Coordinator's word, never a one-line project.
+  expect(quiet()).toEqual([false, false]);
+  expect(text('[data-project="p2"] .status')).toEqual(["· Working"]);
+
+  // It answered and nothing else works there: now it is a quiet line.
+  core.say("p2", { kind: "reply", reply_to: 1, text: "Done." });
+  await settle();
+  expect(quiet()).toEqual([false, true]);
 });
 
 it("keeps a project whose kept changes nobody committed yet a card, not a quiet line", async () => {

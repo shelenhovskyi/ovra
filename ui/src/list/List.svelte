@@ -12,7 +12,7 @@ import { repliesWords } from "../agents/unread.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { coordinatorBox } from "../coordinator/dock.svelte";
-import type { RowStatus } from "../coordinator/thread.svelte";
+import { coordinatorThread, type RowStatus } from "../coordinator/thread.svelte";
 import { type Card, cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
 import { registerContextKeys } from "../keys/context-keys";
@@ -57,6 +57,7 @@ const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
 const approvals = approvalQueue(transport);
 const boards = taskBoards(transport);
+const threads = coordinatorThread(transport);
 const waiting = liveNeeds(transport);
 const blocks = openProjects();
 const groups = projectGroups(transport);
@@ -493,7 +494,9 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         onheadmenu={(at) => headMenu(at, project)}
         coordinator={{
           open: selected === "coordinator" && !workspace.over && workspace.project?.id === project.id,
-          ...(workspace.project?.id === project.id ? coordinator : { text: "", fresh: false, replies: 0 }),
+          // Another project's Coordinator says what it does too ("Working"), so its block never reads as idle;
+          // its unread replies wait for the person there.
+          ...(workspace.project?.id === project.id ? coordinator : { ...threads.status(project.id), replies: 0 }),
           title: `${project.name}'s Coordinator: tell it what to do`,
         }}
         oncoordinator={() => void openCoordinatorOf(project.id)}
