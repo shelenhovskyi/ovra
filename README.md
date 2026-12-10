@@ -132,6 +132,8 @@ your own plan.
   that does not report where its conversation stands (an ACP agent, a
   conversation from before) keeps its memory of the later turns: only the
   files go back, In my folder.
+- Import brings in projects and settings, not yet the tasks and
+  conversations an export holds.
 
 ## Try it
 

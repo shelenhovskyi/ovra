@@ -79,6 +79,13 @@ Under General. Which Ovra this is: version, mode and licenses. **Backups**
 says when Ovra last copied its database (projects, tasks, conversations,
 settings); it does so quietly once a day and keeps the last 7 copies in the
 `backups` folder of its data folder, which the button beside it shows.
+**Export all…** saves everything Ovra keeps (projects, tasks, conversations,
+settings, themes and key bindings) as one `.ovra` file where you pick; keys,
+task copies and project files stay out. **Import…** on another computer
+makes a backup first, then adds the projects and settings that Ovra lacks
+and changes nothing it has; tasks and conversations from the file do not
+come in yet. Projects come in untrusted, and one whose folder is elsewhere
+gets **Locate…**. In a browser, the export goes to the `exports` folder.
 
 ## Access
 
