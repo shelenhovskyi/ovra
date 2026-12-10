@@ -112,7 +112,8 @@ the CLI directly, without the SDK:
   Amended 2026-12-02 (owner): when the lead of a task the person started
   from the Coordinator fails with a passing error (overload, a 5xx, a
   timeout, a dropped connection; never sign-in, limits or billing), Ovra
-  resumes that same session once with a note; a second failure is only
+  resumes that same session with a note; amended 2026-12-10 (owner): up to
+  three times in a row, after 1, 4 and 15 minutes, then the failure is only
   reported (`docs/specs/coordinator-lead.md`). It is the person's task going
   on, in its own session, access level and account, within the agent cap.
   Amended 2026-12-06 (owner): work a person started that Ovra's quit or

@@ -1,7 +1,8 @@
 //! The Coordinator leads the work it started
 //! (`docs/specs/coordinator-lead.md`): when a task it started settles, it
 //! says in the conversation what the task came to, holding the results
-//! while other tasks still work, and resumes a failed lead once.
+//! while other tasks still work, and resumes a lead that failed in passing
+//! a few times, with a pause before each try.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
@@ -9,6 +10,7 @@ use std::time::Duration;
 
 use super::{board, coordinator, review};
 use crate::Core;
+use crate::agents::plan_wait::RETRY_AFTER_MS;
 use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, NotResumed, SessionId};
 use crate::protocol::coordinator::{Outcome, ReportItem, Said};
 use crate::protocol::orchestration::TaskId;
@@ -45,8 +47,8 @@ struct Inner {
     /// What each task was last reported as, until it works again; an
     /// approval or a question until it settles another way.
     reported: BTreeMap<TaskId, Outcome>,
-    /// Tasks whose lead Ovra resumed after a failure.
-    retried: BTreeSet<TaskId>,
+    /// How often in a row Ovra resumed each task's lead after a failure.
+    retried: BTreeMap<TaskId, usize>,
     /// Tasks whose lead Ovra is resuming, by the lead's run that failed: a
     /// look that still finds that run says nothing, a later run's failure
     /// is the second one.
@@ -225,7 +227,7 @@ fn works_on(core: &Core, task: &Followed) -> bool {
     let will_retry = match status(core, &task.lead) {
         Some(AgentStatus::Failed { message }) => {
             retryable(message.lines().next().unwrap_or(""))
-                && lead.with(|i| !i.retried.contains(&task.id))
+                && lead.with(|i| tries_left(i, &task.id))
         }
         _ => false,
     };
@@ -288,7 +290,13 @@ async fn look(core: &Core, task: &Followed) {
         return;
     };
     // The report of the settled task carries the lead's reply.
-    lead.with(|i| i.owe_reply.remove(&task.lead));
+    lead.with(|i| {
+        i.owe_reply.remove(&task.lead);
+        // Past the failure: a later one gets its tries again.
+        if !matches!(outcome, Outcome::Failed { .. }) {
+            i.retried.remove(&task.id);
+        }
+    });
     let kept = match &outcome {
         Outcome::Done {
             decided: Some(ReviewState::Approved),
@@ -321,6 +329,10 @@ async fn look(core: &Core, task: &Followed) {
         by_you,
         answer,
     };
+    let needs_person = matches!(
+        item.outcome,
+        Outcome::Review | Outcome::Approval | Outcome::Question
+    );
     let new = lead.with(|i| {
         if i.reported.get(&task.id) == Some(&item.outcome) {
             return false;
@@ -331,7 +343,15 @@ async fn look(core: &Core, task: &Followed) {
         held.push(item);
         true
     });
-    if new && !still_working(core, &task.project).is_empty() {
+    if !new {
+        return;
+    }
+    let working = still_working(core, &task.project);
+    if needs_person && !working.is_empty() {
+        // What needs the person never waits for the others (owner,
+        // 2026-12-10): it goes now, with whatever else was held.
+        flush(core, &task.project, working);
+    } else if !working.is_empty() {
         hold(core, &task.project);
     }
 }
@@ -397,31 +417,42 @@ async fn outcome(core: &Core, task: &Followed) -> Option<(Outcome, Option<String
             // retry under way and says nothing, until the resumed run ends.
             let (retry, busy) = lead.with(|i| {
                 match i.retrying.get(&task.id) {
-                    Some(failed) if *failed == run => return (false, true),
+                    Some(failed) if *failed == run => return (None, true),
                     Some(_) => {
                         i.retrying.remove(&task.id);
                     }
                     None => {}
                 }
-                let retry = retryable(&line) && i.retried.insert(task.id.clone());
-                if retry {
+                let retry = (retryable(&line) && tries_left(i, &task.id)).then(|| {
+                    let tried = i.retried.entry(task.id.clone()).or_default();
+                    *tried += 1;
                     i.retrying.insert(task.id.clone(), run);
-                }
+                    RETRY_AFTER_MS[*tried - 1]
+                });
                 (retry, false)
             });
             if busy {
                 return None;
             }
-            if retry {
+            if let Some(wait) = retry {
+                // A busy service needs a moment: each try waits longer.
+                tokio::time::sleep(Duration::from_millis(wait)).await;
+                let same = core.sessions().find(&task.lead, |s| {
+                    s.run() == run && matches!(s.status(), AgentStatus::Failed { .. })
+                });
+                // The person stopped it, or wrote to it, meanwhile.
+                if same != Ok(true) {
+                    lead.with(|i| i.retrying.remove(&task.id));
+                    return None;
+                }
                 if resume(core, &task.lead, &line).await {
                     return None;
                 }
                 lead.with(|i| {
-                    i.retried.remove(&task.id);
                     i.retrying.remove(&task.id);
                 });
             }
-            let retried = lead.with(|i| i.retried.contains(&task.id));
+            let retried = lead.with(|i| i.retried.contains_key(&task.id));
             Some((
                 Outcome::Failed {
                     message: line,
@@ -518,6 +549,11 @@ pub(super) fn take_went_on(core: &Core, worker: &SessionId) -> bool {
 pub(super) fn take_answered(core: &Core, worker: &SessionId) -> bool {
     let lead = &core.orchestration_state().lead;
     lead.with(|i| i.answered.remove(worker))
+}
+
+/// Whether Ovra may resume `task`'s lead after one more passing failure.
+fn tries_left(i: &Inner, task: &TaskId) -> bool {
+    i.retried.get(task).copied().unwrap_or(0) < RETRY_AFTER_MS.len()
 }
 
 /// Whether a failure may go away when the lead goes on.

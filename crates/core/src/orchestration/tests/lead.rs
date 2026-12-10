@@ -198,7 +198,41 @@ async fn results_wait_for_tasks_still_working_at_most_ten_minutes() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_failed_lead_is_resumed_once_and_a_second_failure_is_reported() {
+async fn what_needs_the_person_is_reported_at_once_while_others_work() {
+    let (core, _) = core_with(vec![
+        (vec!["Slow"], vec![vec![Step::Partial("Reading the code")]]),
+        (
+            vec!["Build"],
+            vec![vec![Step::Use {
+                tool: "Bash",
+                input: json!({"command": "make"}),
+            }]],
+        ),
+    ])
+    .await;
+    let mut rx = core.subscribe();
+    let slow = start(&core, "Slow refactor").await;
+    until(&mut rx, &slow.0, AgentStatus::Working).await;
+    let since = tokio::time::Instant::now();
+    let build = start(&core, "Build it").await;
+    // No ten-minute hold for an approval: it goes now, the slow task
+    // listed as still working.
+    let (items, working) = next_report(&mut rx).await;
+    assert!(
+        since.elapsed() < std::time::Duration::from_secs(60),
+        "{:?}",
+        since.elapsed()
+    );
+    assert_eq!(
+        items.iter().map(|i| &i.session).collect::<Vec<_>>(),
+        [&build]
+    );
+    assert_eq!(items[0].outcome, Outcome::Approval);
+    assert_eq!(working, [slow]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_lead_is_resumed_three_times_with_pauses_then_reported() {
     let fail = || vec![Step::Fail("API Error: 529 Overloaded")];
     let (core, agent) = core_with(vec![
         // Ovra's note names the failure: the resumed run plays on. The
@@ -219,6 +253,7 @@ async fn a_failed_lead_is_resumed_once_and_a_second_failure_is_reported() {
     ])
     .await;
     let mut rx = core.subscribe();
+    let since = tokio::time::Instant::now();
     start(&core, "Broken build").await;
     let (items, _) = next_report(&mut rx).await;
     assert_eq!(
@@ -229,7 +264,17 @@ async fn a_failed_lead_is_resumed_once_and_a_second_failure_is_reported() {
         }
     );
     let started = |word| agent.of(word).started.lock().map(|s| s.len()).unwrap_or(0);
-    assert_eq!((started("Broken"), started("529")), (1, 1), "resumed once");
+    assert_eq!(
+        (started("Broken"), started("529")),
+        (1, 3),
+        "resumed three times"
+    );
+    // After 1, 4 and 15 minutes: a busy service gets time to recover.
+    assert!(
+        since.elapsed() >= std::time::Duration::from_secs(20 * 60),
+        "{:?}",
+        since.elapsed()
+    );
 
     // A failure the person must fix is reported without a retry.
     start(&core, "Signed out check").await;

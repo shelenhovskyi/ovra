@@ -60,14 +60,18 @@ before.
 3. **Batching.** A settled item is held while another followed task of the
    project still works. All held items go out as one `report` line when the
    last one settles, or ten minutes after the first was held, with the
-   tasks still working listed last. One task alone reports at once.
+   tasks still working listed last. One task alone reports at once. What
+   needs the person (Keep or Discard, an approval, a question) never waits:
+   it goes at once, with whatever else was held (owner, 2026-12-10).
 4. **Unblocking.** A lead that fails with a passing error (overload, a
    5xx, a timeout, a dropped connection: an allow-list, never one that also
-   names a limit, signing in, billing or access) is resumed once by Ovra with a note ("the last turn
-   failed: … go on from where it stopped", the error marked untrusted); any
-   other failure, and a second one, is reported, saying whether it was
-   retried. The owner approved this one retry on 2026-12-02 (ADR 0006
-   amended). Answers between parts of one task already go over the task
+   names a limit, signing in, billing or access) is resumed by Ovra with a note ("the last turn
+   failed: … go on from where it stopped", the error marked untrusted), up
+   to three times in a row, after 1, 4 and 15 minutes; a person's Stop or
+   message meanwhile cancels the try. Any other failure, and a fourth one,
+   is reported, saying whether it was retried; a task that settles another
+   way gets its tries back. The owner approved one retry on 2026-12-02 and
+   several with pauses on 2026-12-10 (ADR 0006 amended). Answers between parts of one task already go over the task
    board (ADR 0012).
    4a. **The lead goes on.** A part that ends a turn the person or the lead
    started tells the lead so: "Worker X asked for review and ended its
