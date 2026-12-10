@@ -112,9 +112,11 @@ function rememberFocus(): void {
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 }
 
-// Fetched once the window is up, so the first terminal opens at once.
+// Fetched once the window is up, so the first terminal opens at once. Only a
+// warm-up: a reload in the middle cancels its fetch (WebKit then reports the
+// stylesheet as failed), and the first terminal fetches it again.
 $effect(() => {
-  const soon = setTimeout(() => void import("./TerminalView.svelte"), 1_000);
+  const soon = setTimeout(() => import("./TerminalView.svelte").catch(() => {}), 1_000);
   return () => clearTimeout(soon);
 });
 
