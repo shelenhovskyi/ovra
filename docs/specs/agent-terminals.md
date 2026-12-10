@@ -38,19 +38,21 @@ environment, in the session's folder:
 - In a sandbox (the agent runs in one, or the call is contained), it is
   decided and wrapped as Bash; what the agent types stays in that sandbox.
 - Outside a sandbox, no rule sees what the agent types later, so the
-  person is asked each time, whatever rule, quiet mode or Full access
+  person is asked each time (except at Auto, below), whatever rule, quiet mode or Full access
   would allow; the question says so and offers no "Always allow". At
   Bypass (ADR 0024) nothing asks, as for Bash: unless plan first holds,
   and never on a remote machine.
 - At Auto, once Claude says it runs in its auto mode, the command is
   decided as a long run's is at Auto (Ovra's own rules, the person asked
   only where they ask) and nothing more is asked: Claude's classifier
-  judges every `term_send`, as it judges every Bash call. Ovra's command
+  judges the `term_open` call and every `term_send`, as it judges every
+  Bash call. Ovra's command
   rules read a command's text, which a script the agent writes and runs
   passes as easily as a terminal does, so they are no boundary a terminal
   crosses (ADR 0032). Other agents, Claude not (yet) in auto mode, and
-  levels below Auto are asked each time as above. Once the level is
-  lowered, such a terminal takes no more keys; the agent opens it again.
+  levels that do not decide at Auto are asked each time as above. Once
+  the level no longer decides at Auto, such a terminal takes no more
+  keys; the agent opens it again.
   A person's own Claude setting that allows `mcp__ovra__term_send`
   keeps the classifier from seeing what is typed, as `Bash(*)` would.
 - The stuck-commands check does not apply: these programs are meant to

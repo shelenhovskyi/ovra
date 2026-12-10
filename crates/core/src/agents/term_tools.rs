@@ -215,9 +215,8 @@ impl Core {
     /// unasked at Auto and the session no longer decides there.
     pub(super) fn typeable(&self, caller: &ToolCaller, id: &TerminalId) -> Result<AgentTerminal> {
         let terminal = self.own_terminal(caller, id)?;
-        if self.term_state().classified().contains(id)
-            && !super::long_runs::classified(self, &caller.session)
-        {
+        let unasked = self.term_state().classified().contains(id);
+        if unasked && !super::long_runs::classified(self, &caller.session) {
             return Err(ProtocolError::new(
                 ErrorCode::Conflict,
                 "your access changed since this terminal opened; close it with term_close \
