@@ -2,6 +2,11 @@ import { defineConfig } from "@playwright/test";
 
 // Runs against headless mode: `ovra-daemon` serves the built UI and the core.
 // Build first: `just build-headless` (done by `just e2e`).
+//
+// Chromium by default. OVRA_E2E_BROWSER=webkit (`just e2e-webkit`) runs the
+// same specs in WebKit, the engine of the macOS app's window, so a WebKit
+// bug starts as a failing test rather than on the owner's Mac.
+const webkit = process.env.OVRA_E2E_BROWSER === "webkit";
 export default defineConfig({
   testDir: "./specs",
   // Each worker starts its own daemon (the `daemon` fixture in test.ts); each
@@ -19,7 +24,10 @@ export default defineConfig({
   // a git status) were each caught up to half a second late, about a seventh
   // of the parallel run. Slower steps pass their own timeout.
   expect: { timeout: 2_400 },
-  reporter: [process.env.CI ? ["github"] : ["list"], ["json", { outputFile: "test-results/report.json" }]],
+  reporter: [
+    process.env.CI ? ["github"] : ["list"],
+    ["json", { outputFile: webkit ? "test-results/report-webkit.json" : "test-results/report.json" }],
+  ],
   use: {
     trace: "off",
     // A worker's tests share one browser context and page, reset between
@@ -34,6 +42,8 @@ export default defineConfig({
     // which would otherwise redraw as fast as they can. About a tenth of the
     // suite's time on one worker.
     reducedMotion: "reduce",
-    launchOptions: { args: ["--disable-frame-rate-limit", "--disable-gpu-vsync"] },
+    browserName: webkit ? "webkit" : "chromium",
+    // Chromium's own flags.
+    launchOptions: webkit ? {} : { args: ["--disable-frame-rate-limit", "--disable-gpu-vsync"] },
   },
 });

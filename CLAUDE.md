@@ -34,6 +34,9 @@ Use `just`; do not invent other commands.
   (`docs/testing.md`); `just gate --plan` prints what it would run.
 - `just e2e` - builds headless mode and runs Playwright against it (without
   `@extra`); `just e2e-extra` runs the optional timing-dependent specs.
+- `just e2e-webkit` - the same e2e specs in WebKit, the macOS app's engine
+  (CI runs it); run it when a change touches scrolling, selection, keys or
+  the clipboard.
 - `just e2e-budget` - the e2e time budget, on one worker (~110 s); run it in
   test-speed work and when adding many e2e tests.
 - `just ui-budget` - the UI test budget, each test's median of three runs;

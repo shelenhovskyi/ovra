@@ -4,8 +4,14 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, loadProject, openSide, test } from "../test";
 
-/** A two-finger swipe on a trackpad: wheel events sideways, the fingers moving right when `dx` is negative. */
-async function swipe(page: Page, dx: number): Promise<void> {
+/**
+ * A two-finger swipe on a trackpad, the fingers moving right: wheel events sideways.
+ * With natural scrolling (the Mac's default) the content moves left. Playwright's
+ * WebKit marks its wheel events as not natural (`webkitDirectionInvertedFromDevice`
+ * false), so there the same fingers send the other sign.
+ */
+async function swipeRight(page: Page, browserName: string): Promise<void> {
+  const dx = browserName === "webkit" ? 30 : -30;
   for (let i = 0; i < 8; i++) await page.mouse.wheel(dx, 0);
 }
 
@@ -19,6 +25,7 @@ async function sideButton(page: Page, button: 3 | 4): Promise<void> {
 
 test("Go back and Go forward walk the window's places on keys, a mouse's side buttons and a swipe", async ({
   page,
+  browserName,
 }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-go-back-"));
   writeFileSync(join(dir, "README.md"), "readme\n");
@@ -49,7 +56,7 @@ test("Go back and Go forward walk the window's places on keys, a mouse's side bu
   await expect(side.getByRole("tabpanel", { name: "Git" })).toBeVisible();
 
   await page.mouse.move(400, 300);
-  await swipe(page, -30);
+  await swipeRight(page, browserName);
   await expect(side).toBeHidden();
   await expect(earlier).toBeVisible();
   await sideButton(page, 3);

@@ -768,7 +768,8 @@ test("with the eye on, the agent gets the open file, its lines on screen and the
   writeFileSync(join(dir, "notes.txt"), "alpha\nbeta\ngamma\n");
   const side = await openSide(page, { tab: "files", width: "side" });
   await side.getByRole("treeitem", { name: /notes\.txt/ }).click();
-  await side.locator('.text-line[data-line="2"]').dblclick();
+  // On the word itself: past a line's end WebKit selects nothing, Chromium the last word.
+  await side.locator('.text-line[data-line="2"] .text').dblclick();
   const eye = page.getByRole("button", { name: "Agent sees what you have open" });
   await eye.click();
   await expect(eye).toHaveAttribute("aria-pressed", "true");

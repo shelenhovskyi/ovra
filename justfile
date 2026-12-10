@@ -67,6 +67,14 @@ e2e-budget: build-headless
     pnpm --filter @ovra/e2e test --workers 1 --grep-invert @extra
     python3 scripts/check_test_budgets.py e2e
 
+# The e2e suite in WebKit, the engine of the macOS app's window (Chromium is
+# the default). CI runs it on each batch of pushes; run it when a change
+# touches scrolling, selection, keys, the clipboard or animations. Needs
+# `pnpm --filter @ovra/e2e exec playwright install --with-deps webkit` once.
+e2e-webkit: build-headless
+    OVRA_E2E_BROWSER=webkit pnpm --filter @ovra/e2e test --grep-invert @extra
+    python3 scripts/check_test_budgets.py e2e-webkit
+
 # Optional e2e tests (tagged @extra): timing-dependent checks, such as
 # scrolling while text streams in. Run them when you change that behaviour;
 # CI runs them without failing the build.

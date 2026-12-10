@@ -26,6 +26,8 @@ pnpm install --frozen-lockfile
 if [ ! -d /opt/pw-browsers ]; then
   pnpm --filter @ovra/e2e exec playwright install --with-deps chromium
 fi
+# WebKit for `just e2e-webkit` (the macOS app's engine); a no-op once present.
+pnpm --filter @ovra/e2e exec playwright install --with-deps webkit
 
 # Sandbox prerequisites (phase 4) - report, do not fail.
 if unshare -Ur true 2>/dev/null; then echo "user namespaces: ok"; else echo "user namespaces: unavailable (sandbox tests run in CI)"; fi

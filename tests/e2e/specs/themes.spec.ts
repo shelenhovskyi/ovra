@@ -22,6 +22,8 @@ test("light or dark and a theme are chosen in Settings, show on the whole window
   await settings.getByTestId("theme-graphite").click();
   await expect(html).toHaveAttribute("data-theme", "graphite");
   expect(await page_()).toBe("#0b0b0c");
+  // The window fades to the theme (shell/scheme-fade.ts): axe reads the colours once settled.
+  await expect(html).not.toHaveAttribute("data-scheme-fade");
   await expectAccessible(page, "Settings > General in Graphite, dark", '[role="dialog"]');
 
   // Editing a built-in theme makes the person's own copy; the window shows each change.

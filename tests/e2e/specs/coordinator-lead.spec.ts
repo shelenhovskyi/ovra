@@ -51,6 +51,11 @@ test("a task is not ready to look at while its lead waits for a part that still 
   await page.keyboard.press("ControlOrMeta+Enter");
   const line = coordinator.getByTestId("coordinator-task").first();
   await expect(line).toContainText("Relay the check");
+  // The parts' approval cards push the line up under the page's header, as a person
+  // sees it: they scroll up to it. Playwright's own scroll (no wheel) reads to the
+  // conversation as a reflow, so the end was pinned again (kit/follow-end.ts).
+  await coordinator.getByRole("log").hover();
+  await page.mouse.wheel(0, -4000);
   await line.getByRole("button", { name: /Relay the check/ }).click();
   const transcript = page.getByTestId("transcript");
   const dock = page.getByTestId("centre-dock");

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, loadProject, stopAgents, test } from "../test";
 
 // The new window's centre keeps a task's conversation to one reading column
@@ -9,8 +10,27 @@ import { expect, loadProject, stopAgents, test } from "../test";
 // start and end on one line, a wide block keeps inside the column (plain text
 // wraps, code wraps on Show all), and a wide table wraps inside it. A code
 // block's Copy button copies it whole.
+/** What the clipboard holds. WebKit lets a page read it only on a paste, so there a scratch box takes one. */
+async function clipboardText(page: Page, browserName: string): Promise<string> {
+  if (browserName !== "webkit") return page.evaluate(() => navigator.clipboard.readText());
+  const box = await page.evaluateHandle(() => {
+    const box = document.createElement("textarea");
+    document.body.append(box);
+    box.focus();
+    return box;
+  });
+  await page.keyboard.press("ControlOrMeta+V");
+  const text = await box.evaluate((box) => {
+    box.remove();
+    return box.value;
+  });
+  await box.dispose();
+  return text;
+}
+
 test("a task's conversation keeps to the reading column; wide blocks wrap inside it", { tag: "@look" }, async ({
   page,
+  browserName,
 }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-reading-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
@@ -73,7 +93,8 @@ test("a task's conversation keeps to the reading column; wide blocks wrap inside
 
     // Copy sits in the code block's corner, shows while the pointer is over
     // the block, and copies all of it, the lines past the edge too.
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    // WebKit lets the page use the clipboard without asking; it knows no such permissions.
+    if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     const block = centre.locator(".md > .md-code").first();
     const copy = block.getByRole("button", { name: "Copy" });
     await expect(copy).toHaveCSS("opacity", "0");
@@ -82,7 +103,7 @@ test("a task's conversation keeps to the reading column; wide blocks wrap inside
     await copy.click();
     await expect(block.getByRole("button", { name: "Copied" })).toBeVisible();
     const whole = await block.locator("pre").evaluate((pre) => (pre.textContent ?? "").replace(/\n$/, ""));
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(whole);
+    expect(await clipboardText(page, browserName)).toBe(whole);
 
     // Inline code shows on every surface it sits on: the text, a table's
     // rows and its header (the tint is the text's colour, not a surface's).

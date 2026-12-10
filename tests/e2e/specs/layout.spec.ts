@@ -214,7 +214,8 @@ test("the line between the side's files and the open file is dragged, and stays 
   expect(after).toBeGreaterThan(before + 60);
   await page.reload();
   await expect(files).toBeVisible();
-  expect(Math.abs(((await files.boundingBox())?.height ?? 0) - after)).toBeLessThan(4);
+  // The side lays out over a frame or two after it shows (WebKit under load read it mid-way).
+  await expect.poll(async () => Math.abs(((await files.boundingBox())?.height ?? 0) - after)).toBeLessThan(4);
 
   // At a width that rounds down to 640 px the files still sit above the editor and the two fill
   // the side to its foot (the dragged rows once landed beside each other, leaving half the side empty).

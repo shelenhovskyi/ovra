@@ -11,6 +11,15 @@ only on demand, `just e2e-extra`, when their behaviour changes, and in CI
 without failing the build. A new test of that kind gets the tag; everything
 else stays required.
 
+## WebKit
+
+The macOS app draws its window with WebKit, every other e2e run uses
+Chromium. `just e2e-webkit` runs the same specs in Playwright's WebKit, and
+CI runs it on each batch of pushes, so a WebKit bug (scrolling without scroll
+anchoring, selection, the clipboard, a load cancelled by a reload) starts as a
+failing test. A spec that must differ by engine reads Playwright's
+`browserName` and says why next to it. `just gate` runs Chromium only.
+
 ## Which tests run before a push
 
 `just gate` (`scripts/gate.py`) runs only what a change can reach: clippy

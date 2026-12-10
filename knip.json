@@ -21,6 +21,7 @@
         "ux/run.ts",
         "ux/alignment.ts",
         "ux/clearance.ts",
+        "ux/column-reverse.ts",
         "ux/hover.ts",
         "ux/harsh-list.ts",
         "ux/overflow.ts",

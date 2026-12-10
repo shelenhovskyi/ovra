@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a test suite, or a single test, is slower than its budget.
 
-Usage: check_test_budgets.py SUITE [SUITE...]   (suites: rust, ui, ui-budget, e2e, e2e-parallel)
+Usage: check_test_budgets.py SUITE [SUITE...]   (suites: rust, ui, ui-budget, e2e, e2e-parallel, e2e-webkit)
 Budgets live in scripts/test-budgets.json. Always prints the slowest tests so
 growth is visible before it becomes a failure. The rust and ui suites are
 measured in CPU time per test, so load from other work on the machine does not
@@ -9,8 +9,8 @@ fail them: rust from target/nextest/<profile>/cpu/<run>.tsv (written by
 scripts/test-cpu.sh, a nextest wrapper script), ui from `meta.cpuMs` (written
 by ui/src/test-setup.ts). The e2e suite is measured in wall time. A budget
 with `reports` takes each test's median over several runs (ui-budget), and a
-`warn_only` budget only warns (ui, e2e-parallel): `strict` names the recipe
-that checks it for real. A `whole_run` budget (e2e-parallel) holds the run's
+`warn_only` budget only warns (ui, e2e-parallel, e2e-webkit): `strict` names the recipe
+that checks it for real. A `whole_run` budget (e2e-parallel, e2e-webkit) holds the run's
 own duration, not the sum of its tests. A budget with `less_start` counts each test's CPU
 time less what starting an empty process costs on this machine (rust: one
 process per test), so the sum measures the tests, not the machine's process
@@ -116,7 +116,7 @@ def start_ms(runs=50):
     return statistics.median(costs)
 
 
-PARSERS = {"rust": rust, "ui": ui, "ui-budget": ui, "e2e": e2e, "e2e-parallel": e2e}
+PARSERS = {"rust": rust, "ui": ui, "ui-budget": ui, "e2e": e2e, "e2e-parallel": e2e, "e2e-webkit": e2e}
 CLOCKS = {"rust": "CPU time", "ui": "CPU time", "ui-budget": "CPU time"}
 START_MS = start_ms
 
@@ -175,7 +175,8 @@ def check(suite):
             print(f"{level}: {name} took {ms:.0f} ms {clock}, per-test budget {budget['per_test_ms']} ms", file=sys.stderr)
             ok = False
     if not ok and budget.get("warn_only"):
-        print(f"{level}: run `just {budget.get('strict', 'e2e-budget')}` to check the budget", file=sys.stderr)
+        if "strict" in budget:
+            print(f"{level}: run `just {budget['strict']}` to check the budget", file=sys.stderr)
         return True
     return ok
 

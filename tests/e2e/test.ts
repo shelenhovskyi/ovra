@@ -31,8 +31,18 @@ export const test = base.extend<object, { daemon: string }>({
   // The worker's tests share one context and page (`reuseContext` in
   // playwright.config.ts): Playwright resets storage, init scripts, routes,
   // the clock and emulation between tests; what it leaves is reset here.
-  context: async ({ context }, use) => {
+  context: async ({ context, browserName }, use) => {
     await context.addInitScript(() => Object.freeze(Object.prototype));
+    // Playwright's WebKit turns on scroll anchoring, which Safari 26 and so
+    // the macOS app's window do not have yet: turned off, as on a Mac.
+    if (browserName === "webkit")
+      await context.addInitScript(() =>
+        document.addEventListener("DOMContentLoaded", () => {
+          const style = document.createElement("style");
+          style.textContent = "* { overflow-anchor: none !important; }";
+          document.head.append(style);
+        }),
+      );
     await use(context);
     await context.clearPermissions();
   },
