@@ -400,16 +400,26 @@ pub enum ReviewRequest {
     /// its old side (a stale diff), and for a file that is not UTF-8 text
     /// or was not a plain file in the base. Answers `review.done` with
     /// the path in `restored`.
+    /// With `expected`, a worker item's `ReviewItem::fingerprint` the person
+    /// looked at: refused (`conflict`) when its files are no longer those,
+    /// so the answer's fingerprint is that review minus the hunk.
     #[serde(rename = "review.discard_hunk")]
     DiscardHunk {
         id: ReviewId,
         path: String,
         hunk: Hunk,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<String>,
     },
     /// Puts back the file of the item's last `review.discard_hunk` as it was
     /// just before, if nobody changed it since; else answers `conflict`.
+    /// `expected` as for `review.discard_hunk`.
     #[serde(rename = "review.undo_discard")]
-    UndoDiscard { id: ReviewId },
+    UndoDiscard {
+        id: ReviewId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<String>,
+    },
     /// Sends the comment, and the comments on `lines`, to the same session
     /// as one message, and it continues. `text` may be empty when `lines`
     /// is not. An open item stays open; a decided one stays decided, and

@@ -220,10 +220,12 @@ export type ReviewRequest =
    * in the agent's workspace. An added or deleted file goes back as a whole.
    * Refused while the agent works, for a rename, for a direct item's file
    * changed only outside the agent, and when the file no longer holds it.
+   * With `expected`, a worker item's fingerprint the person looked at:
+   * refused (`conflict`) when its files are no longer those.
    */
-  | { method: "review.discard_hunk"; params: { id: ReviewId; path: string; hunk: Hunk } }
-  /** Puts back the file of the last discard, if nobody changed it since. */
-  | { method: "review.undo_discard"; params: { id: ReviewId } }
+  | { method: "review.discard_hunk"; params: { id: ReviewId; path: string; hunk: Hunk; expected?: string } }
+  /** Puts back the file of the last discard, if nobody changed it since; `expected` as for a discard. */
+  | { method: "review.undo_discard"; params: { id: ReviewId; expected?: string } }
   /**
    * The same session continues with the comment and the comments on lines,
    * as one message; `text` may be empty when `lines` is not. A decided item

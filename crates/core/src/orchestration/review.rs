@@ -738,13 +738,13 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             audit(core, &outcome.0, ReviewAction::UndoneReject);
             Ok(done(outcome))
         }
-        ReviewRequest::DiscardHunk { id, path, hunk } => {
+        ReviewRequest::DiscardHunk { id, path, hunk, .. } => {
             let mut outcome = super::hunks::discard(core, &id, &path, hunk).await?;
             outcome.0 = in_hand(core, &id).await?;
             audit(core, &outcome.0, ReviewAction::HunkDiscarded);
             Ok(done(outcome))
         }
-        ReviewRequest::UndoDiscard { id } => {
+        ReviewRequest::UndoDiscard { id, .. } => {
             let outcome = super::hunks::undo(core, &id).await?;
             audit(core, &outcome.0, ReviewAction::UndoneDiscard);
             Ok(done(outcome))
