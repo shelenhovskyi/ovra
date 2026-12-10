@@ -157,6 +157,8 @@ it("finds panes by every word of a search, titles that start with it first", () 
   expect(ids("linux")).toContain("machines");
   // What leaves the computer and the activity log are found where a lawyer looks (LAW-1, LAW-7).
   expect([ids("privacy"), ids("audit"), ids("telemetry")]).toEqual([["access"], ["access"], ["access"]]);
+  // Export, import and backups live on About; a search for them lands there.
+  expect([ids("export"), ids("import"), ids("backup")]).toEqual([["about"], ["about"], ["about"]]);
 });
 
 it("gives five group pages, every other pane under one", () => {

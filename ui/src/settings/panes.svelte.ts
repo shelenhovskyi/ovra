@@ -317,7 +317,7 @@ export const PANES: Pane[] = [
     icon: "info",
     line: "Which Ovra this is.",
     group: "advanced",
-    keywords: ["version", "licenses"],
+    keywords: ["version", "licenses", "export", "import", "backup", "restore", "another computer"],
   },
 ];
 
