@@ -21,6 +21,7 @@ registerContextKeys(
 // a text field (rule 2). Nothing here answers on its own.
 import { tick } from "svelte";
 import { formatShortcut, isApple, matchesShortcut, parseShortcut } from "../keys/shortcut";
+import AgentText from "../agents/AgentText.svelte";
 import Cut from "../kit/Cut.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import { thisComputer } from "../access/here.svelte";
@@ -186,6 +187,9 @@ let code = $state<HTMLPreElement>();
 let cut = $state(false);
 /** Scrolled to its end: nothing below is faded any more. */
 let atEnd = $state(false);
+/** The brief shown: another request in the same box starts folded again. */
+let briefFor = $state<string | null>(null);
+const briefShown = $derived(text.brief !== "" && briefFor === text.brief);
 /** The text shown whole: another request in the same box starts cut again. */
 let wholeFor = $state<string | null>(null);
 const whole = $derived(wholeFor === text.code);
@@ -395,8 +399,23 @@ function pageKeydown(event: KeyboardEvent): void {
       >
     {/if}
   </div>
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <pre class="code" class:cut={cut && !whole && !atEnd} class:whole tabindex="0" aria-label="What it wants to do" onscroll={measure} bind:this={code}>{text.code}</pre>
+  {#if text.code}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <pre class="code" class:cut={cut && !whole && !atEnd} class:whole tabindex="0" aria-label="What it wants to do" onscroll={measure} bind:this={code}>{text.code}</pre>
+  {/if}
+  <!-- A task for another project: what it does in plain words, its brief folded under them as the agent wrote it. -->
+  {#if text.plain}
+    <p class="plain" data-testid="approval-plain">{text.plain}</p>
+    <div class="under">
+      <p class="line"><Cut text={text.note} /></p>
+      <button type="button" class="btn quiet sm more" data-testid="approval-brief" aria-expanded={briefShown} onclick={() => (briefFor = briefShown ? null : text.brief)}
+        >{briefShown ? "Hide brief" : "Show brief"}</button
+      >
+    </div>
+    {#if briefShown}
+      <div class="brief" data-testid="approval-brief-text"><AgentText text={text.brief} /></div>
+    {/if}
+  {/if}
   <!-- The agent's words and Show all share one line under the request. -->
   {#if text.says || cut}
     <div class="under">
@@ -627,6 +646,19 @@ function pageKeydown(event: KeyboardEvent): void {
   /* Fades out at its foot while more follows below. */
   .code.cut {
     mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent);
+  }
+  .plain {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  /* The brief reads as the agent's text, and scrolls inside itself past half the window: the buttons stay on screen. */
+  .brief {
+    max-height: 50vh;
+    overflow: auto;
+    padding: var(--sp-2) var(--sp-3);
+    border-radius: var(--r-sm);
+    background: var(--s0);
+    font-size: var(--fs-ui-sm);
   }
   /* Whole, it still scrolls inside itself past half the window: the buttons stay on screen. */
   .code.whole {

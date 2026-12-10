@@ -411,3 +411,30 @@ it("says why Full access asks before why Always allow is not offered", async () 
   expect(plain?.querySelector(".acts > [data-testid=approval-slot]")).not.toBeNull();
   expect(plain?.querySelectorAll("[data-testid=approval-slot]")).toHaveLength(1);
 });
+
+it("says a task for another project in plain words, and folds its brief as Markdown", async () => {
+  const core = new FakeAgentCore();
+  app = mount(BoxHost, { target, props: { transport: core } });
+  await settle();
+  const input = {
+    project: "aidd-desk",
+    root: "/w/aidd-desk",
+    from: "ai-dev",
+    prompt: "## Why\nManagers look **ids** up by hand.",
+    summary: "Adds hover cards for ids in chat answers, so managers stop looking them up.",
+  };
+  core.ask({ id: "q1", session: "s1", project: "p1", tool: "StartTask", input, title: null });
+  await settle();
+  const box = target.querySelector<HTMLElement>("[data-testid=approval-box]");
+  expect(box?.querySelector(".head")?.textContent).toBe("Wants to start a task in aidd-desk");
+  expect(box?.querySelector("[data-testid=approval-plain]")?.textContent).toBe(input.summary);
+  // No mono block: the brief waits folded.
+  expect(box?.querySelector("pre.code")).toBeNull();
+  expect(box?.querySelector("[data-testid=approval-brief-text]")).toBeNull();
+  const show = box?.querySelector<HTMLButtonElement>("[data-testid=approval-brief]");
+  show?.click();
+  await settle();
+  const brief = box?.querySelector("[data-testid=approval-brief-text]");
+  expect(brief?.querySelector("strong")?.textContent).toBe("ids");
+  expect(show?.textContent).toBe("Hide brief");
+});

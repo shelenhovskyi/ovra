@@ -46,6 +46,9 @@ it("shows a command whole, the agent's words as its claim and why it asks", () =
     code: long,
     says: "Runs the tests",
     why: "This command requires approval",
+    plain: "",
+    brief: "",
+    note: "",
   });
   // Allow once says nothing after it: the command shows in the conversation, nothing to undo.
   expect([allowLabel(asked), resultText("allow", asked)]).toEqual(["Allow once", ""]);
@@ -156,16 +159,29 @@ it("says a script on a page the person typed into could read it, apart from open
   expect(siteKey({ ...ask, script: true })).not.toBe(siteKey(ask));
 });
 
-it("shows a task for another project whole, and offers Always allow for that project", () => {
-  const input = { project: "product-docs", root: "/w/product-docs", from: "equip", prompt: "Add the row." };
-  const rule = { tool: START_TASK_TOOL, match: "/w/product-docs", action: "auto" as const };
+it("says a task for another project in plain words first, its brief folded, and offers Always allow for that project", () => {
+  const input = {
+    project: "product-docs",
+    root: "/w/product-docs",
+    from: "equip",
+    prompt: "## Why\nThe row is missing.",
+    summary: "Fügt die Zeile in strings.csv hinzu, damit der Abo-Bildschirm sie zeigt.",
+  };
+  const rule = {
+    tool: START_TASK_TOOL,
+    match: "/w/product-docs",
+    action: "auto" as const,
+  };
   const asked = tool(START_TASK_TOOL, input, { always: rule, cwd: "/w/equip" });
   const text = boxText(asked);
-  expect([text.head, text.code.split("\n")[0]]).toEqual([
-    "Wants to start a task in another project",
-    "Start a task in product-docs",
+  expect([text.head, text.code, text.plain, text.brief, text.note]).toEqual([
+    "Wants to start a task in product-docs",
+    "",
+    input.summary,
+    input.prompt,
+    "Works in its own copy.",
   ]);
-  expect(text.code).toContain("Add the row.");
+  expect(text.past).toBe("Wanted to start a task in product-docs");
   expect([allowLabel(asked), resultText("allow", asked)]).toEqual([
     "Allow",
     "Allowed. The task works in its own copy of that project.",
@@ -173,7 +189,13 @@ it("shows a task for another project whole, and offers Always allow for that pro
   expect(alwaysOffer(asked.request, "equip")?.label).toBe("Always allow tasks in product-docs");
 });
 
-it("says a folder not yet in Ovra opens as a project on Allow, and names the folder", () => {
+it("takes the brief's first line when the agent gave no summary", () => {
+  const prompt = "\nTask: AIDD Desk: hover cards for references.\n\n## Why\nManagers look them up by hand.";
+  const text = boxText(tool(START_TASK_TOOL, { project: "aidd-desk", prompt }, { cwd: "/w/ios" }));
+  expect(text.plain).toBe("AIDD Desk: hover cards for references.");
+});
+
+it("says a folder not yet in Ovra opens as a project on Allow, and at what level the task works", () => {
   const input = {
     project: "backend",
     root: "/w/backend",
@@ -183,10 +205,8 @@ it("says a folder not yet in Ovra opens as a project on Allow, and names the fol
     access: "auto",
   };
   const text = boxText(tool(START_TASK_TOOL, input, { cwd: "/w/ios" }));
-  expect(text.code.split("\n")[0]).toBe("Open backend and start a task there");
-  expect(text.code).toContain("/w/backend");
-  expect(text.code).toContain("backend joins your projects.");
-  expect(text.code).toContain("own copy of backend at Auto.");
+  expect(text.head).toBe("Wants to open backend and start a task there");
+  expect(text.note).toBe("/w/backend joins your projects. Works in its own copy at Auto.");
   // Not "in ios": that is the asking task's folder, not the new task's.
   expect(whereShown(tool(START_TASK_TOOL, input, { cwd: "/w/ios" }), "your folder ios", "ios")).toBe("");
   expect(whereShown(tool(USE_SIMULATOR_TOOL, {}, { call: undefined }), "your folder ios", "ios")).toBe(

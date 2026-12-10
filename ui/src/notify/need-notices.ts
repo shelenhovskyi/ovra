@@ -171,7 +171,8 @@ function oneLine(need: Need): string {
   if (need.what === "tool") {
     const text = boxText({ kind: "tool", request: need.request });
     const code = clip(shownCode(need.request), MAX_CODE);
-    return code ? `${text.head}:\n${code}` : text.head;
+    const said = code || clip(text.plain, MAX_CODE);
+    return said ? `${text.head}:\n${said}` : text.head;
   }
   return clip(rowText(need).line, MAX_CODE * 2);
 }

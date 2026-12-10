@@ -100,5 +100,5 @@ export function askLine(need: Need): { line: string; whole: string } {
 export function toolAsk(request: PermissionRequest): { line: string; whole: string } {
   const text = boxText({ kind: "tool", request });
   const { action } = describeTool(request.tool, request.input, request.call);
-  return { line: text.says.trim() || action, whole: text.code };
+  return { line: text.plain || text.says.trim() || action, whole: text.code };
 }

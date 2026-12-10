@@ -3,8 +3,9 @@
 // its claim ("The agent says: ..."), and why the agent's rules ask. Pure.
 
 import { riskMark } from "../access/levels";
+import { LEVEL_NAMES } from "../access/words";
 import type { NavigationAsk } from "../browser/browser.svelte";
-import type { AlwaysRefused, Decision, PermissionRequest, PolicyRule, SessionInfo } from "../lib/protocol";
+import type { AccessLevel, AlwaysRefused, Decision, PermissionRequest, PolicyRule, SessionInfo } from "../lib/protocol";
 import { READ_FOLDER } from "../policy/folders";
 import { cardBody, type Part } from "./body";
 import {
@@ -32,6 +33,12 @@ export type BoxText = {
   says: string;
   /** Why the agent's rules ask a person rather than deciding, in its words; empty when it gave none. */
   why: string;
+  /** In plain words, read first in place of `code`: what a task for another project does; else empty. */
+  plain: string;
+  /** Markdown folded under "Show brief": the new task's whole prompt; else empty. */
+  brief: string;
+  /** A quiet line beside "Show brief": where and at what level that task works; else empty. */
+  note: string;
 };
 
 /** The first line by what the call does, present and past. */
@@ -39,8 +46,6 @@ function heads(request: PermissionRequest): [string, string] {
   const kind = request.call?.kind ?? "other";
   if (request.tool === PUSH_TOOL) return ["Wants to push commits", "Wanted to push commits"];
   if (request.tool === KEY_TOOL) return ["Wants to use one of your keys", "Wanted to use one of your keys"];
-  if (request.tool === START_TASK_TOOL)
-    return ["Wants to start a task in another project", "Wanted to start a task in another project"];
   if (request.tool === USE_SIMULATOR_TOOL) return ["Wants to use your simulator", "Wanted to use your simulator"];
   if (request.tool === RUN_BUILD_TOOL)
     return ["Wants to run its build in the simulator", "Wanted to run its build in the simulator"];
@@ -83,13 +88,58 @@ export function boxText(asked: Asked): BoxText {
       code: asked.ask.origin,
       says: "",
       why: "It could read what you typed on this page.",
+      ...NO_TASK,
     };
   if (asked.kind === "site")
-    return { head: "Wants to open a site", past: "Wanted to open a site", code: asked.ask.origin, says: "", why: "" };
+    return {
+      head: "Wants to open a site",
+      past: "Wanted to open a site",
+      code: asked.ask.origin,
+      says: "",
+      why: "",
+      ...NO_TASK,
+    };
   return requestText(asked.request);
 }
 
+const NO_TASK = { plain: "", brief: "", note: "" };
+
+/**
+ * A task for another project, said so a person can decide at a glance: the
+ * project in the first line, then the asking agent's own summary in the
+ * person's language (else the prompt's first line), the prompt itself
+ * folded as Markdown (`docs/specs/tasks-in-other-projects.md`).
+ */
+function startTaskText(request: PermissionRequest): BoxText | null {
+  const input = (request.input ?? {}) as Record<string, unknown>;
+  const { project, prompt } = input;
+  if (typeof project !== "string" || typeof prompt !== "string") return null;
+  const opens = input.new_project === true;
+  const root = typeof input.root === "string" ? input.root : project;
+  const summary = typeof input.summary === "string" ? input.summary.trim() : "";
+  const asked = typeof input.access === "string" && input.access in LEVEL_NAMES ? (input.access as AccessLevel) : null;
+  const level = asked ? ` at ${LEVEL_NAMES[asked]}` : "";
+  return {
+    head: opens ? `Wants to open ${project} and start a task there` : `Wants to start a task in ${project}`,
+    past: opens ? `Wanted to open ${project} and start a task there` : `Wanted to start a task in ${project}`,
+    code: "",
+    says: "",
+    why: request.reason?.text ?? "",
+    plain: summary || firstLine(prompt),
+    brief: prompt,
+    note: `${opens ? `${root} joins your projects. ` : ""}Works in its own copy${level}.`,
+  };
+}
+
+/** A prompt's first line without a leading "Task:" or heading marks, for a card that has no summary. */
+function firstLine(prompt: string): string {
+  const line = prompt.split("\n").find((l) => l.trim() !== "") ?? "";
+  return line.replace(/^\s*(#+\s*)?(task:\s*)?/i, "").trim();
+}
+
 function requestText(request: PermissionRequest): BoxText {
+  const task = request.tool === START_TASK_TOOL ? startTaskText(request) : null;
+  if (task) return task;
   const summary = describeTool(request.tool, request.input, request.call);
   const [head, past] = heads(request);
   const body = cardBody(request.input, request.call, summary);
@@ -98,7 +148,7 @@ function requestText(request: PermissionRequest): BoxText {
   const code = command ?? [summary.object || summary.action, ...body.flatMap(lines)].join("\n");
   // Only a command's description is the agent's own; other notes are Ovra's and go in `code`.
   const says = command === undefined ? "" : (body.find((p) => p.kind === "note")?.text ?? "");
-  return { head, past, code, says, why: request.reason?.text ?? "" };
+  return { head, past, code, says, why: request.reason?.text ?? "", ...NO_TASK };
 }
 
 /** What Allow says: a key, once allowed, holds for the task (`docs/specs/secrets-consent.md`). */
