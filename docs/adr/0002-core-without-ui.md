@@ -3,6 +3,8 @@
 - Status: accepted
 - Date: 2026-11-24
 - Amended by: ADR 0040 (the core runs in a background process of its own)
+- Amended by: ADR 0043 (the protocol and the service seams are crates of
+  their own)
 
 ## Context
 

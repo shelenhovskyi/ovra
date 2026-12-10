@@ -12,7 +12,7 @@ for a spec. Read an amended ADR together with its amenders.
 this list leaves out an ADR.
 
 - [0001](0001-record-decisions.md) Record architecture decisions as ADRs
-- [0002](0002-core-without-ui.md) Logic in a UI-free Rust core; Tauri and the browser are thin shells (amended by 0040)
+- [0002](0002-core-without-ui.md) Logic in a UI-free Rust core; Tauri and the browser are thin shells (amended by 0040, 0043)
 - [0003](0003-headless-mode-security.md) Headless mode is loopback-only and token-protected (amended by 0014, 0016, 0040)
 - [0004](0004-claude-via-agent-sdk.md) Run Claude through the Claude Agent SDK in a sidecar (sidecar superseded by 0006)
 - [0005](0005-direct-mode.md) Direct mode: one agent may work in the main checkout (amended by 0020)
@@ -53,3 +53,4 @@ this list leaves out an ADR.
 - [0040](0040-the-core-in-a-background-process.md) The core runs in a background process of its own
 - [0041](0041-mcp-apps.md) Ovra hosts MCP Apps and holds the project's stdio servers
 - [0042](0042-task-graph-and-living-spec.md) One task graph, run by a scheduler, and a living spec per task
+- [0043](0043-core-split-into-crates.md) The core is split into crates by layer
