@@ -13,6 +13,7 @@ import { flashPassage } from "../kit/flash";
 import { type FollowEnd, followEnd } from "../kit/follow-end";
 import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
+import ScrollMarks from "../kit/ScrollMarks.svelte";
 import { aheadText } from "../kit/time";
 import type { AgentMessage, AgentStatus, FilePart, MessageFrom, Reaction, Stuck, ToolCall } from "../lib/protocol";
 import { askLines } from "../needs/ask";
@@ -917,7 +918,7 @@ const PICK_CHARS = 60;
   {#each drawn as entry, n (from + n)}
     {@const i = from + n}
     {@const turn = turnAt[i] ?? 0}
-    {#if i === waitsAt && waits}<li class="waits-at">{@render waits()}</li>{/if}
+    {#if i === waitsAt && waits}<li class="waits-at" data-mark="waits">{@render waits()}</li>{/if}
     {#if i === newAt}
       <NewLine />
     {/if}
@@ -992,6 +993,11 @@ const PICK_CHARS = 60;
         class:sub={sub !== ""}
         class:undone={isUndone(turn)}
         class:mine={message.kind === "user_text" && message.from === "person"}
+        data-mark={message.kind === "user_text" && message.from === "person"
+          ? "mine"
+          : message.kind === "error" && !isInterrupt(message)
+            ? "error"
+            : undefined}
         data-copy-message={message.kind === "user_text" || message.kind === "assistant_text" ? i : undefined}
       >
         {#if message.kind === "user_text"}
@@ -1166,17 +1172,18 @@ const PICK_CHARS = 60;
   {/each}
   {#if failure}
     <!-- The session failed before its transcript said why (at start, or a resume Ovra tried): say it here, not only in a toast. -->
-    <li class="error" data-testid="session-failure">
+    <li class="error" data-testid="session-failure" data-mark="error">
       <span class="who">Error</span>
       <p title={failure}>{isAuthFailure(failure) ? "Account signed out" : plainError(failure)}</p>
     </li>
   {/if}
   {#if status}<LiveActivity {agent} {status} {messages} {partial} {root} {stuck} {onlink} line={live} />{/if}
-  {#if waits && waitsAt < 0}<li class="waits-at">{@render waits()}</li>{/if}
+  {#if waits && waitsAt < 0}<li class="waits-at" data-mark="waits">{@render waits()}</li>{/if}
   {#if tail}<li class="tail">{@render tail()}</li>{/if}
 </ol>
 </div>
 {#if onreply}<ReplyPoint root={box} onreply={replyTo} />{/if}
+<ScrollMarks scroller={box} content={entriesEl} onjump={() => follower?.stop()} />
 {#if detached}
   <!-- A small round button floating over the log's corner, with no strip
        behind it: the text stays in sight around it. After the log in the DOM,

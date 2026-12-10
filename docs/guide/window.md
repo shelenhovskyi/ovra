@@ -62,6 +62,9 @@ does small work itself and starts tasks.
   change this task's level) and **Changes N**.
 - The conversation with the task's lead; the reply box works like the
   Coordinator's. Approvals and questions show as cards in it.
+- A conversation longer than three screens has ticks at its right edge:
+  grey for your messages, warm for what waits for you, red for errors.
+  Press one to go there. The Coordinator's conversation has them too.
 - When the work is done: **Keep**, **Discard** or **Show changes**
   (Cmd+Shift+K keeps, Cmd+Shift+D shows changes). See
   [Keep, Discard and Undo](keep-and-undo.md).

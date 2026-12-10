@@ -51,6 +51,7 @@ import { type FollowEnd, followEnd } from "../kit/follow-end";
 import { rise } from "../kit/motion";
 import NewLine from "../kit/NewLine.svelte";
 import Pulse from "../kit/Pulse.svelte";
+import ScrollMarks from "../kit/ScrollMarks.svelte";
 import { WORD, type Word, word, wordStatus } from "../kit/status";
 import UndoLine from "../kit/UndoLine.svelte";
 import type { CoordinatorEntry, Note, Project, ReviewItem, SessionId } from "../lib/protocol";
@@ -1049,7 +1050,7 @@ export function focus(): void {
                 <EditSent text={entry.text} oncancel={() => (editing = null)} onsave={(text) => void edit(entry.id, text)} />
               </li>
             {:else if entry.kind === "you"}
-              <li class="you" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" in:rise>
+              <li class="you" data-entry={entry.id} data-copy-message={entry.id} data-mark="mine" tabindex="-1" in:rise>
                 <span class="visually-hidden">{"You: "}</span><SentText
                   text={entry.text}
                   note={noteOf(entry.context)}
@@ -1173,7 +1174,7 @@ export function focus(): void {
               <!-- Asked where it was proposed, with Start and Not now, until one of them is pressed. -->
               {@const proposal = proposals.find((p) => p.reply_to === entry.reply_to)}
               {#if proposal}
-                <li class="waits" data-entry={entry.id} data-waits data-testid="coordinator-waits">
+                <li class="waits" data-entry={entry.id} data-waits data-mark="waits" data-testid="coordinator-waits">
                   <Proposal
                     {project}
                     text={proposal.text}
@@ -1195,7 +1196,7 @@ export function focus(): void {
                 </li>
               {/if}
             {:else}
-              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-not-started">
+              <li class="said" data-entry={entry.id} tabindex="-1" data-mark="error" data-testid="coordinator-not-started">
                 <p class="who" data-copy-skip>Coordinator</p>
                 <p>{@render mark("error", "Could not start it:", true)}{entry.message}</p>
               </li>
@@ -1225,6 +1226,7 @@ export function focus(): void {
             <PlanOffer project={project.id} />
           </div>{/if}
       </div>
+      <ScrollMarks {scroller} content={talk} fixed onjump={() => follower?.stop()} />
     {/snippet}
     <!-- No announce on a start: the conversation is a log and reads its Started line itself (A11Y-3). -->
     {#snippet dock()}<div class="on-box">{@render waitLine()}<Box bind:this={field} {project} id="coordinator-dock" answering={thinking} onstop={stopAnswer} /></div>{/snippet}
@@ -1350,7 +1352,7 @@ export function focus(): void {
 {#snippet waitsAt(id: number)}
   {@const here = placed.get(id)}
   {#if here && project}
-    <li class="waits" data-waits data-testid="coordinator-waits">
+    <li class="waits" data-waits data-mark="waits" data-testid="coordinator-waits">
       {#each here.rows as row (row.lead)}
         <WaitRow
           lead={row.lead}
