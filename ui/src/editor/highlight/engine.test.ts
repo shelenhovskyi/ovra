@@ -20,14 +20,11 @@ function grammarFile(file: string): Buffer {
   return readFileSync(existsSync(kept) ? kept : require.resolve(file));
 }
 
-// Grammars that are not built in come from the core; here, from disk.
-fetchGrammarsWith({
-  call: (request: { params: { file: string } }) =>
-    Promise.resolve({
-      type: "grammars.grammar",
-      data: { base64: grammarFile(request.params.file).toString("base64") },
-    }),
-} as never);
+// Grammars that are not built in come from the core. Here `source` reads
+// them from disk, so the core's answer is left empty: a whole grammar
+// through base64 and back cost Swift's test 25 ms (grammar-fetch.test.ts
+// covers that path).
+fetchGrammarsWith({ call: () => Promise.resolve({ type: "grammars.grammar", data: { base64: "" } }) } as never);
 
 async function source(id: string): Promise<LanguageSource> {
   const language = languages.find((l) => l.id === id) as Language;
