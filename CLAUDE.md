@@ -91,6 +91,9 @@ suite locally only when CI is red on your change or the owner asks.
 - `crates/sandbox-macos` - the macOS sandbox: Seatbelt through
   `sandbox-exec` (`docs/specs/sandbox-macos.md`; off until the person turns
   it on, `docs/specs/sandbox-switch.md`).
+- `crates/ondevice` - `OnDevice`: dictation and a small model on the
+  computer itself, through a Swift helper on macOS 26
+  (`docs/specs/on-device.md`).
 - `crates/lsp` - `LanguageServers`: language servers found on `PATH`, run
   through the sandbox (ADR 0007); the core filters their messages.
 - `crates/mcp-server` - `IdeTools`: Ovra's MCP tools for agents

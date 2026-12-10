@@ -173,8 +173,9 @@ Everything here is off until you want it. Each one adds one thing where you
 use it.
 
 - **Starting tasks**: Plan first, Several attempts, Other repositories too,
-  Scheduled tasks, Take the recommended answer after 30 minutes, Research
-  agents at once.
+  Scheduled tasks, Take the recommended answer after 30 minutes, Name
+  tasks on this computer (where it has a model of its own, on by default),
+  Research agents at once.
 - **Reviewing and watching**: Resource usage, Context meter, Plan limits,
   What each session ran with, Frame rate, Web Inspector, Start in a
   terminal, Run tests from the editor.

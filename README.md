@@ -35,6 +35,9 @@ think.
   project's `.ovra-copies/` folder, so your files change only when the
   result is kept. A small task can also run **In my folder**, with one agent
   and no copy.
+- **Speak instead of typing.** On a Mac with macOS 26 a microphone sits
+  beside Send: the Mac turns speech into text by itself, offline. Its own
+  model also names tasks there, so naming spends nothing of your plan.
 - **Later** keeps work you do not want started now: the clock button
   beside Start keeps what you typed under the project's tasks, and Start on
   it begins the task when you are ready.
