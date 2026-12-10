@@ -1,5 +1,6 @@
 ---
 source: crates/agent-runtime/src/tests.rs
+assertion_line: 319
 expression: transcript
 ---
 [
@@ -72,7 +73,8 @@ expression: transcript
       "output_tokens": 372,
       "cost_micro_usd": 2379,
       "context_tokens": 21634,
-      "context_window": 1000000
+      "context_window": 1000000,
+      "busy_ms": 9294
     }
   },
   {
@@ -110,7 +112,8 @@ expression: transcript
       "output_tokens": 96,
       "cost_micro_usd": 532,
       "context_tokens": 21823,
-      "context_window": 1000000
+      "context_window": 1000000,
+      "busy_ms": 5004
     }
   }
 ]
