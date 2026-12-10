@@ -13,7 +13,9 @@ mode) and in tests.
                                \/
                      crates/transport  (JSON frames, WS endpoint)
                                |
-                         crates/core  (state, events, service traits)
+                         crates/core  (state, events, agents, orchestration)
+                               |
+                       crates/services  (service traits, fakes, path checks)
                                |
                        crates/protocol  (messages, one module per domain)
                                |
@@ -28,12 +30,15 @@ its own on macOS and Linux: the process exists (`ovra --ovra-core`,
 ## Services
 
 The core never touches the OS. Each OS-facing capability is a trait in
-`crates/core/src/services/`, one file per domain (`FsService`, `ProjectStore`,
-`Opener`, ...),
+`crates/services/src/`, one file per domain (`FsService`, `ProjectStore`,
+`Opener`, ...), re-exported by the core as `ovra_core::services`,
 implemented in its own crate and wired in by `app` and `daemon` through
 `Core::builder()`. Services that are not wired answer `unavailable`. Every
-trait has an in-memory fake in `crates/core/src/fakes/` that tests in any
-crate can use (`ovra-core` with the `fakes` feature). Client paths are checked
+trait has an in-memory fake in `crates/services/src/fakes/` that tests in any
+crate can use (the `fakes` feature). The seams that name the core's own
+types (agent runtimes, language servers, code mode, the phone companion)
+stay in `crates/core/src/services/` until they get seams of their own
+(ADR 0043). Client paths are checked
 by `RelPath::parse` before they reach a service, so a request cannot leave its
 project.
 
@@ -141,14 +146,15 @@ requests itself. See `docs/specs/lsp.md`.
 ## Crate map
 
 Each OS-facing crate implements one or more traits of
-`crates/core/src/services/`. Allowed edges between crates are in
+`crates/services/src/`. Allowed edges between crates are in
 `scripts/crate-graph.json`; `scripts/check_docs.py` fails when a crate is
 missing here.
 
 | Crate                    | What it does                                                               |
 | ------------------------ | -------------------------------------------------------------------------- |
 | `crates/protocol`        | Requests, responses and events, one module per domain                      |
-| `crates/core`            | State, agents, orchestration, policies, service traits and fakes           |
+| `crates/services`        | Service traits by domain, their fakes, and the path checks they share      |
+| `crates/core`            | State, agents, orchestration, policies                                     |
 | `crates/transport`       | JSON frames; the WebSocket endpoint (`ws` feature)                         |
 | `crates/daemon`          | Headless mode: the core plus the UI over WebSocket                         |
 | `crates/agent-runtime`   | Claude sessions through the user's `claude` CLI (ADR 0006)                 |

@@ -33,10 +33,13 @@ The core is layered, each layer a crate that the next one depends on:
    (`path`, `child_path`, `protected`, `no_prompts`, `plugin_parts`, the
    SSH and extension-manifest types). OS-facing crates depend on it and
    on `ovra-protocol`, not on `ovra-core`, so a core edit no longer
-   reaches them. Where a trait names a core type today (`AgentHost`,
-   `ServerHost`, `Core` in `RemoteAccess` and `IdeTools`, the core handle
-   in `NetReporter`), the type becomes a seam in `ovra-services` that
-   `ovra-core` implements; behaviour stays the same.
+   reaches them. The core handle in `NetReporter` became a seam
+   (`NetCore`) that `ovra-core` implements. The traits that name other
+   core types (`AgentRuntime` with `AgentHost`, `LanguageServers` with
+   `ServerHost`, code mode, `RemoteAccess` with `Core`) stay in the core's
+   `services` module for now; each moves when it gets a seam of its own,
+   so `agent-runtime`, `acp-client`, `lsp`, `mcp-server` and `remote`
+   keep their edge to `ovra-core` until then.
 3. `ovra-core`: state, request handling, agents, policy, orchestration.
 4. Later, `policy`, `agents` and `orchestration` as crates of their own.
    Today they call each other both ways (agents to orchestration 65
@@ -57,10 +60,11 @@ Rules that come with it:
 
 ## Consequences
 
-- A change in orchestration, agents or policy reaches `ovra-core`,
-  `daemon`, `app`, `mcp-server` and `remote`, not 33 crates.
+- A change in orchestration, agents or policy reaches `ovra-core` and the
+  seven crates above, not 33.
 - Parallel tasks that add a service method no longer queue on one file.
 - Paths outside the core stay the same through re-exports; moving
   callers to the new crates' own names is done crate by crate.
-- Two crates (`mcp-server`, `remote`) keep depending on `ovra-core` until
-  their traits stop naming `Core`.
+- `agent-runtime`, `acp-client`, `lsp`, `mcp-server`, `remote`, `daemon`
+  and `app` keep depending on `ovra-core`: the first five until their
+  traits stop naming core types.

@@ -57,10 +57,14 @@ suite locally only when CI is red on your change or the owner asks.
 
 - `crates/protocol` - requests, responses and events, one module per
   domain; `ovra-core` re-exports it as `ovra_core::protocol`.
+- `crates/services` - the service traits (one file per domain) with
+  in-memory fakes (`src/fakes/`, `fakes` feature), path validation
+  (`src/path.rs`) and protected paths; `ovra-core` re-exports it as
+  `ovra_core::services` (ADR 0043).
 - `crates/core` - request handling, agent sessions and permission requests
   (`src/agents/`), orchestration and review state (`src/orchestration/`),
-  path validation (`src/path.rs`) and the service traits (`src/services/`,
-  one file per domain) with in-memory fakes (`src/fakes/`, `fakes` feature).
+  and the seams that name its own types (`src/services/`: agent runtimes,
+  language servers, code mode, the phone companion).
   No UI, no OS APIs, no Tauri, no axum.
 - `crates/fs-index` - `FsService`: listings, `.gitignore`, git status, watching.
 - `crates/store` - `ProjectStore` and `SessionStore`: the project list and
@@ -119,7 +123,7 @@ suite locally only when CI is red on your change or the owner asks.
   `.github/workflows/pages.yml` deploys it. Not part of `just test`.
 
 A new OS-facing feature is a trait in its domain's file under
-`crates/core/src/services/`, a fake under `fakes/`, and a real implementation in its own crate wired in by `daemon`
+`crates/services/src/`, a fake under `fakes/`, and a real implementation in its own crate wired in by `daemon`
 and `app`. The core never calls the OS itself.
 
 Allowed crate dependencies are listed in `scripts/crate-graph.json`; CI
@@ -137,11 +141,11 @@ owns one area (a crate, or one folder under `ui/src/`). To avoid conflicts:
 - Shared hot spots change only in their own small task that lands first:
   root `Cargo.toml` (workspace deps and members), `scripts/crate-graph.json`,
   the protocol (`crates/protocol/src/`, `ui/src/lib/protocol/`), the
-  service traits (`crates/core/src/services/`), the workspace state
+  service traits (`crates/services/src/`), the workspace state
   (`ui/src/shell/workspace.svelte.ts`), the command types
   (`ui/src/keys/commands.ts`), CI workflows.
 - The protocol and the service traits grow by domain: one module per domain
-  (for example `protocol/src/fs.rs`, `core/src/services/agents.rs`) so
+  (for example `protocol/src/fs.rs`, `services/src/fs.rs`) so
   parallel tasks touch different files.
 - A new crate starts as a stub (Cargo.toml, `lib.rs` with the trait, a fake,
   one test) landed on `dev` before its implementation work starts.
