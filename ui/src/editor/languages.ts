@@ -9,6 +9,8 @@ type Manifest = {
   filenames?: string[];
   grammar: string;
   highlights: string[];
+  /** The query that finds tests (languages/README.md), if any. */
+  tests?: string;
 };
 
 export type Language = Manifest & { id: string };
@@ -83,5 +85,6 @@ export async function languageSource(language: Language): Promise<LanguageSource
       return load();
     }),
   );
-  return { id: language.id, grammar, queries: texts };
+  const tests = language.tests ? await queries[ROOT + language.tests]?.() : undefined;
+  return { id: language.id, grammar, queries: texts, ...(tests ? { tests } : {}) };
 }

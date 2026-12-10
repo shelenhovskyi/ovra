@@ -85,6 +85,60 @@ describe("HighlightEngine", () => {
   });
 });
 
+describe("tests query", () => {
+  async function found(id: string, text: string): Promise<string[]> {
+    await engine.open(3, await source(id), text);
+    return engine.tests(3).map((t) => `${t.line} ${[...t.scopes, t.name].join(" / ")}`);
+  }
+
+  test("Rust: fns with a test attribute, in their modules", async () => {
+    const text = [
+      "#[cfg(test)]",
+      "mod tests {",
+      '    #[tokio::test(flavor = "current_thread")]',
+      "    // why",
+      "    #[should_panic]",
+      "    async fn a() {}",
+      "    fn helper() {}",
+      "    #[cfg(test)]",
+      "    fn b() {}",
+      "    mod inner { #[test] fn c() {} }",
+      "}",
+    ].join("\n");
+    expect(await found("rust", text)).toEqual(["6 tests / a", "10 tests / inner / c"]);
+  });
+
+  test("TypeScript: test and it with plain names, in describe blocks", async () => {
+    const text = [
+      'describe("cart", () => {',
+      '  it.only("adds \\"one\\"", () => {});',
+      "  test(`totals`, () => {});",
+      // A name with a substitution in it is not a plain name.
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the text is source code
+      "  test(`with ${x}`, () => {});",
+      "});",
+      'test("top", () => {});',
+    ].join("\n");
+    expect(await found("typescript", text)).toEqual(['2 cart / adds "one"', "3 cart / totals", "6 top"]);
+  });
+
+  test("Python, Go and Swift", async () => {
+    expect(
+      await found("python", "class TestA:\n    def test_x(self): pass\ndef test_y(): pass\ndef helper(): pass"),
+    ).toEqual(["2 TestA / test_x", "3 test_y"]);
+    expect(
+      await found("go", "package a\nfunc TestX(t *testing.T) {}\nfunc TestMain(m *testing.M) {}\nfunc Testify() {}"),
+    ).toEqual(["2 TestX"]);
+    expect(
+      await found("swift", "final class CartTests: XCTestCase {\n  func testAdd() {}\n  func helper() {}\n}"),
+    ).toEqual(["2 CartTests / testAdd"]);
+  });
+
+  test("a language without a tests query finds none", async () => {
+    expect(await found("json", "{}")).toEqual([]);
+  });
+});
+
 describe("serve + HighlightClient", () => {
   const channels: MessageChannel[] = [];
   afterEach(() => {
@@ -112,6 +166,8 @@ describe("serve + HighlightClient", () => {
     ]);
     doc.close();
     await expect(doc.highlight(0, 1)).rejects.toThrow("document 1 is not open");
+    const rust = client.open(await source("rust"), "#[test]\nfn a() {}");
+    expect(await rust.tests()).toEqual([{ name: "a", scopes: [], line: 2 }]);
   });
 
   test("a grammar that fails to load is reported to highlight requests", async () => {

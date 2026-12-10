@@ -2,5 +2,6 @@
   "name": "JavaScript",
   "extensions": ["js", "mjs", "cjs", "jsx"],
   "grammar": "tree-sitter-javascript/tree-sitter-javascript.wasm",
-  "highlights": ["javascript/highlights-jsx.scm", "javascript/highlights.scm"]
+  "highlights": ["javascript/highlights-jsx.scm", "javascript/highlights.scm"],
+  "tests": "javascript/tests.scm"
 }

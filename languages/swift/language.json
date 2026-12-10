@@ -2,5 +2,6 @@
   "name": "Swift",
   "extensions": ["swift"],
   "grammar": "swift/tree-sitter-swift.wasm",
-  "highlights": ["swift/highlights.scm"]
+  "highlights": ["swift/highlights.scm"],
+  "tests": "swift/tests.scm"
 }

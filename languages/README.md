@@ -14,11 +14,17 @@ language needs no editor code beyond its grammar entry in
 | `filenames`  | Optional exact file names, e.g. `.babelrc`; they win over extensions.   |
 | `grammar`    | The tree-sitter `.wasm` grammar, as `<npm package>/<file>`.             |
 | `highlights` | Highlight queries, as paths relative to this folder. Earlier files win. |
+| `tests`      | Optional query for the editor's test run marks (see below).             |
 
 Highlight queries use the usual tree-sitter capture names (`keyword`,
 `string`, `function.macro`, ...). The editor turns `a.b` into the CSS classes
 `tok-a tok-a-b`, so themes can style a whole group or one sub-capture.
 Captures starting with `_` are ignored.
+
+A `tests` query (`docs/specs/editor-tests.md`) captures each test as `@test`
+with its name as `@test.name`, and each block that names the tests inside
+it (a `mod`, a `describe(`, a class) as `@scope` with `@scope.name`. A
+string name is read without its quotes.
 
 ## Adding a language
 

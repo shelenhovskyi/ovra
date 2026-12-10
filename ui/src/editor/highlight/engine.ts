@@ -1,10 +1,10 @@
 // Parses documents with tree-sitter and answers highlight queries. Runs
 // inside the highlight worker; free of worker APIs so tests can drive it.
 
-import { Edit, Language, Parser, Query, type Tree } from "web-tree-sitter";
-import type { FromWorker, LanguageSource, Port, Span, TextChange, ToWorker } from "./protocol";
+import { Edit, Language, type Node, Parser, Query, type Tree } from "web-tree-sitter";
+import type { FoundTest, FromWorker, LanguageSource, Port, Span, TextChange, ToWorker } from "./protocol";
 
-type Loaded = { language: Language; query: Query };
+type Loaded = { language: Language; query: Query; tests: Query | null };
 type Doc = { text: string; tree: Tree; loaded: Loaded };
 
 export class HighlightEngine {
@@ -66,6 +66,39 @@ export class HighlightEngine {
     return [...best.values()].map((b) => b.span).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   }
 
+  /** The tests the language's tests query finds, in text order (docs/specs/editor-tests.md). */
+  tests(doc: number): FoundTest[] {
+    const { tree, loaded } = this.doc(doc);
+    if (!loaded.tests) return [];
+    const tests = new Map<number, { node: Node; name: string }>();
+    const scopes: { node: Node; name: string }[] = [];
+    for (const match of loaded.tests.matches(tree.rootNode)) {
+      const node = (name: string) => match.captures.find((c) => c.name === name)?.node;
+      for (const [kind, into] of [
+        ["test", tests],
+        ["scope", scopes],
+      ] as const) {
+        const whole = node(kind);
+        const name = nameOf(node(`${kind}.name`));
+        if (!whole || name === null) continue;
+        if (into instanceof Map) into.set(whole.startIndex, { node: whole, name });
+        else into.push({ node: whole, name });
+      }
+    }
+    return [...tests.values()]
+      .sort((a, b) => a.node.startIndex - b.node.startIndex)
+      .map(({ node, name }) => ({
+        name,
+        scopes: scopes
+          .filter(
+            (s) => s.node.startIndex <= node.startIndex && s.node.endIndex >= node.endIndex && s.node.id !== node.id,
+          )
+          .sort((a, b) => a.node.startIndex - b.node.startIndex)
+          .map((s) => s.name),
+        line: node.startPosition.row + 1,
+      }));
+  }
+
   /** The tree as an S-expression; for tests. */
   syntax(doc: number): string {
     return this.doc(doc).tree.rootNode.toString();
@@ -87,7 +120,8 @@ export class HighlightEngine {
     if (!loaded) {
       loaded = this.parser.then(async () => {
         const language = await Language.load(source.grammar);
-        return { language, query: new Query(language, source.queries.join("\n")) };
+        const tests = source.tests ? new Query(language, source.tests) : null;
+        return { language, query: new Query(language, source.queries.join("\n")), tests };
       });
       this.languages.set(source.id, loaded);
       loaded.catch(() => this.languages.delete(source.id));
@@ -104,6 +138,15 @@ export class HighlightEngine {
     }
     return classes;
   }
+}
+
+/** A name node's text; a string without its quotes and escapes, none for one with `${…}` in it. */
+function nameOf(node: Node | undefined): string | null {
+  if (!node) return null;
+  const text = node.text;
+  if (node.type !== "string" && node.type !== "template_string") return text;
+  if (node.type === "template_string" && text.includes("${")) return null;
+  return text.slice(1, -1).replace(/\\(.)/g, "$1");
 }
 
 function point(text: string, index: number): { row: number; column: number } {
@@ -126,15 +169,15 @@ export function serve(engine: HighlightEngine, port: Port<ToWorker, FromWorker>)
   const failed = new Map<number, string>();
   port.onmessage = ({ data: message }) => {
     queue = queue.then(async () => {
-      if (message.type === "highlight") {
+      if (message.type === "highlight" || message.type === "tests") {
         const error = failed.get(message.doc);
         if (error !== undefined) return port.postMessage({ type: "failed", id: message.id, message: error });
         try {
-          port.postMessage({
-            type: "spans",
-            id: message.id,
-            spans: engine.highlight(message.doc, message.from, message.to),
-          });
+          port.postMessage(
+            message.type === "tests"
+              ? { type: "tests", id: message.id, tests: engine.tests(message.doc) }
+              : { type: "spans", id: message.id, spans: engine.highlight(message.doc, message.from, message.to) },
+          );
         } catch (err) {
           port.postMessage({ type: "failed", id: message.id, message: String(err) });
         }
