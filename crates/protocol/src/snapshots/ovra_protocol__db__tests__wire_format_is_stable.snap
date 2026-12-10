@@ -1,0 +1,106 @@
+---
+source: crates/protocol/src/db.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Db(DbRequest::List { project: project(), session: session() }),\n    Request::Db(DbRequest::History { project: project(), session: None }),\n    Request::Db(DbRequest::Run\n    {\n        project: project(), session: session(), db: id(\"env:DATABASE_URL\"),\n        sql: \"select 1\".into()\n    }),\n    Request::Db(DbRequest::Restore\n    {\n        project: project(), session: session(), snapshot:\n        SnapshotId(\"3\".into())\n    }),], \"responses\":\n    [Response::Db(DbResponse::List(vec![DbInfo\n    {\n        id: id(\"compose:db\"), kind: DbKind::Postgres, display:\n        \"postgres://app@localhost:5432/app\".into(), local: true, missing:\n        Some(\"psql\".into()),\n    }])),\n    Response::Db(DbResponse::Rows(DbRows\n    {\n        columns: vec![\"id\".into(), \"name\".into()], rows:\n        vec![vec![Some(\"1\".into()), None]], truncated: true, changed: None,\n    })),\n    Response::Db(DbResponse::History(DbHistory\n    {\n        entries:\n        vec![DbEntry\n        {\n            n: 2, at_ms: 5, who: DbWho::Agent\n            { session: SessionId(\"s\".into()) }, db: id(\"file:prisma/dev.db\"),\n            action: DbAction::Snapshot, text: \"before migration\".into(), rows:\n            None, error: None, snapshot: Some(SnapshotId(\"3\".into())),\n        }], snapshots:\n        vec![DbSnapshot\n        {\n            id: SnapshotId(\"3\".into()), db: id(\"file:prisma/dev.db\"), label:\n            None, at_ms: 5, bytes: 10, auto: true,\n        }],\n    })),], \"events\":\n    [Event::Db(DbEvent::Changed { project: project(), session: session() })],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "project": "p",
+        "session": "s"
+      },
+      "type": "db.changed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "db.list",
+      "params": {
+        "project": "p",
+        "session": "s"
+      }
+    },
+    {
+      "method": "db.history",
+      "params": {
+        "project": "p",
+        "session": null
+      }
+    },
+    {
+      "method": "db.run",
+      "params": {
+        "db": "env:DATABASE_URL",
+        "project": "p",
+        "session": "s",
+        "sql": "select 1"
+      }
+    },
+    {
+      "method": "db.restore",
+      "params": {
+        "project": "p",
+        "session": "s",
+        "snapshot": "3"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": [
+        {
+          "display": "postgres://app@localhost:5432/app",
+          "id": "compose:db",
+          "kind": "postgres",
+          "local": true,
+          "missing": "psql"
+        }
+      ],
+      "type": "db.list"
+    },
+    {
+      "data": {
+        "columns": [
+          "id",
+          "name"
+        ],
+        "rows": [
+          [
+            "1",
+            null
+          ]
+        ],
+        "truncated": true
+      },
+      "type": "db.rows"
+    },
+    {
+      "data": {
+        "entries": [
+          {
+            "action": "snapshot",
+            "at_ms": 5,
+            "db": "file:prisma/dev.db",
+            "n": 2,
+            "snapshot": "3",
+            "text": "before migration",
+            "who": {
+              "kind": "agent",
+              "session": "s"
+            }
+          }
+        ],
+        "snapshots": [
+          {
+            "at_ms": 5,
+            "auto": true,
+            "bytes": 10,
+            "db": "file:prisma/dev.db",
+            "id": "3"
+          }
+        ]
+      },
+      "type": "db.history"
+    }
+  ]
+}

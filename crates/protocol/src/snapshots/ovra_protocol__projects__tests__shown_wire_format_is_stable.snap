@@ -1,0 +1,55 @@
+---
+source: crates/protocol/src/projects.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [ProjectsRequest::SetShown { shown: shown.clone() },\n    ProjectsRequest::Shown,], \"responses\":\n    [ProjectsResponse::Shown(None),\n    ProjectsResponse::Shown(Some(shown.clone()))], \"event\":\n    ProjectsEvent::Shown(shown),\n})"
+---
+{
+  "event": {
+    "data": {
+      "hidden": [
+        "s4"
+      ],
+      "projects": [
+        "p2",
+        "p1"
+      ]
+    },
+    "type": "projects.shown"
+  },
+  "requests": [
+    {
+      "method": "projects.set_shown",
+      "params": {
+        "shown": {
+          "hidden": [
+            "s4"
+          ],
+          "projects": [
+            "p2",
+            "p1"
+          ]
+        }
+      }
+    },
+    {
+      "method": "projects.shown"
+    }
+  ],
+  "responses": [
+    {
+      "data": null,
+      "type": "projects.shown"
+    },
+    {
+      "data": {
+        "hidden": [
+          "s4"
+        ],
+        "projects": [
+          "p2",
+          "p1"
+        ]
+      },
+      "type": "projects.shown"
+    }
+  ]
+}

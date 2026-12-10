@@ -1,0 +1,62 @@
+---
+source: crates/protocol/src/coordinator.rs
+expression: "serde_json::json!([quiet, step, digest, settings, applied, apply, lesson])"
+---
+[
+  {
+    "items": [
+      {
+        "outcome": {
+          "state": "review"
+        },
+        "session": "s1",
+        "task": "t1"
+      }
+    ],
+    "kind": "report",
+    "quiet": true
+  },
+  {
+    "done": 2,
+    "kind": "step",
+    "of": 4,
+    "session": "s1",
+    "step": "Add the export button",
+    "task": "t1"
+  },
+  {
+    "kind": "digest",
+    "settled": 3,
+    "waiting": 1
+  },
+  {
+    "changes": [
+      {
+        "key": "pace",
+        "pace": "max"
+      },
+      {
+        "key": "parts"
+      }
+    ],
+    "kind": "settings",
+    "reply_to": 4
+  },
+  {
+    "kind": "applied",
+    "settings": 5
+  },
+  {
+    "method": "coordinator.apply_settings",
+    "params": {
+      "id": 5,
+      "project": "p1",
+      "time_zone": "Europe/Kyiv"
+    }
+  },
+  {
+    "kind": "lesson",
+    "reply_to": 6,
+    "text": "Slides mean a deck, not notes"
+  }
+]

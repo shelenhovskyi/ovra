@@ -1,0 +1,47 @@
+---
+source: crates/protocol/src/profiles.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Profiles(ProfilesRequest::List { session: session.clone() })],\n    \"responses\":\n    [Response::Profiles(ProfilesResponse::List\n    {\n        profiles:\n        vec![Profile\n        {\n            id: \"ovra-run-1\".into(), session: session.clone(), description:\n            \"Profile the bench\".into(), profiler: \"py-spy\".into(), ended_ms:\n            1_700_000_000_000, stacks:\n            vec![ProfileStack\n            {\n                frames: vec![\"main (a.py:6)\".into(), \"slow (a.py:3)\".into()],\n                weight: 90,\n            }],\n        }],\n    })], \"events\": [Event::from(ProfilesEvent::Changed { session })],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "session": "s1"
+      },
+      "type": "profiles.changed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "profiles.list",
+      "params": {
+        "session": "s1"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "profiles": [
+          {
+            "description": "Profile the bench",
+            "ended_ms": 1700000000000,
+            "id": "ovra-run-1",
+            "profiler": "py-spy",
+            "session": "s1",
+            "stacks": [
+              {
+                "frames": [
+                  "main (a.py:6)",
+                  "slow (a.py:3)"
+                ],
+                "weight": 90
+              }
+            ]
+          }
+        ]
+      },
+      "type": "profiles.list"
+    }
+  ]
+}

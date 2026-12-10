@@ -785,7 +785,8 @@ fn added(
                 ProtocolError::new(ErrorCode::BadRequest, "this push request is unreadable")
             })?;
             // An auto rule that now matches allows the push as it would.
-            decide_push(&policy, &plan.target()).filter(|(action, _)| *action != PolicyAction::Auto)
+            decide_push(&policy, &push_target(&plan))
+                .filter(|(action, _)| *action != PolicyAction::Auto)
         }
         keys::KEY_TOOL => {
             let name = request.input["key"].as_str().ok_or_else(|| {
@@ -1254,13 +1255,12 @@ pub(crate) struct PushTarget<'a> {
     pub(crate) protected: bool,
 }
 
-impl PushPlan {
-    pub(crate) fn target(&self) -> PushTarget<'_> {
-        PushTarget {
-            remote: &self.remote,
-            branch: &self.branch,
-            protected: self.protected_branch || !self.own_branch,
-        }
+/// The push a plan makes, as the push rules see it.
+pub(crate) fn push_target(plan: &PushPlan) -> PushTarget<'_> {
+    PushTarget {
+        remote: &plan.remote,
+        branch: &plan.branch,
+        protected: plan.protected_branch || !plan.own_branch,
     }
 }
 

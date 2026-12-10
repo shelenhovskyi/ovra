@@ -1,0 +1,21 @@
+[package]
+name = "ovra-protocol"
+description = "Messages between a front end and the Ovra core, one module per domain."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+base64 = "=0.22.1"
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+zeroize = "=1.9.2"
+
+[dev-dependencies]
+insta.workspace = true
+
+[lints]
+workspace = true

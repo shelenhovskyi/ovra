@@ -1,0 +1,51 @@
+---
+source: crates/protocol/src/logs.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Logs(LogsRequest::Read\n    {\n        project: ProjectId(\"p1\".into()), session:\n        Some(SessionId(\"s1\".into())), query: LogQuery\n        {\n            source: Some(\"server:srv1\".into()), level:\n            Some(LogLevel::Warning), grep: Some(\"error\".into()), since:\n            Some(6), limit: Some(50),\n        },\n    }),\n    Request::Logs(LogsRequest::Read\n    {\n        project: ProjectId(\"p1\".into()), session: None, query:\n        LogQuery::default(),\n    }),], \"responses\": [Response::Logs(LogsResponse::Page(page))],\n})"
+---
+{
+  "requests": [
+    {
+      "method": "logs.read",
+      "params": {
+        "grep": "error",
+        "level": "warning",
+        "limit": 50,
+        "project": "p1",
+        "session": "s1",
+        "since": 6,
+        "source": "server:srv1"
+      }
+    },
+    {
+      "method": "logs.read",
+      "params": {
+        "project": "p1"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "entries": [
+          {
+            "at_ms": 1000,
+            "level": "error",
+            "n": 7,
+            "source": "server:srv1",
+            "text": "TypeError: x is undefined"
+          }
+        ],
+        "next": 7,
+        "sources": [
+          {
+            "id": "server:srv1",
+            "kind": "server",
+            "label": "web",
+            "session": "s1"
+          }
+        ]
+      },
+      "type": "logs.page"
+    }
+  ]
+}

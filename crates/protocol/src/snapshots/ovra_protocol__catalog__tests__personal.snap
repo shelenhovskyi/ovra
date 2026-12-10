@@ -1,0 +1,36 @@
+---
+source: crates/protocol/src/catalog.rs
+expression: "serde_json::json!({\n    \"list\":\n    Request::Catalog(CatalogRequest::List\n    { project: ProjectId(\"p1\".into()), personal: true }), \"read\":\n    Request::Catalog(CatalogRequest::ReadPersonal\n    { project: ProjectId(\"p1\".into()), path: \"CLAUDE.md\".into(), }), \"write\":\n    Request::Catalog(CatalogRequest::WritePersonal\n    {\n        project: ProjectId(\"p1\".into()), path: \"skills/notes/SKILL.md\".into(),\n        text: \"Takes notes.\".into(), expected_mtime_ms: None, create: true,\n    }), \"written\":\n    Response::Catalog(CatalogResponse::Written { mtime_ms: 7 }),\n})"
+---
+{
+  "list": {
+    "method": "catalog.list",
+    "params": {
+      "personal": true,
+      "project": "p1"
+    }
+  },
+  "read": {
+    "method": "catalog.read_personal",
+    "params": {
+      "path": "CLAUDE.md",
+      "project": "p1"
+    }
+  },
+  "write": {
+    "method": "catalog.write_personal",
+    "params": {
+      "create": true,
+      "expected_mtime_ms": null,
+      "path": "skills/notes/SKILL.md",
+      "project": "p1",
+      "text": "Takes notes."
+    }
+  },
+  "written": {
+    "data": {
+      "mtime_ms": 7
+    },
+    "type": "catalog.written"
+  }
+}

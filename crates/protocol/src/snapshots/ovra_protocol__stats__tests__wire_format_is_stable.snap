@@ -1,0 +1,112 @@
+---
+source: crates/protocol/src/stats.rs
+assertion_line: 232
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Stats(StatsRequest::Week\n    { project: p(), days: 7, offset_min: 120 }),\n    Request::Stats(StatsRequest::LookBack { project: p() }),\n    Request::Stats(StatsRequest::Allow\n    { project: p(), command: \"pnpm vitest run\".into() }),\n    Request::Stats(StatsRequest::Tasks { project: None }),], \"responses\":\n    [Response::Stats(StatsResponse::Week(week)),\n    Response::Stats(StatsResponse::LookBack(look)),\n    Response::Stats(StatsResponse::Tasks(vec![TaskNumbers\n    {\n        task: TaskId(\"t1\".into()), project: p(), title: \"Fix login\".into(),\n        solo: false, model: Some(\"opus\".into()), sessions:\n        vec![SessionId(\"s1\".into())], started_ms: 1_000, last_ms: 61_000,\n        busy_ms: 30_000, agents: 2, turns: 5, tokens_in: 1_000, tokens_out:\n        100, helper_tokens: 50, cost_micro_usd: 20_000, handoffs_down: 2,\n        handoffs_up: 2, rework: 1, person_messages: 1,\n    }])),],\n})"
+---
+{
+  "requests": [
+    {
+      "method": "stats.week",
+      "params": {
+        "days": 7,
+        "offset_min": 120,
+        "project": "p1"
+      }
+    },
+    {
+      "method": "stats.look_back",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "stats.allow",
+      "params": {
+        "command": "pnpm vitest run",
+        "project": "p1"
+      }
+    },
+    {
+      "method": "stats.tasks",
+      "params": {}
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "added": 120,
+        "commits": 3,
+        "days": [
+          {
+            "count": 3,
+            "day": 20425
+          }
+        ],
+        "discarded": 1,
+        "files": 4,
+        "kept": 2,
+        "most_changed": [
+          {
+            "commits": 2,
+            "path": "src/a.rs"
+          }
+        ],
+        "removed": 7,
+        "streak": 1
+      },
+      "type": "stats.week"
+    },
+    {
+      "data": {
+        "allow": [
+          {
+            "command": "pnpm vitest run",
+            "rule": {
+              "action": "auto",
+              "exact": true,
+              "from_approval": true,
+              "match": "pnpm vitest run",
+              "tool": "Bash"
+            },
+            "times": 4
+          }
+        ],
+        "notes": [
+          {
+            "kind": "changes",
+            "text": "Run just check first"
+          }
+        ]
+      },
+      "type": "stats.look_back"
+    },
+    {
+      "data": [
+        {
+          "agents": 2,
+          "busy_ms": 30000,
+          "cost_micro_usd": 20000,
+          "handoffs_down": 2,
+          "handoffs_up": 2,
+          "helper_tokens": 50,
+          "last_ms": 61000,
+          "model": "opus",
+          "person_messages": 1,
+          "project": "p1",
+          "rework": 1,
+          "sessions": [
+            "s1"
+          ],
+          "solo": false,
+          "started_ms": 1000,
+          "task": "t1",
+          "title": "Fix login",
+          "tokens_in": 1000,
+          "tokens_out": 100,
+          "turns": 5
+        }
+      ],
+      "type": "stats.tasks"
+    }
+  ]
+}

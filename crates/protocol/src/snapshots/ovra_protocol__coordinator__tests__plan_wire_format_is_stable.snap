@@ -1,0 +1,90 @@
+---
+source: crates/protocol/src/coordinator.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::Plan\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::SetPlan\n    { project: project.clone(), on: true }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::Plan(plan.clone())),\n    Response::Coordinator(CoordinatorResponse::Plan(Plan::default())),],\n    \"events\": [Event::from(CoordinatorEvent::Plan { project, plan })], \"line\":\n    Said::Planned { text: \"Goal: Ship the beta\".into() },\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "plan": {
+          "done_means": "Ten people use it",
+          "goal": "Ship the beta",
+          "on": true,
+          "stops": [
+            {
+              "not_taken": [
+                {
+                  "what": "OAuth",
+                  "why": "email is enough"
+                }
+              ],
+              "state": "now",
+              "tasks": [
+                {
+                  "task": "t3",
+                  "title": "Add the login form"
+                }
+              ],
+              "title": "Login"
+            }
+          ]
+        },
+        "project": "p1"
+      },
+      "type": "coordinator.plan"
+    }
+  ],
+  "line": {
+    "kind": "planned",
+    "text": "Goal: Ship the beta"
+  },
+  "requests": [
+    {
+      "method": "coordinator.plan",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.set_plan",
+      "params": {
+        "on": true,
+        "project": "p1"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "done_means": "Ten people use it",
+        "goal": "Ship the beta",
+        "on": true,
+        "stops": [
+          {
+            "not_taken": [
+              {
+                "what": "OAuth",
+                "why": "email is enough"
+              }
+            ],
+            "state": "now",
+            "tasks": [
+              {
+                "task": "t3",
+                "title": "Add the login form"
+              }
+            ],
+            "title": "Login"
+          }
+        ]
+      },
+      "type": "coordinator.plan"
+    },
+    {
+      "data": {
+        "on": false
+      },
+      "type": "coordinator.plan"
+    }
+  ]
+}

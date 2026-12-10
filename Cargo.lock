@@ -4162,6 +4162,7 @@ dependencies = [
  "base64 0.22.1",
  "insta",
  "jiff 1.0.3",
+ "ovra-protocol",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4170,7 +4171,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
- "zeroize",
 ]
 
 [[package]]
@@ -4354,6 +4354,18 @@ dependencies = [
  "keepawake",
  "ovra-core",
  "tempfile",
+]
+
+[[package]]
+name = "ovra-protocol"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "insta",
+ "serde",
+ "serde_json",
+ "tracing",
+ "zeroize",
 ]
 
 [[package]]

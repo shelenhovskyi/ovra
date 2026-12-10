@@ -1,0 +1,101 @@
+---
+source: crates/protocol/src/catalog.rs
+expression: "serde_json::json!({\n    \"set_plugin\":\n    Request::Catalog(CatalogRequest::SetPlugin\n    { project: ProjectId(\"p1\".into()), id: \"lint@acme\".into(), on: false, }),\n    \"market\":\n    Request::Catalog(CatalogRequest::Market\n    { project: ProjectId(\"p1\".into()), query: \"lint\".into(), }), \"install\":\n    Request::Catalog(CatalogRequest::Install\n    {\n        project: ProjectId(\"p1\".into()), id: \"lint@acme\".into(), command:\n        Some(\"make plugin\".into()),\n    }), \"add_marketplace\":\n    Request::Catalog(CatalogRequest::AddMarketplace\n    {\n        project: ProjectId(\"p1\".into()), name: \"acme\".into(), source:\n        \"acme/plugins\".into(),\n    }), \"plugin\": Plugin\n    {\n        agent: AgentKind::Claude, id: \"lint@acme\".into(), name: \"lint\".into(),\n        marketplace: Some(\"acme\".into()), version: Some(\"1.0.0\".into()),\n        description: Some(\"Lints\".into()), yours: false, brings: PluginBrings\n        {\n            skills: vec![\"fix\".into()], commands: vec![\"/lint\".into()],\n            subagents: Vec::new(), hooks:\n            vec![PluginHook\n            {\n                event: \"PostToolUse\".into(), matcher: Some(\"Edit\".into()),\n                command: \"npx lint\".into(),\n            }], servers:\n            vec![PluginServer\n            {\n                name: \"docs\".into(), description:\n                \"https://docs.example.com/mcp\".into(), host:\n                Some(\"docs.example.com\".into()),\n            }], other: Vec::new(),\n        }, runs_code: true, problem: None, here:\n        Some(PluginHere { on: true }),\n    }, \"market_response\":\n    Response::Catalog(CatalogResponse::Market(Market\n    {\n        plugins:\n        vec![MarketPlugin\n        {\n            id: \"lint@acme\".into(), name: \"lint\".into(), marketplace:\n            \"acme\".into(), description: None, version: None, source:\n            Some(\"acme/lint\".into()), command: Some(\"make plugin\".into()),\n            installed: false, blocked: None,\n        }], total: 1, named:\n        vec![NamedMarketplace\n        {\n            name: \"acme\".into(), source: \"acme/plugins\".into(), blocked: None,\n        }],\n    })),\n})"
+---
+{
+  "add_marketplace": {
+    "method": "catalog.add_marketplace",
+    "params": {
+      "name": "acme",
+      "project": "p1",
+      "source": "acme/plugins"
+    }
+  },
+  "install": {
+    "method": "catalog.install",
+    "params": {
+      "command": "make plugin",
+      "id": "lint@acme",
+      "project": "p1"
+    }
+  },
+  "market": {
+    "method": "catalog.market",
+    "params": {
+      "project": "p1",
+      "query": "lint"
+    }
+  },
+  "market_response": {
+    "data": {
+      "named": [
+        {
+          "blocked": null,
+          "name": "acme",
+          "source": "acme/plugins"
+        }
+      ],
+      "plugins": [
+        {
+          "blocked": null,
+          "command": "make plugin",
+          "description": null,
+          "id": "lint@acme",
+          "installed": false,
+          "marketplace": "acme",
+          "name": "lint",
+          "source": "acme/lint",
+          "version": null
+        }
+      ],
+      "total": 1
+    },
+    "type": "catalog.market"
+  },
+  "plugin": {
+    "agent": "claude",
+    "brings": {
+      "commands": [
+        "/lint"
+      ],
+      "hooks": [
+        {
+          "command": "npx lint",
+          "event": "PostToolUse",
+          "matcher": "Edit"
+        }
+      ],
+      "other": [],
+      "servers": [
+        {
+          "description": "https://docs.example.com/mcp",
+          "host": "docs.example.com",
+          "name": "docs"
+        }
+      ],
+      "skills": [
+        "fix"
+      ],
+      "subagents": []
+    },
+    "description": "Lints",
+    "here": {
+      "on": true
+    },
+    "id": "lint@acme",
+    "marketplace": "acme",
+    "name": "lint",
+    "problem": null,
+    "runs_code": true,
+    "version": "1.0.0",
+    "yours": false
+  },
+  "set_plugin": {
+    "method": "catalog.set_plugin",
+    "params": {
+      "id": "lint@acme",
+      "on": false,
+      "project": "p1"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+---
+source: crates/protocol/src/info.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Info(InfoRequest::Crash),\n    Request::Info(InfoRequest::DismissCrash),\n    Request::Info(InfoRequest::WindowError\n    { text: \"TypeError: x is null\".into() }),], \"responses\":\n    [Response::Info(InfoResponse::Crash(CrashState\n    {\n        report: Some(CrashReport { at_ms: 1_000, text: \"panicked\".into() }),\n        safe_start: true,\n    })), Response::Info(InfoResponse::Crash(CrashState::default())),],\n})"
+---
+{
+  "requests": [
+    {
+      "method": "info.crash"
+    },
+    {
+      "method": "info.dismiss_crash"
+    },
+    {
+      "method": "info.window_error",
+      "params": {
+        "text": "TypeError: x is null"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "report": {
+          "at_ms": 1000,
+          "text": "panicked"
+        },
+        "safe_start": true
+      },
+      "type": "info.crash"
+    },
+    {
+      "data": {
+        "safe_start": false
+      },
+      "type": "info.crash"
+    }
+  ]
+}

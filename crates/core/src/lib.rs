@@ -46,7 +46,7 @@ mod ondevice;
 mod power;
 mod pr;
 pub mod protected;
-pub mod protocol;
+pub use ovra_protocol as protocol;
 pub mod provenance;
 mod remote;
 mod resources;

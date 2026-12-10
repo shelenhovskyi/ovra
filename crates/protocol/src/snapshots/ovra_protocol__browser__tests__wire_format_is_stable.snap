@@ -1,0 +1,241 @@
+---
+source: crates/protocol/src/browser.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Browser(BrowserRequest::Input\n    {\n        page: page(), event: InputEvent::MouseDown\n        { x: 15, y: 25, button: MouseButton::Left, clicks: 1, modifiers: 8, }\n    }),\n    Request::Browser(BrowserRequest::Input\n    {\n        page: page(), event: InputEvent::KeyDown\n        {\n            key: \"a\".into(), code: \"KeyA\".into(), text: Some(\"a\".into()),\n            modifiers: 0,\n        }\n    }),\n    Request::Browser(BrowserRequest::Attach\n    { page: page(), picks: vec![pick.clone()] }),], \"responses\":\n    [Response::Browser(BrowserResponse::Page(info.clone())),\n    Response::Browser(BrowserResponse::Picked(Box::new(pick))),\n    Response::Browser(BrowserResponse::Status(BrowserAvailability::Available)),\n    Response::Browser(BrowserResponse::Status(BrowserAvailability::Refused\n    {\n        code: BrowserRefusal::NoChromium, reason:\n        \"install Chromium or Google Chrome\".into(),\n    })),\n    Response::Browser(BrowserResponse::Shots(vec![ShotInfo\n    { id: 1, url: \"http://localhost:5173/\".into(), title: \"Demo\".into(), }])),\n    Response::Browser(BrowserResponse::Shot { png: \"iVBORw==\".into() }),\n    Response::Browser(BrowserResponse::Recordings(vec![RecordingInfo\n    {\n        id: 1, url: \"http://localhost:5173/\".into(), title: \"Demo\".into(),\n        frames: 12, ms: 2400,\n    }])),\n    Response::Browser(BrowserResponse::Recording\n    { frames: vec![RecordedFrame { ms: 0, jpeg: \"/9j/4A==\".into() }], }),\n    Response::Browser(BrowserResponse::Console\n    {\n        lines:\n        vec![ConsoleLine\n        {\n            n: 3, level: \"error\".into(), text: \"x is not defined\".into(),\n            stack: Vec::new()\n        }],\n    }),], \"events\":\n    [Event::from(BrowserEvent::Frame\n    {\n        page: page(), jpeg: \"/9j/4A==\".into(), metadata: FrameMetadata\n        { width: 1280, height: 800, scroll_x: 0, scroll_y: 120 },\n    }),\n    Event::from(BrowserEvent::Pages\n    { session: SessionId(\"s1\".into()), pages: vec![info] }),\n    Event::from(BrowserEvent::NavigationAsked\n    {\n        page: page(), session: SessionId(\"s1\".into()), origin:\n        \"https://example.com\".into(), script: false,\n    }),\n    Event::from(BrowserEvent::Acting\n    {\n        page: page(), session: SessionId(\"s1\".into()), caption:\n        \"Clicks Sign in\".into(), at: Some(Spot { x: 640, y: 212 }),\n    }),], \"audit\":\n    [AuditEvent::BrowserNavigation\n    {\n        origin: \"https://example.com\".into(), allowed: false, by:\n        NavigationBy::NoAnswer, script: false,\n    },],\n})"
+---
+{
+  "audit": [
+    {
+      "allowed": false,
+      "by": "no_answer",
+      "kind": "browser_navigation",
+      "origin": "https://example.com"
+    }
+  ],
+  "events": [
+    {
+      "data": {
+        "jpeg": "/9j/4A==",
+        "metadata": {
+          "height": 800,
+          "scroll_x": 0,
+          "scroll_y": 120,
+          "width": 1280
+        },
+        "page": "pg1"
+      },
+      "type": "browser.frame"
+    },
+    {
+      "data": {
+        "pages": [
+          {
+            "id": "pg1",
+            "session": "s1",
+            "title": "Demo",
+            "url": "http://localhost:5173/"
+          }
+        ],
+        "session": "s1"
+      },
+      "type": "browser.pages"
+    },
+    {
+      "data": {
+        "origin": "https://example.com",
+        "page": "pg1",
+        "session": "s1"
+      },
+      "type": "browser.navigation_asked"
+    },
+    {
+      "data": {
+        "at": {
+          "x": 640,
+          "y": 212
+        },
+        "caption": "Clicks Sign in",
+        "page": "pg1",
+        "session": "s1"
+      },
+      "type": "browser.acting"
+    }
+  ],
+  "requests": [
+    {
+      "method": "browser.input",
+      "params": {
+        "event": {
+          "button": "left",
+          "clicks": 1,
+          "kind": "mouse_down",
+          "modifiers": 8,
+          "x": 15,
+          "y": 25
+        },
+        "page": "pg1"
+      }
+    },
+    {
+      "method": "browser.input",
+      "params": {
+        "event": {
+          "code": "KeyA",
+          "key": "a",
+          "kind": "key_down",
+          "modifiers": 0,
+          "text": "a"
+        },
+        "page": "pg1"
+      }
+    },
+    {
+      "method": "browser.attach",
+      "params": {
+        "page": "pg1",
+        "picks": [
+          {
+            "attributes": {
+              "type": "submit"
+            },
+            "classes": [
+              "save"
+            ],
+            "html": "<button class=\"save\" type=\"submit\">Save</button>",
+            "id": null,
+            "locator": "button \"Save\"",
+            "note": "make it blue",
+            "pick_id": "pk1",
+            "rect": {
+              "height": 24,
+              "width": 80,
+              "x": 10,
+              "y": 20
+            },
+            "selector": "main > button.save",
+            "source": {
+              "component": "SaveButton",
+              "file": "src/Save.tsx",
+              "line": 12
+            },
+            "styles": {
+              "color": "rgb(0, 0, 0)"
+            },
+            "tag": "button",
+            "text": "Save",
+            "url": "http://localhost:5173/"
+          }
+        ]
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "id": "pg1",
+        "session": "s1",
+        "title": "Demo",
+        "url": "http://localhost:5173/"
+      },
+      "type": "browser.page"
+    },
+    {
+      "data": {
+        "attributes": {
+          "type": "submit"
+        },
+        "classes": [
+          "save"
+        ],
+        "html": "<button class=\"save\" type=\"submit\">Save</button>",
+        "id": null,
+        "locator": "button \"Save\"",
+        "note": "make it blue",
+        "pick_id": "pk1",
+        "rect": {
+          "height": 24,
+          "width": 80,
+          "x": 10,
+          "y": 20
+        },
+        "selector": "main > button.save",
+        "source": {
+          "component": "SaveButton",
+          "file": "src/Save.tsx",
+          "line": 12
+        },
+        "styles": {
+          "color": "rgb(0, 0, 0)"
+        },
+        "tag": "button",
+        "text": "Save",
+        "url": "http://localhost:5173/"
+      },
+      "type": "browser.picked"
+    },
+    {
+      "data": {
+        "state": "available"
+      },
+      "type": "browser.status"
+    },
+    {
+      "data": {
+        "code": "no_chromium",
+        "reason": "install Chromium or Google Chrome",
+        "state": "refused"
+      },
+      "type": "browser.status"
+    },
+    {
+      "data": [
+        {
+          "id": 1,
+          "title": "Demo",
+          "url": "http://localhost:5173/"
+        }
+      ],
+      "type": "browser.shots"
+    },
+    {
+      "data": {
+        "png": "iVBORw=="
+      },
+      "type": "browser.shot"
+    },
+    {
+      "data": [
+        {
+          "frames": 12,
+          "id": 1,
+          "ms": 2400,
+          "title": "Demo",
+          "url": "http://localhost:5173/"
+        }
+      ],
+      "type": "browser.recordings"
+    },
+    {
+      "data": {
+        "frames": [
+          {
+            "jpeg": "/9j/4A==",
+            "ms": 0
+          }
+        ]
+      },
+      "type": "browser.recording"
+    },
+    {
+      "data": {
+        "lines": [
+          {
+            "level": "error",
+            "n": 3,
+            "text": "x is not defined"
+          }
+        ]
+      },
+      "type": "browser.console"
+    }
+  ]
+}

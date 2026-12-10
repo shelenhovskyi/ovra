@@ -1,0 +1,85 @@
+---
+source: crates/protocol/src/info.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Info(InfoRequest::Backups),\n    Request::Info(InfoRequest::ShowBackups),\n    Request::Info(InfoRequest::Export\n    { ui: BTreeMap::from([(\"ovra.look\".into(), \"{}\".into())]), }),\n    Request::Info(InfoRequest::ShowExports),\n    Request::Info(InfoRequest::ReceiveImport { data: \"AA==\".into() }),\n    Request::Info(InfoRequest::Import { name: \"i1.ovra\".into() }),],\n    \"responses\":\n    [Response::Info(InfoResponse::Backups(state)),\n    Response::Info(InfoResponse::Exported\n    { name: \"ovra-2026-12-10.ovra\".into() }),\n    Response::Info(InfoResponse::ImportReady { name: \"i1.ovra\".into() }),\n    Response::Info(InfoResponse::Imported(Imported\n    {\n        added:\n        vec![Project\n        {\n            id: ProjectId(\"p1\".into()), name: \"app\".into(), parent: None,\n            root: \"/work/app\".into(), last_opened_ms: None, trusted: false,\n        }], missing: vec![ProjectId(\"p1\".into())], ui: BTreeMap::new(),\n    })),], \"events\": [Event::from(InfoEvent::Backups(state))],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "last_ms": 1000,
+        "on": true
+      },
+      "type": "info.backups"
+    }
+  ],
+  "requests": [
+    {
+      "method": "info.backups"
+    },
+    {
+      "method": "info.show_backups"
+    },
+    {
+      "method": "info.export",
+      "params": {
+        "ui": {
+          "ovra.look": "{}"
+        }
+      }
+    },
+    {
+      "method": "info.show_exports"
+    },
+    {
+      "method": "info.receive_import",
+      "params": {
+        "data": "AA=="
+      }
+    },
+    {
+      "method": "info.import",
+      "params": {
+        "name": "i1.ovra"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "last_ms": 1000,
+        "on": true
+      },
+      "type": "info.backups"
+    },
+    {
+      "data": {
+        "name": "ovra-2026-12-10.ovra"
+      },
+      "type": "info.exported"
+    },
+    {
+      "data": {
+        "name": "i1.ovra"
+      },
+      "type": "info.import_ready"
+    },
+    {
+      "data": {
+        "added": [
+          {
+            "id": "p1",
+            "last_opened_ms": null,
+            "name": "app",
+            "root": "/work/app",
+            "trusted": false
+          }
+        ],
+        "missing": [
+          "p1"
+        ],
+        "ui": {}
+      },
+      "type": "info.imported"
+    }
+  ]
+}

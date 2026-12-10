@@ -1,7 +1,8 @@
 {
   "$comment": "Allowed dependency edges between workspace crates, and external crates each crate must never pull in (directly or transitively). Changing this file needs human review.",
   "allowed": {
-    "ovra-core": [],
+    "ovra-protocol": [],
+    "ovra-core": ["ovra-protocol"],
     "ovra-transport": ["ovra-core"],
     "ovra-fs-index": ["ovra-core"],
     "ovra-store": ["ovra-core"],
@@ -95,6 +96,7 @@
     ]
   },
   "banned": {
+    "ovra-protocol": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
     "ovra-core": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
     "ovra-transport": ["tauri", "wry"],
     "ovra-daemon": ["tauri", "wry"],

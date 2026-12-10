@@ -626,7 +626,7 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
             (info.access, info.agreed)
         })
         .map_err(|_| conflict("the session ended"))?;
-    let target = plan.target();
+    let target = crate::policy::push_target(plan);
     // An unreadable policy decides nothing: the person is asked.
     let read = core.project_store().policy(&caller.project);
     let decided = read

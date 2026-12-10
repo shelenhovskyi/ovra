@@ -12,6 +12,7 @@ rust-version = "1.90"
 
 [workspace.dependencies]
 ovra-core = { path = "crates/core" }
+ovra-protocol = { path = "crates/protocol" }
 ovra-transport = { path = "crates/transport" }
 ovra-fs-index = { path = "crates/fs-index" }
 ovra-store = { path = "crates/store" }
@@ -110,4 +111,8 @@ debug = false
 # (generic code is built in the crate that uses it). Optimizing the core
 # too costs a few seconds per rebuild of it.
 [profile.dev.package.ovra-core]
+opt-level = 1
+
+# The protocol's wire-format tests write JSON too (see ovra-core above).
+[profile.dev.package.ovra-protocol]
 opt-level = 1

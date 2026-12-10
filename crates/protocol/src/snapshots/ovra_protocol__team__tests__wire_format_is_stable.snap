@@ -1,0 +1,172 @@
+---
+source: crates/protocol/src/team.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequest::Get { project: project.clone() }),\n    Request::Team(TeamRequest::SaveTemplate\n    {\n        project: project.clone(), place: Place::Project, template:\n        builder.clone(),\n    }),\n    Request::Team(TeamRequest::RemoveTemplate\n    {\n        project: project.clone(), place: Place::Personal, name: \"old\".into(),\n    }),\n    Request::Team(TeamRequest::SetSteps\n    { project: project.clone(), steps: steps.clone() }),\n    Request::Team(TeamRequest::SetPace\n    { project: project.clone(), pace: Pace::Max }),\n    Request::Team(TeamRequest::SetCloud\n    { project: project.clone(), on: true }),\n    Request::Team(TeamRequest::SetMore\n    { project: project.clone(), more: more.clone() }),\n    Request::Team(TeamRequest::SetComputer { computer: Computer::Light }),],\n    \"responses\":\n    [Response::Team(TeamResponse::Setup(Setup\n    {\n        templates:\n        vec![Listed\n        { place: Place::Project, template: builder, problem: None }, Listed\n        {\n            place: Place::Personal, template: planner, problem:\n            Some(\"Gemini is not installed\".into()),\n        },], steps, pace: Pace::Economy, computer: Computer::Most,\n        agents_at_once: Some(4), cloud: true, more,\n    }))], \"events\":\n    [Event::from(TeamEvent::Changed { project: Some(project) }),\n    Event::from(TeamEvent::Changed { project: None }),],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "project": "p1"
+      },
+      "type": "team.changed"
+    },
+    {
+      "data": {},
+      "type": "team.changed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "team.get",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "team.save_template",
+      "params": {
+        "place": "project",
+        "project": "p1",
+        "template": {
+          "agent": "codex",
+          "does": "builds",
+          "fallback": "claude",
+          "instructions": "Write a failing test first.",
+          "name": "builder",
+          "when": "Code changes with tests"
+        }
+      }
+    },
+    {
+      "method": "team.remove_template",
+      "params": {
+        "name": "old",
+        "place": "personal",
+        "project": "p1"
+      }
+    },
+    {
+      "method": "team.set_steps",
+      "params": {
+        "project": "p1",
+        "steps": {
+          "exceptions": [
+            {
+              "template": "designer",
+              "when": "UI work"
+            }
+          ],
+          "parts": "builder",
+          "plans": "planner"
+        }
+      }
+    },
+    {
+      "method": "team.set_pace",
+      "params": {
+        "pace": "max",
+        "project": "p1"
+      }
+    },
+    {
+      "method": "team.set_cloud",
+      "params": {
+        "on": true,
+        "project": "p1"
+      }
+    },
+    {
+      "method": "team.set_more",
+      "params": {
+        "more": {
+          "after_keep": "commit",
+          "at_limit": "builder",
+          "check_in_after": 2,
+          "done_means": [
+            "The tests pass"
+          ],
+          "leave_for_me": 20,
+          "quiet": {
+            "from": "22:00",
+            "to": "08:00"
+          },
+          "reports": "daily",
+          "time_zone": "Europe/Kyiv"
+        },
+        "project": "p1"
+      }
+    },
+    {
+      "method": "team.set_computer",
+      "params": {
+        "computer": "light"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "agents_at_once": 4,
+        "cloud": true,
+        "computer": "most",
+        "more": {
+          "after_keep": "commit",
+          "at_limit": "builder",
+          "check_in_after": 2,
+          "done_means": [
+            "The tests pass"
+          ],
+          "leave_for_me": 20,
+          "quiet": {
+            "from": "22:00",
+            "to": "08:00"
+          },
+          "reports": "daily",
+          "time_zone": "Europe/Kyiv"
+        },
+        "pace": "economy",
+        "steps": {
+          "exceptions": [
+            {
+              "template": "designer",
+              "when": "UI work"
+            }
+          ],
+          "parts": "builder",
+          "plans": "planner"
+        },
+        "templates": [
+          {
+            "place": "project",
+            "template": {
+              "agent": "codex",
+              "does": "builds",
+              "fallback": "claude",
+              "instructions": "Write a failing test first.",
+              "name": "builder",
+              "when": "Code changes with tests"
+            }
+          },
+          {
+            "place": "personal",
+            "problem": "Gemini is not installed",
+            "template": {
+              "access": "edit_files",
+              "agent": "claude",
+              "does": "plans",
+              "effort": "high",
+              "instructions": "",
+              "model": "opus",
+              "name": "planner",
+              "skills": [
+                "review"
+              ],
+              "when": ""
+            }
+          }
+        ]
+      },
+      "type": "team.setup"
+    }
+  ]
+}

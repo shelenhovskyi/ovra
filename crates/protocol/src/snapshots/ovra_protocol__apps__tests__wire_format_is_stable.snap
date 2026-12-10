@@ -1,0 +1,93 @@
+---
+source: crates/protocol/src/apps.rs
+assertion_line: 115
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Apps(AppsRequest::List { session: session() }),\n    Request::Apps(AppsRequest::Data { session: session(), screen: id() }),\n    Request::Apps(AppsRequest::Call\n    {\n        session: session(), screen: id(), method: \"tools/call\".into(), params:\n        serde_json::json!({\"name\": \"refresh\", \"arguments\": {}}),\n    }),], \"responses\":\n    [Response::Apps(AppsResponse::List(vec![screen.clone()])),\n    Response::Apps(AppsResponse::Data(ScreenData\n    { input: serde_json::json!({\"q\": 1}), result: None, })),\n    Response::Apps(AppsResponse::Called(serde_json::json!({\"content\":\n        []}))),], \"events\":\n    [Event::Apps(AppsEvent::Shown(screen)),\n    Event::Apps(AppsEvent::Closed { session: session() }),],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "ask_first": true,
+        "closed": false,
+        "hosts": [
+          "https://api.example.com"
+        ],
+        "id": "1",
+        "server": "docs",
+        "session": "s",
+        "tool": "chart",
+        "tool_use_id": "toolu_1",
+        "url": "http://localhost:4100/abc"
+      },
+      "type": "apps.shown"
+    },
+    {
+      "data": {
+        "session": "s"
+      },
+      "type": "apps.closed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "apps.list",
+      "params": {
+        "session": "s"
+      }
+    },
+    {
+      "method": "apps.data",
+      "params": {
+        "screen": "1",
+        "session": "s"
+      }
+    },
+    {
+      "method": "apps.call",
+      "params": {
+        "method": "tools/call",
+        "params": {
+          "arguments": {},
+          "name": "refresh"
+        },
+        "screen": "1",
+        "session": "s"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": [
+        {
+          "ask_first": true,
+          "closed": false,
+          "hosts": [
+            "https://api.example.com"
+          ],
+          "id": "1",
+          "server": "docs",
+          "session": "s",
+          "tool": "chart",
+          "tool_use_id": "toolu_1",
+          "url": "http://localhost:4100/abc"
+        }
+      ],
+      "type": "apps.list"
+    },
+    {
+      "data": {
+        "input": {
+          "q": 1
+        },
+        "result": null
+      },
+      "type": "apps.data"
+    },
+    {
+      "data": {
+        "content": []
+      },
+      "type": "apps.called"
+    }
+  ]
+}

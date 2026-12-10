@@ -1,0 +1,47 @@
+---
+source: crates/protocol/src/net.rs
+expression: "serde_json::json!({\"request\": request, \"response\": page})"
+---
+{
+  "request": {
+    "method": "net.requests",
+    "params": {
+      "project": "p1",
+      "session": "s1",
+      "since": 4
+    }
+  },
+  "response": {
+    "data": {
+      "next": 6,
+      "requests": [
+        {
+          "at_ms": 1700000000000,
+          "from": "proxy",
+          "host": "api.example.com",
+          "id": 5,
+          "method": "GET",
+          "ms": 35,
+          "path": "/users?page=2",
+          "port": 80,
+          "received": 2048,
+          "sent": 120,
+          "session": "s1",
+          "status": 200
+        },
+        {
+          "at_ms": 1700000000100,
+          "from": "proxy",
+          "host": "registry.npmjs.org",
+          "id": 6,
+          "ms": 410,
+          "port": 443,
+          "received": 48000,
+          "sent": 900,
+          "session": "s1"
+        }
+      ]
+    },
+    "type": "net.page"
+  }
+}

@@ -12,6 +12,7 @@ publish = false
 fakes = ["tokio/rt"]
 
 [dependencies]
+ovra-protocol.workspace = true
 base64 = "=0.22.1"
 # Local times of schedules from a bundled time-zone database (ADR 0017).
 jiff = { version = "=1.0.3", default-features = false, features = ["std", "tzdb-bundle-always"] }
@@ -23,7 +24,6 @@ toml = { version = "=1.2.2+spec-1.1.0", default-features = false, features = ["p
 tracing.workspace = true
 # Links a screen asks to open, and its served path (`ext/screen.rs`).
 url = "=2.5.9"
-zeroize = "=1.9.2"
 
 [dev-dependencies]
 insta.workspace = true

@@ -1,0 +1,253 @@
+---
+source: crates/protocol/src/coordinator.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Stop\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::StartOver\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::UndoStartOver\n    { project: project.clone(), id: 10 }),\n    Request::Coordinator(CoordinatorRequest::SetDecides\n    { project: project.clone(), decides: Decides::Asks }),\n    Request::Coordinator(CoordinatorRequest::Start\n    { project: project.clone(), reply_to: 8 }),\n    Request::Coordinator(CoordinatorRequest::NotNow\n    { project: project.clone(), reply_to: 8 }),\n    Request::Coordinator(CoordinatorRequest::Send\n    {\n        project: project.clone(), text: \"Which branch are we on?\".into(),\n        context: Vec::new(), agent: AgentKind::Claude, model: None, levels:\n        Default::default(), access: None, account: None,\n    }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries:\n        vec![you, started.clone(), failed, reply, report, forwarded, resumed,\n        answered, decided, proposed, fresh], unread: 3, answering: vec![5],\n        decides: Decides::Alone, read_at_ms: 0,\n    }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: Some(started), removed: None, unread:\n        1, answering: vec![5],\n    }),\n    Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: None, removed: Some(10), unread: 0,\n        answering: Vec::new(),\n    }),\n    Event::from(CoordinatorEvent::Partial\n    {\n        project: project.clone(), reply_to: 5, text: \"You are on\".into(), at:\n        0, doing: None,\n    }),\n    Event::from(CoordinatorEvent::Partial\n    { project, reply_to: 5, text: \" main.\".into(), at: 10, doing: None, }),],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "answering": [
+          5
+        ],
+        "entry": {
+          "at_ms": 1200,
+          "id": 2,
+          "kind": "started",
+          "reply_to": 1,
+          "session": "s1",
+          "task": "t1"
+        },
+        "project": "p1",
+        "unread": 1
+      },
+      "type": "coordinator.message"
+    },
+    {
+      "data": {
+        "project": "p1",
+        "removed": 10,
+        "unread": 0
+      },
+      "type": "coordinator.message"
+    },
+    {
+      "data": {
+        "project": "p1",
+        "reply_to": 5,
+        "text": "You are on"
+      },
+      "type": "coordinator.partial"
+    },
+    {
+      "data": {
+        "at": 10,
+        "project": "p1",
+        "reply_to": 5,
+        "text": " main."
+      },
+      "type": "coordinator.partial"
+    }
+  ],
+  "requests": [
+    {
+      "method": "coordinator.history",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.read",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.stop",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.start_over",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.undo_start_over",
+      "params": {
+        "id": 10,
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.set_decides",
+      "params": {
+        "decides": "asks",
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.start",
+      "params": {
+        "project": "p1",
+        "reply_to": 8
+      }
+    },
+    {
+      "method": "coordinator.not_now",
+      "params": {
+        "project": "p1",
+        "reply_to": 8
+      }
+    },
+    {
+      "method": "coordinator.send",
+      "params": {
+        "agent": "claude",
+        "project": "p1",
+        "text": "Which branch are we on?"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "answering": [
+          5
+        ],
+        "decides": "alone",
+        "entries": [
+          {
+            "at_ms": 1000,
+            "id": 1,
+            "kind": "you",
+            "text": "Add a dark theme"
+          },
+          {
+            "at_ms": 1200,
+            "id": 2,
+            "kind": "started",
+            "reply_to": 1,
+            "session": "s1",
+            "task": "t1"
+          },
+          {
+            "at_ms": 1300,
+            "id": 3,
+            "kind": "not_started",
+            "message": "Split among agents needs a git repository",
+            "reply_to": 1
+          },
+          {
+            "at_ms": 1400,
+            "id": 4,
+            "kind": "reply",
+            "reply_to": 1,
+            "text": "You are on `main`."
+          },
+          {
+            "at_ms": 1500,
+            "id": 5,
+            "items": [
+              {
+                "outcome": {
+                  "state": "review"
+                },
+                "session": "s1",
+                "task": "t1",
+                "text": "Added the theme switch."
+              },
+              {
+                "by_you": true,
+                "kept": [
+                  "docs/adr/0140.md"
+                ],
+                "outcome": {
+                  "message": "API error",
+                  "retried": true,
+                  "state": "failed"
+                },
+                "session": "s4",
+                "task": "t2"
+              }
+            ],
+            "kind": "report",
+            "working": [
+              "s7"
+            ]
+          },
+          {
+            "at_ms": 1700,
+            "id": 7,
+            "kind": "forwarded",
+            "reply_to": 6,
+            "session": "s1",
+            "task": "t1"
+          },
+          {
+            "at_ms": 1900,
+            "id": 9,
+            "kind": "resumed",
+            "not_resumed": [
+              {
+                "reason": "every agent place in this project is taken",
+                "session": "s4"
+              }
+            ],
+            "reply_to": 8,
+            "sessions": [
+              "s1",
+              "s2"
+            ]
+          },
+          {
+            "answers": [
+              {
+                "answer": "Drop",
+                "question": "Keep the old flag?",
+                "session": "s1",
+                "task": "t1"
+              }
+            ],
+            "at_ms": 2100,
+            "id": 11,
+            "kind": "answered",
+            "left": [
+              {
+                "answer": "only you answer this one, in its task",
+                "question": "Delete the old data?",
+                "session": "s4",
+                "task": "t2"
+              }
+            ],
+            "reply_to": 8
+          },
+          {
+            "answer": "Yes",
+            "at_ms": 2200,
+            "id": 12,
+            "kind": "decided",
+            "question": "Add serde (MIT)?",
+            "rule": "Add permissive dependencies without asking.",
+            "session": "s1",
+            "task": "t1"
+          },
+          {
+            "at_ms": 2300,
+            "id": 13,
+            "kind": "proposed",
+            "reply_to": 8
+          },
+          {
+            "at_ms": 2000,
+            "id": 10,
+            "kind": "fresh"
+          }
+        ],
+        "unread": 3
+      },
+      "type": "coordinator.history"
+    }
+  ]
+}

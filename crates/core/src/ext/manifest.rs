@@ -349,16 +349,7 @@ pub struct BackgroundRun {
     pub interpreter: String,
 }
 
-/// An Ovra event a background extension may get.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum Event {
-    #[serde(rename = "file.saved")]
-    FileSaved,
-    #[serde(rename = "task.started")]
-    TaskStarted,
-    #[serde(rename = "task.ended")]
-    TaskEnded,
-}
+pub use crate::protocol::ext::Event;
 
 /// Why a manifest was refused: the field and what is wrong with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
