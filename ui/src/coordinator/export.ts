@@ -70,6 +70,10 @@ function blockOf(
       const left = (entry.not_resumed ?? []).map((m) => `Could not continue "${title(m.session)}": ${m.reason}`);
       return { who: "Coordinator", text: [...went, ...left].join("\n\n") };
     }
+    case "closed": {
+      const word = entry.archived ? "Archived" : "Stopped";
+      return { who: "Coordinator", text: entry.sessions.map((s) => `${word} "${title(s)}".`).join("\n\n") };
+    }
     case "answered": {
       const sent = (entry.answers ?? []).map((a) => `Answered "${a.question}": ${a.answer}.`);
       const left = (entry.left ?? []).map((a) => `Left "${a.question}" for you: ${a.answer}.`);

@@ -256,31 +256,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             Ok(Response::Orchestration(OrchestrationResponse::List(tasks)))
         }
         OrchestrationRequest::Stop { task } => {
-            let entry = find(core, &task)?;
-            if entry.solo && !entry.starting.is_empty() {
-                // Its worker has no session yet: [`start_solo`] stops it.
-                let state = core.orchestration_state();
-                let mut guard = state.lock();
-                if let Some(t) = guard.tasks.iter_mut().find(|t| t.id == task) {
-                    t.stop_asked = true;
-                }
-                return Ok(Response::Ok(OkResponse::Ok));
-            }
-            let ctx = core.agents_ctx();
-            for session in entry.sessions() {
-                // Sessions that already ended are fine to skip.
-                let _ = agents::stop(&ctx, session.clone());
-            }
-            // A coordinator that already ended (it crashed, or Ovra shut
-            // down) gets no new status: the person's stop ends its task.
-            let ended = core
-                .sessions()
-                .find(&entry.coordinator, |s| s.status().is_ended())
-                .unwrap_or(false);
-            if ended {
-                set_ended(core, &entry.coordinator, true);
-                clean_up(core, &entry.project).await;
-            }
+            stop(core, &task).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
         OrchestrationRequest::RetrySetup {
@@ -1146,6 +1122,55 @@ pub(super) fn view(core: &Core, entry: &Entry) -> Task {
         steps: entry.steps.clone(),
         serves: entry.serves.clone(),
     }
+}
+
+/// Stops `task` as the person's Stop does: each of its agents, and a task
+/// whose lead already ended ends at once.
+pub(super) async fn stop(core: &Core, task: &TaskId) -> Result<()> {
+    let entry = find(core, task)?;
+    if entry.solo && !entry.starting.is_empty() {
+        // Its worker has no session yet: [`start_solo`] stops it.
+        let state = core.orchestration_state();
+        let mut guard = state.lock();
+        if let Some(t) = guard.tasks.iter_mut().find(|t| &t.id == task) {
+            t.stop_asked = true;
+        }
+        return Ok(());
+    }
+    let ctx = core.agents_ctx();
+    for session in entry.sessions() {
+        // Sessions that already ended are fine to skip.
+        let _ = agents::stop(&ctx, session.clone());
+    }
+    // A coordinator that already ended (it crashed, or Ovra shut
+    // down) gets no new status: the person's stop ends its task.
+    let ended = core
+        .sessions()
+        .find(&entry.coordinator, |s| s.status().is_ended())
+        .unwrap_or(false);
+    if ended {
+        set_ended(core, &entry.coordinator, true);
+        clean_up(core, &entry.project).await;
+    }
+    Ok(())
+}
+
+/// The task `session` leads: its coordinator, or the one agent of a task
+/// of one agent.
+pub(super) fn of_session(core: &Core, session: &SessionId) -> Option<TaskId> {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    state
+        .tasks
+        .iter()
+        .find(|t| {
+            if t.solo {
+                t.workers.first().is_some_and(|w| &w.session == session)
+            } else {
+                &t.coordinator == session
+            }
+        })
+        .map(|t| t.id.clone())
 }
 
 /// What every session of the task has spent so far.

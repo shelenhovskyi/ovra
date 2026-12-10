@@ -34,6 +34,14 @@ const SAY: &str = "SAY";
 /// The answer that goes on with stopped or failed work: `RESUME T1 A3`.
 const RESUME: &str = "RESUME";
 
+/// The answer that stops tasks or agents as the person's Stop would:
+/// `STOP T1 A3`.
+const STOP: &str = "STOP";
+
+/// The answer that stops tasks or agents and archives them, as the
+/// person's Archive would: `ARCHIVE T1`.
+const ARCHIVE: &str = "ARCHIVE";
+
 /// The answer that answers tasks' questions for the person: `ANSWER Q1=2`.
 const ANSWER: &str = "ANSWER";
 
@@ -339,6 +347,22 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
                 coordinator::started(core, &project, reply_to, &task, Some(again.session));
             }
         }
+        Ok(Answer::Close(asked, archived)) => {
+            let sessions = close(core, &asked).await;
+            let said = if sessions.is_empty() {
+                Said::NotStarted {
+                    reply_to,
+                    message: "the Coordinator named no task or agent of this project".into(),
+                }
+            } else {
+                Said::Closed {
+                    reply_to,
+                    sessions,
+                    archived,
+                }
+            };
+            coordinator::say(core, &project, said);
+        }
         Ok(Answer::Questions(picked)) => {
             let mut answers = Vec::new();
             let mut left = Vec::new();
@@ -610,6 +634,9 @@ enum Answer {
     ),
     /// The person asked to go on with these listed sessions or tasks' leads.
     Resume(Vec<SessionId>),
+    /// The person asked to stop these listed sessions or tasks' leads, and
+    /// with `true` to archive them too.
+    Close(Vec<SessionId>, bool),
     /// Open questions with the option (from 0) the person picked in words.
     Questions(Vec<(board::OpenQuestion, Vec<usize>)>),
     /// The open question the person's message answers in their own words.
@@ -708,6 +735,15 @@ async fn answered(
     super::plan::apply(core, project, changes).await;
     if only_reaction {
         return Ok(Answer::Reacted);
+    }
+    for (word, archive) in [(STOP, false), (ARCHIVE, true)] {
+        if let Some(asked) = labels_after(&answer, word) {
+            // Only the person's own words ask for it, as for `RESUME`.
+            if !context.is_empty() {
+                return Err("a message with @ items starts a task of its own".into());
+            }
+            return Ok(Answer::Close(named(core, &labels, &asked), archive));
+        }
     }
     if let Some(asked) = resume_labels(&answer) {
         if !context.is_empty() {
@@ -1012,13 +1048,13 @@ impl Sent {
 fn shown_partial(text: &str) -> Option<String> {
     let text = text.trim_start();
     let first = text.lines().next().unwrap_or("").trim().trim_matches('`');
-    let longest = [START, PASS, RESUME, ANSWER, SAY, GUIDE]
+    let longest = [START, PASS, RESUME, STOP, ARCHIVE, ANSWER, SAY, GUIDE]
         .iter()
         .map(|w| w.len())
         .max()
         .unwrap_or(0);
     let known = text.contains('\n') || first.len() > longest;
-    let control = [START, PASS, RESUME, ANSWER, SAY, GUIDE]
+    let control = [START, PASS, RESUME, STOP, ARCHIVE, ANSWER, SAY, GUIDE]
         .iter()
         .any(|w| first.starts_with(w) || (!known && w.starts_with(first)));
     if !known || control {
@@ -1049,6 +1085,22 @@ fn shown_partial(text: &str) -> Option<String> {
     })
 }
 
+/// Stops each of `asked` as the person's Stop would: a task's lead with its
+/// whole task, any other agent alone. Returns the ones it stopped.
+async fn close(core: &Core, asked: &[SessionId]) -> Vec<SessionId> {
+    let mut out = Vec::new();
+    for session in asked {
+        let stopped = match tasks::of_session(core, session) {
+            Some(task) => tasks::stop(core, &task).await.is_ok(),
+            None => crate::agents::stop(&core.agents_ctx(), session.clone()).is_ok(),
+        };
+        if stopped && !out.contains(session) {
+            out.push(session.clone());
+        }
+    }
+    out
+}
+
 /// The sessions `asked` names by the facts' `labels`.
 fn named(core: &Core, labels: &Labels, asked: &[Label]) -> Vec<SessionId> {
     asked
@@ -1072,7 +1124,7 @@ pub(super) fn resume_named(core: &Core, labels: &Labels, answer: &str) -> Option
 /// Whether `first`, an answer's first line, is one of the words that
 /// start, pass on, go on or answer, not a reply.
 pub(super) fn is_control(first: &str) -> bool {
-    [START, PASS, RESUME, ANSWER, SAY]
+    [START, PASS, RESUME, STOP, ARCHIVE, ANSWER, SAY]
         .iter()
         .any(|w| first.starts_with(w))
 }
@@ -1146,8 +1198,14 @@ enum Label {
 
 /// The labels of a `RESUME T1 A3` answer; `None` for any other answer.
 fn resume_labels(answer: &str) -> Option<Vec<Label>> {
+    labels_after(answer, RESUME)
+}
+
+/// The labels after `word` on the answer's first line (`STOP T1 A3`);
+/// `None` when the answer does not start with it.
+fn labels_after(answer: &str, word: &str) -> Option<Vec<Label>> {
     let first = answer.trim().lines().next()?.trim().trim_matches('`');
-    let rest = first.strip_prefix(RESUME)?;
+    let rest = first.strip_prefix(word)?;
     if !rest.is_empty() && !rest.starts_with([' ', ':']) {
         return None;
     }
@@ -2184,6 +2242,24 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
                 .find(session, |s| s.info().title)
                 .unwrap_or_default();
             format!("Coordinator: passed the message on to \"{title}\"")
+        }
+        Said::Closed {
+            sessions, archived, ..
+        } => {
+            let mut said = if *archived {
+                "Coordinator: stopped and archived"
+            } else {
+                "Coordinator: stopped"
+            }
+            .to_owned();
+            for session in sessions {
+                let title = core
+                    .sessions()
+                    .find(session, |v| v.info().title)
+                    .unwrap_or_default();
+                said.push_str(&format!("\n{}", untrusted("agent", &title)));
+            }
+            said
         }
         Said::Resumed {
             sessions,

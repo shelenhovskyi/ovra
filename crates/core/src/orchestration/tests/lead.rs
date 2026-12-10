@@ -584,6 +584,47 @@ async fn a_part_s_turn_that_only_ovra_started_tells_its_lead_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn asked_to_archive_a_task_the_coordinator_stops_it_and_says_so() {
+    // Owner 2026-12-10: "close the task" got "I can't, press Archive".
+    let (core, _agent) = core_with(vec![(
+        vec!["Slow"],
+        vec![vec![Step::Partial("Reading the code")]],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "Slow refactor", "solo": true,
+        "from_coordinator": true}});
+    let lead = match ok(&core, start).await {
+        Response::Orchestration(OrchestrationResponse::Task(task)) => {
+            task.workers[0].session.clone()
+        }
+        other => panic!("unexpected {other:?}"),
+    };
+    until(&mut rx, &lead.0, AgentStatus::Working).await;
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "[ARCHIVE T1] close the Slow task"}}),
+    )
+    .await;
+    let said = loop {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && matches!(entry.said, Said::Closed { .. } | Said::NotStarted { .. })
+        {
+            break entry.said;
+        }
+    };
+    assert!(
+        matches!(&said, Said::Closed { sessions, archived: true, .. } if sessions == std::slice::from_ref(&lead)),
+        "{said:?}"
+    );
+    until(&mut rx, &lead.0, AgentStatus::Stopped).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn asked_to_go_on_the_coordinator_resumes_a_stopped_task_at_its_own_level() {
     let (core, agent) = core_with(vec![(
         vec!["Slow"],

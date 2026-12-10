@@ -150,6 +150,14 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   expect(several?.textContent).not.toContain("tasks:");
   expect(several?.querySelectorAll('[data-testid="coordinator-task"]')).toHaveLength(2);
 
+  // Asked to archive a task (owner, 2026-12-10), it says so, and the task leaves the list once.
+  core.say("p1", { kind: "closed", reply_to: 5, sessions: [started], archived: true });
+  await settle();
+  const closed = target.querySelector('[data-testid="coordinator-closed"]')?.textContent?.replace(/\s+/g, " ");
+  expect(closed).toContain("Add a health check endpoint");
+  expect(JSON.parse(localStorage.getItem("ovra.agents.closed.p1") ?? "[]")).toContain(started);
+  expect(localStorage.getItem("ovra.coordinator.archived.p1")).not.toBeNull();
+
   // Answering tasks' questions in words: what it sent, and what waits for the person's own press.
   core.say("p1", {
     kind: "answered",

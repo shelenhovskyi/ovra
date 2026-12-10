@@ -104,6 +104,16 @@ pub enum Said {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         not_resumed: Vec<NotResumed>,
     },
+    /// The person's line `reply_to` asked to stop tasks or agents (`STOP`),
+    /// or to archive them (`ARCHIVE`): each stopped as their own Stop would,
+    /// a task with all its agents. `sessions`: what it stopped, tasks by
+    /// their leads; archived ones leave the person's list for Earlier tasks.
+    Closed {
+        reply_to: u64,
+        sessions: Vec<SessionId>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        archived: bool,
+    },
     /// The person's line `reply_to` answered questions open on tasks'
     /// boards in words: the Coordinator sent each picked option as the
     /// person; `left`: what it could not send, with why.
@@ -426,6 +436,7 @@ impl Said {
             | Self::Forwarded { reply_to, .. }
             | Self::HandedTo { reply_to, .. }
             | Self::Resumed { reply_to, .. }
+            | Self::Closed { reply_to, .. }
             | Self::Answered { reply_to, .. }
             | Self::Settings { reply_to, .. }
             | Self::Next { reply_to, .. }

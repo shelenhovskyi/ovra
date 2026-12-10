@@ -247,3 +247,18 @@ test("Skip takes a question that no longer matters off, with Undo, and its asker
   await expect(task.getByTestId("board-answer")).toContainText("You skipped “Which system");
   await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks: the check goes on." })).toHaveCount(1);
 });
+
+// Owner 2026-12-10: a task that waited on a question could not be archived, and its
+// question card stayed on the Coordinator page. Archive from its row takes both away.
+test("a task that asks the person archives from its row, and its questions leave with it", async ({ page }) => {
+  const task = await startTodo(page, "ovra-questions-archive-");
+  await expect(task.getByTestId("task-ask")).toHaveCount(2);
+  const row = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Todo check/ });
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await expect(row).toHaveCount(0);
+  const coordinator = page.getByRole("main", { name: "Coordinator" });
+  await expect(coordinator).toBeVisible();
+  await expect(coordinator.getByTestId("coordinator-questions")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Needs you/ })).toHaveCount(0);
+});

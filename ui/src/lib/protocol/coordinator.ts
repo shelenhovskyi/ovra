@@ -35,6 +35,8 @@ export type Said =
   | { kind: "handed_to"; reply_to: number; project: ProjectId; text: string }
   /** The person's line `reply_to` asked to go on with stopped or failed work: the sessions continued, each at its own access level, and those that could not, with why. */
   | { kind: "resumed"; reply_to: number; sessions?: SessionId[]; not_resumed?: NotResumed[] }
+  /** The person's line `reply_to` asked to stop tasks or agents (`STOP`), or to archive them too (`ARCHIVE`): what it stopped, tasks by their leads. */
+  | { kind: "closed"; reply_to: number; sessions: SessionId[]; archived?: boolean }
   /** The person's line `reply_to` answered questions open on tasks' boards in words: the Coordinator sent each picked option as the person; `left`: what it could not send, with why. */
   | { kind: "answered"; reply_to: number; answers?: QuestionAnswer[]; left?: QuestionAnswer[] }
   /** A task asked the person a question the project's rules settle: the Coordinator sent `answer` for them at once, relying on `rule` (copied from the rules files); the person may still change it in the task. */

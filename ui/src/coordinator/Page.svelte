@@ -67,6 +67,7 @@ import CommandRuns from "../task/CommandRuns.svelte";
 import { taskCommands } from "../task/commands.svelte";
 import { peeking, peekOutside, peeks } from "../viewers/peek.svelte";
 import Answered from "./Answered.svelte";
+import { actedOn, archivedSince, markActed } from "./archived";
 import { awayWatch } from "./away.svelte";
 import Box from "./Box.svelte";
 import Decided from "./Decided.svelte";
@@ -140,6 +141,18 @@ const hasRemembered = $derived(all.some((e) => e.kind === "remembered"));
 $effect(() => {
   const id = project?.id;
   if (id && hasRemembered) untrack(() => void notes.load(id).catch(() => {}));
+});
+/** What the Coordinator archived for the person leaves the list, with each task's agents, once. */
+$effect(() => {
+  const id = project?.id;
+  if (!id) return;
+  const archived = archivedSince(all, actedOn(id));
+  if (!archived) return;
+  untrack(() => {
+    for (const lead of archived.sessions)
+      for (const session of [lead, ...sessions.workers(lead)]) sessions.hide(id, session);
+    markActed(id, archived.last);
+  });
 });
 let earlier = $state(false);
 /** The last line when the person started over in this window: Undo takes back the start over after it, until they write again. */
@@ -1128,6 +1141,13 @@ export function focus(): void {
               <li class="said" data-entry={entry.id} tabindex="-1">
                 <p class="who" data-copy-skip>Coordinator</p>
                 <p>{@render mark("send", "Passed on to")}{@render name(session)}</p>
+              </li>
+            {:else if entry.kind === "closed"}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-closed" in:rise>
+                <p class="who" data-copy-skip>Coordinator</p>
+                {#each entry.sessions as session (session)}
+                  <p>{@render mark(entry.archived ? "clock" : "stop", entry.archived ? "Archived" : "Stopped")}{@render name(session)}</p>
+                {/each}
               </li>
             {:else if entry.kind === "answered"}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-answered" in:rise>
