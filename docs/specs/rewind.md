@@ -1,6 +1,6 @@
 # Go back to here: files and conversation
 
-Status: building 2026-12-10. Item 3 of the owner's 2026-12-09 ideas.
+Status: built 2026-12-10 (a task's lead and the Coordinator page not yet). Item 3 of the owner's 2026-12-09 ideas.
 Extends `checkpoints.md` (files of a direct session) to task copies and
 to the agent's conversation, and replaces its "files only" decision.
 
