@@ -941,7 +941,10 @@ const LITERAL: ReadonlySet<string> = new Set([
 
 {#snippet burst(entry: Burst, turn: number, current: boolean, answered: boolean)}
   {@const meta = foldMeta(entry.steps)}
-  {@const runs = stepRuns(entry.steps)}
+  <!-- One run alone ("Ran 4 commands") is what the burst's own line says: its steps, not that line again (owner, 2026-12-10). -->
+  {@const all = stepRuns(entry.steps)}
+  {@const lone = all.length === 1 && all[0] && all[0].kind !== "step" ? all[0] : null}
+  {@const runs = lone ? lone.steps.map((step): Run => ({ kind: "step", step })) : all}
   {@const hide = runs.length > LATEST + 1 ? runs.length - LATEST : 0}
   {@const before = stepsIn(runs.slice(0, hide))}
   {@const beforeSeen = hide > 0 && shot ? seenIn(runs.slice(0, hide).flatMap((r) => (r.kind === "step" ? [r.step] : r.steps))).filter((i): i is Seen & { kind: "shot" } => i.kind === "shot") : []}

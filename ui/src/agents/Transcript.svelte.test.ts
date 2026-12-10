@@ -671,6 +671,24 @@ it("folds the same simulator step done again and again into one line, the steps 
   expect(run?.querySelectorAll(".step")).toHaveLength(3);
 });
 
+it("shows a burst that is one run alone as its steps, never its own line again inside", () => {
+  const swipe = (id: string): AgentMessage[] => [
+    { kind: "tool_use", id, name: "mcp__ovra__simulator_swipe", input: { from: [1, 2], to: [3, 4] } },
+    { kind: "tool_result", tool_use_id: id, output: "ok", is_error: false },
+  ];
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [...swipe("s1"), ...swipe("s2"), ...swipe("s3"), { kind: "assistant_text", text: "Swiped." }],
+      bursts: true,
+    },
+  });
+  flushSync();
+  const burst = document.querySelector("[data-testid=burst]");
+  expect(burst?.querySelector("[data-testid=same-run]")).toBeNull();
+  expect(burst?.querySelectorAll(".step")).toHaveLength(3);
+});
+
 it("shows an open burst's latest steps, and counts the steps before them with their pictures in small", async () => {
   const ran = (id: string, command: string): AgentMessage[] => [
     { kind: "tool_use", id, name: "Bash", input: { command }, call: claudeCall("Bash", { command }) },
