@@ -1,9 +1,12 @@
 //! `stats.*`: the project's week in numbers and a look back over the last
-//! two weeks (`docs/specs/week-overview.md`). Read from git and the
-//! activity log; nothing here costs, counts tokens or starts an agent.
+//! two weeks (`docs/specs/week-overview.md`), and each task's numbers
+//! (`docs/specs/task-numbers.md`). Read from git, the activity log and
+//! the tasks; nothing here costs or starts an agent.
 
 use serde::{Deserialize, Serialize};
 
+use super::agents::SessionId;
+use super::orchestration::TaskId;
 use super::policy::PolicyRule;
 use super::projects::ProjectId;
 
@@ -44,6 +47,12 @@ pub enum StatsRequest {
     /// rule is offered for it now.
     #[serde(rename = "stats.allow")]
     Allow { project: ProjectId, command: String },
+    /// Each task's numbers, oldest first: of `project`, or of all projects.
+    #[serde(rename = "stats.tasks")]
+    Tasks {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<ProjectId>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +62,48 @@ pub enum StatsResponse {
     Week(Week),
     #[serde(rename = "stats.look_back")]
     LookBack(LookBack),
+    #[serde(rename = "stats.tasks")]
+    Tasks(Vec<TaskNumbers>),
+}
+
+/// What one task (a lead and its agents, or one agent in its own copy)
+/// spent and how it went, kept after its sessions are forgotten
+/// (`docs/specs/task-numbers.md`). Keep and Discard stay in the activity
+/// log, by session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskNumbers {
+    pub task: TaskId,
+    pub project: ProjectId,
+    pub title: String,
+    /// One agent in its own copy, without a lead.
+    pub solo: bool,
+    /// The lead's model (the agent's, for `solo`), if one was picked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The lead and its agents, for the activity log's entries.
+    pub sessions: Vec<SessionId>,
+    /// From its first message to its latest, ms since the Unix epoch.
+    pub started_ms: u64,
+    pub last_ms: u64,
+    /// How long its sessions' turns ran, summed.
+    pub busy_ms: u64,
+    /// The agents its lead started.
+    pub agents: u32,
+    pub turns: u32,
+    pub tokens_in: u64,
+    pub tokens_out: u64,
+    /// Tokens Claude's subagents spent inside its sessions.
+    pub helper_tokens: u64,
+    pub cost_micro_usd: u64,
+    /// Messages its lead sent its agents.
+    pub handoffs_down: u32,
+    /// Ovra's notes to the lead about its agents (a report, a stop).
+    pub handoffs_up: u32,
+    /// Turns its lead (or the person, without a lead) started an agent on
+    /// after that agent's first turn: sent back for more.
+    pub rework: u32,
+    /// The person's own messages to any of its sessions, the first one too.
+    pub person_messages: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,10 +234,32 @@ mod tests {
                 Request::Stats(StatsRequest::Week { project: p(), days: 7, offset_min: 120 }),
                 Request::Stats(StatsRequest::LookBack { project: p() }),
                 Request::Stats(StatsRequest::Allow { project: p(), command: "pnpm vitest run".into() }),
+                Request::Stats(StatsRequest::Tasks { project: None }),
             ],
             "responses": [
                 Response::Stats(StatsResponse::Week(week)),
                 Response::Stats(StatsResponse::LookBack(look)),
+                Response::Stats(StatsResponse::Tasks(vec![TaskNumbers {
+                    task: TaskId("t1".into()),
+                    project: p(),
+                    title: "Fix login".into(),
+                    solo: false,
+                    model: Some("opus".into()),
+                    sessions: vec![SessionId("s1".into())],
+                    started_ms: 1_000,
+                    last_ms: 61_000,
+                    busy_ms: 30_000,
+                    agents: 2,
+                    turns: 5,
+                    tokens_in: 1_000,
+                    tokens_out: 100,
+                    helper_tokens: 50,
+                    cost_micro_usd: 20_000,
+                    handoffs_down: 2,
+                    handoffs_up: 2,
+                    rework: 1,
+                    person_messages: 1,
+                }])),
             ],
         }));
     }

@@ -254,6 +254,41 @@ class TaskNumbersTest(unittest.TestCase):
         s = tn.summary([], rs)
         self.assertEqual(s["lines_became"], {"answer": 2, "task": 1})
 
+    def test_a_task_whose_sessions_are_gone_comes_from_the_numbers_ovra_kept(self):
+        self.part(
+            "numbers/t9",
+            {
+                "task": "t9",
+                "project": "p1",
+                "title": "Old",
+                "solo": True,
+                "sessions": ["gone"],
+                "started_ms": BASE,
+                "last_ms": BASE + 30 * MIN,
+                "busy_ms": 6 * MIN,
+                "agents": 1,
+                "turns": 3,
+                "tokens_in": 10,
+                "tokens_out": 2,
+                "helper_tokens": 4,
+                "cost_micro_usd": 1_500_000,
+                "rework": 1,
+                "person_messages": 2,
+            },
+        )
+        self.decide(
+            "gone",
+            BASE,
+            {"kind": "review_decided", "review": "r9", "action": "rejected"},
+        )
+        self.db.commit()
+        [t] = tn.tasks(tn.open_ro(self.path), {})
+        self.assertEqual(
+            (t.task, t.kind, t.wall_min, t.busy_min), ("t9", "solo", 30.0, 6.0)
+        )
+        self.assertEqual((t.subagent_tokens, t.cost_usd, t.rework), (4, 1.5, 1))
+        self.assertEqual((t.kept, t.discarded), (0, 1))
+
     def test_the_store_is_never_written(self):
         self.split_task()
         self.db.commit()

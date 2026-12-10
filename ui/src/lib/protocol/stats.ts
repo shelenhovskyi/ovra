@@ -1,5 +1,7 @@
 // Mirrors crates/core/src/protocol/stats.rs (docs/specs/week-overview.md).
 
+import type { SessionId } from "./agents";
+import type { TaskId } from "./orchestration";
 import type { PolicyRule } from "./policy";
 import type { ProjectId } from "./projects";
 
@@ -61,12 +63,42 @@ export type StatsRequest =
   /** What the last 14 days suggest. */
   | { method: "stats.look_back"; params: { project: ProjectId } }
   /** Adds the rule `stats.look_back` offers for `command`, as "Always allow" would. */
-  | { method: "stats.allow"; params: { project: ProjectId; command: string } };
+  | { method: "stats.allow"; params: { project: ProjectId; command: string } }
+  /** Each task's numbers, oldest first: of `project`, or of all projects. */
+  | { method: "stats.tasks"; params: { project?: ProjectId } };
 
-export type StatsResponse = { type: "stats.week"; data: Week } | { type: "stats.look_back"; data: LookBack };
+/** What one task spent and how it went (docs/specs/task-numbers.md). */
+export type TaskNumbers = {
+  task: TaskId;
+  project: ProjectId;
+  title: string;
+  solo: boolean;
+  model?: string;
+  sessions: SessionId[];
+  started_ms: number;
+  last_ms: number;
+  busy_ms: number;
+  agents: number;
+  turns: number;
+  tokens_in: number;
+  tokens_out: number;
+  helper_tokens: number;
+  cost_micro_usd: number;
+  handoffs_down: number;
+  handoffs_up: number;
+  rework: number;
+  person_messages: number;
+};
+
+export type StatsResponse =
+  | { type: "stats.week"; data: Week }
+  | { type: "stats.look_back"; data: LookBack }
+  | { type: "stats.tasks"; data: TaskNumbers[] };
 
 export type StatsResponseFor<M extends StatsRequest["method"]> = M extends "stats.week"
   ? Extract<StatsResponse, { type: "stats.week" }>
   : M extends "stats.look_back"
     ? Extract<StatsResponse, { type: "stats.look_back" }>
-    : { type: "ok" };
+    : M extends "stats.tasks"
+      ? Extract<StatsResponse, { type: "stats.tasks" }>
+      : { type: "ok" };

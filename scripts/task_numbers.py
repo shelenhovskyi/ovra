@@ -314,7 +314,7 @@ def tasks(db: sqlite3.Connection, cli: dict[str, dict]) -> list[Task]:
             t.cost_usd += (usage.get("cost_micro_usd") or 0) / 1e6
             w = walk(db, sid)
             t.turns += w.turns
-            t.busy_min += w.busy_ms / 60000
+            t.busy_min += (usage.get("busy_ms") or w.busy_ms) / 60000
             t.person_messages += w.from_person
             if sid == lead:
                 t.handoffs_up += w.from_ovra_workers
@@ -325,7 +325,9 @@ def tasks(db: sqlite3.Connection, cli: dict[str, dict]) -> list[Task]:
             lasts += [x for x in (info.get("active_ms"), w.last_ms) if x]
             events += decided.get(sid, [])
             summary = cli.get(info.get("_cli") or "")
-            if summary:
+            if not summary:
+                t.subagent_tokens += usage.get("helper_tokens", 0)
+            else:
                 tokens, files = subagent_tokens(summary)
                 t.subagent_tokens += tokens
                 t.subagents += files
@@ -338,6 +340,40 @@ def tasks(db: sqlite3.Connection, cli: dict[str, dict]) -> list[Task]:
         t.wall_min = round(max(0, t.last_ms - t.started_ms) / 60000, 1)
         t.busy_min = round(t.busy_min, 1)
         t.cost_usd = round(t.cost_usd, 4)
+        out.append(t)
+    # Tasks whose sessions Ovra forgot: the numbers it kept for them.
+    seen = {t.task for t in out}
+    for task_id, n in (doc.get("numbers") or {}).items():
+        if task_id in seen:
+            continue
+        t = Task(
+            task=task_id, project=n.get("project", ""), title=n.get("title", "")[:80]
+        )
+        t.kind = "solo" if n.get("solo") else "split"
+        t.model = n.get("model") or ""
+        t.sessions = n.get("sessions", [])
+        t.started_ms, t.last_ms = n.get("started_ms", 0), n.get("last_ms", 0)
+        t.wall_min = round(max(0, t.last_ms - t.started_ms) / 60000, 1)
+        t.busy_min = round(n.get("busy_ms", 0) / 60000, 1)
+        for name in (
+            "agents",
+            "turns",
+            "tokens_in",
+            "tokens_out",
+            "handoffs_down",
+            "handoffs_up",
+        ):
+            setattr(t, name, n.get(name, 0))
+        t.subagent_tokens = n.get("helper_tokens", 0)
+        t.cost_usd = round(n.get("cost_micro_usd", 0) / 1e6, 4)
+        t.person_messages = n.get("person_messages", 0)
+        events = sorted(
+            (e for s in t.sessions for e in decided.get(s, [])), key=lambda e: e["_at"]
+        )
+        t.kept, t.discarded, t.kept_by_person, t.changes_asked, t.person_allows = (
+            decisions(events)
+        )
+        t.rework = n.get("rework", 0) + t.changes_asked
         out.append(t)
     return sorted(out, key=lambda t: t.started_ms)
 

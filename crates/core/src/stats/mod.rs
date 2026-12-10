@@ -62,6 +62,9 @@ pub(crate) async fn handle(core: &Core, request: StatsRequest) -> Result<Respons
             week.truncated |= capped;
             Ok(Response::Stats(StatsResponse::Week(week)))
         }
+        StatsRequest::Tasks { project } => Ok(Response::Stats(StatsResponse::Tasks(
+            crate::orchestration::task_numbers(core, project.as_ref()),
+        ))),
         StatsRequest::LookBack { project } => {
             let seen = Seen::read(core, &project, now)?;
             Ok(Response::Stats(StatsResponse::LookBack(

@@ -32,6 +32,7 @@ mod leaks;
 pub(crate) mod lists;
 pub(crate) mod looks;
 mod merge;
+mod numbers;
 mod other_tasks;
 pub(crate) mod over;
 mod overlap;
@@ -211,6 +212,8 @@ struct State {
     /// Messages each session sent to each other task (`message_task`,
     /// [`other_tasks`]); not saved.
     task_messages: BTreeMap<(SessionId, SessionId), u32>,
+    /// Each task's numbers ([`numbers`]), kept after the task is gone.
+    numbers: BTreeMap<crate::protocol::orchestration::TaskId, crate::protocol::stats::TaskNumbers>,
 }
 
 impl Orchestration {
@@ -306,6 +309,14 @@ pub(crate) async fn pull_request(
 }
 
 /// Whether `session` leads a task.
+/// Each task's numbers (`stats.tasks`).
+pub(crate) fn task_numbers(
+    core: &Core,
+    project: Option<&ProjectId>,
+) -> Vec<crate::protocol::stats::TaskNumbers> {
+    numbers::list(core, project)
+}
+
 pub(crate) fn leads_a_task(core: &Core, session: &SessionId) -> bool {
     tasks::of_coordinator(core, session).is_ok()
 }
@@ -451,6 +462,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
     }
     if status.is_ended() {
         lead::take_asked(core, session);
+        numbers::refresh(core, session);
     }
     if *status != AgentStatus::Idle && !status.is_ended() {
         review::turn_started(core, session);
@@ -508,6 +520,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
             board::ask_from_report(core, session);
             lead::review_what_parts_left(core, session);
             tasks::turn_ended(core, session);
+            numbers::refresh(core, session);
             auto_keep::consider(core, session);
         }
         // A stop its lead made itself is no news to the lead.

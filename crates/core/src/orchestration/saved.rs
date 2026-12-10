@@ -27,7 +27,7 @@ const ALL: &str = "all";
 const FLAT: [&str; 2] = ["tasks", "reviews"];
 /// Parts that are maps of the document, one part per entry, as
 /// `<field>/<key>`.
-const MAPS: [&str; 2] = ["boards", "coordinator"];
+const MAPS: [&str; 3] = ["boards", "coordinator", "numbers"];
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -40,6 +40,7 @@ struct Saved {
     coordinator: BTreeMap<ProjectId, coordinator::Log>,
     ready: BTreeMap<ProjectId, ready::Ready>,
     check_times: BTreeMap<ProjectId, check::Times>,
+    numbers: BTreeMap<TaskId, crate::protocol::stats::TaskNumbers>,
 }
 
 /// What each part in the store holds, by a hash of its JSON: a save
@@ -68,6 +69,7 @@ pub(super) fn load(store: &dyn SessionStore) -> (State, Written) {
         coordinator,
         ready: saved.ready,
         check_times: saved.check_times,
+        numbers: saved.numbers,
         ..State::default()
     };
     (state, written)
@@ -158,6 +160,9 @@ fn parts(state: &State) -> Option<BTreeMap<String, String>> {
     }
     for (project, log) in &state.coordinator {
         parts.insert(format!("{}/{}", MAPS[1], project.0), json(log)?);
+    }
+    for (task, numbers) in &state.numbers {
+        parts.insert(format!("{}/{}", MAPS[2], task.0), json(numbers)?);
     }
     Some(parts)
 }
