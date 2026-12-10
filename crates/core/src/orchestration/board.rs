@@ -2802,6 +2802,98 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId, turn_ended: bool
     }
 }
 
+/// The person answered a question the lead `lead` put to them by quoting it
+/// in a message of their own words to the lead (the conversation's Reply on
+/// an answer, or a quote typed by hand), not on its card. The lead has the
+/// answer already; on the board the question still waited, so the task
+/// read "Asks you" for hours (owner, 2026-12-10). The questions of the
+/// lead's latest report are settled by [`settle_from_report`]; this takes
+/// the others: those the lead asked with `ask`, and a report's whose place
+/// was lost when Ovra restarted. A question no message quotes still waits:
+/// the lead may go on while it does (`meanwhile`).
+pub(super) fn settle_quoted(core: &Core, lead: &SessionId) {
+    let Ok(task) = tasks::of_coordinator(core, lead) else {
+        return;
+    };
+    let from_report: Vec<EntryId> = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        state
+            .boards
+            .get(&task.id)
+            .and_then(|b| b.from_report.as_ref())
+            .map(|r| r.questions.clone())
+            .unwrap_or_default()
+    };
+    let entries = entries_of(core, &task.id);
+    let open: Vec<(EntryId, String, u64)> = entries
+        .iter()
+        .filter(|e| e.author == Author::Coordinator && !from_report.contains(&e.id))
+        .filter(|e| !answered(&entries, &e.id))
+        .filter_map(|e| match (&e.body, e.at_ms) {
+            (
+                EntryBody::Question {
+                    to: Recipient::Person,
+                    text,
+                    choices,
+                },
+                Some(at),
+            ) if choices.settings.is_empty() => Some((e.id.clone(), text.clone(), at)),
+            _ => None,
+        })
+        .collect();
+    let Some(oldest) = open.iter().map(|(_, _, at)| *at).min() else {
+        return;
+    };
+    let Ok(transcript) = core.sessions().find(lead, |s| s.transcript()) else {
+        return;
+    };
+    // The person's own words since the oldest of them, newest first; a card's
+    // answer is on the board already and quotes nothing.
+    let mut said: Vec<(&str, u64)> = Vec::new();
+    for message in transcript.iter().rev() {
+        let AgentMessage::UserText {
+            text,
+            from: MessageFrom::Person,
+            at_ms: Some(at),
+        } = message
+        else {
+            continue;
+        };
+        if *at < oldest {
+            break;
+        }
+        if !text.starts_with(crate::provenance::ANSWER_TO) {
+            said.push((text, *at));
+        }
+    }
+    let quoted: Vec<EntryId> = open
+        .into_iter()
+        .filter(|(_, asked, at)| {
+            said.iter()
+                .any(|(text, when)| when >= at && quotes_question(text, asked))
+        })
+        .map(|(id, _, _)| id)
+        .collect();
+    let seat = Seat {
+        task,
+        author: Author::Ovra,
+        phone: None,
+    };
+    for question in quoted {
+        let body = EntryBody::Answer {
+            question: question.clone(),
+            text: "The person answered in the task's conversation.".into(),
+        };
+        let _ = push(core, &seat, body, |board| {
+            if answered(&board.entries, &question) {
+                return Err(conflict("that question has an answer already"));
+            }
+            Ok(())
+        });
+    }
+}
+
 /// How many requests the `## Needs you` of the latest report in
 /// `transcript` makes: a part's go to its lead (ADR 0027).
 pub(super) fn report_asks(transcript: &[AgentMessage]) -> usize {

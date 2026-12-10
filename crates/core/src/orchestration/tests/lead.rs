@@ -1412,6 +1412,46 @@ async fn a_quote_in_the_person_s_words_answers_the_question_it_quotes() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_question_the_lead_asked_is_answered_by_a_quote_in_the_person_s_words() {
+    let (core, _) = core_with(vec![(
+        vec!["upload"],
+        vec![
+            vec![Step::Say(
+                "Asked the backend.\n\nWhat next: try the new build.",
+            )],
+            vec![Step::Wait(1_000), Step::Say("The backend is fine.")],
+        ],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Why is the upload slow").await;
+    until_status(&mut rx, &lead, AgentStatus::Idle).await;
+    let asker = ToolCaller {
+        session: lead.clone(),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    for question in [
+        "Forward this to the backend developer?\nWhy is complete slow?",
+        "Try the new build on your phone?",
+    ] {
+        core.board_ask(&asker, "person", question)
+            .unwrap_or_else(|e| panic!("{e:?}"));
+    }
+    assert_eq!(open_asks(&core).len(), 2);
+    // The person pastes the developer's answer under a quote of the question, not on its card.
+    ok(
+        &core,
+        json!({"method": "agents.send", "params": {"session": lead.0,
+            "text": "> Forward this to the backend developer?\n\nHe says complete takes under a second"}}),
+    )
+    .await;
+    until_status(&mut rx, &lead, AgentStatus::Idle).await;
+    // The quoted one no longer asks; the one nobody answered still waits, the lead goes on meanwhile.
+    assert_eq!(open_asks(&core), ["Try the new build on your phone?"]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_task_still_working_after_the_check_in_hours_is_asked_about_once() {
     let (core, _) = core_with(vec![(
         vec!["Slow"],

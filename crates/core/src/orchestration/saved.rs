@@ -211,6 +211,12 @@ pub(crate) fn restore(core: &Core) {
     }
     super::ready::restore(core, &mut state);
     orchestration.save(&state);
+    let leads: Vec<SessionId> = state.tasks.iter().map(|t| t.coordinator.clone()).collect();
+    drop(state);
+    // A question answered in words while an older Ovra ran waits no more.
+    for lead in &leads {
+        super::board::settle_quoted(core, lead);
+    }
 }
 
 fn relaunch(core: &Core, session: &SessionId, cwd: PathBuf, role: ToolRole) {
