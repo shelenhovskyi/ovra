@@ -1,6 +1,6 @@
 <script lang="ts">
 // The top bar's word about this computer (docs/specs/computer-limits.md):
-// nothing while calm. "Memory short" after a minute of it, "Computer busy"
+// nothing while calm. "Low memory" after a minute of it, "Computer busy"
 // after two of a busy CPU, "2 wait" when agents waited over a minute, or a
 // simulator agents reuse that grew, with Clean right beside it. The word
 // opens what takes memory, Turn off idle simulators and Change limits.
@@ -20,7 +20,7 @@ const load = $derived(computer.load);
 const waiting = $derived(load ? load.waiting_agents + (load.waits?.length ?? 0) : 0);
 const grown = $derived(computer.grown[0]);
 const word = $derived.by(() => {
-  if (load?.state === "memory_short") return "Memory short";
+  if (load?.state === "memory_short") return "Low memory";
   if (load?.state === "busy") return "Computer busy";
   if (load?.waiting_long && waiting > 0) return `${waiting} wait`;
   return null;

@@ -274,12 +274,12 @@ function search(): void {
    * 2. Search and Settings fold to their icons (200% zoom on a laptop, A11Y-14).
    * 3. Needs you keeps its dots and count.
    * 4. The task list's button keeps its icon.
-   * 5. The branch leaves the bar (the side's Git tab still has it).
-   * 6. Its counts leave too (changes, to upload and to get, task copies): Git and the list say them.
+   * 5. What the branch has not done yet shortens to "N to do".
+   * 6. The branch leaves the bar (the side's Git tab still has it, and what waits).
    * 7. Needs you without dots keeps an icon and its count (its tooltip says the words).
    * The project's name keeps a few letters throughout. Folded words stay for screen readers.
    */
-  .bar[data-fold~="1"] :global(:is(.running, .indicator, .sync) .word),
+  .bar[data-fold~="1"] :global(:is(.running, .indicator) .word),
   .bar[data-fold~="2"] :is(.search .label, .search kbd, .settings .word),
   .bar[data-fold~="3"] :global(.needs.dotted .word),
   .bar[data-fold~="7"] :global(.needs .word),
@@ -291,9 +291,12 @@ function search(): void {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .bar[data-fold~="5"] .lead > :global(.branch),
-  .bar[data-fold~="6"] .lead > :global(:is(.count, .sync)) {
+  .bar[data-fold~="5"] :global(.branch .long),
+  .bar[data-fold~="6"] .lead > :global(.branch) {
     display: none;
+  }
+  .bar[data-fold~="5"] :global(.branch .short) {
+    display: inline;
   }
   .bar[data-fold~="1"] :global(.indicator > svg) {
     display: block;

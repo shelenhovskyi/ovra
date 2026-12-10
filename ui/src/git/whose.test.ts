@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ReviewItem } from "../lib/protocol";
-import { agentFiles, commonFolder, inCopies, listTitle } from "./whose";
+import { agentFiles, commonFolder, listTitle } from "./whose";
 
 const item = (over: Partial<ReviewItem>): ReviewItem =>
   ({
@@ -26,10 +26,6 @@ it("names whose the folder's changes are and counts the work in task copies", ()
   ];
   const owners = agentFiles(items, "p1", (id) => `Task ${id}`);
   expect([...owners]).toEqual([["a.ts", "Task d"]]);
-  expect(inCopies(items, "p1")).toEqual([
-    { session: "w1", files: 2 },
-    { session: "w2", files: 1 },
-  ]);
 
   expect(listTitle(["mine.ts"], owners)).toBe("Yours, not committed");
   expect(listTitle(["a.ts"], owners)).toBe("Task d, not committed");

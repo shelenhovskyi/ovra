@@ -1,7 +1,6 @@
 // Whose changes the git panel shows: a file an agent working in the project's
 // own folder changed (an open review item of a direct session) is that task's;
-// the rest of the folder's changes are the person's. Workers change their own
-// copies: those are counted apart, as the work in task copies.
+// the rest of the folder's changes are the person's.
 
 import type { ProjectId, ReviewItem, SessionId } from "../lib/protocol";
 
@@ -17,18 +16,6 @@ export function agentFiles(
     for (const file of item.files) if (file.by !== "outside") files.set(file.path, name(item.session));
   }
   return files;
-}
-
-/** The sessions whose own copy holds changes not yet kept, with how many files. */
-export function inCopies(items: Iterable<ReviewItem>, project: ProjectId): { session: SessionId; files: number }[] {
-  const copies: { session: SessionId; files: number }[] = [];
-  for (const item of items) {
-    if (item.project !== project || item.mode !== "isolated") continue;
-    if (item.state !== "open" && item.state !== "partly_approved") continue;
-    const files = item.state === "open" ? item.files.filter((f) => f.by !== "outside").length : item.not_copied.length;
-    if (files > 0) copies.push({ session: item.session, files });
-  }
-  return copies;
 }
 
 /** The changed files' list title: whose they are, said once. */

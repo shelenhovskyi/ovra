@@ -23,7 +23,7 @@ swap. And builds and simulators were not counted at all.
   Coordinator page's Computer row opens this pane, so it is no longer a
   setting of its own there.
 - **A word in the top bar, only under load**, right after "N running".
-  "Memory short" appears after 60 s of memory pressure and "Computer busy"
+  "Low memory" appears after 60 s of memory pressure and "Computer busy"
   after 2 min of busy CPU. A quiet "N wait" appears when something has
   waited for a place for over 1 min with no load. Each goes away after
   2 min of calm. The word shows whether or not Resource usage is on,
@@ -51,7 +51,7 @@ gives two cores and 4 GiB per agent (at least 3), Most one core and 2 GiB
 (at least 6), at most 8; the number is for all projects together.
 
 The free-memory and CPU thresholds of `coordinator-setup.md` §5 stay.
-"Memory short" is any of three signals: free memory under the level's
+"Low memory" is any of three signals: free memory under the level's
 share, macOS's pressure level (`kern.memorystatus_vm_pressure_level`:
 1 normal, 2 warn, 4 critical) at the level's mark, or swap in use over the
 level's share of swap total while swap still grows (256 MiB within the

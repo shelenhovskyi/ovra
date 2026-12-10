@@ -6,8 +6,10 @@ Linux. Settings > Keyboard lists every shortcut.
 
 ## Top bar
 
-From left to right: the project's name and its menu, its git branch (press
-it for the branch menu), **Needs you**
+From left to right: the project's name and its menu, its git branch with what it has not
+done yet in words, such as **dev · 1 changed · 1 to push** (press it for
+**Commit…**, **Push**, **Pull** and **Switch branch…**; with nothing waiting
+it opens the branch menu), **Needs you**
 (only while something waits for you; Cmd+J goes to the next one), **N
 running** (only while agents run; **Stop all** in it stops every task and
 command, and its Undo lets the tasks go on), **Search or run** (Cmd+K: files,
@@ -75,7 +77,7 @@ does small work itself and starts tasks.
   (Cmd+Shift+K keeps, Cmd+Shift+D shows changes). See
   [Keep, Discard and Undo](keep-and-undo.md).
 - More: **Details**, **What it did without asking**, **Rename…**,
-  **Terminal**, **Preview**, **Continue in terminal**, **Upload and open a
+  **Terminal**, **Preview**, **Continue in terminal**, **Push and open a
   pull request…**, **Next task on top of this…**, **Start again**, Find,
   Copy or Save as Markdown, **Archive**.
 

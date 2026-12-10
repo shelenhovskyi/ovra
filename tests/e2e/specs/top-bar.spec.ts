@@ -18,7 +18,7 @@ test("the top bar's controls never lie over each other, from a wide window down 
   git("config", "user.email", "e2e@example.invalid");
   git("add", ".");
   git("commit", "-q", "-m", "start");
-  // Its counts too: a commit to upload and a change not committed.
+  // What waits too: a commit to push and a change not committed.
   const remote = `${dirname(dir)}/remote.git`;
   execFileSync("git", ["init", "-q", "--bare", remote]);
   git("remote", "add", "origin", remote);
@@ -45,8 +45,7 @@ test("the top bar's controls never lie over each other, from a wide window down 
   });
   await expect(bar.getByTestId("running-button")).toBeVisible();
   await expect(bar.getByTestId("needs-button")).toHaveText(/1$/);
-  await expect(bar.getByTestId("top-changes")).toBeVisible();
-  await expect(bar.getByTestId("top-ahead")).toBeVisible();
+  await expect(bar.getByTestId("top-state")).toHaveText(" · 1 changed · 1 to push");
   const controls = bar.locator(":is(button, [role=button]):visible");
   // As in a browser tab, then as the desktop app's title bar, with room for the traffic lights.
   const widths = [1280, 1024, 960, 900, 800, 760, 700, 640];
@@ -72,6 +71,9 @@ test("the top bar's controls never lie over each other, from a wide window down 
             // The project's name keeps a few letters at every width, under the traffic lights too: words fold first.
             const project = document.querySelector("[data-testid=top-bar] .switcher .label");
             if (project && project.clientWidth < 24) wrong.push(`project name ${project.clientWidth} px`);
+            // The branch keeps a dozen letters while it shows: the words beside it give way first.
+            const branch = document.querySelector<HTMLElement>("[data-testid=top-branch] .name");
+            if (branch?.offsetParent && branch.clientWidth < 80) wrong.push(`branch name ${branch.clientWidth} px`);
             for (const [i, { el, box }] of boxes.entries()) {
               if (box.left < 0 || box.right > window.innerWidth + 0.5) wrong.push(`${name(el)} out of the window`);
               // The project's name and its branch give way with an ellipsis; the rest keep their words whole.

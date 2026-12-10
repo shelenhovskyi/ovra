@@ -73,7 +73,7 @@ think.
 - **One set of limits for the computer.** Settings > Computer sets how
   many agents, builds and simulators run at once across all projects (a
   long build or test run keeps its place until it ends); more wait their turn, and new work waits while memory is short. The
-  title bar says "Memory short" only after a minute of it. Simulators
+  title bar says "Low memory" only after a minute of it. Simulators
   agents started turn off when idle, and agents reuse the project's own
   simulator instead of making and deleting one per check; one that grew
   past 10 GB shows with Clean.

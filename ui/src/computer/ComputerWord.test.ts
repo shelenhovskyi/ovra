@@ -97,7 +97,7 @@ it("says nothing while calm, and the word under load opens what takes memory", a
 
   core.emit({ type: "computer.load", data: { ...CALM, state: "memory_short", since_ms: 5 } });
   await settle();
-  expect(text(word())).toBe("Memory short");
+  expect(text(word())).toBe("Low memory");
   word()?.click();
   await settle();
   const popover = text(target.querySelector("[data-testid=computer-popover]"));
