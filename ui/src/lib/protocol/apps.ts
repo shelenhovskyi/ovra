@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/apps.rs: a tool server's own screen in
+// Mirrors crates/protocol/src/apps.rs: a tool server's own screen in
 // the task conversation (MCP Apps, docs/specs/mcp-apps.md, ADR 0041).
 
 import type { SessionId } from "./agents";
