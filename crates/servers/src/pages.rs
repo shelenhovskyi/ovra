@@ -32,9 +32,9 @@ const MAX_FILE: u64 = 32 * 1024 * 1024;
 /// The largest request head read.
 const MAX_HEAD: usize = 16 * 1024;
 /// How long a connection may take to send its request.
-const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long an answer may take to be read.
-const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const SEND_TIMEOUT: Duration = Duration::from_secs(30);
 /// At most this many connections at once.
 const MAX_CONNECTIONS: usize = 64;
 /// The folder a page's reload check looks at counts at most this many entries.
@@ -210,7 +210,7 @@ async fn connection(mut stream: TcpStream, port: u16, sites: &Sites) -> std::io:
         .unwrap_or(Ok(()))
 }
 
-async fn read_head(stream: &mut TcpStream) -> std::io::Result<Option<String>> {
+pub(crate) async fn read_head(stream: &mut TcpStream) -> std::io::Result<Option<String>> {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 2048];
     loop {
@@ -230,15 +230,15 @@ async fn read_head(stream: &mut TcpStream) -> std::io::Result<Option<String>> {
 }
 
 #[derive(Debug)]
-struct Request {
-    method: String,
-    target: String,
-    host: Option<String>,
+pub(crate) struct Request {
+    pub(crate) method: String,
+    pub(crate) target: String,
+    pub(crate) host: Option<String>,
     /// `Sec-Fetch-Dest`: what the browser loads it as.
     dest: Option<String>,
 }
 
-fn parse(head: &str) -> Option<Request> {
+pub(crate) fn parse(head: &str) -> Option<Request> {
     let mut lines = head.split("\r\n");
     let mut first = lines.next()?.split(' ');
     let method = first.next()?.to_owned();
@@ -694,7 +694,7 @@ fn kind(name: &str) -> &'static str {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

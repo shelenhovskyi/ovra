@@ -35,11 +35,13 @@ mod pages;
 #[cfg(unix)]
 mod pods;
 mod ready;
+mod screens;
 #[cfg(unix)]
 mod sockets;
 
 pub use containers::DockerContainers;
 pub use pages::StaticPages;
+pub use screens::ScreenPages;
 
 /// If this process was started as a server pod, runs it and never
 /// returns. Otherwise returns at once. Call it first in `main`, before any

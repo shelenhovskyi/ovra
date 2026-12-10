@@ -252,6 +252,8 @@ async fn serve() -> anyhow::Result<()> {
         .databases(Arc::new(ovra_db::PersonDatabases))
         .code(ovra_code_mode::runner())
         .tunnels(tunnels.clone())
+        // Only this daemon's own UI frames a tool server's screen.
+        .app_pages(Arc::new(ovra_servers::ScreenPages::new(&allowed_origins)))
         .debuggers(Arc::new(ovra_debugger::Adapters::new()))
         .remote(remote)
         .build();

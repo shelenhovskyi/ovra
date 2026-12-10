@@ -89,6 +89,14 @@ pub(crate) fn build(
         .databases(Arc::new(ovra_db::PersonDatabases))
         .code(ovra_code_mode::runner())
         .tunnels(tunnels.clone())
+        // Only the app's own window frames a tool server's screen (the
+        // Vite address in `just dev`).
+        .app_pages(Arc::new(ovra_servers::ScreenPages::new(&[
+            "tauri://localhost".to_owned(),
+            "http://tauri.localhost".to_owned(),
+            #[cfg(debug_assertions)]
+            "http://localhost:5173".to_owned(),
+        ])))
         .debuggers(Arc::new(ovra_debugger::Adapters::new()))
         .worktrees_dir(data_dir.join("worktrees"))
         .data_dir(data_dir.to_path_buf())
