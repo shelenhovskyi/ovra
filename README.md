@@ -134,6 +134,10 @@ your own plan.
   files go back, In my folder.
 - Import brings in projects and settings, not yet the tasks and
   conversations an export holds.
+- Scheduled tasks run only while Ovra runs; turn on Open at login in
+  Settings > General. On a Linux desktop without tray icons (GNOME without
+  AppIndicator), a window closed with Keep running on comes back only by
+  starting Ovra again.
 
 ## Try it
 

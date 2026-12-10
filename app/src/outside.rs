@@ -379,6 +379,9 @@ pub(crate) struct Outside {
     /// for (`offered`), changed together: the panel draws it, and picks are
     /// checked against it.
     said: Mutex<(Attention, HashSet<String>)>,
+    /// What the window said last, as it said it: drawn again when Keep
+    /// running changes whether the icon shows.
+    asked: Mutex<Option<Attention>>,
 }
 
 /// The icon and what it shows now, so an unchanged picture is not set again.
@@ -395,6 +398,15 @@ fn picture(dot: Option<Dot>, dark: bool) -> Image<'static> {
 impl Outside {
     /// Draws `attention`: the icon with its menu, or none, and the badge.
     pub(crate) fn show(&self, app: &AppHandle, attention: &Attention) -> tauri::Result<()> {
+        // Keep running off macOS needs the icon: it is the way back.
+        *self.asked.lock().unwrap_or_else(PoisonError::into_inner) = Some(attention.clone());
+        let stay = app
+            .try_state::<crate::background::Background>()
+            .is_some_and(|b| b.stays());
+        let mut attention = attention.clone();
+        attention.icon =
+            crate::background::icon_shown(attention.icon, stay, cfg!(target_os = "macos"));
+        let attention = &attention;
         let count = attention.waiting();
         if let Some(window) = app.get_webview_window("main") {
             let badge =
@@ -459,6 +471,16 @@ impl Outside {
 }
 
 impl Outside {
+    /// Draws what the window said last again (Keep running changed).
+    pub(crate) fn redraw(&self, app: &AppHandle) -> tauri::Result<()> {
+        let asked = self
+            .asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        asked.map_or(Ok(()), |attention| self.show(app, &attention))
+    }
+
     /// Whether the icon is in the menu bar (the tray elsewhere) now.
     pub(crate) fn has_icon(&self) -> bool {
         self.tray
@@ -549,7 +571,7 @@ fn on_pick<R: Runtime>(app: &AppHandle<R>, id: &str) {
     };
     let message = match pick {
         Pick::Quit => {
-            app.exit(0);
+            crate::quit(app);
             return;
         }
         Pick::Answer { key, allow } => {

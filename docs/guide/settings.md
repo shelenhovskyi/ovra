@@ -18,7 +18,8 @@ How Ovra looks and tells you things.
   login** and **Keep running when closed** (desktop app, both off: closing
   the window leaves Ovra in the menu bar, and a start at login waits there,
   so scheduled tasks run on time; turning Open at login on turns Keep running
-  on too), **Open from anywhere** (a key that opens Ovra with the Coordinator's box), Keep
+  on too; off macOS Keep running also shows the menu-bar icon, the way
+  back), **Open from anywhere** (a key that opens Ovra with the Coordinator's box), Keep
   computer awake, **Command line** (installs the `ovra` command that opens
   a folder or file from a terminal; desktop app on macOS and Linux).
 - Links to the pages under it: Themes, Editor, Servers, Copies, Computer,

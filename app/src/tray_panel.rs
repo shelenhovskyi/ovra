@@ -446,7 +446,7 @@ pub(crate) fn ovra_tray_pick(
             outside::bring_up(&app);
         }
         Route::Close => hide(&app),
-        Route::Quit => app.exit(0),
+        Route::Quit => crate::quit(&app),
         Route::Size(height) => {
             if let Some(window) = app.get_webview_window(LABEL) {
                 put(&app, &window, Some(height)).map_err(|e| e.to_string())?;

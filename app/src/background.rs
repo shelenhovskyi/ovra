@@ -121,6 +121,9 @@ pub(crate) fn ovra_background(
     }
     if wanted.stay != now.stay {
         background.set_stay(wanted.stay)?;
+        if let Some(outside) = app.try_state::<crate::outside::Outside>() {
+            let _ = outside.redraw(&app);
+        }
     }
     Ok(wanted)
 }
@@ -136,6 +139,18 @@ pub(crate) fn starts_hidden(args: &[String], stay: bool) -> bool {
 /// Dock on macOS, the icon elsewhere).
 pub(crate) fn hides_on_close(label: &str, stay: bool, way_back: bool) -> bool {
     label == "main" && stay && way_back
+}
+
+/// Whether the menu-bar icon shows: as the person set it, and off macOS
+/// also while Keep running is on, as the only way back to a hidden window.
+pub(crate) fn icon_shown(icon: bool, stay: bool, mac: bool) -> bool {
+    icon || (stay && !mac)
+}
+
+/// Whether a hidden main window must show: off macOS (no Dock) with no
+/// icon to bring it back by.
+pub(crate) fn must_show(mac: bool, has_icon: bool, visible: bool) -> bool {
+    !mac && !has_icon && !visible
 }
 
 /// The plugin that writes the system's login list, with [`AT_LOGIN`].
@@ -202,6 +217,19 @@ mod tests {
         assert!(starts_hidden(&at_login, true));
         assert!(!starts_hidden(&at_login, false));
         assert!(!starts_hidden(&["~/code".to_owned()], true));
+    }
+
+    #[test]
+    fn off_macos_keep_running_keeps_a_way_back() {
+        assert!(icon_shown(false, true, false), "the icon is the way back");
+        assert!(!icon_shown(false, true, true), "the Dock is");
+        assert!(!icon_shown(false, false, false));
+        assert!(icon_shown(true, false, true));
+        // The icon failed or is off: a hidden window shows, off macOS only.
+        assert!(must_show(false, false, false));
+        assert!(!must_show(false, true, false));
+        assert!(!must_show(false, false, true));
+        assert!(!must_show(true, false, false));
     }
 
     #[test]

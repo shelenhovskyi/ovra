@@ -58,8 +58,9 @@ async function change(part: Partial<LaunchSettings>, input: HTMLInputElement): P
   </div>
   <div class="xrow">
     <span class="text">
-      <label for="background-stay">Keep running when closed</label>
-      <span class="hint" id="background-stay-why">Scheduled tasks run while the window is closed.</span>
+      <label for="background-stay" title="Scheduled tasks run while the window is closed."
+        >Keep running when closed</label
+      >
     </span>
     <input
       id="background-stay"
@@ -68,7 +69,6 @@ async function change(part: Partial<LaunchSettings>, input: HTMLInputElement): P
       checked={shown.stay}
       disabled={busy}
       onchange={(e) => void change({ stay: e.currentTarget.checked }, e.currentTarget)}
-      aria-describedby="background-stay-why"
       data-testid="background-stay"
     />
   </div>

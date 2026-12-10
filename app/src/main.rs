@@ -206,19 +206,30 @@ fn ovra_attention(
     attention: outside::Attention,
 ) -> Result<(), String> {
     main_only(&webview)?;
-    outside
-        .show(&app, &attention)
-        .map_err(|err| format!("Ovra could not update its menu-bar icon: {err}"))?;
-    // Started hidden at login, but the person keeps no icon to come back by
-    // (and no Dock off macOS): the window shows.
-    if !cfg!(target_os = "macos")
-        && !outside.has_icon()
-        && let Some(window) = app.get_webview_window("main")
-        && !window.is_visible().unwrap_or(true)
+    let shown = outside.show(&app, &attention);
+    // Hidden (started at login, or closed) with no icon to come back by,
+    // and no Dock off macOS, also when the icon failed: the window shows.
+    if let Some(window) = app.get_webview_window("main")
+        && background::must_show(
+            cfg!(target_os = "macos"),
+            outside.has_icon(),
+            window.is_visible().unwrap_or(true),
+        )
     {
         outside::bring_up(&app);
     }
-    Ok(())
+    shown.map_err(|err| format!("Ovra could not update its menu-bar icon: {err}"))
+}
+
+/// The person's quit from the icon's menu or panel: asks first while agents
+/// work, as Cmd+Q does.
+pub(crate) fn quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let asks = app
+        .try_state::<QuitGuard>()
+        .is_some_and(|guard| guard.ask(app));
+    if !asks {
+        app.exit(0);
+    }
 }
 
 /// Whether closing `window` leaves Ovra running in the menu bar: the main
@@ -733,7 +744,7 @@ struct QuitGuard {
 
 impl QuitGuard {
     /// Whether the exit waits for the person's answer.
-    fn ask(&self, app: &tauri::AppHandle) -> bool {
+    fn ask<R: tauri::Runtime>(&self, app: &tauri::AppHandle<R>) -> bool {
         use std::sync::atomic::Ordering;
         if self.confirmed.load(Ordering::SeqCst) {
             return false;
@@ -925,10 +936,10 @@ fn main() {
             }
             // A click on the Dock icon while the window waits hidden.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen {
-                has_visible_windows: false,
-                ..
-            } = &event
+            if let tauri::RunEvent::Reopen { .. } = &event
+                && app
+                    .get_webview_window("main")
+                    .is_some_and(|main| !main.is_visible().unwrap_or(true))
             {
                 outside::bring_up(app);
             }
