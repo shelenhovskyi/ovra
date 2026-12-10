@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::agents::SessionId;
 use super::projects::ProjectId;
 use super::{ErrorCode, ProtocolError};
 
@@ -441,12 +442,21 @@ pub struct GitFileText {
     pub exists: bool,
 }
 
+/// The trailer a Keep's commit carries: the session of the task whose
+/// changes it holds. Ovra adds it; an agent's commit message may not.
+pub const TASK_TRAILER: &str = "Ovra-Task";
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Blame {
     /// Consecutive lines from one commit, in line order, covering the file.
     pub ranges: Vec<BlameRange>,
     /// The commits `ranges` name, by id.
     pub commits: BTreeMap<String, CommitInfo>,
+    /// The task that wrote each of those commits that carries an
+    /// `Ovra-Task` trailer (a Keep's commit), by commit id: its session,
+    /// the coordinator's or its one agent's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tasks: BTreeMap<String, SessionId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

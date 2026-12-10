@@ -1,6 +1,7 @@
 // Mirrors crates/core/src/protocol/git.rs. Paths are relative to the project
 // root. The panel refreshes on `fs.git_changed`; there are no git events.
 
+import type { SessionId } from "./agents";
 import type { ProjectId } from "./projects";
 
 export type GitRev = "head" | "index";
@@ -177,7 +178,12 @@ export type BlameRange = {
   commit: string | null;
 };
 
-export type Blame = { ranges: BlameRange[]; commits: Record<string, CommitInfo> };
+export type Blame = {
+  ranges: BlameRange[];
+  commits: Record<string, CommitInfo>;
+  /** The task (its session) that wrote each commit with an `Ovra-Task` trailer, by commit id; absent when none. */
+  tasks?: Record<string, SessionId>;
+};
 
 export type CommitFile = {
   path: string;

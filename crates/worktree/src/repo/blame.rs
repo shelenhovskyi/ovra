@@ -68,7 +68,7 @@ fn uncommitted(root: &Path, path: &RelPath, is_file: bool) -> Result<Blame> {
     });
     Ok(Blame {
         ranges: ranges.into_iter().collect(),
-        commits: Default::default(),
+        ..Blame::default()
     })
 }
 
