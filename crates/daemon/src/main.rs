@@ -17,8 +17,8 @@ use clap::Parser;
 use ovra_agent_runtime::ClaudeCli;
 use ovra_core::Core;
 use ovra_core::services::{
-    AgentRuntime, Browser, DevServers, Forge, KeepAwake, LanguageServers, RemoteAccess,
-    ResourceMonitor, Sandbox, SandboxStatus, Secrets, Simulators,
+    AgentRuntime, Browser, CrashReports as _, DevServers, Forge, KeepAwake, LanguageServers,
+    RemoteAccess, ResourceMonitor, Sandbox, SandboxStatus, Secrets, Simulators,
 };
 use ovra_forge::GhForge;
 use ovra_fs_index::FsIndex;
@@ -29,7 +29,7 @@ use ovra_remote::RemoteServer;
 use ovra_resources::SysResources;
 use ovra_secrets::KeychainSecrets;
 use ovra_servers::PodServers;
-use ovra_store::Store;
+use ovra_store::{CrashFiles, Store};
 use ovra_transport::ws::{self, Access};
 use ovra_worktree::{GitRepo, GitWorktrees};
 use rand::Rng;
@@ -222,28 +222,38 @@ async fn serve() -> anyhow::Result<()> {
     }
     let static_files = ServeDir::new(&args.ui_dir).fallback(ServeFile::new(index));
     std::fs::create_dir_all(&args.data_dir).context("creating the data directory")?;
+    let crashes = crash_files(&args.data_dir);
+    // Two crashes in a row while opening: this run starts without extensions.
+    let safe_start = crashes.as_ref().is_some_and(|c| c.safe_start());
     // Dropped last, after the core and its pods.
     let (dev_servers, _servers_dir) = dev_servers(&args)?;
     let (remote, restore) = phone_access(&args);
     let tunnels = Arc::new(ovra_tunnel::PersonTunnels::default());
     let closing = Arc::clone(&tunnels);
-    let core = power_source(
+    let mut builder = power_source(
         &args,
         services(&args, Core::builder("headless"), dev_servers)?,
     )
     .opener(Arc::new(SystemOpener::new()))
     .keep_awake(keep_awake(&args))
-    .on_device(on_device(&args))
-    .extensions(Arc::new(
-        ovra_ext_host::ExtHost::open(&args.data_dir).context("opening the extensions folder")?,
-    ))
-    .simulators(simulators(&args))
-    .databases(Arc::new(ovra_db::PersonDatabases))
-    .code(ovra_code_mode::runner())
-    .tunnels(tunnels.clone())
-    .debuggers(Arc::new(ovra_debugger::Adapters::new()))
-    .remote(remote)
-    .build();
+    .on_device(on_device(&args));
+    if !safe_start {
+        builder = builder.extensions(Arc::new(
+            ovra_ext_host::ExtHost::open(&args.data_dir)
+                .context("opening the extensions folder")?,
+        ));
+    }
+    if let Some(crashes) = &crashes {
+        builder = builder.crash_reports(crashes.clone());
+    }
+    let core = builder
+        .simulators(simulators(&args))
+        .databases(Arc::new(ovra_db::PersonDatabases))
+        .code(ovra_code_mode::runner())
+        .tunnels(tunnels.clone())
+        .debuggers(Arc::new(ovra_debugger::Adapters::new()))
+        .remote(remote)
+        .build();
     // Work the last run left mid-turn goes on by itself.
     let going_on = core.clone();
     tokio::spawn(async move { going_on.go_on_after_restart().await });
@@ -276,7 +286,32 @@ async fn serve() -> anyhow::Result<()> {
         .await?;
     // A link opened while requests drained.
     tunnels.close_all();
+    if let Some(crashes) = crashes {
+        crashes.quit();
+    }
     Ok(())
+}
+
+/// This run's crash report file, with its panics written into it, marked
+/// settled after [`ovra_store::CRASH_SETTLE`]; none when the folder cannot
+/// be written.
+fn crash_files(data_dir: &Path) -> Option<Arc<CrashFiles>> {
+    match CrashFiles::start(data_dir) {
+        Ok(files) => {
+            let files = Arc::new(files);
+            files.write_panics();
+            let settling = files.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(ovra_store::CRASH_SETTLE).await;
+                settling.settled();
+            });
+            Some(files)
+        }
+        Err(error) => {
+            tracing::warn!(%error, "crash reports are off: the crashes folder cannot be written");
+            None
+        }
+    }
 }
 
 /// Ctrl-C, or (on Unix) SIGTERM from `kill` or a service manager.

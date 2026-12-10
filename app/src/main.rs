@@ -39,7 +39,7 @@ use ovra_agent_runtime::ClaudeCli;
 use ovra_browser::ChromiumBrowser;
 use ovra_core::path::RelPath;
 use ovra_core::protocol::projects::ProjectId;
-use ovra_core::services::{ProjectStore, Secrets};
+use ovra_core::services::{CrashReports as _, ProjectStore, Secrets};
 use ovra_core::{Client, Core};
 use ovra_forge::GhForge;
 use ovra_fs_index::{Clash, Drops, FsIndex, Imported};
@@ -49,7 +49,7 @@ use ovra_pty::Pty;
 use ovra_resources::SysResources;
 use ovra_secrets::KeychainSecrets;
 use ovra_servers::PodServers;
-use ovra_store::Store;
+use ovra_store::{CrashFiles, Store};
 use ovra_worktree::{GitRepo, GitWorktrees};
 use serde_json::json;
 use tauri::Manager;
@@ -572,10 +572,35 @@ fn window_chrome<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
 /// exits.
 struct ServersDir(std::path::PathBuf);
 
+/// This run's crash report file, with its panics written into it, marked
+/// settled after [`ovra_store::CRASH_SETTLE`]; none when the folder cannot
+/// be written.
+fn crash_files(data_dir: &std::path::Path) -> Option<Arc<CrashFiles>> {
+    match CrashFiles::start(data_dir) {
+        Ok(files) => {
+            let files = Arc::new(files);
+            files.write_panics();
+            let settling = files.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(ovra_store::CRASH_SETTLE).await;
+                settling.settled();
+            });
+            Some(files)
+        }
+        Err(error) => {
+            eprintln!("ovra: crash reports are off: the crashes folder cannot be written: {error}");
+            None
+        }
+    }
+}
+
 /// Wires the services into the core and the core into the window.
 fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
+    let crashes = crash_files(&data_dir);
+    // Two crashes in a row while opening: this run starts without extensions.
+    let safe_start = crashes.as_ref().is_some_and(|c| c.safe_start());
     let background = background::Background::load(&data_dir);
     // Started at login with Keep running on: Ovra waits in the menu bar.
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -603,7 +628,15 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // Kept to close every public link the moment the app quits.
     let tunnels = Arc::new(ovra_tunnel::PersonTunnels::default());
     app.manage(Arc::clone(&tunnels));
-    let core = Core::builder("tauri")
+    let mut builder = Core::builder("tauri");
+    if !safe_start {
+        builder = builder.extensions(Arc::new(ovra_ext_host::ExtHost::open(&data_dir)?));
+    }
+    if let Some(crashes) = &crashes {
+        builder = builder.crash_reports(crashes.clone());
+        app.manage(crashes.clone());
+    }
+    let core = builder
         .secrets(secrets.clone())
         .projects(store.clone())
         .sessions(store.clone())
@@ -618,7 +651,6 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .keep_awake(Arc::new(ovra_power::SystemKeepAwake::default()))
         .on_device(Arc::new(ovra_ondevice::SwiftOnDevice::new(&data_dir)))
         .power_source(Arc::new(ovra_power::SystemPowerSource))
-        .extensions(Arc::new(ovra_ext_host::ExtHost::open(&data_dir)?))
         .simulators(Arc::new(ovra_simulator::XcodeSimulators::new()))
         .databases(Arc::new(ovra_db::PersonDatabases))
         .code(ovra_code_mode::runner())
@@ -955,6 +987,10 @@ fn main() {
                 }
                 if let Some(dir) = app.try_state::<ServersDir>() {
                     let _ = std::fs::remove_dir_all(&dir.0);
+                }
+                // A quit the person made: the next start shows no crash line.
+                if let Some(crashes) = app.try_state::<Arc<CrashFiles>>() {
+                    crashes.quit();
                 }
             }
         }),

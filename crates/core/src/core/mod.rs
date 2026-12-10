@@ -61,6 +61,7 @@ pub struct CoreBuilder {
     on_device: Arc<dyn crate::services::OnDevice>,
     power_source: Option<Arc<dyn crate::services::PowerSource>>,
     backups: Option<Arc<dyn crate::services::Backups>>,
+    crash_reports: Option<Arc<dyn crate::services::CrashReports>>,
     extensions: Arc<dyn Extensions>,
     simulators: Arc<dyn Simulators>,
     databases: Arc<dyn Databases>,
@@ -216,6 +217,12 @@ impl CoreBuilder {
         self
     }
 
+    /// Crash report files and safe start (`info.crash`).
+    pub fn crash_reports(mut self, reports: Arc<dyn crate::services::CrashReports>) -> Self {
+        self.crash_reports = Some(reports);
+        self
+    }
+
     /// Extensions the person added (`ext.*`, ADR 0031).
     pub fn extensions(mut self, extensions: Arc<dyn Extensions>) -> Self {
         self.extensions = extensions;
@@ -339,6 +346,7 @@ impl CoreBuilder {
                 on_device: self.on_device,
                 battery: crate::computer::battery::Battery::new(self.power_source),
                 backups: crate::backup::State::new(self.backups),
+                crash: crate::crash::State::new(self.crash_reports),
                 ext: crate::ext::handle::State::new(self.extensions, netproxy),
                 simulators: self.simulators,
                 simulator: crate::simulator::State::default(),
@@ -430,6 +438,7 @@ struct Inner {
     on_device: Arc<dyn crate::services::OnDevice>,
     battery: crate::computer::battery::Battery,
     backups: crate::backup::State,
+    crash: crate::crash::State,
     ext: crate::ext::handle::State,
     simulators: Arc<dyn Simulators>,
     simulator: crate::simulator::State,
@@ -585,6 +594,7 @@ impl Core {
             on_device: Arc::new(Unavailable("dictation")),
             power_source: None,
             backups: None,
+            crash_reports: None,
             extensions: Arc::new(Unavailable("extensions")),
             simulators: Arc::new(Unavailable("the iOS Simulator")),
             databases: Arc::new(Unavailable("databases")),
@@ -698,6 +708,11 @@ impl Core {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
                 mode: self.inner.mode.clone(),
             }))),
+            Request::Info(
+                r @ (InfoRequest::Crash
+                | InfoRequest::DismissCrash
+                | InfoRequest::WindowError { .. }),
+            ) => crate::crash::handle(self, r),
             Request::Info(r) => Box::pin(crate::backup::handle(self, r)).await,
             Request::Projects(r) => Box::pin(self.projects(r, held)).await,
             Request::Fs(r) => Box::pin(self.fs(r)).await,
@@ -1004,6 +1019,10 @@ impl Core {
 
     pub(crate) fn backups(&self) -> &crate::backup::State {
         &self.inner.backups
+    }
+
+    pub(crate) fn crash(&self) -> &crate::crash::State {
+        &self.inner.crash
     }
 
     pub(crate) fn opener(&self) -> &Arc<dyn Opener> {
@@ -1325,7 +1344,10 @@ impl Core {
                 return Ok(Response::Ok(OkResponse::Ok));
             }
             ProjectsRequest::Shown => Ok(ProjectsResponse::Shown(lock(&self.inner.shown).clone())),
-            ProjectsRequest::GetState { id } => store.state(&id).map(ProjectsResponse::State),
+            ProjectsRequest::GetState { id } => store
+                .state(&id)
+                .map(|state| crate::crash::tabs_on_start(self, &id, state))
+                .map(ProjectsResponse::State),
             ProjectsRequest::SetState { id, state } => {
                 store.update_state(&id, checked_patch(state)?)?;
                 return Ok(Response::Ok(OkResponse::Ok));

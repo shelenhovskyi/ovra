@@ -10,8 +10,11 @@
 
 mod audit;
 mod backup;
+mod crash;
 mod export;
 mod sessions;
+
+pub use crash::{CrashFiles, SETTLE as CRASH_SETTLE};
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};

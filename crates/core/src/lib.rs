@@ -18,6 +18,7 @@ mod companion;
 mod computer;
 mod context;
 mod core;
+pub mod crash;
 mod db;
 mod desktop;
 mod destructive;
