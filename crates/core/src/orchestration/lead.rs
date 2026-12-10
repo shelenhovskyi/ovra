@@ -205,28 +205,8 @@ fn asks(core: &Core, task: &Followed) -> Option<(Outcome, Option<String>)> {
 /// Whether the task works on and nothing of it waits for the person: a
 /// session that waits for the plan's limit to reset goes on by itself.
 fn working(core: &Core, task: &Followed) -> bool {
-    (task.setting_up
-        || task.sessions.iter().any(|s| {
-            status(core, s).is_some_and(|s| busy(&s))
-                || in_background(core, s)
-                || waits_for_plan(core, s)
-        }))
+    (task.setting_up || task.sessions.iter().any(|s| super::state::at_work(core, s)))
         && asks(core, task).is_none()
-}
-
-/// Its turn ended while work it left in the background (a long run, a test
-/// run) still runs: the task is not done, as the task list says
-/// (`ui/src/kit/status.ts`, `taskStatus`).
-fn in_background(core: &Core, session: &SessionId) -> bool {
-    core.sessions()
-        .find(session, |s| *s.status() == AgentStatus::Idle && s.busy())
-        .unwrap_or(false)
-}
-
-fn waits_for_plan(core: &Core, session: &SessionId) -> bool {
-    core.sessions()
-        .find(session, |s| s.info().plan_wait_ms.is_some())
-        .unwrap_or(false)
 }
 
 /// Whether the task works on for the hold of other tasks' results: also a

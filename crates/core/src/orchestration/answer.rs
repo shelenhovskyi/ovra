@@ -1910,12 +1910,12 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
                 ""
             };
             // Work done but not kept: a new task must not redo it.
-            let waiting =
-                if !busy(&info.status) && super::review::waits_for_review(core, &info.id).await {
-                    "; its copy has changes that are not in the project yet"
-                } else {
-                    ""
-                };
+            let at_work = super::state::at_work(core, &info.id);
+            let waiting = if !at_work && super::review::waits_for_review(core, &info.id).await {
+                "; its copy has changes that are not in the project yet"
+            } else {
+                ""
+            };
             // A part that asked the person stands still until they answer.
             let asks = if busy(&info.status)
                 || super::tasks::asks_person_of(core, &info.id).is_empty()
@@ -1929,7 +1929,11 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
                 "- A{}: {}: {}{interrupted}{waiting}{asks}\n",
                 labels.agents.len(),
                 untrusted("agent", &info.title),
-                words(&info.status)
+                if info.status == AgentStatus::Idle && at_work {
+                    "its turn ended, work it left running goes on (in the background, or after its plan's limit)"
+                } else {
+                    words(&info.status)
+                }
             ));
         }
     }

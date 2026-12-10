@@ -1,0 +1,14 @@
+[
+  { "status": "queued", "background": false, "plan_wait": false, "setup_failed": false, "at_work": true },
+  { "status": "preparing", "background": false, "plan_wait": false, "setup_failed": false, "at_work": true },
+  { "status": "preparing", "background": false, "plan_wait": false, "setup_failed": true, "at_work": false },
+  { "status": "starting", "background": false, "plan_wait": false, "setup_failed": false, "at_work": true },
+  { "status": "working", "background": false, "plan_wait": false, "setup_failed": false, "at_work": true },
+  { "status": "waiting_for_approval", "background": false, "plan_wait": false, "setup_failed": false, "at_work": true },
+  { "status": "idle", "background": false, "plan_wait": false, "setup_failed": false, "at_work": false },
+  { "status": "idle", "background": true, "plan_wait": false, "setup_failed": false, "at_work": true },
+  { "status": "idle", "background": false, "plan_wait": true, "setup_failed": false, "at_work": true },
+  { "status": "failed", "background": false, "plan_wait": true, "setup_failed": false, "at_work": true },
+  { "status": "failed", "background": true, "plan_wait": false, "setup_failed": false, "at_work": false },
+  { "status": "stopped", "background": true, "plan_wait": true, "setup_failed": false, "at_work": false }
+]
