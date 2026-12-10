@@ -109,7 +109,7 @@ impl Core {
         id: &TerminalId,
         full: bool,
     ) -> Result<String> {
-        let terminal = self.typeable(caller, id)?;
+        let terminal = self.typeable(caller, id, None)?;
         let app = App::of(&terminal.command).ok_or_else(not_an_app)?;
         let service = self.terminal_service();
         let before = service.screen(id, HISTORY)?.text;

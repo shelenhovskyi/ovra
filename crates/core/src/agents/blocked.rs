@@ -17,11 +17,19 @@ const MAX_SUMMARY: usize = 120;
 /// The question's words; the card says the rest.
 const TEXT: &str = "Claude's check stopped a step of this task. Let it run once?";
 
-/// How a `term_send` call into terminal `id` the CLI asked about is
-/// remembered among the commands (`AgentHost::prompted`): no command
-/// starts with a NUL.
-pub(super) fn typed_key(id: &crate::protocol::terminals::TerminalId) -> String {
-    format!("\u{0}term_send {}", id.0)
+/// How a `term_send` call of `keys` into terminal `id` the CLI asked
+/// about is remembered among the commands (`AgentHost::prompted`): no
+/// command starts with a NUL.
+pub(super) fn typed_key(
+    id: &crate::protocol::terminals::TerminalId,
+    keys: &[String],
+    literal: bool,
+) -> String {
+    format!(
+        "\u{0}term_send {}\u{0}{literal}\u{0}{}",
+        id.0,
+        keys.join("\u{0}")
+    )
 }
 
 impl AgentHost {

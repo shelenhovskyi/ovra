@@ -1063,6 +1063,22 @@ async fn a_scripts_long_run_leaves_the_record_of_a_call_the_cli_asked_about() {
     denied_after_asking(&fx, "source .env && npm run build").await;
 }
 
+/// Past 16 calls the CLI asked about, none is forgotten: every command
+/// counts as asked about.
+#[tokio::test]
+async fn a_full_record_of_asked_calls_puts_every_long_run_to_the_person() {
+    let fx = fx_keys(false, Some("auto"), vec![vec![]], None, false).await;
+    host(&fx.core).auto_mode(true);
+    for n in 0..17 {
+        let call = crate::fakes::tool(
+            "mcp__ovra__run_long",
+            json!({"command": format!("make part{n}"), "description": "Build"}),
+        );
+        let _ = host(&fx.core).ask(call, None, None).await;
+    }
+    denied_after_asking(&fx, "npm run build").await;
+}
+
 /// A passed long run is still refused by the person's own Claude deny
 /// rules, and a profiled one runs as passed too.
 #[tokio::test]

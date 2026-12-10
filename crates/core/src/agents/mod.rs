@@ -2644,9 +2644,23 @@ impl AgentHost {
                     if seen == Seen::Asked && long_runs::classified(&core, &self.session) {
                         let input = |key: &str| tool.input.get(key).and_then(|c| c.as_str());
                         if name == "term_send" {
-                            if let Some(id) = input("id") {
-                                let id = crate::protocol::terminals::TerminalId(id.to_owned());
-                                self.prompted(&blocked::typed_key(&id));
+                            // Only into a terminal whose keys are the
+                            // classifier's: the person's own approval
+                            // covers the others.
+                            let id = input("id")
+                                .map(|id| crate::protocol::terminals::TerminalId(id.to_owned()))
+                                .filter(|id| core.term_state().unasked(id));
+                            let keys: Option<Vec<String>> = tool
+                                .input
+                                .get("keys")
+                                .and_then(|k| serde_json::from_value(k.clone()).ok());
+                            let literal = tool
+                                .input
+                                .get("literal")
+                                .and_then(serde_json::Value::as_bool)
+                                .unwrap_or(false);
+                            if let (Some(id), Some(keys)) = (id, keys) {
+                                self.prompted(&blocked::typed_key(&id, &keys, literal));
                             }
                         } else if let Some(command) = input("command") {
                             self.prompted(command);

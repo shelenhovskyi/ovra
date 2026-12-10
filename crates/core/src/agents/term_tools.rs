@@ -52,6 +52,12 @@ impl State {
     fn classified(&self) -> MutexGuard<'_, BTreeSet<TerminalId>> {
         self.1.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// Whether terminal `id` opened unasked, its keys judged by Claude's
+    /// classifier.
+    pub(super) fn unasked(&self, id: &TerminalId) -> bool {
+        self.classified().contains(id)
+    }
 }
 
 impl Core {
@@ -138,7 +144,11 @@ impl Core {
         if typed.is_empty() || typed.len() > MAX_TYPED {
             return Err(bad("the keys are empty or too long"));
         }
-        self.typeable(caller, id)?;
+        self.typeable(
+            caller,
+            id,
+            Some(&super::blocked::typed_key(id, keys, literal)),
+        )?;
         self.terminal_service().input(id, &typed)?;
         let screen = self
             .settled(id, 0, wait_ms.unwrap_or(DEFAULT_WAIT_MS))
@@ -213,20 +223,28 @@ impl Core {
 
     /// The caller's terminal, unless the person took it over, or it opened
     /// unasked at Auto and the session no longer decides there.
-    pub(super) fn typeable(&self, caller: &ToolCaller, id: &TerminalId) -> Result<AgentTerminal> {
+    /// `sent`: the `term_send` call's record key (`blocked::typed_key`).
+    pub(super) fn typeable(
+        &self,
+        caller: &ToolCaller,
+        id: &TerminalId,
+        sent: Option<&str>,
+    ) -> Result<AgentTerminal> {
         let terminal = self.own_terminal(caller, id)?;
         let unasked = self.term_state().classified().contains(id);
         // Claude's classifier judges each `term_send` the agent makes, never
         // one its script (`run_code`) makes, nor one the CLI asked about.
         if unasked
             && (crate::code::from_code(&caller.session)
-                || super::AgentHost::new(
-                    caller.session.clone(),
-                    caller.project.clone(),
-                    self.sessions().clone(),
-                    self.sink(),
-                )
-                .take_prompted(&super::blocked::typed_key(id)))
+                || sent.is_some_and(|sent| {
+                    super::AgentHost::new(
+                        caller.session.clone(),
+                        caller.project.clone(),
+                        self.sessions().clone(),
+                        self.sink(),
+                    )
+                    .take_prompted(sent)
+                }))
         {
             return Err(ProtocolError::new(
                 ErrorCode::Forbidden,
