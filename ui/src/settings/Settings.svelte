@@ -12,8 +12,6 @@ import { providers } from "../agents/providers.svelte";
 import ComputerPane from "../computer/ComputerPane.svelte";
 import ExtensionsPane from "../extensions/ExtensionsPane.svelte";
 import { listCommands } from "../keys/commands";
-import { listContextKeys } from "../keys/context-keys";
-import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import type { CoreInfo } from "../lib/protocol";
 import ThemesPane from "../look/ThemesPane.svelte";
 import MachinesPane from "../machines/MachinesPane.svelte";
@@ -37,6 +35,7 @@ import ExtrasPane from "./ExtrasPane.svelte";
 import FoldersPane from "./FoldersPane.svelte";
 import GeneralPane from "./GeneralPane.svelte";
 import KeepChangesField from "./KeepChangesField.svelte";
+import KeyboardPane from "./KeyboardPane.svelte";
 import LevelRuleField from "./LevelRuleField.svelte";
 import PaneLinks from "./PaneLinks.svelte";
 import ProviderCard from "./ProviderCard.svelte";
@@ -47,8 +46,6 @@ import { settingsWindow } from "./window.svelte";
 
 const { transport, workspace } = useOvra();
 const names = providers(transport);
-/** The Keyboard pane's group for the commands' shortcuts. */
-const EVERYWHERE = "Everywhere";
 
 // The project panes change one project: its name says which.
 const projectLabel = $derived(`This project · ${workspace.project?.name ?? ""}`);
@@ -105,55 +102,6 @@ $effect(() =>
       .catch(() => (info = null));
   }),
 );
-
-/** What the Keyboard pane's filter keeps: words of a title, a key, or a place. */
-let keyFilter = $state("");
-
-/**
- * Every key, grouped by where it works: the commands' shortcuts work
- * everywhere unless they name a place, then the keys of one place, by place.
- */
-const keyGroups = $derived.by(() => {
-  void pane;
-  const apple = isApple();
-  const rows = [
-    ...listCommands().flatMap((c) =>
-      c.keys
-        ? [
-            {
-              id: c.id,
-              title: c.title,
-              binding: c.keys,
-              keys: formatShortcut(liveKeys(c.keys, inBrowserTab()), apple),
-              where: c.where ?? EVERYWHERE,
-            },
-          ]
-        : [],
-    ),
-    ...listContextKeys().map((k, i) => ({
-      id: `${k.where}:${i}`,
-      title: k.title,
-      binding: k.keys,
-      keys: formatShortcut(k.keys, apple),
-      where: k.where,
-    })),
-  ];
-  const wanted = keyFilter.trim().toLowerCase();
-  const kept = wanted
-    ? rows.filter((r) => [r.title, r.keys, r.where].some((text) => text.toLowerCase().includes(wanted)))
-    : rows;
-  const places = [...new Set(kept.map((r) => r.where))].sort((a, b) =>
-    a === EVERYWHERE ? -1 : b === EVERYWHERE ? 1 : a.localeCompare(b),
-  );
-  return places.map((where) => ({ where, rows: kept.filter((r) => r.where === where) }));
-});
-
-/** Escape in a filter with text clears it; the next one closes Settings. */
-function onFilterKeydown(event: KeyboardEvent): void {
-  if (event.code !== "Escape" || !keyFilter) return;
-  event.preventDefault();
-  keyFilter = "";
-}
 
 /** In the search field: Escape clears it first, Return opens the first pane found, Down moves into the list. */
 function onSearchKeydown(event: KeyboardEvent): void {
@@ -436,32 +384,7 @@ function onListKeydown(event: KeyboardEvent): void {
         {:else if pane.id === "machines"}
           <MachinesPane />
         {:else if pane.id === "keyboard"}
-          <input
-            type="search"
-            class="filter"
-            bind:value={keyFilter}
-            placeholder="Filter"
-            aria-label="Filter shortcuts"
-            autocomplete="off"
-            spellcheck="false" autocorrect="off"
-            onkeydown={onFilterKeydown}
-            data-testid="keys-filter"
-          />
-          {#each keyGroups as group, i (group.where)}
-            <h3 class="keys-group" id={`settings-keys-${i}`}>{group.where}</h3>
-            <table aria-labelledby={`settings-keys-${i}`}>
-              <tbody>
-                {#each group.rows as shortcut (shortcut.id)}
-                  <tr data-command={shortcut.id} data-keys={shortcut.binding}
-                    ><td>{shortcut.title}</td><td><kbd>{shortcut.keys}</kbd></td></tr
-                  >
-                {/each}
-              </tbody>
-            </table>
-          {:else}
-            <p class="note">No shortcut matches “{keyFilter.trim()}”.</p>
-          {/each}
-          <p class="note">Shortcuts work on any keyboard layout.</p>
+          <KeyboardPane />
         {:else if pane.id === "accessibility"}
           <div class="box">
           <label class="check">
@@ -746,41 +669,6 @@ function onListKeydown(event: KeyboardEvent): void {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-  }
-  table {
-    width: 100%;
-    max-width: 480px;
-    border-collapse: collapse;
-  }
-  .filter {
-    box-sizing: border-box;
-    width: 100%;
-    max-width: 480px;
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    font: inherit;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-  }
-  .keys-group {
-    margin: var(--sp-4) 0 var(--sp-1);
-    font: var(--t-small);
-    font-weight: 600;
-    color: var(--text-2);
-  }
-  td {
-    height: var(--row);
-    padding: 0 var(--sp-2) 0 0;
-  }
-  td + td {
-    text-align: right;
-  }
-  kbd {
-    font: var(--t-caption);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-2);
   }
   /* Settings laid out as the Claude app's: a title bar across
      the window with the close at its end, the sections on the left in

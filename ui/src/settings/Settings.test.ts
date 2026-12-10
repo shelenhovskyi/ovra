@@ -28,6 +28,11 @@ afterEach(() => {
   cleanup = [];
 });
 
+/** A Keyboard row as it reads: the title and the keys, without its buttons. */
+function rowText(row: Element): string {
+  return `${row.querySelector("td")?.textContent ?? ""}${row.querySelector("kbd")?.textContent ?? ""}`;
+}
+
 async function settle(): Promise<void> {
   flushSync();
   await new Promise((resolve) => setImmediate(resolve));
@@ -60,10 +65,7 @@ it("opens on a pane from its command, moves with the arrow keys and reopens on t
   const body = () => pane()?.querySelector<HTMLElement>(".body");
   expect(body()?.querySelector("h2")).toBeNull();
   expect(body()?.querySelector("table")).not.toBeNull();
-  expect([...(pane()?.querySelectorAll("tr") ?? [])].map((row) => row.textContent)).toEqual([
-    "Open settingsCtrl+,",
-    "SaveCtrl+S",
-  ]);
+  expect([...(pane()?.querySelectorAll("tr") ?? [])].map(rowText)).toEqual(["Open settingsCtrl+,", "SaveCtrl+S"]);
   // The search field takes focus; the list is one tab stop, and arrows move in it.
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Search settings");
   const current = () => target.querySelector<HTMLElement>("nav [aria-current=page]");
@@ -114,7 +116,7 @@ it("lists every key by where it works, keys of one place too, and filters them",
   const groups = () =>
     [...target.querySelectorAll("table")].map((table) => [
       document.getElementById(table.getAttribute("aria-labelledby") ?? "")?.textContent,
-      [...table.querySelectorAll("tr")].map((row) => row.textContent),
+      [...table.querySelectorAll("tr")].map(rowText),
     ]);
   expect(groups()).toEqual([
     ["Everywhere", ["Open settingsCtrl+,"]],

@@ -61,6 +61,12 @@ ones).
 Under General. Every shortcut, by where it works. Shortcuts follow the key's
 place, so they also work on other keyboard layouts.
 
+To change a command's keys, point at its row, press **Change…** and then the
+new keys (Esc cancels). Keys another command has are offered to swap. A
+changed row has **Reset**; **Reset all** brings every default back. The
+editing keys (Cmd or Ctrl with A, C, V, X, Z) and keys that only work in one
+place, such as Y on an approval, stay as they are.
+
 ## Accessibility
 
 Under General. Ovra follows the system's settings for contrast and motion.
