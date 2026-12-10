@@ -79,6 +79,8 @@ test("every Settings page passes axe", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+Comma");
   const settings = page.getByRole("dialog", { name: "Settings" });
   const list = settings.getByRole("navigation", { name: "Settings panes" });
+  // evaluateAll does not wait: under load the dialog could still be empty.
+  await expect(list.locator("[data-pane]").first()).toBeVisible();
   const groups = await list.locator("[data-pane]").evaluateAll((rows) => rows.map((row) => row.dataset.pane ?? ""));
   expect(groups).toEqual(["general", "access", "agents", "extras", "devices"]);
   // The group pages in one call into the page; each is opened as a click on its row would.
