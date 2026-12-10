@@ -28,6 +28,7 @@ export async function undoDecision(review: OpenReview, from: Element | null | un
 // After a Discard, Start again beside it opens the new-task box with the task's
 // first ask and run settings (agents/start-again.ts).
 import { startAgainFrom } from "../agents/start-again";
+import { offerUndo } from "../kit/app-undo";
 import { useOvra } from "../shell/context";
 import { keptWhere } from "./open-review.svelte";
 
@@ -47,6 +48,13 @@ const discarded = $derived(review.undoable.some((i) => i.state === "rejected"));
 let button = $state<HTMLButtonElement>();
 
 const undo = () => undoDecision(review, button);
+
+// Cmd+Z outside a text field does the same while Undo shows.
+$effect(() =>
+  review.undoable.length > 0
+    ? offerUndo({ run: () => void undo(), busy: () => review.busy, where: () => button })
+    : undefined,
+);
 </script>
 
 {#if review.undoable.length > 0}

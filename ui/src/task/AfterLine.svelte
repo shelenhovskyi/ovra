@@ -6,6 +6,7 @@
 // is sent when the line goes.
 import { onDestroy } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
+import { offerUndo } from "../kit/app-undo";
 import type { SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 
@@ -56,6 +57,9 @@ function undo(): void {
   if (dropping) clearTimeout(dropping.timer);
   dropping = null;
 }
+
+// Cmd+Z outside a text field takes Drop back while its Undo shows.
+$effect(() => (dropping ? offerUndo({ run: undo }) : undefined));
 
 // Leaving the task before the line goes still drops it: the person pressed Drop.
 onDestroy(() => {

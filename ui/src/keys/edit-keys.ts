@@ -5,6 +5,10 @@
 // there unless the focused place handles it on the page. Such a place says
 // which letters it handles with `data-page-keys` (the file tree all of them,
 // a Changes row ⌘C, a file view, the simulator and a conversation's log ⌘A).
+// Outside a text field ⌘Z is the app's own undo (`installAppUndo`): the page
+// hears it first, and what it leaves goes on to the Edit menu.
+
+import { isApple, matchesShortcut, parseShortcut } from "./shortcut";
 
 const ALL = "acvxz";
 
@@ -22,14 +26,14 @@ function isTextField(el: Element): boolean {
 
 /** The letters of ⌘A ⌘C ⌘V ⌘X ⌘Z (and ⇧⌘Z) that the system handles while `el` has focus. */
 export function editKeysFor(el: Element | null): string {
-  if (!el) return ALL;
+  if (!el) return "acvx";
   // The terminal copies its own selection; the system's paste reaches the shell.
   if (el.closest(".xterm")) return "avxz";
   // The code editor keeps its own select all and undo; cut, copy and paste are the system's events.
   if (el.closest(".cm-content")) return "cvx";
   if (isTextField(el)) return ALL;
   const own = el.closest<HTMLElement>("[data-page-keys]")?.dataset.pageKeys ?? "";
-  return [...ALL].filter((letter) => !own.includes(letter)).join("");
+  return [...ALL].filter((letter) => letter !== "z" && !own.includes(letter)).join("");
 }
 
 /** Tells `send` the keys of whatever has focus in `target`, as focus moves; returns the cleanup. */
@@ -53,4 +57,31 @@ export function installEditKeys(target: Window, send: (keys: string) => void): (
     target.removeEventListener("focusin", focusin);
     target.removeEventListener("focusout", focusout);
   };
+}
+
+/**
+ * Whether Cmd+Z (Ctrl+Z) is the app's own undo while `el` has focus: not in
+ * a text field, the code editor, the terminal or a place that undoes on its
+ * own (the file tree), where it keeps its usual meaning.
+ */
+export function appUndoAt(el: Element | null): boolean {
+  if (!el) return true;
+  if (el.closest(".xterm, .cm-content") || isTextField(el)) return false;
+  return !(el.closest<HTMLElement>("[data-page-keys]")?.dataset.pageKeys ?? "").includes("z");
+}
+
+/**
+ * Cmd+Z (Ctrl+Z) where `appUndoAt` says so runs `undo`, which says whether
+ * it took the key (`undoLast`); returns the cleanup.
+ */
+export function installAppUndo(target: Window, undo: () => boolean, apple = isApple()): () => void {
+  const shortcut = parseShortcut("Mod+Z", apple);
+  const onKeydown = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || event.isComposing || !shortcut || !matchesShortcut(event, shortcut)) return;
+    if (!appUndoAt(target.document.activeElement === target.document.body ? null : target.document.activeElement))
+      return;
+    if (undo()) event.preventDefault();
+  };
+  target.addEventListener("keydown", onKeydown);
+  return () => target.removeEventListener("keydown", onKeydown);
 }

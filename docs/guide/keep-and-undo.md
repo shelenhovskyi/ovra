@@ -65,6 +65,11 @@ press Start for a new task.
   you keep, discard or comment on each agent's work on its own.
 - **In the editor**: while a task In my folder waits for review, each
   changed part of a file shows a line with **Keep** and **Undo**.
+- **Cmd+Z** (Ctrl+Z on Windows and Linux): while an Undo line shows
+  (Archived, Skipped, Discarded, Removed and the like) or Undo beside a
+  task's state, Cmd+Z outside a text field does what the newest one's Undo
+  does. In a text field, the editor and the terminal it undoes typing as
+  usual.
 
 ## After a keep
 

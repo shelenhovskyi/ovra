@@ -5,9 +5,10 @@ import { untrack } from "svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { registerEditorCommands } from "../editor/commands";
 import { registerFileCommands } from "../editor/file-commands";
+import { undoLast } from "../kit/app-undo";
 import { registerPaletteCommands } from "../palette/commands";
 import { useOvra } from "../shell/context";
-import { installEditKeys } from "./edit-keys";
+import { installAppUndo, installEditKeys } from "./edit-keys";
 import { installKeybindings, runMenuCommand } from "./keybindings";
 
 const { transport, workspace } = useOvra();
@@ -17,6 +18,7 @@ $effect(() => {
   const unregisterEditor = registerEditorCommands(workspace);
   const unregisterFile = registerFileCommands(workspace, transport);
   const uninstall = installKeybindings(window);
+  const offUndo = installAppUndo(window, () => undoLast(document));
   const offMenu = transport.onMenu?.(runMenuCommand);
   const setEditKeys = transport.setEditKeys?.bind(transport);
   const offEditKeys = setEditKeys
@@ -26,6 +28,7 @@ $effect(() => {
   if (untrack(() => agentPrefs.webInspector)) void transport.setDevtools?.(true, false).catch(() => {});
   return () => {
     offEditKeys?.();
+    offUndo();
     uninstall();
     offMenu?.();
     unregister();
