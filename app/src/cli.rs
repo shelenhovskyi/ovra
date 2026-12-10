@@ -203,7 +203,11 @@ mod tests {
             .current_dir(home.path())
             .output()
             .expect("run");
-        let cwd = home.path().to_str().unwrap_or_default();
+        // The test's own $PWD is another folder, so `sh` takes the real path
+        // of its working folder (macOS temp dirs sit under /var, a link to
+        // /private/var): compare with that.
+        let real = home.path().canonicalize().expect("real path");
+        let cwd = real.to_str().unwrap_or_default();
         assert_eq!(
             String::from_utf8_lossy(&out.stdout),
             format!("{cwd}/app /abs\n")
