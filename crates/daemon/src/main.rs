@@ -308,6 +308,7 @@ fn services(
         .secrets(secrets.clone())
         .projects(store.clone())
         .sessions(store.clone())
+        .backups(store.clone())
         .audit(store)
         .fs(Arc::new(FsIndex::new()))
         .worktrees(Arc::new(GitWorktrees::new()))

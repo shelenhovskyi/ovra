@@ -5,8 +5,10 @@
 //! `projects.sqlite3`, in the data directory the front end passes in. It
 //! also keeps agent sessions (`SessionStore`, see `sessions.rs`) and the
 //! audit log (`AuditLog`, see `audit.rs`), so only the user may read it.
+//! Daily copies of it go to `backups/` (`Backups`, see `backup.rs`).
 
 mod audit;
+mod backup;
 mod sessions;
 
 use std::path::{Path, PathBuf};
@@ -111,6 +113,8 @@ const COLUMNS: &str = "id, name, root, last_opened_ms, trusted";
 #[derive(Debug)]
 pub struct Store {
     db: Mutex<Connection>,
+    /// Where the daily copies go (`backup.rs`).
+    backups: PathBuf,
 }
 
 impl Store {
@@ -154,7 +158,10 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)
             .map_err(db_error)?;
         migrate(&mut db)?;
-        Ok(Self { db: Mutex::new(db) })
+        Ok(Self {
+            db: Mutex::new(db),
+            backups: data_dir.join("backups"),
+        })
     }
 
     fn db(&self) -> MutexGuard<'_, Connection> {

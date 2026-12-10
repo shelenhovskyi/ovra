@@ -542,6 +542,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .secrets(secrets.clone())
         .projects(store.clone())
         .sessions(store.clone())
+        .backups(store.clone())
         .audit(store.clone())
         .fs(fs.clone())
         .opener(Arc::new(SystemOpener::new()))
