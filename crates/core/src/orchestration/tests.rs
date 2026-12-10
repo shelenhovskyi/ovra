@@ -5265,6 +5265,68 @@ async fn a_discard_for_files_the_person_did_not_see_is_refused() {
 }
 
 #[tokio::test]
+async fn a_discard_or_undo_that_meets_a_worker_write_is_refused_and_answers_what_was_checked() {
+    use crate::services::Worktrees;
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.put(&worker.worktree, "a.rs", "zero\none\nend\n");
+    let fingerprint = |item: ReviewItem| item.fingerprint.unwrap_or_default();
+    let answered = |r: Response| match r {
+        Response::Review(ReviewResponse::Done { item, .. }) => fingerprint(*item),
+        other => panic!("{other:?}"),
+    };
+    // The fingerprint of the worker's files as they are now, from a
+    // snapshot.
+    let checked = || async {
+        let id = ReviewId("r1".into());
+        let entry = super::review::find(&f.core, &id).unwrap_or_else(|e| panic!("{e}"));
+        let at = f.wt.snapshot(worker.worktree.clone().into()).await;
+        let at = at.unwrap_or_else(|e| panic!("{e}"));
+        let listed = super::review::listed(&f.core, &entry, Some(&at)).await;
+        listed
+            .unwrap_or_else(|e| panic!("{e}"))
+            .1
+            .unwrap_or_default()
+    };
+    let first = hunk((1, 1), (1, 2), &["+zero", " one"]);
+    let text = |path: &str| f.wt.files(&worker.worktree).get(path).cloned();
+
+    // The worker writes b.rs while the hunk goes: refused, the write stays.
+    let seen = fingerprint(reviews(&f.core).await.remove(0));
+    *f.wt.also_write.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some(("b.rs".into(), "new\n".into()));
+    let mut asked = discard("r1", "a.rs", first.clone());
+    asked["params"]["expected"] = json!(seen);
+    assert_eq!(code(call(&f.core, asked).await), ErrorCode::Conflict);
+    assert_eq!(text("a.rs").as_deref(), Some("one\nend\n"));
+    assert_eq!(text("b.rs").as_deref(), Some("new\n"));
+
+    // Its undo meets another write: refused too.
+    let now = fingerprint(reviews(&f.core).await.remove(0));
+    let undo = |expected: &str| json!({"method": "review.undo_discard", "params": {"id": "r1", "expected": expected}});
+    *f.wt.also_write.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some(("b.rs".into(), "newer\n".into()));
+    assert_eq!(code(call(&f.core, undo(&now)).await), ErrorCode::Conflict);
+    assert_eq!(text("a.rs").as_deref(), Some("zero\none\nend\n"));
+
+    // Undisturbed, each answers the fingerprint at the snapshot after it.
+    let now = fingerprint(reviews(&f.core).await.remove(0));
+    let mut asked = discard("r1", "a.rs", first);
+    asked["params"]["expected"] = json!(now);
+    let got = answered(ok(&f.core, asked).await);
+    assert_eq!(got, checked().await);
+    assert_ne!(got, now);
+    let got = answered(ok(&f.core, undo(&got)).await);
+    assert_eq!(got, checked().await);
+    assert_eq!(got, now);
+}
+
+#[tokio::test]
 async fn the_person_discards_one_hunk_of_a_worker_and_keeps_the_rest() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();

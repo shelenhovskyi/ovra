@@ -75,6 +75,9 @@ pub struct MemoryWorktrees {
     /// When set, `advance` refuses with this reason, as the real one does
     /// when the person's uncommitted changes are in the way.
     pub refuse_advance: Mutex<Option<String>>,
+    /// When set, the next `revert_hunk` or `restore` also writes this file
+    /// (path, text) in its tree, as a worker resumed meanwhile would.
+    pub also_write: Mutex<Option<(String, String)>>,
 }
 
 impl MemoryWorktrees {
@@ -108,6 +111,12 @@ impl MemoryWorktrees {
     /// How many commits it holds: snapshots and commits alike.
     pub fn commit_count(&self) -> usize {
         lock(&self.commits).len()
+    }
+
+    fn meanwhile(&self, files: &mut Files) {
+        if let Some((path, text)) = lock(&self.also_write).take() {
+            files.insert(path, text);
+        }
     }
 
     fn tree(&self, dir: &PathBuf) -> Result<Files> {
@@ -448,6 +457,7 @@ impl Worktrees for MemoryWorktrees {
                     None => files.remove(path.as_str()),
                 };
             }
+            self.meanwhile(files);
             Ok(())
         })
     }
@@ -500,6 +510,7 @@ impl Worktrees for MemoryWorktrees {
                 out.push('\n');
             }
             files.insert(path.as_str().to_owned(), out);
+            self.meanwhile(files);
             Ok(())
         })
     }

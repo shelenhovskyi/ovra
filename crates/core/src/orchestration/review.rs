@@ -744,14 +744,16 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             hunk,
             expected,
         } => {
-            let mut outcome = super::hunks::discard(core, &id, &path, hunk, expected).await?;
-            outcome.0 = in_hand(core, &id).await?;
+            let (outcome, checked) =
+                super::hunks::discard(core, &id, &path, hunk, expected).await?;
             audit(core, &outcome.0, ReviewAction::HunkDiscarded);
+            checked?;
             Ok(done(outcome))
         }
         ReviewRequest::UndoDiscard { id, expected } => {
-            let outcome = super::hunks::undo(core, &id, expected).await?;
+            let (outcome, checked) = super::hunks::undo(core, &id, expected).await?;
             audit(core, &outcome.0, ReviewAction::UndoneDiscard);
+            checked?;
             Ok(done(outcome))
         }
         ReviewRequest::Comment { id, text, lines } => {
@@ -833,7 +835,7 @@ fn auto_keep_answer(on: bool) -> Response {
 
 /// The person took item `id` in hand: Ovra no longer keeps it for them
 /// (`docs/specs/auto-keep.md`). Answers the item as it is now.
-async fn in_hand(core: &Core, id: &ReviewId) -> Result<ReviewItem> {
+pub(super) async fn in_hand(core: &Core, id: &ReviewId) -> Result<ReviewItem> {
     // Taken in hand: only the person's words after this let the lead
     // settle it (`super::settle`).
     let entry = update(core, id, |e| {

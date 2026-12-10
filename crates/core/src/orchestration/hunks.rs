@@ -42,6 +42,11 @@ impl Discarded {
 /// Outcome of a discard or its undo: the item, conflicts, files written.
 type Done = (ReviewItem, Vec<String>, Vec<String>);
 
+/// Whether the write touched only its file, when the person named the
+/// fingerprint they looked at: a refusal comes after the write, which
+/// stays and is recorded, so the answer is a conflict all the same.
+type Checked = Result<()>;
+
 /// `review.discard_hunk`.
 pub(super) async fn discard(
     core: &Core,
@@ -49,7 +54,7 @@ pub(super) async fn discard(
     path: &str,
     hunk: Hunk,
     expected: Option<String>,
-) -> Result<Done> {
+) -> Result<(Done, Checked)> {
     hunk.check()?;
     let path = RelPath::parse(path)?;
     let entry = review::find(core, id)?;
@@ -88,6 +93,7 @@ pub(super) async fn discard(
     let worktrees = core.worktrees();
     let rel = path.clone();
     let seen = entry.clone();
+    let asked = expected.is_some();
     let write = async move {
         let before = worktrees.snapshot(ws.dir.clone()).await?;
         still(core, &seen, Some(&before), expected.as_ref()).await?;
@@ -117,25 +123,34 @@ pub(super) async fn discard(
                 .await?;
         }
         let after = worktrees.snapshot(ws.dir.clone()).await?;
-        Ok(Discarded {
+        let checked = match expected {
+            Some(_) => only(core, &seen, &before, &after, &rel).await,
+            None => Ok(None),
+        };
+        let discarded = Discarded {
             before,
             after,
             path: rel.to_string(),
             noted: false,
-        })
+        };
+        Ok((discarded, checked))
     };
-    let discarded = edit(core, &entry, path.as_str(), write).await?;
-    let entry = review::update(core, id, |e| {
+    let (discarded, checked) = edit(core, &entry, path.as_str(), write).await?;
+    review::update(core, id, |e| {
         let noted = e.discards.insert(discarded.path.clone());
         e.discarded = Some(Discarded { noted, ..discarded });
     })?;
-    let item = review::item(core, &entry).await?;
-    Ok((item, Vec::new(), vec![path.to_string()]))
+    let item = review::in_hand(core, id).await?;
+    Ok(answer(item, path.as_str(), asked, checked))
 }
 
 /// `review.undo_discard`: the file as it was just before the last discard,
 /// if nobody changed it since.
-pub(super) async fn undo(core: &Core, id: &ReviewId, expected: Option<String>) -> Result<Done> {
+pub(super) async fn undo(
+    core: &Core,
+    id: &ReviewId,
+    expected: Option<String>,
+) -> Result<(Done, Checked)> {
     let entry = review::find(core, id)?;
     let Some(discarded) = entry.discarded.clone() else {
         return Err(conflict("there is no discard to undo"));
@@ -146,11 +161,27 @@ pub(super) async fn undo(core: &Core, id: &ReviewId, expected: Option<String>) -
     let worktrees = core.worktrees();
     let rel = path.clone();
     let seen = entry.clone();
+    let asked = expected.is_some();
     let write = async move {
-        still(core, &seen, None, expected.as_ref()).await?;
-        let since = worktrees
-            .changes(ws.dir.clone(), discarded.after.clone())
-            .await?;
+        // With `expected`, everything is checked against snapshots: the
+        // files as just before the undo, and as just after it.
+        let pre = match expected {
+            Some(_) => Some(worktrees.snapshot(ws.dir.clone()).await?),
+            None => None,
+        };
+        still(core, &seen, pre.as_ref(), expected.as_ref()).await?;
+        let since = match &pre {
+            Some(pre) => {
+                worktrees
+                    .diff(ws.dir.clone(), discarded.after.clone(), pre.clone())
+                    .await?
+            }
+            None => {
+                worktrees
+                    .changes(ws.dir.clone(), discarded.after.clone())
+                    .await?
+            }
+        };
         let touched = since
             .iter()
             .any(|d| d.path == rel.as_str() || d.from.as_deref() == Some(rel.as_str()));
@@ -160,11 +191,18 @@ pub(super) async fn undo(core: &Core, id: &ReviewId, expected: Option<String>) -
             )));
         }
         worktrees
-            .restore(ws.dir.clone(), discarded.before.clone(), vec![rel])
-            .await
+            .restore(ws.dir.clone(), discarded.before.clone(), vec![rel.clone()])
+            .await?;
+        Ok(match pre {
+            Some(pre) => {
+                let post = worktrees.snapshot(ws.dir.clone()).await?;
+                only(core, &seen, &pre, &post, &rel).await
+            }
+            None => Ok(None),
+        })
     };
     let noted = discarded.noted;
-    edit(core, &entry, path.as_str(), write).await?;
+    let checked = edit(core, &entry, path.as_str(), write).await?;
     let entry = review::update(core, id, |e| {
         e.discarded = None;
         // Not told yet: the agent's file is as it wrote it again. Told
@@ -176,7 +214,50 @@ pub(super) async fn undo(core: &Core, id: &ReviewId, expected: Option<String>) -
         }
     })?;
     let item = review::item(core, &entry).await?;
-    Ok((item, Vec::new(), vec![path.to_string()]))
+    Ok(answer(item, path.as_str(), asked, checked))
+}
+
+/// The answer to a discard or its undo. When the person named a
+/// fingerprint, the item carries the one checked after the write, never a
+/// later or kept look's: a worker resumed meanwhile must not slip its
+/// files under the person's review.
+fn answer(
+    mut item: ReviewItem,
+    path: &str,
+    asked: bool,
+    checked: Result<Option<String>>,
+) -> (Done, Checked) {
+    let checked = checked.map(|fingerprint| {
+        if asked {
+            item.fingerprint = fingerprint;
+        }
+    });
+    ((item, Vec::new(), vec![path.to_owned()]), checked)
+}
+
+/// Refuses unless the write from snapshot `from` to `to` changed `rel`
+/// alone; answers the worker's fingerprint at `to`.
+async fn only(
+    core: &Core,
+    entry: &Entry,
+    from: &str,
+    to: &str,
+    rel: &RelPath,
+) -> Result<Option<String>> {
+    let deltas = core
+        .worktrees()
+        .diff(entry.workspace.dir.clone(), from.to_owned(), to.to_owned())
+        .await?;
+    let other = deltas
+        .iter()
+        .any(|d| d.path != rel.as_str() || d.from.as_deref().is_some_and(|f| f != rel.as_str()));
+    if other {
+        return Err(conflict(
+            "the worker's files changed since you looked at them; review them again",
+        ));
+    }
+    let to = to.to_owned();
+    Ok(review::listed(core, entry, Some(&to)).await?.1)
 }
 
 /// Refuses when the person named the fingerprint they looked at
