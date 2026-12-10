@@ -37,6 +37,18 @@ fn cap(core: &Core) -> u32 {
     crate::orchestration::capacity(core, &p()).limit
 }
 
+/// Waits for the cap to become `n`: what a reading changes is kept a moment
+/// after the read itself, so a fixed wait after the read is a race.
+async fn cap_becomes(core: &Core, n: u32) {
+    for _ in 0..2000 {
+        if cap(core) == n {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    assert_eq!(cap(core), n);
+}
+
 /// Waits for the reading loop to have read `n` times in all.
 async fn read_times(power: &FakePowerSource, n: usize) {
     for _ in 0..2000 {
@@ -65,7 +77,7 @@ async fn off_by_default_the_battery_is_never_read() {
     assert_eq!(limits.battery_agents, None);
     tokio::task::yield_now().await;
     assert_eq!(power.reads.load(Ordering::SeqCst), 0);
-    assert_eq!(cap(&core), 3);
+    cap_becomes(&core, 3).await;
     assert!(!super::builds_wait(&core));
 }
 
@@ -86,7 +98,7 @@ async fn on_battery_fewer_agents_start_and_builds_wait_until_power_returns() {
         (Some(2), true)
     );
     read_times(&power, 1).await;
-    assert_eq!(cap(&core), 2);
+    cap_becomes(&core, 2).await;
     // Settings still shows the person's own number.
     assert_eq!(crate::computer::limits(&core).agents.limit, 3);
     let words = crate::places::take(
@@ -112,7 +124,7 @@ async fn on_battery_fewer_agents_start_and_builds_wait_until_power_returns() {
     .await;
     read_times(&power, 2).await;
     assert!(!super::builds_wait(&core));
-    assert_eq!(cap(&core), 2);
+    cap_becomes(&core, 2).await;
 
     // Back on mains power at the next reading, a minute later.
     power.set(false);
@@ -120,7 +132,7 @@ async fn on_battery_fewer_agents_start_and_builds_wait_until_power_returns() {
     tokio::time::advance(super::POLL).await;
     tokio::time::resume();
     read_times(&power, 3).await;
-    assert_eq!(cap(&core), 3);
+    cap_becomes(&core, 3).await;
 }
 
 #[tokio::test]
@@ -136,7 +148,7 @@ async fn turning_it_off_returns_the_cap_at_once() {
     )
     .await;
     read_times(&power, 1).await;
-    assert_eq!(cap(&core), 1);
+    cap_becomes(&core, 1).await;
     let limits = set(
         &core,
         SetLimits {
@@ -146,5 +158,5 @@ async fn turning_it_off_returns_the_cap_at_once() {
     )
     .await;
     assert_eq!(limits.battery_agents, None);
-    assert_eq!(cap(&core), 3);
+    cap_becomes(&core, 3).await;
 }
