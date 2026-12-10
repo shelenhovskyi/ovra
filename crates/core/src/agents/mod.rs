@@ -1698,6 +1698,20 @@ impl AgentHost {
                 sandbox.as_ref(),
             )
         };
+        // The files the person pasted or dropped for the project's tasks,
+        // in Ovra's data folder: read unasked at every level, unless the
+        // person's own rule refuses or asks (`docs/specs/attachments.md`).
+        if matches!(decided, None | Some((PolicyAction::Auto, _)))
+            && crate::context::attachments::only_reads(&core, &self.project, &tool.call)
+        {
+            return Ok((
+                Some((
+                    PolicyAction::Auto,
+                    crate::context::attachments::READS_RULE.to_owned(),
+                )),
+                None,
+            ));
+        }
         // Bypass (ADR 0024): everything runs unasked but what the person's
         // own rules refuse, across repositories too; on a remote machine
         // only with its Bypass switch.

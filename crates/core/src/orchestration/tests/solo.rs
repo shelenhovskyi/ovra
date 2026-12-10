@@ -609,12 +609,12 @@ async fn an_agent_in_its_own_copy_gets_the_images_once_its_worktree_is_ready() {
     let mut rx = f.core.subscribe();
     f.fs.put_bytes(
         std::path::Path::new(ROOT),
-        ".ovra-attachments/shot.png",
+        "docs/shot.png",
         b"\x89PNG\r\n\x1a\nxy",
     );
     let start = json!({"method": "orchestration.start", "params": {
         "project": "p1", "prompt": "what is wrong", "agent": "claude", "solo": true,
-        "context": [{"kind": "image", "path": ".ovra-attachments/shot.png"}]}});
+        "context": [{"kind": "image", "path": "docs/shot.png"}]}});
     let Response::Orchestration(OrchestrationResponse::Task(task)) = ok(&f.core, start).await
     else {
         panic!("no task");

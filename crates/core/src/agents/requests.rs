@@ -1934,6 +1934,12 @@ async fn run(
             .map(crate::policy::folders::readable)
             .unwrap_or_default(),
     );
+    // The files the person pasted or dropped for the project's tasks
+    // (`docs/specs/attachments.md`).
+    sandbox.read.extend(
+        core.as_ref()
+            .and_then(|core| crate::context::attachments::readable(core, &target.project.id)),
+    );
     // A worker's ports and roots (`docs/specs/worktree-setup.md`).
     sandbox.work_env = core
         .as_ref()

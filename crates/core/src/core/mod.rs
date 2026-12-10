@@ -70,6 +70,7 @@ pub struct CoreBuilder {
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
     long_runs: Arc<dyn LongRuns>,
+    attachments: Arc<dyn crate::services::Attachments>,
     containers: Arc<dyn crate::services::Containers>,
     debuggers: Arc<dyn crate::services::Debuggers>,
 }
@@ -250,6 +251,12 @@ impl CoreBuilder {
         self
     }
 
+    /// Where pasted and dropped files are kept (`docs/specs/attachments.md`).
+    pub fn attachments(mut self, attachments: Arc<dyn crate::services::Attachments>) -> Self {
+        self.attachments = attachments;
+        self
+    }
+
     /// The projects' compose containers, read for their logs.
     pub fn containers(mut self, containers: Arc<dyn crate::services::Containers>) -> Self {
         self.containers = containers;
@@ -339,6 +346,8 @@ impl CoreBuilder {
                 ssh: self.ssh,
                 sandbox: self.sandbox,
                 long_runs: self.long_runs,
+                attachments: self.attachments,
+                attachments_tidied: std::sync::Mutex::new(None),
                 containers: self.containers,
                 debuggers: self.debuggers,
                 long_run: crate::agents::long_runs::State::default(),
@@ -427,6 +436,9 @@ struct Inner {
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
     long_runs: Arc<dyn LongRuns>,
+    attachments: Arc<dyn crate::services::Attachments>,
+    /// When Ovra last removed old attachments (`context::attachments`).
+    attachments_tidied: std::sync::Mutex<Option<u64>>,
     containers: Arc<dyn crate::services::Containers>,
     debuggers: Arc<dyn crate::services::Debuggers>,
     long_run: crate::agents::long_runs::State,
@@ -573,6 +585,7 @@ impl Core {
             ssh: Arc::new(Unavailable("remote machines")),
             sandbox: None,
             long_runs: Arc::new(Unavailable("long runs")),
+            attachments: Arc::new(Unavailable("attachments")),
             containers: Arc::new(Unavailable("containers")),
             debuggers: Arc::new(Unavailable("debuggers")),
         }
@@ -761,8 +774,11 @@ impl Core {
     /// Continues the work Ovra's last run left in the middle when it quit
     /// or crashed: tasks' leads and parts, long runs' waits, the person's
     /// own sessions (`docs/specs/stuck-and-resume.md`). Call once, after
-    /// the core is built; a part with no free place waits for one.
+    /// the core is built; a part with no free place waits for one. Also
+    /// moves projects' old attachment folders into Ovra's data folder and
+    /// removes old attachments (`docs/specs/attachments.md`).
     pub async fn go_on_after_restart(&self) {
+        crate::context::attachments::after_restart(self);
         orchestration::go_on_after_restart(self).await;
     }
 
@@ -841,6 +857,14 @@ impl Core {
 
     pub(crate) fn lsp_servers(&self) -> &crate::lsp::Servers {
         &self.inner.lsp_servers
+    }
+
+    pub(crate) fn attachments(&self) -> &dyn crate::services::Attachments {
+        self.inner.attachments.as_ref()
+    }
+
+    pub(crate) fn attachments_tidied(&self) -> &std::sync::Mutex<Option<u64>> {
+        &self.inner.attachments_tidied
     }
 
     /// Whether this core is a remote machine's side (ADR 0016), where full
@@ -1532,8 +1556,19 @@ impl Core {
                 fs.list_dir(root, path).await.map(FsResponse::Dir)
             }
             FsRequest::ReadFile { project, path } => {
-                let (root, path) = (self.root(&project)?, RelPath::parse(&path)?);
-                fs.read_file(root, path).await.map(FsResponse::File)
+                // A chip's or an older conversation's name of an attachment,
+                // which lives in Ovra's data folder (`docs/specs/attachments.md`).
+                let attachment = crate::context::attachments::of(&path)
+                    .and_then(|rel| Some((self.inner.attachments.folder(&project)?, rel)));
+                let (root, rel) = (self.root(&project)?, RelPath::parse(&path)?);
+                match attachment {
+                    Some((folder, name)) => {
+                        let mut file = fs.read_file(folder, name).await?;
+                        file.path = path;
+                        Ok(FsResponse::File(file))
+                    }
+                    None => fs.read_file(root, rel).await.map(FsResponse::File),
+                }
             }
             FsRequest::ReadOutside { path } => {
                 let (folder, name, is_folder) = self.outside(&path).await?;
@@ -1646,6 +1681,23 @@ impl Core {
             }
         };
         response.map(Response::Fs)
+    }
+
+    /// Where a drop the desktop app copies for a message box goes: the
+    /// project's attachments folder in Ovra's data, made
+    /// (`docs/specs/attachments.md`). Each copied path `p` there is named
+    /// `.ovra-attachments/<p>` in a chip.
+    pub fn attachments_folder(&self, project: &ProjectId) -> Result<PathBuf, ProtocolError> {
+        self.project_store().get(project)?;
+        crate::context::attachments::readable(self, project).ok_or_else(|| {
+            ProtocolError::new(ErrorCode::Unavailable, "attachments are not kept here")
+        })
+    }
+
+    /// The name a chip gives the attachment at `path` of the project's
+    /// attachments folder.
+    pub fn attachment_chip(path: &RelPath) -> String {
+        format!("{}/{path}", crate::context::attachments::PREFIX)
     }
 
     /// The person changed these paths outside the frames (the desktop

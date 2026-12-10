@@ -159,7 +159,13 @@ pub(super) async fn once_spec(
         .net_once(project, &id, ctx.sink.clone())
         .await?;
     let root = PathBuf::from(&found.root);
-    let sandbox = profile(&found, SessionMode::Research, &root, network, Vec::new());
+    let mut sandbox = profile(&found, SessionMode::Research, &root, network, Vec::new());
+    // The person's attachments a message names (`docs/specs/attachments.md`).
+    sandbox.read.extend(
+        ctx.sessions
+            .core()
+            .and_then(|core| crate::context::attachments::readable(&core, project)),
+    );
     let spec = AgentSpec {
         session: id,
         agent: AgentKind::Claude,

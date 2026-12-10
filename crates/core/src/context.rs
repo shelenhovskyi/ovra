@@ -14,13 +14,14 @@ use crate::protocol::agents::SessionId;
 use crate::protocol::context::{
     ContextItem, ContextRequest, ContextResponse, ContextWarning, ContextWhat,
 };
-use crate::protocol::fs::EntryKind;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::SecretValue;
 use crate::protocol::{ErrorCode, ProtocolError, Response};
 use crate::provenance::escaped;
 use crate::services::AgentImage;
 use crate::untrusted::untrusted;
+
+pub(crate) mod attachments;
 
 type Result<T> = std::result::Result<T, ProtocolError>;
 
@@ -143,50 +144,26 @@ pub(crate) async fn handle(core: &Core, request: ContextRequest) -> Result<Respo
             Ok(Response::Context(ContextResponse::Attached { path }))
         }
         ContextRequest::Attachments { project } => {
-            attachments(core, &project).await?;
+            core.project_store().get(&project)?;
+            core.attachments().make_folder(&project)?;
             Ok(Response::Context(ContextResponse::Attached {
-                path: ATTACHMENTS.to_owned(),
+                path: attachments::PREFIX.to_owned(),
             }))
+        }
+        ContextRequest::Usage { project } => {
+            core.project_store().get(&project)?;
+            Ok(Response::Context(attachments::usage(core, &project)?))
+        }
+        ContextRequest::CleanUp { project } => {
+            core.project_store().get(&project)?;
+            Ok(Response::Context(attachments::clean_up(core, &project)?))
         }
     }
 }
 
-/// The folder of the project that pasted and dropped files are saved in.
-/// It holds a `.gitignore` that ignores everything in it.
-const ATTACHMENTS: &str = ".ovra-attachments";
 /// One attachment, at most: its base64 in a JSON frame stays under the
 /// WebSocket's 16 MiB frame limit.
 const MAX_ATTACHMENT: usize = 10 << 20;
-
-/// Makes the attachments folder and its `.gitignore`, unless it exists.
-async fn attachments(core: &Core, project: &ProjectId) -> Result<std::path::PathBuf> {
-    let root = core.root(project)?;
-    // An agent could have swapped the folder for a link into the project's
-    // code: the person's files and the `.gitignore` would land there.
-    let top = core
-        .fs_service()
-        .list_dir(root.clone(), RelPath::parse("")?)
-        .await?;
-    if top
-        .entries
-        .iter()
-        .any(|e| e.name == ATTACHMENTS && e.kind != EntryKind::Dir)
-    {
-        return Err(ProtocolError::new(
-            ErrorCode::Conflict,
-            format!("{ATTACHMENTS} in the project is not a folder: remove it to add files"),
-        ));
-    }
-    let ignore = RelPath::parse(&format!("{ATTACHMENTS}/.gitignore"))?;
-    match core
-        .fs_service()
-        .create_file(root.clone(), ignore, b"*\n".to_vec())
-        .await
-    {
-        Err(e) if e.code != ErrorCode::Conflict => Err(e),
-        _ => Ok(root),
-    }
-}
 
 /// Saves `data` (base64) as a new attachment named like `name`; its path.
 async fn attach(core: &Core, project: &ProjectId, name: &str, data: &str) -> Result<String> {
@@ -201,30 +178,8 @@ async fn attach(core: &Core, project: &ProjectId, name: &str, data: &str) -> Res
     if bytes.len() > MAX_ATTACHMENT {
         return Err(too_large());
     }
-    let root = attachments(core, project).await?;
-    let name = file_name(name);
-    for n in 1..=100 {
-        let path = RelPath::parse(&format!("{ATTACHMENTS}/{}", numbered(&name, n)))?;
-        let shown = path.as_str().to_owned();
-        match core
-            .fs_service()
-            .create_file(root.clone(), path, bytes.clone())
-            .await
-        {
-            Ok(()) => {
-                if let Ok(saved) = RelPath::parse(&shown) {
-                    core.person_changed(project, &[saved]);
-                }
-                return Ok(shown);
-            }
-            Err(e) if e.code == ErrorCode::Conflict => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Err(ProtocolError::new(
-        ErrorCode::Conflict,
-        format!("too many attachments are named like {name}"),
-    ))
+    core.project_store().get(project)?;
+    attachments::save(core, project, &file_name(name), &bytes)
 }
 
 fn too_large() -> ProtocolError {
@@ -317,10 +272,11 @@ pub(crate) async fn message(
         let root = core.root(project)?;
         for item in items {
             if let ContextWhat::Image { path } = &item.what {
-                images.push(image(core, &root, path).await?);
+                images.push(image(core, project, &root, path).await?);
             }
         }
     }
+    attachments::used(core, project, items);
     let mut tasks = Vec::new();
     for item in items {
         if let ContextWhat::Task { task } = &item.what {
@@ -328,34 +284,55 @@ pub(crate) async fn message(
         }
     }
     Ok(Some(Context {
-        text: render_after(core, items, sees_images, PERSON_ADDED, &tasks),
+        text: render_after(core, Some(project), items, sees_images, PERSON_ADDED, &tasks),
         images,
     }))
 }
 
-/// Reads the image at `path` of the project at `root`; refuses a file whose
-/// bytes are not a PNG, JPEG, GIF or WebP image, or one too large.
-async fn image(core: &Core, root: &std::path::Path, path: &str) -> Result<AgentImage> {
+/// Reads the image at `path`: an attachment, or a file of the project at
+/// `root`; refuses a file whose bytes are not a PNG, JPEG, GIF or WebP
+/// image, or one too large.
+async fn image(
+    core: &Core,
+    project: &ProjectId,
+    root: &std::path::Path,
+    path: &str,
+) -> Result<AgentImage> {
     use crate::protocol::fs::FileBody;
     use base64::Engine as _;
-    let read = core
-        .fs_service()
-        .read_file(root.to_path_buf(), RelPath::parse(path)?)
-        .await?;
     let too_large = || {
         bad(format!(
             "the image `{path}` is larger than {:.2} MB: add a smaller one",
             MAX_IMAGE as f64 / 1e6
         ))
     };
-    let data = match read.body {
-        FileBody::Binary { base64, .. } => base64,
-        FileBody::TooLarge => return Err(too_large()),
-        FileBody::Text { .. } => return Err(not_an_image(path)),
+    let (data, bytes) = match attachments::of(path) {
+        Some(rel) => {
+            let bytes = core.attachments().read(project, &rel)?;
+            if bytes.len() > MAX_IMAGE {
+                return Err(too_large());
+            }
+            (
+                base64::engine::general_purpose::STANDARD.encode(&bytes),
+                bytes,
+            )
+        }
+        None => {
+            let read = core
+                .fs_service()
+                .read_file(root.to_path_buf(), RelPath::parse(path)?)
+                .await?;
+            let data = match read.body {
+                FileBody::Binary { base64, .. } => base64,
+                FileBody::TooLarge => return Err(too_large()),
+                FileBody::Text { .. } => return Err(not_an_image(path)),
+            };
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(&data)
+                .map_err(|_| not_an_image(path))?;
+            (data, bytes)
+        }
     };
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(&data)
-        .map_err(|_| not_an_image(path))?;
     if bytes.len() > MAX_IMAGE {
         return Err(too_large());
     }
@@ -820,7 +797,7 @@ pub(crate) async fn event(
         ));
     }
     Ok(Context {
-        text: render_after(core, items, false, EVENT_READ, &[]),
+        text: render_after(core, None, items, false, EVENT_READ, &[]),
         images: Vec::new(),
     })
 }
@@ -828,41 +805,41 @@ pub(crate) async fn event(
 /// Ovra's note for `items`: the core's words, with everything the person,
 /// the project or a program wrote either escaped (names) or inside
 /// `untrusted` (texts), so none of it can close the note.
+/// `project`: whose attachments the items may name; each one by its full
+/// path, which the agent reads (`docs/specs/attachments.md`).
 /// `sees_images`: the images go with the note, else they are named only.
 /// `tasks`: the notes of the task items, in order (`Core::task_note`).
 fn render_after(
     core: &Core,
+    project: Option<&ProjectId>,
     items: &[ContextItem],
     sees_images: bool,
     intro: &str,
     tasks: &[String],
 ) -> String {
     let mut tasks = tasks.iter();
+    let named = |path: &str| {
+        project
+            .and_then(|project| attachments::full_path(core, project, path))
+            .map_or_else(|| path_name(path), |full| inline(&full.to_string_lossy()))
+    };
     let mut text = String::from(intro);
     for item in items {
         text.push_str("\n\n");
         match &item.what {
             ContextWhat::File { path } => {
-                let _ = write!(text, "File: `{}`", path_name(path));
+                let _ = write!(text, "File: `{}`", named(path));
             }
             ContextWhat::Folder { path } => {
-                let _ = write!(text, "Folder: `{}/`", path_name(path.trim_end_matches('/')));
+                let _ = write!(text, "Folder: `{}/`", named(path.trim_end_matches('/')));
             }
             ContextWhat::Image { path } if sees_images => {
-                let _ = write!(
-                    text,
-                    "Image: `{}`, attached to this message",
-                    path_name(path)
-                );
+                let _ = write!(text, "Image: `{}`, attached to this message", named(path));
             }
             ContextWhat::Image { path } => {
                 // The Coordinator's own answer and agents that take no
                 // images read the file instead: Claude's Read shows it.
-                let _ = write!(
-                    text,
-                    "Image: `{}`. Read the file to see it",
-                    path_name(path)
-                );
+                let _ = write!(text, "Image: `{}`. Read the file to see it", named(path));
             }
             ContextWhat::Selection {
                 path,

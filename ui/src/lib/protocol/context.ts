@@ -49,20 +49,30 @@ export type ContextRequest =
   | {
       /**
        * Saves a pasted or dropped file (`data` in base64, 10 MiB at most) as a new
-       * file of the attachments folder, named `name` or like it. Answers `context.attached`.
+       * attachment in Ovra's data folder, named `name` or like it. Answers `context.attached`.
        */
       method: "context.attach";
       params: { project: ProjectId; name: string; data: string };
     }
   /** Makes the attachments folder, for a drop the app copies there. Answers `context.attached`. */
-  | { method: "context.attachments"; params: { project: ProjectId } };
+  | { method: "context.attachments"; params: { project: ProjectId } }
+  /** What the project's attachments take. Answers `context.usage`. */
+  | { method: "context.usage"; params: { project: ProjectId } }
+  /** Removes the project's attachments no message used in the last day. Answers `context.usage`. */
+  | { method: "context.clean_up"; params: { project: ProjectId } };
 
 export type ContextResponse =
   /** One note per item, in order: null when it can go as it is. */
   | { type: "context.checked"; data: { notes: (ContextWarning | null)[] } }
   /** The saved file's path, or the attachments folder's. */
-  | { type: "context.attached"; data: { path: string } };
+  | { type: "context.attached"; data: { path: string } }
+  /** The project's attachments: files, bytes, and how many clean-up would remove now. */
+  | { type: "context.usage"; data: AttachmentUsage };
+
+export type AttachmentUsage = { files: number; bytes: number; removable: number };
 
 export type ContextResponseFor<M extends ContextRequest["method"]> = M extends "context.check"
   ? Extract<ContextResponse, { type: "context.checked" }>
-  : Extract<ContextResponse, { type: "context.attached" }>;
+  : M extends "context.usage" | "context.clean_up"
+    ? Extract<ContextResponse, { type: "context.usage" }>
+    : Extract<ContextResponse, { type: "context.attached" }>;

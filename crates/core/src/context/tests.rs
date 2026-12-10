@@ -3,7 +3,9 @@ use std::sync::Arc;
 use serde_json::json;
 
 use crate::Core;
-use crate::fakes::{MemoryFs, MemoryProjects, MemorySecrets, ScriptedAgent, Step};
+use crate::fakes::{
+    MemoryAttachments, MemoryFs, MemoryProjects, MemorySecrets, ScriptedAgent, Step,
+};
 use crate::protocol::context::{ContextResponse, ContextWarning};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
@@ -282,19 +284,9 @@ async fn a_reply_check_names_a_task_of_the_project() {
 
 #[tokio::test]
 async fn attach_saves_a_pasted_file_under_a_safe_new_name() {
-    use crate::services::FsService as _;
+    use crate::services::{Attachments as _, FsService as _};
     use base64::Engine as _;
-    let fs = Arc::new(MemoryFs::default());
-    let core = Core::builder("test")
-        .projects(Arc::new(MemoryProjects::default()))
-        .fs(fs.clone())
-        .build();
-    call(
-        &core,
-        json!({"method": "projects.add", "params": {"root": ROOT}}),
-    )
-    .await
-    .unwrap_or_else(|e| panic!("{e}"));
+    let (core, _, fs, attachments) = with_attachments(ScriptedAgent::new(Vec::new())).await;
     let data = base64::engine::general_purpose::STANDARD.encode(b"PNG");
     let attach = |name: &str| {
         call(
@@ -318,25 +310,43 @@ async fn attach_saves_a_pasted_file_under_a_safe_new_name() {
     assert_eq!(
         [first.as_str(), &second, &odd, &dots],
         [
-            ".ovra-attachments/shot.png",
             ".ovra-attachments/shot-2.png",
+            ".ovra-attachments/shot-3.png",
             ".ovra-attachments/pass_wd",
             ".ovra-attachments/pasted",
         ]
     );
-    // The folder ignores itself, so attachments never show up in git.
-    let text = |path: &str| {
-        let fs = fs.clone();
-        let path = crate::path::RelPath::parse(path).unwrap_or_else(|e| panic!("{e}"));
-        async move {
-            match fs.read_file(ROOT.into(), path).await.map(|f| f.body) {
-                Ok(crate::protocol::fs::FileBody::Text { text }) => text,
-                other => panic!("{other:?}"),
-            }
-        }
-    };
-    assert_eq!(text(".ovra-attachments/.gitignore").await, "*\n");
-    assert_eq!(text(&first).await, "PNG");
+    // In Ovra's data folder, never in the project.
+    let p1 = ProjectId("p1".into());
+    let rel = |p: &str| crate::path::RelPath::parse(p).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        attachments
+            .read(&p1, &rel("shot-2.png"))
+            .unwrap_or_else(|e| panic!("{e}")),
+        b"PNG"
+    );
+    assert!(
+        fs.read_file(ROOT.into(), rel(".ovra-attachments/shot-2.png"))
+            .await
+            .is_err()
+    );
+    // The editor and older conversations read it by its chip name, from
+    // the attachments folder (where the fake file service holds a copy).
+    fs.put_bytes(
+        &std::path::Path::new(MemoryAttachments::ROOT).join("p1"),
+        "shot-2.png",
+        b"PNG",
+    );
+    let read = call(
+        &core,
+        json!({"method": "fs.read_file", "params": {"project": "p1", "path": first}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        matches!(&read, Response::Fs(crate::protocol::fs::FsResponse::File(f)) if f.path == first),
+        "{read:?}"
+    );
     let bad = call(
         &core,
         json!({"method": "context.attach", "params": {"project": "p1", "name": "a", "data": "%%"}}),
@@ -362,29 +372,104 @@ async fn attach_saves_a_pasted_file_under_a_safe_new_name() {
 }
 
 #[tokio::test]
-async fn attach_refuses_an_attachments_folder_that_is_not_a_folder() {
-    let fs = Arc::new(MemoryFs::default());
-    fs.put(
-        std::path::Path::new(ROOT),
-        ".ovra-attachments",
-        "a link, say",
+async fn a_pill_opens_its_projects_attachment_by_its_full_path_and_nothing_beside() {
+    let (core, _, fs, _) = with_attachments(ScriptedAgent::new(Vec::new())).await;
+    let folder = std::path::Path::new(MemoryAttachments::ROOT).join("p1");
+    // The fake file service holds what the disk would.
+    fs.put_bytes(&folder, "shot.png", b"PNG");
+    let read = |path: String| {
+        call(
+            &core,
+            json!({"method": "fs.read_outside", "params": {"path": path}}),
+        )
+    };
+    let full = folder.join("shot.png").to_string_lossy().into_owned();
+    let found = read(full.clone()).await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        matches!(&found, Response::Fs(crate::protocol::fs::FsResponse::File(f)) if f.path == full),
+        "{found:?}"
     );
-    let core = Core::builder("test")
-        .projects(Arc::new(MemoryProjects::default()))
-        .fs(fs)
-        .build();
+    let at = |rest: &str| format!("{}/{rest}", MemoryAttachments::ROOT);
+    for refused in [
+        at("p9/shot.png"),
+        at("p1/../p9/shot.png"),
+        at("p1"),
+        at("p1/"),
+    ] {
+        assert!(read(refused.clone()).await.is_err(), "{refused}");
+    }
+}
+
+#[tokio::test]
+async fn a_message_marks_its_attachments_used_and_clean_up_spares_those() {
+    use crate::services::Attachments as _;
+    let (core, _, _, attachments) =
+        with_attachments(ScriptedAgent::new(vec![vec![Step::Say("on it")]])).await;
+    let p1 = ProjectId("p1".into());
+    let old = crate::path::RelPath::parse("old.png").unwrap_or_else(|e| panic!("{e}"));
+    attachments
+        .create(&p1, &old, b"old!")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let usage = |method: &str| {
+        call(
+            &core,
+            json!({"method": method, "params": {"project": "p1"}}),
+        )
+    };
+    let before = usage("context.usage")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        before,
+        Response::Context(ContextResponse::Usage {
+            files: 2,
+            bytes: (png(b"pixels").len() + 4) as u64,
+            removable: 2,
+        })
+    );
+    // Sending `shot.png` marks it used now.
+    let now = crate::agents::now_ms();
+    attachments.set_now(now);
     call(
         &core,
-        json!({"method": "projects.add", "params": {"root": ROOT}}),
+        start_with(json!([{"kind": "image", "path": ".ovra-attachments/shot.png"}])),
     )
     .await
     .unwrap_or_else(|e| panic!("{e}"));
-    let refused = call(
-        &core,
-        json!({"method": "context.attachments", "params": {"project": "p1"}}),
-    )
-    .await;
-    assert!(matches!(refused, Err(e) if e.code == ErrorCode::Conflict));
+    assert_eq!(attachments.used_ms(&p1, "shot.png"), Some(now));
+    let after = usage("context.clean_up")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        after,
+        Response::Context(ContextResponse::Usage {
+            files: 1,
+            bytes: png(b"pixels").len() as u64,
+            removable: 0,
+        })
+    );
+    assert_eq!(attachments.names(&p1), ["shot.png"]);
+}
+
+#[tokio::test]
+async fn old_in_project_folders_move_in_and_old_attachments_go_at_start() {
+    let (core, _, _, attachments) = with_attachments(ScriptedAgent::new(Vec::new())).await;
+    use crate::services::Attachments as _;
+    let p1 = ProjectId("p1".into());
+    attachments.set_now(1);
+    let ancient = crate::path::RelPath::parse("ancient.png").unwrap_or_else(|e| panic!("{e}"));
+    attachments
+        .create(&p1, &ancient, b"a")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let old = std::path::Path::new(ROOT).join(".ovra-attachments");
+    attachments.put_old(&old, ".gitignore", b"*\n");
+    attachments.put_old(&old, "moved.png", b"m");
+    // Moved in now: kept, as `shot.png` from two days ago is; one unused
+    // for a month goes.
+    attachments.set_now(crate::agents::now_ms());
+    core.go_on_after_restart().await;
+    assert!(!attachments.has_old(&old));
+    assert_eq!(attachments.names(&p1), ["moved.png", "shot.png"]);
 }
 
 #[test]
@@ -424,13 +509,30 @@ fn png(rest: &[u8]) -> Vec<u8> {
 }
 
 async fn with_image(agent: ScriptedAgent) -> (Core, Arc<ScriptedAgent>, Arc<MemoryFs>) {
+    let (core, agent, fs, _) = with_attachments(agent).await;
+    (core, agent, fs)
+}
+
+/// A core whose project `p1` has the attachment `shot.png`, made two days
+/// ago.
+async fn with_attachments(
+    agent: ScriptedAgent,
+) -> (
+    Core,
+    Arc<ScriptedAgent>,
+    Arc<MemoryFs>,
+    Arc<MemoryAttachments>,
+) {
+    use crate::services::Attachments as _;
     let agent = Arc::new(agent);
     let fs = Arc::new(MemoryFs::default());
+    let attachments = Arc::new(MemoryAttachments::default());
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs.clone())
         .agents(agent.clone())
         .secrets(Arc::new(MemorySecrets::default()))
+        .attachments(attachments.clone())
         .build();
     call(
         &core,
@@ -438,12 +540,21 @@ async fn with_image(agent: ScriptedAgent) -> (Core, Arc<ScriptedAgent>, Arc<Memo
     )
     .await
     .unwrap_or_else(|e| panic!("{e}"));
-    fs.put_bytes(
-        std::path::Path::new(ROOT),
-        ".ovra-attachments/shot.png",
-        &png(b"pixels"),
-    );
-    (core, agent, fs)
+    attachments.set_now(crate::agents::now_ms() - 2 * 24 * 60 * 60 * 1000);
+    let shot = crate::path::RelPath::parse("shot.png").unwrap_or_else(|e| panic!("{e}"));
+    attachments
+        .create(&ProjectId("p1".into()), &shot, &png(b"pixels"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    (core, agent, fs, attachments)
+}
+
+/// How the agent's message names the attachment `shot.png` of `p1`.
+fn shot_path() -> String {
+    std::path::Path::new(MemoryAttachments::ROOT)
+        .join("p1")
+        .join("shot.png")
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn start_with(items: serde_json::Value) -> serde_json::Value {
@@ -472,8 +583,10 @@ async fn an_agent_that_sees_images_gets_them_with_the_message() {
         .clone();
     assert_eq!(spec.images, vec![expected.clone()]);
     assert!(
-        spec.prompt
-            .contains("Image: `.ovra-attachments/shot.png`, attached to this message"),
+        spec.prompt.contains(&format!(
+            "Image: `{}`, attached to this message",
+            shot_path()
+        )),
         "{}",
         spec.prompt
     );
@@ -538,9 +651,10 @@ async fn an_agent_that_does_not_see_images_gets_their_names() {
         .clone();
     assert!(spec.images.is_empty());
     assert!(
-        spec.prompt
-            .contains("\n\nImage: `.ovra-attachments/shot.png`. Read the file to see it")
-            && !spec.prompt.contains("attached to this message"),
+        spec.prompt.contains(&format!(
+            "\n\nImage: `{}`. Read the file to see it",
+            shot_path()
+        )) && !spec.prompt.contains("attached to this message"),
         "{}",
         spec.prompt
     );

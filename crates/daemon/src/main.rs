@@ -315,6 +315,9 @@ fn services(
         .git(Arc::new(GitRepo::new()))
         .worktrees_dir(args.data_dir.join("worktrees"))
         .data_dir(args.data_dir.clone())
+        .attachments(Arc::new(ovra_fs_index::AttachmentFolders::new(
+            args.data_dir.join("attachments"),
+        )))
         .ide_tools(Arc::new(IdeServer::new()))
         .terminals(Arc::new(Pty::new()))
         .long_runs(Arc::new(ovra_pty::LongRunner::new()))

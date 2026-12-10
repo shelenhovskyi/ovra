@@ -64,6 +64,9 @@ impl Core {
         &self,
         raw: &str,
     ) -> Result<(PathBuf, RelPath, bool), ProtocolError> {
+        if let Some((folder, name)) = self.attachment(raw)? {
+            return Ok((folder, name, false));
+        }
         let given = raw.strip_suffix('/').unwrap_or(raw);
         let parts = given
             .strip_prefix("~/")
@@ -96,9 +99,44 @@ impl Core {
     /// After a read: refuses when `raw` now leads somewhere it may not,
     /// as when the file was swapped for a link while it was read.
     pub(crate) async fn still_shown(&self, raw: &str) -> Result<(), ProtocolError> {
+        if self.attachment(raw)?.is_some() {
+            return Ok(());
+        }
         let given = raw.strip_suffix('/').unwrap_or(raw);
         let real = self.inner.fs.real_path(given.to_owned()).await?;
         refuse(&real.path, &self.real_data().await, raw)
+    }
+
+    /// A file in a project's attachments (`docs/specs/attachments.md`),
+    /// which live in Ovra's data folder but are the person's own: the
+    /// folder and the file's path there. The service refuses a link in it.
+    fn attachment(&self, raw: &str) -> Result<Option<(PathBuf, RelPath)>, ProtocolError> {
+        // Written plainly, a drive's path on Windows too.
+        let path = Path::new(raw);
+        let plain = path.is_absolute()
+            && !raw.contains('\0')
+            && path
+                .components()
+                .all(|c| !matches!(c, Component::ParentDir | Component::CurDir));
+        let Ok(projects) = self.inner.projects.list() else {
+            return Ok(None);
+        };
+        if !plain {
+            return Ok(None);
+        }
+        for project in projects {
+            let Some(folder) = self.inner.attachments.folder(&project.id) else {
+                continue;
+            };
+            let Some(rest) = path.strip_prefix(&folder).ok().and_then(Path::to_str) else {
+                continue;
+            };
+            let name = RelPath::parse(&rest.replace('\\', "/"))?;
+            if !name.is_root() && self.inner.attachments.is_plain(&project.id, &name) {
+                return Ok(Some((folder, name)));
+            }
+        }
+        Ok(None)
     }
 
     /// Ovra's data folder, as given and where it leads.

@@ -1140,15 +1140,21 @@ async fn earlier_lines_cannot_close_the_prompts_marks_or_pass_as_the_person() {
 
 #[tokio::test]
 async fn the_coordinator_is_told_to_open_an_image_the_person_sent_it() {
+    use crate::services::Attachments as _;
     let wt = Arc::new(MemoryWorktrees::default());
-    wt.put(ROOT, ".ovra-attachments/shot.png", "\u{89}PNG\r\n\u{1a}\n");
+    let attachments = Arc::new(crate::fakes::MemoryAttachments::default());
     let agent = Arc::new(ScriptedAgent::new(say()));
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .agents(agent.clone())
         .worktrees(wt)
         .worktrees_dir(PathBuf::from(WORKTREES))
+        .attachments(attachments.clone())
         .build();
+    let shot = crate::path::RelPath::parse("shot.png").unwrap_or_else(|e| panic!("{e}"));
+    attachments
+        .create(&ProjectId("p1".into()), &shot, b"\x89PNG\r\n\x1a\n")
+        .unwrap_or_else(|e| panic!("{e}"));
     ok(
         &core,
         json!({"method": "projects.add", "params": {"root": ROOT}}),
@@ -1169,14 +1175,19 @@ async fn the_coordinator_is_told_to_open_an_image_the_person_sent_it() {
         .lock()
         .map(|a| a.clone())
         .unwrap_or_default();
-    // Its one answer takes no images: it reads the file, as Claude's Read shows a picture.
+    // Its one answer takes no images: it reads the file, as Claude's Read
+    // shows a picture, where Ovra keeps it.
+    let full = std::path::Path::new(crate::fakes::MemoryAttachments::ROOT)
+        .join("p1")
+        .join("shot.png");
     assert!(
         asked[0]
             .prompt
             .contains("<attached>\nThe person added this context to the message.")
-            && asked[0]
-                .prompt
-                .contains("Image: `.ovra-attachments/shot.png`. Read the file to see it"),
+            && asked[0].prompt.contains(&format!(
+                "Image: `{}`. Read the file to see it",
+                full.display()
+            )),
         "{}",
         asked[0].prompt
     );

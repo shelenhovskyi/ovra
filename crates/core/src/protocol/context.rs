@@ -133,9 +133,9 @@ pub enum ContextRequest {
         items: Vec<ContextItem>,
     },
     /// Saves a file the person pasted or dropped into a message box as a
-    /// new file of the project's attachments folder (`.ovra-attachments/`,
-    /// which git ignores), named `name` or a name like it, so a chip can
-    /// name it. `data` is the file in standard base64, 10 MiB at most.
+    /// new file of the project's attachments, in Ovra's data folder
+    /// (`docs/specs/attachments.md`), named `name` or a name like it, so a
+    /// chip can name it as `.ovra-attachments/<name>`. `data` is the file in standard base64, 10 MiB at most.
     /// Answers `context.attached` with its path.
     #[serde(rename = "context.attach")]
     Attach {
@@ -147,6 +147,13 @@ pub enum ContextRequest {
     /// there from a drop. Answers `context.attached` with its path.
     #[serde(rename = "context.attachments")]
     Attachments { project: ProjectId },
+    /// What the project's attachments take. Answers `context.usage`.
+    #[serde(rename = "context.usage")]
+    Usage { project: ProjectId },
+    /// Removes the project's attachments no message used in the last day.
+    /// Answers `context.usage` with what is left.
+    #[serde(rename = "context.clean_up")]
+    CleanUp { project: ProjectId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +165,14 @@ pub enum ContextResponse {
     /// The path of the saved file or of the attachments folder.
     #[serde(rename = "context.attached")]
     Attached { path: String },
+    /// The project's attachments: how many files, how many bytes, and how
+    /// many of them clean-up would remove now.
+    #[serde(rename = "context.usage")]
+    Usage {
+        files: u32,
+        bytes: u64,
+        removable: u32,
+    },
 }
 
 #[cfg(test)]
@@ -233,11 +248,19 @@ mod tests {
                 data: "iVBORw0K".into(),
             }), Request::Context(ContextRequest::Attachments {
                 project: ProjectId("p1".into()),
+            }), Request::Context(ContextRequest::Usage {
+                project: ProjectId("p1".into()),
+            }), Request::Context(ContextRequest::CleanUp {
+                project: ProjectId("p1".into()),
             })],
             "responses": [Response::Context(ContextResponse::Checked {
                 notes: vec![None, Some(ContextWarning::SecretFile)],
             }), Response::Context(ContextResponse::Attached {
                 path: ".ovra-attachments/shot.png".into(),
+            }), Response::Context(ContextResponse::Usage {
+                files: 2,
+                bytes: 2048,
+                removable: 1,
             })],
         }));
         let parsed: ContextItem =

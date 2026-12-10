@@ -466,7 +466,19 @@ async fn ovra_import_drop(
 ) -> Result<ImportReply, String> {
     main_only(&webview)?;
     let into = RelPath::parse(&target_dir).map_err(|e| e.message)?;
-    let root = importer.projects.get(&project).map_err(|e| e.message)?.root;
+    // A drop for a message box goes to the project's attachments in Ovra's
+    // data folder (`context.attachments` names that folder).
+    let attachments = into.as_str() == ".ovra-attachments";
+    let (root, into) = if attachments {
+        let folder = importer
+            .core
+            .attachments_folder(&project)
+            .map_err(|e| e.message)?;
+        (folder.to_string_lossy().into_owned(), RelPath::root())
+    } else {
+        let root = importer.projects.get(&project).map_err(|e| e.message)?.root;
+        (root, into)
+    };
     let clash = match clash {
         ClashAnswer::Ask => Clash::Ask,
         ClashAnswer::Replace => Clash::Replace,
@@ -485,6 +497,12 @@ async fn ovra_import_drop(
             paths,
             skipped_links,
         } => {
+            if attachments {
+                return Ok(ImportReply::Copied {
+                    paths: paths.iter().map(Core::attachment_chip).collect(),
+                    skipped_links,
+                });
+            }
             // Replaced entries are among `paths`: they keep their names.
             importer.core.person_changed(&project, &paths);
             ImportReply::Copied {
@@ -561,6 +579,9 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .debuggers(Arc::new(ovra_debugger::Adapters::new()))
         .worktrees_dir(data_dir.join("worktrees"))
         .data_dir(data_dir.clone())
+        .attachments(Arc::new(ovra_fs_index::AttachmentFolders::new(
+            data_dir.join("attachments"),
+        )))
         .ide_tools(Arc::new(IdeServer::new()))
         .terminals(Arc::new(Pty::new()))
         .long_runs(Arc::new(ovra_pty::LongRunner::new()))
