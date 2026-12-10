@@ -300,10 +300,13 @@ fn serve(data_dir: &Path, assets: Assets) -> Result<(), Box<dyn std::error::Erro
             tokio::spawn(work);
         });
         let hello = hello();
+        let calls: Arc<dyn ovra_transport::stdio::AppLines> = Arc::new(
+            crate::core_calls::Calls::new(built.core.clone(), built.fs.clone(), built.store.clone()),
+        );
         // A window already attached is still served while this ends: it
         // passed the check, and its link closes with the process.
         tokio::select! {
-            () = local::serve_core(built.core.clone(), listener, hello, local::Expect::Shell, None) => {}
+            () = local::serve_core(built.core.clone(), listener, hello, local::Expect::Shell, Some(calls)) => {}
             _ = term.recv() => eprintln!("ovra core: asked to end (SIGTERM)"),
             _ = hangup.recv() => eprintln!("ovra core: asked to end (SIGHUP)"),
         }

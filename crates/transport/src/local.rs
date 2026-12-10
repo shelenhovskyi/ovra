@@ -202,6 +202,12 @@ enum Said {
     Ended(u64, Ended),
 }
 
+/// The longest line a client of `expect` may send: Ovra's own window may
+/// send a backup to restore in one line; others keep the frame limit.
+fn line_max(expect: Expect) -> Option<usize> {
+    (expect == Expect::Shell).then_some(stdio::LOCAL_LINE_MAX)
+}
+
 /// Whether a core with no client since `since` may end at `now`.
 pub fn may_end(since: Option<tokio::time::Instant>, now: tokio::time::Instant, runs: bool) -> bool {
     since.is_some_and(|since| !runs && now.duration_since(since) >= IDLE_EXIT)
@@ -226,6 +232,7 @@ pub async fn serve_core(
     let mut alone_since = Some(tokio::time::Instant::now());
     core.set_attended(false);
     let mut check = tokio::time::interval(IDLE_CHECK);
+    let line_max = line_max(expect);
     loop {
         tokio::select! {
             accepted = listener.accept() => {
@@ -244,7 +251,7 @@ pub async fn serve_core(
                 let (replace_tx, replace_rx) = oneshot::channel();
                 let (first_tx, first_rx) = oneshot::channel();
                 waiting.push((n, replace_tx));
-                let attach = Attach { first_line: Some(first_tx), replaced: Some(replace_rx), resync: n > 1, app: app.clone(), line_max: None };
+                let attach = Attach { first_line: Some(first_tx), replaced: Some(replace_rx), resync: n > 1, app: app.clone(), line_max };
                 let (core, hello, said) = (core.clone(), hello.clone(), said_tx.clone());
                 tokio::spawn(async move {
                     let (read, write) = stream.into_split();

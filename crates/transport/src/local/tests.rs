@@ -7,7 +7,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
 use super::peer::{Peer, allowed, cmdline, procargs};
-use super::{CORE_FLAG, Expect, IDLE_EXIT, Private, bind, cut_log, may_end, open_log, serve_core};
+use super::{
+    CORE_FLAG, Expect, IDLE_EXIT, Private, bind, cut_log, line_max, may_end, open_log, serve_core,
+};
 
 fn ok<T, E: std::fmt::Debug>(r: Result<T, E>) -> T {
     r.unwrap_or_else(|e| panic!("{e:?}"))
@@ -381,4 +383,11 @@ async fn a_core_nobody_attaches_to_ends_after_the_quiet_while() {
     assert!(!served.is_finished());
     tokio::time::sleep(Duration::from_secs(120)).await;
     assert!(served.await.is_ok());
+}
+
+#[test]
+fn only_ovras_own_window_may_send_longer_lines() {
+    assert_eq!(line_max(Expect::Shell), Some(crate::stdio::LOCAL_LINE_MAX));
+    assert_eq!(line_max(Expect::SameUser), None);
+    assert_eq!(line_max(Expect::Core), None);
 }
