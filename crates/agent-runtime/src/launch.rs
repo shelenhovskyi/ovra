@@ -137,21 +137,36 @@ pub(crate) enum Conversation {
     New(String),
     /// Continues an earlier session; `fork` branches it into a new one.
     Resume { id: String, fork: bool },
+    /// A new session `id` that copies session `from` up to its message `at`
+    /// (`docs/specs/rewind.md`): `--resume-session-at`, the flag the Claude
+    /// Agent SDK passes for its `resumeSessionAt`. `from` stays whole.
+    Branch {
+        from: String,
+        at: String,
+        id: String,
+    },
 }
 
 impl Conversation {
-    /// Continues `spec.resume` (keeping its id), or starts anew.
+    /// Continues `spec.resume` (keeping its id), a branch of it up to
+    /// `spec.resume_at`, or starts anew.
     pub(crate) fn for_spec(spec: &AgentSpec) -> Self {
-        match spec.resume.clone() {
-            Some(id) => Self::Resume { id, fork: false },
-            None => Self::New(uuid::Uuid::new_v4().to_string()),
+        match (spec.resume.clone(), spec.resume_at.clone()) {
+            (Some(from), Some(at)) => Self::Branch {
+                from,
+                at,
+                id: uuid::Uuid::new_v4().to_string(),
+            },
+            (Some(id), None) => Self::Resume { id, fork: false },
+            (None, _) => Self::New(uuid::Uuid::new_v4().to_string()),
         }
     }
 
-    /// The Claude session id, for a resume without a fork the one continued.
+    /// The Claude session id: for a resume without a fork the one
+    /// continued, for a branch its new one.
     pub(crate) fn id(&self) -> &str {
         match self {
-            Self::New(id) | Self::Resume { id, .. } => id,
+            Self::New(id) | Self::Resume { id, .. } | Self::Branch { id, .. } => id,
         }
     }
 }
@@ -308,6 +323,15 @@ pub(crate) fn session_args(
                 args.push("--fork-session");
             }
         }
+        Conversation::Branch { from, at, id } => args.extend([
+            "--resume",
+            from,
+            "--fork-session",
+            "--session-id",
+            id,
+            "--resume-session-at",
+            at,
+        ]),
     }
     args.into_iter()
         .map(OsString::from)
@@ -1137,6 +1161,21 @@ pub(crate) mod tests {
             }
         );
         assert_eq!(resumed.id(), "abc");
+
+        // A go-back's run branches the conversation at the reply it names,
+        // under an id of its own, and leaves the original whole.
+        spec.resume_at = Some("m1".into());
+        let branch = Conversation::for_spec(&spec);
+        let Conversation::Branch { from, at, id } = &branch else {
+            panic!("not a branch: {branch:?}");
+        };
+        assert_eq!((from.as_str(), at.as_str(), id.len()), ("abc", "m1", 36));
+        assert_eq!(branch.id(), id);
+        assert!(line_text(&branch, false).ends_with(&format!(
+            "--resume abc --fork-session --session-id {id} --resume-session-at m1 \
+             --fallback-model sonnet"
+        )));
+        spec.resume_at = None;
 
         // The sandbox gives back the account's own folder, and nothing
         // else of the core's profile changes.

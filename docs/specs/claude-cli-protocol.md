@@ -20,6 +20,8 @@ claude -p
   [--disallowedTools mcp__<server>__<tool>,...]  # project servers the person turned on (project-mcp.md)
   [--tools Read,Grep,Glob]           # a coordinator: no built-in tool that writes or runs
   --session-id <uuid>               # new session; or --resume <id> [--fork-session]
+                                    # a go-back: --resume <id> --fork-session --session-id <uuid>
+                                    #   --resume-session-at <reply uuid> (rewind.md)
   [--model <alias>] [--max-budget-usd <n>]
 ```
 

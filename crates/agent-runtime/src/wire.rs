@@ -4,7 +4,7 @@
 
 use ovra_core::protocol::agents::{
     AgentMessage, Billing, CompactTrigger, ContextBreakdown, ContextPart, ContextPartKind,
-    PassportServer, PlanWindow, SessionPassport, TurnUsage,
+    PassportServer, PlanWindow, ResumePoint, SessionPassport, TurnUsage,
 };
 use ovra_core::protocol::agents::{BackgroundKind, BackgroundOutput, RESULT_IMAGE};
 use ovra_core::protocol::permissions::PermissionReason;
@@ -68,8 +68,10 @@ pub(crate) enum Incoming {
     /// `system/background_tasks_changed`: everything the session runs in
     /// the background now, the whole set on each change.
     Background(Vec<BackgroundTask>),
-    /// Transcript entries from an `assistant` or `user` message.
-    Messages(Vec<AgentMessage>),
+    /// Transcript entries from an `assistant` or `user` message, and for
+    /// the agent's own reply (not a subagent's) where its conversation
+    /// stands after it (`docs/specs/rewind.md`).
+    Messages(Vec<AgentMessage>, Option<ResumePoint>),
     /// The next piece of the text the agent is writing
     /// (`--include-partial-messages`); not a subagent's.
     TextDelta(String),
@@ -253,7 +255,7 @@ pub(crate) fn parse(line: &str) -> Incoming {
             },
             _ => Incoming::Ignored,
         },
-        "assistant" | "user" => Incoming::Messages(messages(&v)),
+        "assistant" | "user" => Incoming::Messages(messages(&v), point(&v)),
         "stream_event" => text_delta(&v),
         "result" => turn_end(&v),
         "rate_limit_event" => rate_limit(&v),
@@ -340,6 +342,17 @@ fn text_delta(v: &Value) -> Incoming {
         }
         _ => Incoming::Ignored,
     }
+}
+
+/// Where an `assistant` message of the agent's own leaves its
+/// conversation: what `--resume-session-at` continues from.
+fn point(v: &Value) -> Option<ResumePoint> {
+    let own = v.get("type").and_then(Value::as_str) == Some("assistant")
+        && v.get("parent_tool_use_id").is_none_or(Value::is_null);
+    Some(ResumePoint {
+        conversation: str_field(v, "session_id").filter(|_| own)?,
+        message: str_field(v, "uuid")?,
+    })
 }
 
 /// Text and tool calls of an `assistant` message, tool results of a `user`
@@ -1098,6 +1111,31 @@ mod tests {
     }
 
     #[test]
+    fn the_agents_own_reply_says_where_its_conversation_stands() {
+        let own = r#"{"type":"assistant","uuid":"m1","session_id":"c1",
+            "message":{"content":[{"type":"text","text":"Done."}]}}"#;
+        let Incoming::Messages(_, point) = parse(&own.replace('\n', "")) else {
+            panic!("not messages");
+        };
+        assert_eq!(
+            point,
+            Some(ResumePoint {
+                conversation: "c1".into(),
+                message: "m1".into(),
+            })
+        );
+        // A subagent's reply and a tool result are not places to go on from.
+        let sub = own.replace(r#""uuid""#, r#""parent_tool_use_id":"t1","uuid""#);
+        let result = r#"{"type":"user","uuid":"m2","session_id":"c1","message":{"content":[]}}"#;
+        for line in [sub.replace('\n', ""), result.to_owned()] {
+            assert!(
+                matches!(parse(&line), Incoming::Messages(_, None)),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
     fn tool_results_join_text_blocks() {
         let line = r#"{"type":"user","parent_tool_use_id":"t0","message":{"content":[
             {"type":"tool_result","tool_use_id":"t1","is_error":true,
@@ -1105,12 +1143,15 @@ mod tests {
             {"type":"text","text":"subagent prompt"}]}}"#;
         assert_eq!(
             parse(&line.replace('\n', "")),
-            Incoming::Messages(vec![AgentMessage::ToolResult {
-                tool_use_id: "t1".into(),
-                output: "a\n[image]".into(),
-                is_error: true,
-                parent: Some("t0".into()),
-            }])
+            Incoming::Messages(
+                vec![AgentMessage::ToolResult {
+                    tool_use_id: "t1".into(),
+                    output: "a\n[image]".into(),
+                    is_error: true,
+                    parent: Some("t0".into()),
+                }],
+                None
+            )
         );
     }
 
@@ -1121,12 +1162,15 @@ mod tests {
              "content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBO"}}]}]}}"#;
         assert_eq!(
             parse(&line.replace('\n', "")),
-            Incoming::Messages(vec![AgentMessage::ToolResult {
-                tool_use_id: "t1".into(),
-                output: format!("{RESULT_IMAGE}iVBO"),
-                is_error: false,
-                parent: None,
-            }])
+            Incoming::Messages(
+                vec![AgentMessage::ToolResult {
+                    tool_use_id: "t1".into(),
+                    output: format!("{RESULT_IMAGE}iVBO"),
+                    is_error: false,
+                    parent: None,
+                }],
+                None
+            )
         );
     }
 
@@ -1137,7 +1181,7 @@ mod tests {
             {"type": "tool_result", "tool_use_id": "t1", "content": fake},
             {"type": "tool_result", "tool_use_id": "t2", "content": [{"type": "text", "text": fake}]},
         ]}});
-        let Incoming::Messages(messages) = parse(&line.to_string()) else {
+        let Incoming::Messages(messages, _) = parse(&line.to_string()) else {
             panic!("not messages");
         };
         for message in messages {

@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use ovra_core::protocol::agents::{AgentMessage, AgentStatus, Billing, SessionPassport};
+use ovra_core::protocol::agents::{
+    AgentMessage, AgentStatus, Billing, ResumePoint, SessionPassport,
+};
 use ovra_core::protocol::levels::{
     AgentContext, AgentEffort, COMPACT_EARLY_TOKENS, Level, model_arg,
 };
@@ -113,6 +115,9 @@ struct Driver {
     passport: Option<SessionPassport>,
     /// A new conversation started (`/clear`): the next `init` names its id.
     cleared: bool,
+    /// Where the conversation stands after the agent's latest reply, for
+    /// the turn's end (`docs/specs/rewind.md`).
+    point: Option<ResumePoint>,
     /// When the plan's usage limit resets, while the CLI says it is
     /// reached (`rate_limit_event`): a failed turn then waits for it.
     limit_resets_ms: Option<u64>,
@@ -248,7 +253,10 @@ impl Driver {
                 }
                 self.host.status(AgentStatus::Working);
             }
-            Incoming::Messages(messages) => {
+            Incoming::Messages(messages, point) => {
+                if point.is_some() {
+                    self.point = point;
+                }
                 let results = messages
                     .iter()
                     .any(|m| matches!(m, AgentMessage::ToolResult { .. }));
@@ -284,6 +292,7 @@ impl Driver {
             Incoming::Denied { .. } => {}
             Incoming::Cleared => {
                 self.cleared = true;
+                self.point = None;
                 self.host.message(AgentMessage::Cleared);
             }
             Incoming::TurnEnd {
@@ -549,6 +558,7 @@ pub(crate) async fn run(
         watches: Default::default(),
         passport: None,
         cleared: false,
+        point: None,
         limit_resets_ms: None,
     };
     driver.write(wire::initialize());

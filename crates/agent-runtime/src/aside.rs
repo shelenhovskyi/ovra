@@ -396,7 +396,7 @@ fn streamed(line: &str) -> Streamed {
     match crate::wire::parse(line) {
         crate::wire::Incoming::TextDelta(text) => return Streamed::Text(text),
         crate::wire::Incoming::TurnEnd { .. } => return Streamed::Result,
-        crate::wire::Incoming::Messages(messages) => return Streamed::Messages(messages),
+        crate::wire::Incoming::Messages(messages, _) => return Streamed::Messages(messages),
         _ => {}
     }
     let v: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
