@@ -63,6 +63,7 @@ pub struct CoreBuilder {
     pinned: Arc<dyn crate::services::PinnedFiles>,
     backups: Option<Arc<dyn crate::services::Backups>>,
     crash_reports: Option<Arc<dyn crate::services::CrashReports>>,
+    updates: Option<Arc<dyn crate::services::Updates>>,
     extensions: Arc<dyn Extensions>,
     simulators: Arc<dyn Simulators>,
     databases: Arc<dyn Databases>,
@@ -219,6 +220,13 @@ impl CoreBuilder {
         self
     }
 
+    /// Ovra's own updates (`update.*`, ADR 0043); only release builds
+    /// have them.
+    pub fn updates(mut self, updates: Arc<dyn crate::services::Updates>) -> Self {
+        self.updates = Some(updates);
+        self
+    }
+
     /// Makes quiet daily copies of the database (`info.backups`).
     pub fn backups(mut self, backups: Arc<dyn crate::services::Backups>) -> Self {
         self.backups = Some(backups);
@@ -321,6 +329,7 @@ impl CoreBuilder {
         let kept = self.sessions.clone();
         let runtime = self.agents.clone();
         let netproxy = self.netproxy.clone();
+        let updates = crate::update::State::new(self.updates, self.data_dir.clone());
         let core = Core {
             inner: Arc::new(Inner {
                 mode: self.mode,
@@ -358,6 +367,7 @@ impl CoreBuilder {
                 audit_state: crate::audit::State::default(),
                 power: crate::power::State::new(self.keep_awake),
                 on_device: self.on_device,
+                updates,
                 battery: crate::computer::battery::Battery::new(self.power_source),
                 backups: crate::backup::State::new(self.backups),
                 crash: crate::crash::State::new(self.crash_reports),
@@ -453,6 +463,7 @@ struct Inner {
     resources: crate::resources::Resources,
     power: crate::power::State,
     on_device: Arc<dyn crate::services::OnDevice>,
+    updates: crate::update::State,
     battery: crate::computer::battery::Battery,
     backups: crate::backup::State,
     crash: crate::crash::State,
@@ -616,6 +627,7 @@ impl Core {
             pinned: Arc::new(Unavailable("fetching grammars")),
             backups: None,
             crash_reports: None,
+            updates: None,
             extensions: Arc::new(Unavailable("extensions")),
             simulators: Arc::new(Unavailable("the iOS Simulator")),
             databases: Arc::new(Unavailable("databases")),
@@ -774,6 +786,7 @@ impl Core {
             Request::Power(r) => crate::power::handle(self, r),
             Request::OnDevice(r) => Box::pin(crate::ondevice::handle(self, r)).await,
             Request::Grammars(r) => Box::pin(crate::grammars::handle(self, r)).await,
+            Request::Update(r) => Box::pin(crate::update::handle(self, r)).await,
             Request::Computer(r) => Box::pin(crate::computer::handle(self, r)).await,
             Request::Team(r) => Box::pin(crate::team::handle(self, r)).await,
             Request::Context(r) => Box::pin(crate::context::handle(self, r)).await,
@@ -1033,6 +1046,10 @@ impl Core {
 
     pub(crate) fn ext(&self) -> &crate::ext::handle::State {
         &self.inner.ext
+    }
+
+    pub(crate) fn updates(&self) -> &crate::update::State {
+        &self.inner.updates
     }
 
     pub(crate) fn power(&self) -> &crate::power::State {

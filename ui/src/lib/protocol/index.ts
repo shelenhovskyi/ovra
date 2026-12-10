@@ -53,6 +53,7 @@ import type { StatsRequest, StatsResponse, StatsResponseFor } from "./stats";
 import type { TeamEvent, TeamRequest, TeamResponse, TeamResponseFor } from "./team";
 import type { TerminalsEvent, TerminalsRequest, TerminalsResponse } from "./terminals";
 import type { TunnelsEvent, TunnelsRequest, TunnelsResponse, TunnelsResponseFor } from "./tunnels";
+import type { UpdateEvent, UpdateRequest, UpdateResponse } from "./update";
 
 export type * from "./agents";
 export type * from "./apps";
@@ -107,6 +108,7 @@ export type * from "./stats";
 export type * from "./team";
 export type * from "./terminals";
 export type * from "./tunnels";
+export type * from "./update";
 
 export type Request =
   | InfoRequest
@@ -133,6 +135,7 @@ export type Request =
   | PowerRequest
   | OnDeviceRequest
   | GrammarsRequest
+  | UpdateRequest
   | SimulatorRequest
   | ContextRequest
   | BoardRequest
@@ -178,6 +181,7 @@ export type Response =
   | PowerResponse
   | OnDeviceResponse
   | GrammarsResponse
+  | UpdateResponse
   | SimulatorResponse
   | ContextResponse
   | BoardResponse
@@ -221,6 +225,7 @@ export type CoreEvent =
   | ResourcesEvent
   | PowerEvent
   | OnDeviceEvent
+  | UpdateEvent
   | ExtEvent
   | BoardEvent
   | RemoteEvent
@@ -486,10 +491,12 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
         ? TerminalConversationResponseFor<R["method"]>
         : R extends PrRequest
           ? PrResponseFor<R["method"]>
-          : R extends PowerRequest | GrammarsRequest
+          : R extends PowerRequest | GrammarsRequest | UpdateRequest
             ? R extends PowerRequest
               ? PowerResponse
-              : GrammarsResponse
+              : R extends GrammarsRequest
+                ? GrammarsResponse
+                : UpdateResponse
             : R extends ContextRequest
               ? ContextResponseFor<R["method"]>
               : R extends BoardRequest

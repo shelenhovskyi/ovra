@@ -23,6 +23,7 @@ mod simulator;
 mod ssh;
 mod tools;
 mod tunnels;
+mod updates;
 mod worktrees;
 
 /// An absolute path for tests on every OS, as a `&'static str`: the Unix
@@ -60,6 +61,7 @@ pub use ssh::MemoryRemoteHosts;
 pub(crate) use tools::before_hook;
 pub use tools::tool;
 pub use tunnels::FakeTunnels;
+pub use updates::FakeUpdates;
 pub use worktrees::MemoryWorktrees;
 
 mod agent;

@@ -59,6 +59,7 @@
     "ui/src/requests/": ["tasks", "deferred-questions"],
     "ui/src/needs/": ["tasks", "deferred-questions", "words"],
     "ui/src/running/": ["tasks"],
+    "ui/src/update/": ["top-bar", "shell"],
     "ui/src/notify/": ["tasks"],
     "ui/src/board/": ["tasks"],
     "ui/src/home/": ["tasks"],

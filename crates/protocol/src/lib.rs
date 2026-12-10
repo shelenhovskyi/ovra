@@ -51,6 +51,7 @@ pub mod stats;
 pub mod team;
 pub mod terminals;
 pub mod tunnels;
+pub mod update;
 
 use serde::{Deserialize, Serialize};
 
@@ -83,6 +84,7 @@ pub enum Request {
     Power(power::PowerRequest),
     OnDevice(ondevice::OnDeviceRequest),
     Grammars(grammars::GrammarsRequest),
+    Update(update::UpdateRequest),
     Profiles(profiles::ProfilesRequest),
     Debug(debug::DebugRequest),
     Context(context::ContextRequest),
@@ -132,6 +134,7 @@ pub enum Response {
     Power(power::PowerResponse),
     OnDevice(ondevice::OnDeviceResponse),
     Grammars(grammars::GrammarsResponse),
+    Update(update::UpdateResponse),
     Profiles(profiles::ProfilesResponse),
     Debug(debug::DebugResponse),
     Context(context::ContextResponse),
@@ -188,6 +191,7 @@ pub enum Event {
     Computer(computer::ComputerEvent),
     Power(power::PowerEvent),
     OnDevice(ondevice::OnDeviceEvent),
+    Update(update::UpdateEvent),
     Profiles(profiles::ProfilesEvent),
     Debug(debug::DebugEvent),
     Remote(remote::RemoteEvent),
@@ -426,6 +430,12 @@ impl From<power::PowerEvent> for Event {
 impl From<ondevice::OnDeviceEvent> for Event {
     fn from(e: ondevice::OnDeviceEvent) -> Self {
         Self::OnDevice(e)
+    }
+}
+
+impl From<update::UpdateEvent> for Event {
+    fn from(e: update::UpdateEvent) -> Self {
+        Self::Update(e)
     }
 }
 

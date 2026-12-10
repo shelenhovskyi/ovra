@@ -63,6 +63,7 @@ pub mod ssh;
 mod stats;
 mod team;
 pub mod untrusted;
+mod update;
 
 pub use crate::code::{MAX_FILTER, callable_from_code, filter_script};
 pub use crate::companion::desktop_only;

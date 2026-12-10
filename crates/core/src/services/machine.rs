@@ -208,3 +208,21 @@ impl DesktopApps for Unavailable {
     }
     fn close(&self, _: &DesktopAppId) {}
 }
+
+/// Ovra's own updates (implemented by the app with `tauri-plugin-updater`,
+/// ADR 0043). Only release builds have one; the core decides when to look,
+/// on which channel, and who may ask.
+pub trait Updates: Send + Sync + Debug {
+    /// The channel this build was released on.
+    fn built_channel(&self) -> crate::protocol::update::UpdateChannel;
+    /// Looks for a build newer than this one on `channel`, downloads it and
+    /// checks its signature; the build then waits for
+    /// [`Updates::install_and_restart`]. `None` when there is none.
+    fn fetch(
+        &self,
+        channel: crate::protocol::update::UpdateChannel,
+    ) -> BoxFuture<'_, Result<Option<crate::protocol::update::Release>>>;
+    /// Installs the build the last [`Updates::fetch`] made ready and starts
+    /// Ovra again. Returns only on failure.
+    fn install_and_restart(&self) -> Result<()>;
+}

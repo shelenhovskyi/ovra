@@ -260,3 +260,48 @@ async fn work_left_running_long_after_the_turn_is_asked_about_once() {
     tokio::time::sleep(LINGER * 3).await;
     assert_eq!(ovra_notes(transcript(&core).await).len(), 1);
 }
+
+#[tokio::test]
+async fn restart_to_update_waits_until_no_agent_works() {
+    use crate::fakes::FakeUpdates;
+    use crate::protocol::update::{UpdateChannel, UpdateRequest, UpdateResponse};
+    use std::sync::atomic::Ordering;
+    let updates = Arc::new(FakeUpdates::default());
+    updates.publish(UpdateChannel::Stable, "99.0.0", "");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .terminals(Arc::new(EchoTerminals::default()))
+        .agents(Arc::new(ScriptedAgent::new(vec![vec![
+            Step::Background(&["Run the tests"]),
+            Step::Say("The tests run in the background."),
+        ]])))
+        .updates(updates.clone())
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("go")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    core.handle(Request::Update(UpdateRequest::Check))
+        .await
+        .expect("check");
+
+    let state = core.handle(Request::Update(UpdateRequest::Restart)).await;
+    let Ok(Response::Update(UpdateResponse::State(state))) = state else {
+        panic!("{state:?}");
+    };
+    assert!(state.waiting);
+    assert_eq!(updates.installed.load(Ordering::Relaxed), 0);
+
+    ok(
+        &core,
+        json!({"method": "agents.stop_background", "params": {"session": "s1", "job": "Run the tests"}}),
+    )
+    .await;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        updates.on_install.notified(),
+    )
+    .await
+    .expect("installed once the agent's work ended");
+    assert_eq!(updates.installed.load(Ordering::Relaxed), 1);
+}

@@ -633,6 +633,7 @@ impl Sessions {
         drop(list);
         if let Some(core) = self.core() {
             crate::power::sessions_changed(&core);
+            crate::update::sessions_changed(&core);
         }
     }
 
@@ -2559,6 +2560,7 @@ impl AgentHost {
                     crate::orchestration::on_status(&core, &self.session, &status);
                 }
                 crate::power::sessions_changed(&core);
+                crate::update::sessions_changed(&core);
                 if status.is_ended() {
                     crate::servers::session_ended(&core, &self.session, run);
                     // Before its browser ends, while its pages still answer.

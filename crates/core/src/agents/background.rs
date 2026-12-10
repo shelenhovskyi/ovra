@@ -288,6 +288,7 @@ impl AgentHost {
         });
         if let Some(core) = self.sessions.core() {
             crate::power::sessions_changed(&core);
+            crate::update::sessions_changed(&core);
         }
         if settle {
             self.settle_later();

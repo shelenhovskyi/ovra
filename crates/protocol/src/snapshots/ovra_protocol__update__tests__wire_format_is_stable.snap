@@ -1,0 +1,52 @@
+---
+source: crates/protocol/src/update.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Update(UpdateRequest::Get),\n    Request::Update(UpdateRequest::Check),\n    Request::Update(UpdateRequest::SetChannel\n    { channel: UpdateChannel::Beta }),\n    Request::Update(UpdateRequest::Restart),\n    Request::Update(UpdateRequest::Seen),], \"responses\":\n    [Response::Update(UpdateResponse::State(state))], \"events\":\n    [Event::from(UpdateEvent::Changed(UpdateState::default()))],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "available": false,
+        "channel": "stable",
+        "version": ""
+      },
+      "type": "update.changed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "update.get"
+    },
+    {
+      "method": "update.check"
+    },
+    {
+      "method": "update.set_channel",
+      "params": {
+        "channel": "beta"
+      }
+    },
+    {
+      "method": "update.restart"
+    },
+    {
+      "method": "update.seen"
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "available": true,
+        "channel": "beta",
+        "checked_at_ms": 1000,
+        "ready": {
+          "notes": "- Faster",
+          "version": "0.3.0-beta.1"
+        },
+        "version": "0.2.0",
+        "waiting": true
+      },
+      "type": "update.state"
+    }
+  ]
+}

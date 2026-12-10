@@ -306,6 +306,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         // A server's screen is a page on this computer's loopback; the
         // phone shows its text (`docs/specs/mcp-apps.md`).
         Request::Apps(_) => false,
+        // Only the person at the computer installs Ovra's updates (ADR 0043).
+        Request::Update(_) => false,
     }
 }
 
@@ -481,6 +483,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Tunnels(_)
         | Event::Profiles(_)
         | Event::Desktop(_)
+        | Event::Update(_)
         | Event::Debug(_)
         | Event::OnDevice(_)
         | Event::Resources(_)
