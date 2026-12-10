@@ -101,3 +101,15 @@ tabs you do not use.
   the project's runner in a new terminal tab under the editor. It turns
   green or red when the run ends; a red test offers **Fix**, which starts
   a task with the test's output.
+
+## If Ovra quit unexpectedly
+
+The next time it opens, a line at the top says **Ovra quit unexpectedly**,
+with **Copy report**: the report holds what went wrong in Ovra and in its
+window, without secrets and with your home folder written as `~`. Paste it
+into an issue if you like; Ovra itself sends it nowhere. The reports stay in
+the `crashes` folder of Ovra's data folder, the newest ten.
+
+If Ovra quits twice in a row while opening, it opens the next time without
+extensions and without bringing back your editor tabs, and the line says so.
+The time after that it opens as usual.

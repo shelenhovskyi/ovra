@@ -53,6 +53,7 @@ import { showsTerminal } from "../side/model";
 import Side from "../side/Side.svelte";
 import { registerStatsCommands } from "../stats/commands";
 import QuickLook from "../viewers/QuickLook.svelte";
+import CrashLine from "./CrashLine.svelte";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
 import FrameRate from "./FrameRate.svelte";
@@ -518,7 +519,7 @@ $effect(() => {
 <BrowserButton trigger={false} />
 <div class="list-shell" data-testid="list-shell">
   <SwipeHint />
-  {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
+  {#if transport.remote}<LinkBanner remote={transport.remote} />{:else}<CrashLine {transport} />{/if}
   <TopBar />
   <div
     class="places"
