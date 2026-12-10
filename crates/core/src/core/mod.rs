@@ -59,6 +59,7 @@ pub struct CoreBuilder {
     resources: Option<Arc<dyn ResourceMonitor>>,
     keep_awake: Arc<dyn KeepAwake>,
     power_source: Option<Arc<dyn crate::services::PowerSource>>,
+    backups: Option<Arc<dyn crate::services::Backups>>,
     extensions: Arc<dyn Extensions>,
     simulators: Arc<dyn Simulators>,
     databases: Arc<dyn Databases>,
@@ -201,6 +202,12 @@ impl CoreBuilder {
         self
     }
 
+    /// Makes quiet daily copies of the database (`info.backups`).
+    pub fn backups(mut self, backups: Arc<dyn crate::services::Backups>) -> Self {
+        self.backups = Some(backups);
+        self
+    }
+
     /// Extensions the person added (`ext.*`, ADR 0031).
     pub fn extensions(mut self, extensions: Arc<dyn Extensions>) -> Self {
         self.extensions = extensions;
@@ -316,6 +323,7 @@ impl CoreBuilder {
                 audit_state: crate::audit::State::default(),
                 power: crate::power::State::new(self.keep_awake),
                 battery: crate::computer::battery::Battery::new(self.power_source),
+                backups: crate::backup::State::new(self.backups),
                 ext: crate::ext::handle::State::new(self.extensions, netproxy),
                 simulators: self.simulators,
                 simulator: crate::simulator::State::default(),
@@ -350,6 +358,7 @@ impl CoreBuilder {
         orchestration::restore(&core);
         crate::schedules::start_clock(&core);
         crate::computer::battery::start(&core);
+        crate::backup::tick(&core, agents::now_ms(), false);
         core
     }
 }
@@ -402,6 +411,7 @@ struct Inner {
     resources: crate::resources::Resources,
     power: crate::power::State,
     battery: crate::computer::battery::Battery,
+    backups: crate::backup::State,
     ext: crate::ext::handle::State,
     simulators: Arc<dyn Simulators>,
     simulator: crate::simulator::State,
@@ -552,6 +562,7 @@ impl Core {
             resources: None,
             keep_awake: Arc::new(Unavailable("keeping the computer awake")),
             power_source: None,
+            backups: None,
             extensions: Arc::new(Unavailable("extensions")),
             simulators: Arc::new(Unavailable("the iOS Simulator")),
             databases: Arc::new(Unavailable("databases")),
@@ -664,6 +675,7 @@ impl Core {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
                 mode: self.inner.mode.clone(),
             }))),
+            Request::Info(r) => crate::backup::handle(self, r),
             Request::Projects(r) => Box::pin(self.projects(r, held)).await,
             Request::Fs(r) => Box::pin(self.fs(r)).await,
             Request::Open(r) => self.open(r).await.map(|()| Response::Ok(OkResponse::Ok)),
@@ -949,6 +961,14 @@ impl Core {
 
     pub(crate) fn battery(&self) -> &crate::computer::battery::Battery {
         &self.inner.battery
+    }
+
+    pub(crate) fn backups(&self) -> &crate::backup::State {
+        &self.inner.backups
+    }
+
+    pub(crate) fn opener(&self) -> &Arc<dyn Opener> {
+        &self.inner.opener
     }
 
     pub(crate) fn terminal_service(&self) -> &dyn TerminalService {

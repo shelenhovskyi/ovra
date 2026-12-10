@@ -8,6 +8,7 @@
 
 mod agents;
 mod audit;
+mod backup;
 mod browser;
 mod catalog;
 pub mod child_path;

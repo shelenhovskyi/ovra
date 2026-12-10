@@ -92,6 +92,8 @@ async fn clock(weak: WeakCore) {
         crate::orchestration::take_recommended(&core, now);
         // And puts agents that waited long to sleep (`agents::sleep`).
         agents::sleep::tick(&core, now);
+        // And makes the day's copy of the database while no agent works.
+        crate::backup::tick(&core, now, true);
     }
 }
 
