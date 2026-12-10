@@ -12,11 +12,14 @@ let {
   transport,
   onanswer,
   page = false,
+  one = false,
 }: {
   transport: Transport;
   onanswer?: (decision: Decision, asked: Asked) => void;
   /** The first box is the open task's request, whose keys work from the page. */
   page?: boolean;
+  /** One box that turns to each newer request, as a task's single box does. */
+  one?: boolean;
 } = $props();
 
 // svelte-ignore state_referenced_locally
@@ -33,6 +36,11 @@ $effect(() => {
 <input data-testid="field" aria-label="Elsewhere" />
 <button type="button" data-testid="elsewhere">Elsewhere</button>
 <div role="menu" data-testid="menu" tabindex="-1">Menu</div>
+{#if one}
+  {@const request = shown.at(-1)}
+  {#if request}<ApprovalBox asked={{ kind: "tool", request }} where="demo" {onanswer} />{/if}
+{:else}
 {#each shown as request, i (request.id)}
   <ApprovalBox asked={{ kind: "tool", request }} where="demo" page={page && i === 0} {onanswer} />
 {/each}
+{/if}

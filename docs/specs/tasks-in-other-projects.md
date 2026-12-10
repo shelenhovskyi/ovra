@@ -26,7 +26,8 @@ to start that work itself.
 2. **The card.** Unless a rule decides, the person gets an approval card:
    "Wants to start a task in product-docs", the summary in plain text
    (without one, the prompt's first line), the level it works at, the
-   prompt folded under "Show brief" as Markdown, Allow, Deny and
+   prompt folded under "Show brief", word for word in the UI font (not
+   rendered: Markdown would hide link targets and reference lines), Allow, Deny and
    "Always allow tasks in product-docs" (owner, 2026-12-10: the whole
    brief in mono did not say what the task would do). The call waits for the answer,
    like `push`. A denial's words go back to the agent.

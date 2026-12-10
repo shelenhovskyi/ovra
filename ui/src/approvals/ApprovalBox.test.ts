@@ -412,7 +412,7 @@ it("says why Full access asks before why Always allow is not offered", async () 
   expect(plain?.querySelectorAll("[data-testid=approval-slot]")).toHaveLength(1);
 });
 
-it("says a task for another project in plain words, and folds its brief as Markdown", async () => {
+it("says a task for another project in plain words, and folds its brief word for word", async () => {
   const core = new FakeAgentCore();
   app = mount(BoxHost, { target, props: { transport: core } });
   await settle();
@@ -420,7 +420,7 @@ it("says a task for another project in plain words, and folds its brief as Markd
     project: "aidd-desk",
     root: "/w/aidd-desk",
     from: "ai-dev",
-    prompt: "## Why\nManagers look **ids** up by hand.",
+    prompt: "## Why\nManagers look **ids** up by hand.\n\n[x]: <hidden-in-markdown>",
     summary: "Adds hover cards for ids in chat answers, so managers stop looking them up.",
   };
   core.ask({ id: "q1", session: "s1", project: "p1", tool: "StartTask", input, title: null });
@@ -435,6 +435,34 @@ it("says a task for another project in plain words, and folds its brief as Markd
   show?.click();
   await settle();
   const brief = box?.querySelector("[data-testid=approval-brief-text]");
-  expect(brief?.querySelector("strong")?.textContent).toBe("ids");
+  // Nothing the new agent reads is hidden by rendering: a reference line stays.
+  expect(brief?.textContent).toBe(input.prompt);
   expect(show?.textContent).toBe("Hide brief");
+});
+
+it("leaves no Show all from a cut command when the same box turns to a task for another project", async () => {
+  const core = new FakeAgentCore();
+  // jsdom lays nothing out: a command taller than its box, as a browser measures it.
+  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(148);
+  const high = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(104);
+  app = mount(BoxHost, { target, props: { transport: core, one: true } });
+  await settle();
+  core.ask({
+    id: "q1",
+    session: "s1",
+    project: "p1",
+    tool: "Bash",
+    input: { command: "curl a\nb\nc\nd" },
+    title: null,
+  });
+  await settle();
+  expect(target.querySelector("[data-testid=approval-whole]")).not.toBeNull();
+  const input = { project: "docs", prompt: "Add a row.", summary: "Adds a row." };
+  core.ask({ id: "q2", session: "s1", project: "p1", tool: "StartTask", input, title: null });
+  await settle();
+  expect(target.querySelectorAll("[data-testid=approval-box]")).toHaveLength(1);
+  expect(target.querySelector("[data-testid=approval-whole]")).toBeNull();
+  expect(target.querySelector("[data-testid=approval-brief]")).not.toBeNull();
+  tall.mockRestore();
+  high.mockRestore();
 });

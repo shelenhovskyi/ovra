@@ -21,7 +21,6 @@ registerContextKeys(
 // a text field (rule 2). Nothing here answers on its own.
 import { tick } from "svelte";
 import { formatShortcut, isApple, matchesShortcut, parseShortcut } from "../keys/shortcut";
-import AgentText from "../agents/AgentText.svelte";
 import Cut from "../kit/Cut.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import { thisComputer } from "../access/here.svelte";
@@ -421,7 +420,8 @@ function pageKeydown(event: KeyboardEvent): void {
       >
     </div>
     {#if briefShown}
-      <div class="brief" data-testid="approval-brief-text"><AgentText text={text.brief} /></div>
+      <!-- Word for word, never rendered: Markdown would hide a link's target or a reference line the new agent still reads. -->
+      <div class="brief" data-testid="approval-brief-text">{text.brief}</div>
     {/if}
   {/if}
   <!-- The agent's words and Show all share one line under the request. -->
@@ -659,8 +659,10 @@ function pageKeydown(event: KeyboardEvent): void {
     margin: 0;
     overflow-wrap: anywhere;
   }
-  /* The brief reads as the agent's text, and scrolls inside itself past half the window: the buttons stay on screen. */
+  /* The brief in the UI font, its lines kept; it scrolls inside itself past half the window: the buttons stay on screen. */
   .brief {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
     max-height: 50vh;
     overflow: auto;
     padding: var(--sp-2) var(--sp-3);
