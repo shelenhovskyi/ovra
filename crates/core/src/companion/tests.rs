@@ -253,6 +253,7 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
             body: EntryBody::Note { text: "x".into() },
             at_ms: None,
         },
+        open_for_person: Vec::new(),
     })));
 }
 

@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
+import { openForPerson } from "../agents/fake-core";
 import type {
   BoardEntry,
   CoordinatorEntry,
@@ -81,7 +82,7 @@ function fake(
           case "orchestration.list":
             return tasks;
           case "board.list":
-            return { entries: board, next: board.length, open_for_person: [] };
+            return { entries: board, next: board.length, open_for_person: openForPerson(board) };
           case "board.answer":
             return {
               id: "b9",
@@ -319,6 +320,7 @@ it("shows a task's questions for the person and answers one with a tap, after th
       project: "p1",
       task: "t1",
       entry: { id: "b9", author: { kind: "person" }, body: { kind: "answer", question: "b1", text: "Drop" } },
+      open_for_person: [],
     },
   });
   expect(phone.boards.get("t1")).toHaveLength(2);

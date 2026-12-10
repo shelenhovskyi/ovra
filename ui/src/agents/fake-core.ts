@@ -597,7 +597,11 @@ export class FakeAgentCore implements Transport {
         const entries = this.boards.get(request.params.task) ?? [];
         return {
           type: "board.entries",
-          data: { entries: entries.slice(request.params.since ?? 0), next: entries.length, open_for_person: [] },
+          data: {
+            entries: entries.slice(request.params.since ?? 0),
+            next: entries.length,
+            open_for_person: openForPerson(entries),
+          },
         };
       }
       case "review.auto_keep":
@@ -1123,4 +1127,25 @@ export class FakeAgentCore implements Transport {
     this.sessions.push(info);
     return info;
   }
+}
+
+/**
+ * The questions for the person that wait on a board, as the core lists them (`shown_to_person`,
+ * orchestration/board.rs): unanswered, and settings requests asking for the very same changes as an
+ * earlier one show once. A fake's copy of the core's rule; the window itself never works it out.
+ */
+export function openForPerson(entries: readonly BoardEntry[]): string[] {
+  const answered = new Set(entries.flatMap((e) => (e.body.kind === "answer" ? [e.body.question] : [])));
+  const asked = new Set<string>();
+  return entries
+    .filter((e) => {
+      if (e.body.kind !== "question" || e.body.to.kind !== "person" || answered.has(e.id)) return false;
+      const settings = e.body.settings;
+      if (!settings?.length || settings.some((x) => x.key === "once")) return true;
+      const key = JSON.stringify([e.body.agreement ?? false, settings]);
+      if (asked.has(key)) return false;
+      asked.add(key);
+      return true;
+    })
+    .map((e) => e.id);
 }

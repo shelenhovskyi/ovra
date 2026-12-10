@@ -373,7 +373,7 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
                 .get(&task.id)
                 .map(|b| b.entries.clone())
                 .unwrap_or_default();
-            let open_for_person = open_for_person(&entries);
+            let open_for_person = shown_to_person(&entries);
             let next = entries.len();
             let entries = entries.into_iter().skip(since).collect();
             Ok(Response::Board(BoardResponse::Entries {
@@ -1036,12 +1036,14 @@ fn push(
         at_ms: Some(now_ms()),
     };
     board.entries.push(entry.clone());
+    let open_for_person = shown_to_person(&board.entries);
     state.save(&guard);
     drop(guard);
     core.emit(BoardEvent::Changed {
         project: seat.task.project.clone(),
         task: seat.task.id.clone(),
         entry: entry.clone(),
+        open_for_person,
     });
     audited(core, seat, &entry);
     if matches!(
@@ -2627,10 +2629,36 @@ fn chain(core: &Core, task: &TaskId, a: &Author, b: &Author) -> usize {
         .count()
 }
 
+/// Where a question stands (`docs/specs/flow-state.md`, D): the one
+/// place the core reads it from the board. Its first answer settles it; an
+/// answer that starts with [`WITHDRAWN`] took it back, [`SKIPPED`] went on
+/// without one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Stands {
+    Open,
+    Answered,
+    Skipped,
+    Withdrawn,
+}
+
+/// The answer the person's Skip gives (`ui/src/board/boards.svelte.ts`).
+const SKIPPED: &str = "Skipped";
+
+pub(super) fn stands(entries: &[BoardEntry], question: &EntryId) -> Stands {
+    let first = entries.iter().find_map(|e| match &e.body {
+        EntryBody::Answer { question: q, text } if q == question => Some(text.as_str()),
+        _ => None,
+    });
+    match first {
+        None => Stands::Open,
+        Some(text) if text.starts_with(WITHDRAWN) => Stands::Withdrawn,
+        Some(SKIPPED) => Stands::Skipped,
+        Some(_) => Stands::Answered,
+    }
+}
+
 fn answered(entries: &[BoardEntry], question: &EntryId) -> bool {
-    entries
-        .iter()
-        .any(|e| matches!(&e.body, EntryBody::Answer { question: q, .. } if q == question))
+    stands(entries, question) != Stands::Open
 }
 
 /// The open settings requests on `task`'s board that ask for exactly the
@@ -3446,6 +3474,60 @@ mod tests {
             &asked
         ));
         assert!(!quotes_question("> Something else…\n\nok", &asked));
+    }
+
+    #[test]
+    fn a_question_stands_by_its_first_answer() {
+        let entry = |id: &str, body| BoardEntry {
+            id: EntryId(id.into()),
+            author: Author::Coordinator,
+            body,
+            at_ms: None,
+        };
+        let ask = |id: &str| {
+            entry(
+                id,
+                EntryBody::Question {
+                    to: Recipient::Person,
+                    text: "Keep it?".into(),
+                    choices: Box::default(),
+                },
+            )
+        };
+        let answer = |id: &str, q: &str, text: &str| {
+            entry(
+                id,
+                EntryBody::Answer {
+                    question: EntryId(q.into()),
+                    text: text.into(),
+                },
+            )
+        };
+        let entries = [
+            ask("b1"),
+            ask("b2"),
+            ask("b3"),
+            ask("b4"),
+            answer("b5", "b2", "Yes"),
+            answer("b6", "b3", "Skipped"),
+            answer("b7", "b4", "Withdrawn: done another way"),
+            answer("b8", "b4", "Yes after all"),
+        ];
+        let of = |q: &str| stands(&entries, &EntryId(q.into()));
+        assert_eq!(
+            [of("b1"), of("b2"), of("b3"), of("b4")],
+            [
+                Stands::Open,
+                Stands::Answered,
+                Stands::Skipped,
+                Stands::Withdrawn
+            ]
+        );
+        assert_eq!(
+            shown_to_person(&entries),
+            [EntryId("b1".into())],
+            "only the open one waits"
+        );
     }
 
     #[test]

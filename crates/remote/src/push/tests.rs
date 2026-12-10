@@ -449,6 +449,7 @@ fn a_question_for_the_person_pushes_and_other_board_entries_do_not() {
                 body,
                 at_ms: None,
             },
+            open_for_person: Vec::new(),
         })
     };
     let asked = |to| EntryBody::Question {

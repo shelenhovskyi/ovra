@@ -91,6 +91,8 @@ export class Phone {
   readonly approvals: ApprovalQueue;
   /** Each coordinator task's board, for its questions to the person (docs/specs/deferred-questions.md). */
   readonly boards = new SvelteMap<TaskId, BoardEntry[]>();
+  /** Each task's questions for the person that wait, as the core lists them (docs/specs/flow-state.md, D). */
+  private readonly waiting = new SvelteMap<TaskId, string[]>();
   /** Each project's Coordinator conversation, as the desktop keeps it; loaded once its screen opens. */
   readonly coordinator: CoordinatorThreads;
   /** This phone's quiet hours, as the computer keeps them; `undefined` until read. */
@@ -179,6 +181,7 @@ export class Phone {
           const known = new Set(data.entries.map((e) => e.id));
           const later = (this.boards.get(t.id) ?? []).filter((e) => !known.has(e.id));
           this.boards.set(t.id, [...data.entries, ...later]);
+          if (later.length === 0) this.waiting.set(t.id, data.open_for_person);
         }),
     );
     return { sessions: sessions.data, tasks: tasks.data, reviews: reviews.data };
@@ -277,14 +280,12 @@ export class Phone {
     return this.run(() => this.transport.call({ method: "agents.send", params: { session, text } }));
   }
 
-  /** Each task's questions for the person that nobody answered yet, oldest first. */
+  /** Each task's questions for the person that wait, oldest first, as the core lists them. */
   get questions(): Map<TaskId, BoardEntry[]> {
     const out = new Map<TaskId, BoardEntry[]>();
     for (const [task, entries] of this.boards) {
-      const answered = new Set(entries.flatMap((e) => (e.body.kind === "answer" ? [e.body.question] : [])));
-      const open = entries.filter(
-        (e) => e.body.kind === "question" && e.body.to.kind === "person" && !answered.has(e.id),
-      );
+      const waiting = new Set(this.waiting.get(task) ?? []);
+      const open = entries.filter((e) => waiting.has(e.id));
       if (open.length > 0) out.set(task, open);
     }
     return out;
@@ -294,6 +295,11 @@ export class Phone {
   answer(task: TaskId, question: string, text: string): Promise<boolean> {
     return this.run(async () => {
       const { data } = await this.transport.call({ method: "board.answer", params: { task, question, text } });
+      // The answer settles it at once; the core's event brings the rest.
+      this.waiting.set(
+        task,
+        (this.waiting.get(task) ?? []).filter((id) => id !== question),
+      );
       this.add(task, data);
     });
   }
@@ -485,6 +491,7 @@ export class Phone {
         return;
       case "board.changed":
         this.add(event.data.task, event.data.entry);
+        this.waiting.set(event.data.task, event.data.open_for_person);
         return;
       case "projects.shown": {
         this.shown = event.data;

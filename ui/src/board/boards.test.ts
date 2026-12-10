@@ -15,9 +15,15 @@ describe("task boards", () => {
     core.boards.set("t1", [note("b1", "one")]);
     const boards = new TaskBoards(core);
     boards.watch("t1");
-    core.emit({ type: "board.changed", data: { project: "p1", task: "t1", entry: note("b2", "two") } });
+    core.emit({
+      type: "board.changed",
+      data: { project: "p1", task: "t1", entry: note("b2", "two"), open_for_person: [] },
+    });
     await new Promise((resolve) => setImmediate(resolve));
-    core.emit({ type: "board.changed", data: { project: "p1", task: "t1", entry: note("b2", "two") } });
+    core.emit({
+      type: "board.changed",
+      data: { project: "p1", task: "t1", entry: note("b2", "two"), open_for_person: [] },
+    });
     expect(boards.entries.get("t1")?.map((e) => e.id)).toEqual(["b1", "b2"]);
   });
 
@@ -34,6 +40,31 @@ describe("task boards", () => {
     boards.watch("t1");
     await new Promise((resolve) => setImmediate(resolve));
     expect(boards.openForPerson("t1").map((e) => e.id)).toEqual(["b3"]);
+  });
+
+  it("shows what the core lists as waiting, and an event's list replaces it", async () => {
+    const core = new FakeAgentCore();
+    const ask = (id: string): BoardEntry => ({
+      id,
+      author: { kind: "coordinator" },
+      body: { kind: "question", to: { kind: "person" }, text: `${id}?` },
+    });
+    core.boards.set("t1", [ask("b1"), ask("b2")]);
+    const boards = new TaskBoards(core);
+    boards.watch("t1");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(boards.openForPerson("t1").map((e) => e.id)).toEqual(["b1", "b2"]);
+    // The lead took b1 back: the core no longer lists it, whatever the window would have counted.
+    const withdrawn: BoardEntry = {
+      id: "b3",
+      author: { kind: "coordinator" },
+      body: { kind: "answer", question: "b1", text: "Withdrawn: done another way" },
+    };
+    core.emit({
+      type: "board.changed",
+      data: { project: "p1", task: "t1", entry: withdrawn, open_for_person: ["b2"] },
+    });
+    expect(boards.openForPerson("t1").map((e) => e.id)).toEqual(["b2"]);
   });
 
   it("takes a skipped question off at once and sends Skipped only once its Undo time is over", async () => {

@@ -18,6 +18,12 @@ export type Skipping = { task: TaskId; question: EntryId; text: string };
 export class TaskBoards {
   /** Each watched task's entries, oldest first. */
   readonly entries = new SvelteMap<TaskId, BoardEntry[]>();
+  /**
+   * Each watched task's questions for the person that wait, as the core counts them
+   * (docs/specs/flow-state.md, D): answered, skipped, withdrawn and twin settings requests are not
+   * in it. The window works none of that out itself.
+   */
+  private readonly open = new SvelteMap<TaskId, EntryId[]>();
   private readonly watched = new Set<TaskId>();
   /** Questions skipped a moment ago: gone from every card list, sent once their Undo time is over. */
   readonly skipping = new SvelteMap<EntryId, Skipping>();
@@ -41,26 +47,10 @@ export class TaskBoards {
     void this.load(task);
   }
 
-  /** Questions for the person on `task`'s board that nobody answered yet, oldest first. */
+  /** Questions for the person on `task`'s board that wait, oldest first, as the core lists them. */
   openForPerson(task: TaskId): BoardEntry[] {
-    const entries = this.entries.get(task) ?? [];
-    const answered = new Set(entries.flatMap((e) => (e.body.kind === "answer" ? [e.body.question] : [])));
-    const open = entries.filter(
-      (e) =>
-        e.body.kind === "question" && e.body.to.kind === "person" && !answered.has(e.id) && !this.skipping.has(e.id),
-    );
-    // Parts that ask for the very same settings show as one request: one
-    // Apply answers them all (the core answers the twins). A call run once
-    // is one part's own, in its own copy: each shows.
-    const asked = new Set<string>();
-    return open.filter((e) => {
-      const settings = e.body.kind === "question" ? e.body.settings : undefined;
-      if (!settings?.length || settings.some((s) => s.key === "once")) return true;
-      const key = JSON.stringify(settings);
-      if (asked.has(key)) return false;
-      asked.add(key);
-      return true;
-    });
+    const open = new Set(this.open.get(task) ?? []);
+    return (this.entries.get(task) ?? []).filter((e) => open.has(e.id) && !this.skipping.has(e.id));
   }
 
   /**
@@ -96,6 +86,11 @@ export class TaskBoards {
 
   async answer(task: TaskId, question: EntryId, text: string): Promise<void> {
     const { data } = await this.transport.call({ method: "board.answer", params: { task, question, text } });
+    // The person's answer settles it at once; the core's event brings the rest (twins it answered too).
+    this.open.set(
+      task,
+      (this.open.get(task) ?? []).filter((id) => id !== question),
+    );
     this.add(task, data);
   }
 
@@ -109,6 +104,8 @@ export class TaskBoards {
         task,
         [...data.entries, ...extra].sort((a, b) => order(a.id) - order(b.id)),
       );
+      // An event that came meanwhile is newer than the list.
+      if (extra.length === 0) this.open.set(task, data.open_for_person);
     } catch {
       // A core without boards, or a task that is gone: no board to show.
       this.watched.delete(task);
@@ -121,8 +118,10 @@ export class TaskBoards {
 
   private apply(event: CoreEvent): void {
     if (event.type === "info.resync") this.reload();
-    else if (event.type === "board.changed" && this.watched.has(event.data.task))
+    else if (event.type === "board.changed" && this.watched.has(event.data.task)) {
       this.add(event.data.task, event.data.entry);
+      this.open.set(event.data.task, event.data.open_for_person);
+    }
   }
 
   /**

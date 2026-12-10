@@ -240,7 +240,10 @@ pub enum BoardResponse {
         entries: Vec<BoardEntry>,
         /// The index after the last entry: pass it as `since` next time.
         next: usize,
-        /// Questions for the person that nobody answered yet.
+        /// Questions for the person that wait: nobody answered, skipped or
+        /// withdrew them, and parts asking for the very same settings show
+        /// as their first. The one list the window shows
+        /// (`docs/specs/flow-state.md`, D).
         open_for_person: Vec<EntryId>,
     },
     #[serde(rename = "board.entry")]
@@ -258,6 +261,10 @@ pub enum BoardEvent {
         project: ProjectId,
         task: TaskId,
         entry: BoardEntry,
+        /// The questions for the person that wait after this entry, as in
+        /// `board.entries`: the window shows these and works out none
+        /// itself (`docs/specs/flow-state.md`, D).
+        open_for_person: Vec<EntryId>,
     },
 }
 

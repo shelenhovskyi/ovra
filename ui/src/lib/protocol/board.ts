@@ -121,7 +121,11 @@ export type BoardResponse =
   | { type: "board.entry"; data: BoardEntry }
   | { type: "board.take_recommended"; data: { on: boolean } };
 
-export type BoardEvent = { type: "board.changed"; data: { project: ProjectId; task: TaskId; entry: BoardEntry } };
+export type BoardEvent = {
+  type: "board.changed";
+  /** `open_for_person`: the questions for the person that wait after this entry, as in `board.entries`. */
+  data: { project: ProjectId; task: TaskId; entry: BoardEntry; open_for_person: EntryId[] };
+};
 
 export type BoardResponseFor<M extends BoardRequest["method"]> = M extends "board.list"
   ? Extract<BoardResponse, { type: "board.entries" }>
