@@ -75,7 +75,10 @@ Under General. Ovra follows the system's settings for contrast and motion.
 
 ## About
 
-Under General. Which Ovra this is: version, mode and licenses.
+Under General. Which Ovra this is: version, mode and licenses. **Backups**
+says when Ovra last copied its database (projects, tasks, conversations,
+settings); it does so quietly once a day and keeps the last 7 copies in the
+`backups` folder of its data folder, which the button beside it shows.
 
 ## Access
 

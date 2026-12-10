@@ -12,11 +12,18 @@ import { type PaneId, settings } from "./panes.svelte";
 import TestHost from "./TestHost.svelte";
 import { settingsWindow } from "./window.svelte";
 
+/** Today at 09:12, when the last backup was made. */
+const LAST_BACKUP = new Date().setHours(9, 12, 0, 0);
+const asked: string[] = [];
 const transport: Transport = {
-  call: ((request: Request) =>
-    request.method === "info.get"
-      ? Promise.resolve({ type: "info", data: { name: "ovra", version: "1.2.3", mode: "headless" } })
-      : Promise.reject(new Error(`unexpected ${request.method}`))) as Transport["call"],
+  call: ((request: Request) => {
+    asked.push(request.method);
+    if (request.method === "info.get")
+      return Promise.resolve({ type: "info", data: { name: "ovra", version: "1.2.3", mode: "headless" } });
+    if (request.method === "info.backups" || request.method === "info.show_backups")
+      return Promise.resolve({ type: "info.backups", data: { on: true, last_ms: LAST_BACKUP } });
+    return Promise.reject(new Error(`unexpected ${request.method}`));
+  }) as Transport["call"],
   onEvent: () => () => {},
 };
 
@@ -82,6 +89,13 @@ it("opens on a pane from its command, moves with the arrow keys and reopens on t
   await run("settings.about");
   await settle();
   expect(pane()?.textContent).toContain("ovra 1.2.3");
+  // The daily copy of the database: when, and its folder one press away.
+  const backups = pane()?.querySelector("[data-testid=about-backups]");
+  expect(backups?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+    `Backups daily, last today 09:12 ${backups?.querySelector("button")?.textContent}`,
+  );
+  backups?.querySelector("button")?.click();
+  expect(asked).toContain("info.show_backups");
 
   settingsWindow.close(false);
   await run("settings.open");
