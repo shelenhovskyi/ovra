@@ -54,3 +54,4 @@ this list leaves out an ADR.
 - [0041](0041-mcp-apps.md) Ovra hosts MCP Apps and holds the project's stdio servers
 - [0042](0042-task-graph-and-living-spec.md) One task graph, run by a scheduler, and a living spec per task
 - [0043](0043-core-split-into-crates.md) The core is split into crates by layer
+- [0044](0044-signed-updates-in-the-background.md) Signed updates in the background, Stable and Beta

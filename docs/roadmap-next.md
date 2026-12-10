@@ -11,8 +11,9 @@ steps:
 - The core in a background process (ADR 0040): steps in
   `docs/specs/background-core.md`.
 
-Out of scope until the owner says otherwise: releases, code signing and
-the updater. The macOS sandbox exists and is off by default
+Out of scope until the owner says otherwise: releases and code signing
+(the updater and release job are built, ADR 0044, and wait for the owner's
+keys). The macOS sandbox exists and is off by default
 (`docs/specs/sandbox-switch.md`); the Windows sandbox is in progress
 (`docs/specs/sandbox-windows.md`).
 
