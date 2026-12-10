@@ -204,7 +204,6 @@ describe("Pull requests from a review", () => {
     core.warnings.set("r1", [{ kind: "key", path: "NOTES.md", line: 1, text: "an AWS key" }]);
     core.patches.set("NOTES.md", "@@ -0,0 +1,1 @@\n+key\n");
     core.discardFingerprint = "f3";
-    core.undoFingerprint = "f1";
     const inbox = new ReviewInbox(core);
     await inbox.show("p1");
     const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
@@ -213,38 +212,41 @@ describe("Pull requests from a review", () => {
     return inbox;
   }
 
-  it("counts Remove from change as reviewed only when nothing had moved", async () => {
+  it("counts Remove from change and its Undo as reviewed when the core acted on what the person saw", async () => {
     const core = new FakeReviewCore();
     core.items = [worker()];
     await keyDialog(core);
     const dialog = await openDialog();
     button(/Remove from change/, dialog)?.click();
     await settle();
+    expect(core.sent("review.discard_hunk")[0]?.params).toMatchObject({ expected: "f1" });
     expect(button(/^Create pull request$/, dialog)?.getAttribute("aria-disabled")).toBe("false");
+    dialog.querySelector<HTMLButtonElement>("[data-testid=key-undo]")?.click();
+    await settle();
+    expect(core.sent("review.undo_discard")[0]?.params).toEqual({ id: "r1", expected: "f3" });
+    button(/Remove from change/, dialog)?.click();
+    await settle();
     type(field(/^New branch/), "notes");
     button(/^Create pull request$/, dialog)?.click();
     await settle();
     expect(core.sent("pr.create")[0]?.params).toMatchObject({ fingerprint: "f3" });
   });
 
-  it("keeps an item whose files moved before Remove from change moved after it", async () => {
+  it("never counts files the worker wrote after the dialog opened as reviewed", async () => {
     const core = new FakeReviewCore();
     core.items = [worker()];
     await keyDialog(core);
-    // The worker wrote after the person looked: the dialog reads f2, not f1.
+    const dialog = await openDialog();
+    // The worker writes more and goes idle while the dialog is open.
     const [item] = core.items;
     if (item) item.fingerprint = "f2";
-    const dialog = await openDialog();
-    expect(button(/^Create pull request$/, dialog)?.getAttribute("aria-disabled")).toBe("true");
+    core.emit({ type: "review.changed", data: { project: "p1", id: "r1" } });
+    await settle();
     button(/Remove from change/, dialog)?.click();
     await settle();
-    expect(core.sent("review.discard_hunk")).toHaveLength(1);
+    expect(core.sent("review.discard_hunk")[0]?.params).toMatchObject({ expected: "f1" });
     expect(button(/^Create pull request$/, dialog)?.getAttribute("aria-disabled")).toBe("true");
     expect(dialog.textContent).toContain("changed since you looked");
-    // Undo puts back what the person reviewed: it is theirs again.
-    dialog.querySelector<HTMLButtonElement>("[data-testid=key-undo]")?.click();
-    await settle();
-    expect(button(/^Create pull request$/, dialog)?.getAttribute("aria-disabled")).toBe("false");
   });
 
   it("asks again for a new base and keeps the person's edits", async () => {

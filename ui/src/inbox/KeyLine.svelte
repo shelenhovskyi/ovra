@@ -12,16 +12,19 @@ import type { ReviewInbox } from "./reviews.svelte";
 let {
   inbox,
   items,
+  expected,
   onchanged,
 }: {
   inbox: ReviewInbox;
   /** Remove from change is offered for open items only: a kept item's lines are already in the project. */
   items: readonly ReviewItem[];
+  /** The fingerprint the person reviewed: Remove from change and Undo are refused when the files are no longer those. */
+  expected?: string | null;
   /**
-   * The person removed a line or put it back: the item's fingerprint as
-   * the inbox had it just before the press, and the one the core answered.
+   * After a press, done or refused: the item's fingerprint the core
+   * answered when it checked `expected` and acted, else null.
    */
-  onchanged?: (before: string | null, after: string | null) => void;
+  onchanged?: (checked: string | null) => void;
 } = $props();
 
 let read = $state<{ id: string; warnings: ReviewWarning[] }[]>([]);
@@ -53,8 +56,9 @@ function removable(place: KeyPlace): boolean {
   return items.some((i) => i.id === place.id && i.state === "open");
 }
 
-function fingerprint(id: string): string | null {
-  return items.find((i) => i.id === id)?.fingerprint ?? null;
+/** The answer's fingerprint, when the core acted against the one the person reviewed. */
+function checked(asked: string | undefined, done: ReviewItem | null): string | null {
+  return asked !== undefined && done ? done.fingerprint : null;
 }
 
 async function remove(place: KeyPlace): Promise<void> {
@@ -67,12 +71,10 @@ async function remove(place: KeyPlace): Promise<void> {
       error = "That line changed since; look at it in the changes.";
       return;
     }
-    const before = fingerprint(place.id);
-    const done = await inbox.discardHunk(place.id, place.path, hunk);
-    if (done) {
-      removed = place.id;
-      onchanged?.(before, done.fingerprint);
-    }
+    const asked = expected ?? undefined;
+    const done = await inbox.discardHunk(place.id, place.path, hunk, asked);
+    if (done) removed = place.id;
+    onchanged?.(checked(asked, done));
   } finally {
     busy = false;
   }
@@ -83,12 +85,10 @@ async function undo(): Promise<void> {
   if (busy || !id) return;
   busy = true;
   try {
-    const before = fingerprint(id);
-    const done = await inbox.undoDiscard(id);
-    if (done) {
-      removed = null;
-      onchanged?.(before, done.fingerprint);
-    }
+    const asked = expected ?? undefined;
+    const done = await inbox.undoDiscard(id, asked);
+    if (done) removed = null;
+    onchanged?.(checked(asked, done));
   } finally {
     busy = false;
   }

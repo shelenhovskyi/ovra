@@ -88,15 +88,14 @@ async function load(asked: string | null, fill: boolean): Promise<void> {
 }
 
 /**
- * The person removed a line the key warning named, or put it back. What
- * they see now counts as reviewed only when nothing had moved before the
- * press and the files are exactly what the core's answer named (`after`):
- * anything else stays "changed since you looked".
+ * The person removed a line the key warning named, or put it back. The
+ * core acted only on the files they reviewed (`expected`), so its answer
+ * (`checked`) is what they reviewed now. Refused or unchecked, `reviewed`
+ * stays and the files read again show "changed since you looked".
  */
-async function keysChanged(before: string | null, after: string | null): Promise<void> {
-  const intact = prepared !== null && prepared.fingerprint === reviewed && before === reviewed;
+async function keysChanged(checked: string | null): Promise<void> {
+  if (checked !== null) reviewed = checked;
   await load(base.trim() || null, false);
-  if (intact && after !== null && prepared?.fingerprint === after) reviewed = after;
 }
 
 /** A new base changes what conflicts: ask again, keeping the person's edits. */
@@ -201,7 +200,7 @@ function onkeydown(event: KeyboardEvent): void {
       {/each}
     </ul>
 
-    <KeyLine {inbox} items={[item]} onchanged={(before, after) => void keysChanged(before, after)} />
+    <KeyLine {inbox} items={[item]} expected={reviewed} onchanged={(checked) => void keysChanged(checked)} />
 
     {#if marked.length > 0}
       <div class="warn" role="note" data-testid="pr-protected">

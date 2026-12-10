@@ -365,16 +365,19 @@ export class ReviewInbox {
 
   /**
    * Throws one hunk of `path` away in the agent's workspace, as the diff
-   * showed it. The item as the discard left it (its fingerprint is what the
-   * person sees now), or null when refused.
+   * showed it. With `expected`, refused unless the worker's files are still
+   * those the person looked at. The item as the discard left it, or null
+   * when refused.
    */
-  discardHunk(id: ReviewId, path: string, hunk: Hunk): Promise<ReviewItem | null> {
-    return this.done(id, "discarded_part", { method: "review.discard_hunk", params: { id, path, hunk } });
+  discardHunk(id: ReviewId, path: string, hunk: Hunk, expected?: string): Promise<ReviewItem | null> {
+    const params = { id, path, hunk, ...(expected === undefined ? {} : { expected }) };
+    return this.done(id, "discarded_part", { method: "review.discard_hunk", params });
   }
 
-  /** Puts back the file of the item's last discarded hunk: the item as it is then, or null when refused. */
-  undoDiscard(id: ReviewId): Promise<ReviewItem | null> {
-    return this.done(id, "undone_part", { method: "review.undo_discard", params: { id } });
+  /** Puts back the file of the item's last discarded hunk (`expected` as for a discard): the item then, or null when refused. */
+  undoDiscard(id: ReviewId, expected?: string): Promise<ReviewItem | null> {
+    const params = { id, ...(expected === undefined ? {} : { expected }) };
+    return this.done(id, "undone_part", { method: "review.undo_discard", params });
   }
 
   private async done(
