@@ -229,7 +229,9 @@ Ask the owner only before:
 
 The suite must stay fast; slow tests are bugs.
 
-- Budgets per suite and per test are in `scripts/test-budgets.json` (run time,
+- Budgets are in `scripts/test-budgets.json`: a mean time per test for each
+  suite (so adding tests needs no raise, slower tests fail) and a limit per
+  test (run time,
   compilation excluded; Rust and UI count CPU time, so other agents' load on
   the machine does not fail them; e2e counts wall time on one Playwright
   worker, so tests do not slow each other down). `just test` fails on the

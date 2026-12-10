@@ -49,6 +49,27 @@ class UiSuite(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("busy took 60 ms CPU time, per-test budget 50 ms", err)
 
+    def test_a_mean_budget_passes_more_tests_and_fails_slower_ones(self):
+        budgets.BUDGETS = {"ui": {"report": "vitest.json", "mean_ms": 20, "per_test_ms": 50}}
+        vitest_report(self.dir.name, *[(f"t{i}", 1, {"cpuMs": 15}) for i in range(40)])
+        ok, out, err = self.check()
+        self.assertTrue(ok, err)
+        self.assertIn("40 tests, 600 ms CPU time, 15.0 ms a test of 20 ms budget", out)
+        vitest_report(self.dir.name, ("a", 1, {"cpuMs": 25}), ("b", 1, {"cpuMs": 20}))
+        ok, _, err = self.check()
+        self.assertFalse(ok)
+        self.assertIn("ui tests took 22.5 ms CPU time a test, budget 20 ms", err)
+
+    def test_skipped_tests_stay_out_of_the_mean(self):
+        budgets.BUDGETS = {"ui": {"report": "vitest.json", "mean_ms": 20, "per_test_ms": 50}}
+        report = vitest_report(self.dir.name, ("ran", 1, {"cpuMs": 18}))
+        data = json.loads(report.read_text())
+        data["testResults"][0]["assertionResults"].append({"fullName": "later", "status": "skipped", "meta": {}})
+        report.write_text(json.dumps(data))
+        ok, out, err = self.check()
+        self.assertTrue(ok, err)
+        self.assertIn("1 tests, 18 ms CPU time, 18.0 ms a test", out)
+
     def test_stops_when_a_run_test_has_no_cpu_time(self):
         vitest_report(self.dir.name, ("unmeasured", 10, {}))
         with self.assertRaises(SystemExit) as stop:

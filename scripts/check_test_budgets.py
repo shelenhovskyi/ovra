@@ -14,7 +14,11 @@ that checks it for real. A `whole_run` budget (e2e-parallel) holds the run's
 own duration, not the sum of its tests. A budget with `less_start` counts each test's CPU
 time less what starting an empty process costs on this machine (rust: one
 process per test), so the sum measures the tests, not the machine's process
-start or how many tests there are.
+start or how many tests there are. A `mean_ms` budget holds the mean time
+per run test instead of a total: a suite that only grew in tests passes, a
+suite whose tests got slower fails, so its number is not raised each time
+tests are added (it was raised six times as the suites grew). Skipped tests
+are left out of the mean.
 """
 
 import json
@@ -55,7 +59,7 @@ def rust(report):
         if key in cpu:
             tests.append((name, cpu[key]))
         elif case.find("skipped") is not None:
-            tests.append((name, 0))
+            continue
         elif not wall_only and case.find("failure") is None and case.find("error") is None:
             sys.exit(f"test-budget[rust]: {name} has no CPU time; is the wrapper in .config/nextest.toml loaded?")
         else:
@@ -70,9 +74,11 @@ def ui(report):
         for t in f["assertionResults"]:
             name = f"{pathlib.Path(f['name']).name} > {t['fullName']}"
             cpu_ms = (t.get("meta") or {}).get("cpuMs")
-            if cpu_ms is None and t["status"] in ("passed", "failed"):
+            if t["status"] not in ("passed", "failed"):
+                continue  # skipped or todo: never ran
+            if cpu_ms is None:
                 sys.exit(f"test-budget[ui]: {name} has no meta.cpuMs; is ui/src/test-setup.ts loaded?")
-            tests.append((name, cpu_ms or 0))
+            tests.append((name, cpu_ms))
     return tests
 
 
@@ -83,6 +89,8 @@ def e2e(report):
         title = f"{prefix} > {suite['title']}" if prefix else suite["title"]
         for spec in suite.get("specs", []):
             for test in spec["tests"]:
+                if test.get("status") == "skipped":
+                    continue
                 ms = sum(r.get("duration", 0) for r in test["results"])
                 tests.append((f"{title} > {spec['title']}", ms))
         for child in suite.get("suites", []):
@@ -141,14 +149,25 @@ def check(suite):
         total = json.loads(report.read_text())["stats"]["duration"]
     ok = True
     whole = " for the whole run" if budget.get("whole_run") else ""
-    print(f"test-budget[{suite}]: {len(tests)} tests, {total:.0f} ms {clock}{whole}{many} of {budget['total_ms']} ms budget")
+    mean = total / len(tests) if tests else 0.0
+    if "mean_ms" in budget:
+        print(
+            f"test-budget[{suite}]: {len(tests)} tests, {total:.0f} ms {clock}{many}, "
+            f"{mean:.1f} ms a test of {budget['mean_ms']} ms budget"
+        )
+    else:
+        print(f"test-budget[{suite}]: {len(tests)} tests, {total:.0f} ms {clock}{whole}{many} of {budget['total_ms']} ms budget")
     print(f"  slowest ({clock}):")
     for name, ms in sorted(tests, key=lambda t: -t[1])[:5]:
         print(f"  {ms:8.0f} ms  {name}")
     # A warn-only budget (ui, e2e-parallel) says so and fails nothing: one
     # run's sum depends on the machine; `strict` names the recipe that checks.
     level = "warning" if budget.get("warn_only") else "error"
-    if total > budget["total_ms"]:
+    if "mean_ms" in budget:
+        if mean > budget["mean_ms"]:
+            print(f"{level}: {suite} tests took {mean:.1f} ms {clock} a test, budget {budget['mean_ms']} ms", file=sys.stderr)
+            ok = False
+    elif total > budget["total_ms"]:
         print(f"{level}: {suite} suite took {total:.0f} ms {clock}{whole}, budget {budget['total_ms']} ms", file=sys.stderr)
         ok = False
     for name, ms in tests:
