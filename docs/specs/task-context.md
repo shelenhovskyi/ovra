@@ -61,32 +61,29 @@ the file tree does.
 - A file or folder **inside the project** becomes a chip as if picked with
   @: named, not read, with the usual checks (a dropped `.env` is amber).
 - A file **from elsewhere**, and anything pasted, is copied into the
-  project's attachments folder (`.ovra-attachments/`, which holds a
-  `.gitignore` of `*`, so git never shows it), because the agent reads only
-  the project. The drop or the paste is the person's explicit action, as a
-  drop on the tree is. A copy in the project can be read by every agent, so
-  **before copying**, names that look like secret stores by the chip check
-  (the file and its folder: `.ssh/id_ed25519`, `credentials`, `.env`) wait
-  for "Copy anyway" or Cancel. A pasted file is 10 MiB at most (its base64
-  must fit one WebSocket frame); a desktop drop is copied like a drop on the
-  tree. A name that is taken gets `-2`, `-3` (`copy` for a desktop drop).
-  The core refuses to write when `.ovra-attachments` is not a folder (an
-  agent could make it a link into the code).
+  project's attachments in Ovra's data folder (`docs/specs/attachments.md`;
+  until 2026-12-10 a `.ovra-attachments/` folder in the project). The drop
+  or the paste is the person's explicit action, as a drop on the tree is.
+  Every agent of the project can read an attachment, so **before
+  copying**, names that look like secret stores by the chip check (the
+  file and its folder: `.ssh/id_ed25519`, `credentials`, `.env`) wait for
+  "Copy anyway" or Cancel. A pasted file is 10 MiB at most (its base64
+  must fit one WebSocket frame); a desktop drop is copied like a drop on
+  the tree. A name that is taken gets `-2`, `-3` (`copy` for a desktop
+  drop).
 - **Focus**: the task box there takes @ context, drops and pastes like
-  the panel's task box (it shares that box's chips). A question's answer is text to the board, and the asking
-  worker's worktree does not get the attachments folder, so only project
+  the panel's task box (it shares that box's chips). A question's answer is text to the board, so only project
   files can be dropped there; they go in as paths, and one that looks like a
   secret store is refused ("type the path if you mean it"). Pasted files
   and files from elsewhere get a note pointing to the reply box.
 - `context.attach { project, name, data }` (base64) saves one file under a
   safe name (letters, digits, `.`, `_`, `-`, spaces; never only dots),
-  marks it as the person's change and answers `context.attached { path }`;
+  and answers `context.attached { path }` (`.ovra-attachments/<name>`);
   `context.attachments { project }` makes the folder for the desktop app's
-  copy of a drop (`ovra_import_drop`, clash "keep both"). The phone
-  companion cannot call either (`context.*` is not a phone method).
-- Not yet: copies stay after their chip is removed (they are ignored and
-  can be deleted from the tree); workers in their own worktrees do not get
-  the copies; Windows device names (`NUL`, `COM1`) are not mapped yet.
+  copy of a drop (`ovra_import_drop` with that target copies into Ovra's
+  data folder, clash "keep both"). The phone companion cannot call either
+  (`context.*` is not a phone method).
+- Not yet: Windows device names (`NUL`, `COM1`) are not mapped.
 
 ## GitHub issues and failed checks
 
@@ -158,8 +155,7 @@ within the 5 MB a model takes); a larger one stays a file chip.
   does) gets the image itself with the message: Ovra reads the file when
   the message is sent and adds it as a base64 image block after the text
   (stream-json `user` content). The note names it ("Image: `path`,
-  attached to this message"). A worker in its own worktree gets it too,
-  although its worktree has no attachments folder.
+  attached to this message"). A worker in its own copy gets it too.
 - An agent that does not see images gets the name only, as for a file.
 - This is the one item Ovra reads for the agent, because the person chose
   to show it. The chip checks apply as for a file (a protected or
