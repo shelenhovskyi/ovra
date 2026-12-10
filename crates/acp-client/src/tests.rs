@@ -783,6 +783,7 @@ fn spec() -> AgentSpec {
         mode: SessionMode::Isolated,
         cwd: ROOT.into(),
         prompt: "hi".into(),
+        note: None,
         executable: None,
         config_dir: None,
         tools: None,

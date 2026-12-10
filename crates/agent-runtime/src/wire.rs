@@ -20,6 +20,9 @@ pub(crate) const POLICY_HOOK: &str = "ovra_policy";
 /// fails): tells the agent when Ovra stopped a program its call started
 /// (`docs/specs/stuck-commands.md`).
 pub(crate) const AFTER_HOOK: &str = "ovra_after";
+/// The hook callback id for Claude's `UserPromptSubmit`: Ovra's note for
+/// the message goes there, beside the message, never in it.
+pub(crate) const NOTE_HOOK: &str = "ovra_note";
 /// The name of Ovra's in-process MCP server in `--mcp-config`.
 pub(crate) const IDE_SERVER: &str = "ovra";
 
@@ -529,6 +532,7 @@ pub(crate) fn initialize() -> Value {
             "PreToolUse": [{"matcher": null, "hookCallbackIds": [POLICY_HOOK]}],
             "PostToolUse": [{"matcher": null, "hookCallbackIds": [AFTER_HOOK]}],
             "PostToolUseFailure": [{"matcher": null, "hookCallbackIds": [AFTER_HOOK]}],
+            "UserPromptSubmit": [{"matcher": null, "hookCallbackIds": [NOTE_HOOK]}],
         },
     }})
 }
@@ -540,6 +544,18 @@ pub(crate) fn after_tool(event: &str, note: Option<&str>) -> Value {
     match note {
         Some(note) => json!({"hookSpecificOutput": {
             "hookEventName": event,
+            "additionalContext": note,
+        }}),
+        None => json!({}),
+    }
+}
+
+/// The answer to the [`NOTE_HOOK`]: Ovra's `note` for the prompt, which
+/// Claude reads as the prompt's added context.
+pub(crate) fn prompt_note(note: Option<&str>) -> Value {
+    match note {
+        Some(note) => json!({"hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit",
             "additionalContext": note,
         }}),
         None => json!({}),

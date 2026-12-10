@@ -1042,6 +1042,7 @@ pub(crate) mod tests {
             cwd: "/work".into(),
             tools: None,
             prompt: "go".into(),
+            note: None,
             executable: None,
             config_dir: None,
             trusted: false,

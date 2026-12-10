@@ -1434,6 +1434,36 @@ async fn review_from(
 /// shows each part with its author.
 pub(crate) type Parts = Vec<(String, MessageFrom)>;
 
+/// `parts` as what the agent reads: the message, and Ovra's note beside
+/// it. Ovra's own parts go in the note when anyone else wrote the rest, so
+/// the message is only their words (root causes 2026-12-10, item 2: an
+/// agent read Ovra's English as the person's and answered in it); a
+/// message of Ovra's alone stays the message. `note` is Ovra's further
+/// note (the language), which never goes in the message.
+fn noted(parts: &Parts, note: Option<String>) -> Result<(String, Option<String>)> {
+    joined(parts)?;
+    let (ovra, others): (Parts, Parts) = parts
+        .iter()
+        .cloned()
+        .partition(|(_, from)| *from == MessageFrom::Ovra);
+    let (message, mut beside) = if others.is_empty() {
+        (joined(parts)?, Vec::new())
+    } else {
+        let ovra = ovra.iter().map(|(text, from)| (text.as_str(), *from));
+        (joined(&others)?, vec![crate::provenance::for_agent(ovra)])
+    };
+    beside.extend(note.map(|n| format!("<ovra-note>\n{n}\n</ovra-note>")));
+    let beside = beside
+        .into_iter()
+        .filter(|n| !n.is_empty())
+        .collect::<Vec<_>>();
+    let beside = (!beside.is_empty()).then(|| beside.join("\n\n"));
+    if let Some(beside) = &beside {
+        check_text(&format!("{message}\n\n{beside}"))?;
+    }
+    Ok((message, beside))
+}
+
 fn joined(parts: &Parts) -> Result<String> {
     let text = parts
         .iter()
@@ -1809,33 +1839,37 @@ async fn run(
     };
     let parts = with_note(ctx, id, parts);
     let (parts, board) = with_board(ctx, id, parts);
-    let mut prompt = joined(&parts)?;
+    joined(&parts)?;
     let sessions = ctx.sessions;
     // A resume that carries only Ovra's words keeps the reply in the
     // person's language, as `send` does.
     // A part's first message is its coordinator's, not the person's: it
     // gets the note too when its coordinator heard enough of the person's
     // words to show their language.
-    if !target.terminal {
+    let note = if !target.terminal {
         let earlier = said_before(ctx, id);
         let part_first = resume.is_none()
             && leading_part(ctx, id).is_some()
             && crate::provenance::person_sample(&earlier).is_some();
         // A drift back from English first: its note is the stronger one.
         // A lead's first message: its English brief must not set the language.
-        let note = if resume.is_some() {
+        if resume.is_some() {
             crate::provenance::drift_note(&parts, &earlier, last_reply(ctx, id).as_deref())
                 .or_else(|| crate::provenance::language_note(&parts, &earlier))
         } else if part_first {
             crate::provenance::language_note(&parts, &earlier)
         } else {
             crate::provenance::first_note(&parts)
-        };
-        if let Some(note) = note {
-            prompt.push_str(&format!("\n\n<ovra-note>\n{note}\n</ovra-note>"));
-            check_text(&prompt)?;
         }
-    }
+    } else {
+        None
+    };
+    // A terminal has no place beside the message: what it reads is typed.
+    let (prompt, note) = if target.terminal {
+        (joined(&parts)?, None)
+    } else {
+        noted(&parts, note)?
+    };
     let project = target.project.id.clone();
     // A remote machine without a working sandbox runs no agent, at any
     // level, until the person turns on its "Run without a sandbox"
@@ -2053,6 +2087,7 @@ async fn run(
                     .any(|p| p.id == agent && p.capabilities.ide_tools)
         }),
         prompt,
+        note,
         executable: target.account.executable.map(PathBuf::from),
         config_dir,
         trusted: target.trusted,
@@ -2089,6 +2124,7 @@ async fn run(
     // sandbox: it only answers.
     let base = AgentSpec {
         prompt: String::new(),
+        note: None,
         images: Vec::new(),
         // `contain_commands` stays as the core decided its calls; without
         // `outside_sandbox` nothing reads it.
@@ -2459,7 +2495,6 @@ pub(super) fn send_parts(
     if only_board && board.is_none() {
         return Ok(());
     }
-    let mut text = joined(&parts)?;
     // Not a part: the transcript shows what was said, not this reminder.
     // Never typed into a terminal, where Claude may be asking.
     let note = if info.terminal {
@@ -2469,12 +2504,12 @@ pub(super) fn send_parts(
         crate::provenance::drift_note(&parts, &earlier, last_reply(ctx, &session).as_deref())
             .or_else(|| crate::provenance::language_note(&parts, &earlier))
     };
-    if let Some(note) = note {
-        text.push_str("\n\n<ovra-note>\n");
-        text.push_str(&note);
-        text.push_str("\n</ovra-note>");
-        check_text(&text)?;
-    }
+    // A terminal has no place beside the message: what it reads is typed.
+    let (text, note) = if info.terminal {
+        (joined(&parts)?, None)
+    } else {
+        noted(&parts, note)?
+    };
     let host = AgentHost::new(
         session.clone(),
         info.project,
@@ -2493,7 +2528,7 @@ pub(super) fn send_parts(
     }
     turn_started(ctx, &session, &parts);
     host.set_status(AgentStatus::Working);
-    process.send_with_images(text, images)?;
+    process.send_noted(text, images, note)?;
     delivered(ctx, &session, board);
     Ok(())
 }

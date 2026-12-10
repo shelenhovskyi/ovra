@@ -596,7 +596,7 @@ async fn session(
         driver::Opening {
             cwd: spec.cwd,
             servers,
-            prompt: spec.prompt,
+            prompt: ovra_core::services::with_note(spec.prompt, spec.note.as_deref()),
             research,
         },
         host,

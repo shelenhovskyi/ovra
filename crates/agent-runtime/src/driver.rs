@@ -28,7 +28,7 @@ pub(crate) const STOP_GRACE: Duration = Duration::from_secs(5);
 /// What the core asks of a running session.
 #[derive(Debug)]
 pub(crate) enum Command {
-    Send(String, Vec<AgentImage>),
+    Send(Prompt),
     Interrupt,
     /// The model, effort and context from the next message on.
     Level(Level),
@@ -38,6 +38,15 @@ pub(crate) enum Command {
     StopTask(String),
     /// Interrupts the turn and closes stdin, which ends the process.
     Stop,
+}
+
+/// A user message: its text and images, and Ovra's note that goes
+/// beside it as its prompt hook's context, not in it.
+#[derive(Debug)]
+pub(crate) struct Prompt {
+    pub(crate) text: String,
+    pub(crate) images: Vec<AgentImage>,
+    pub(crate) note: Option<String>,
 }
 
 /// What [`Command::Ask`] asks.
@@ -88,6 +97,9 @@ fn turn_cost(before: u64, total: u64) -> u64 {
     }
 }
 
+/// The most notes kept for messages the CLI has not taken up yet.
+const MAX_NOTES: usize = 16;
+
 struct Driver {
     cwd: PathBuf,
     host: AgentHost,
@@ -95,7 +107,11 @@ struct Driver {
     ide: Option<ToolRole>,
     out: Option<mpsc::UnboundedSender<Value>>,
     /// Messages held back until the CLI has answered `initialize`.
-    queued: Option<Vec<(String, Vec<AgentImage>)>>,
+    queued: Option<Vec<Prompt>>,
+    /// Ovra's notes for messages sent that the CLI has not taken up yet,
+    /// with the text each goes with: its prompt hook ([`wire::NOTE_HOOK`])
+    /// gets them as context.
+    notes: Vec<(String, String)>,
     /// Permission requests waiting for a person, by control request id.
     asking: HashMap<String, JoinHandle<()>>,
     interrupts: u32,
@@ -155,11 +171,32 @@ impl Driver {
         }
     }
 
-    fn send(&mut self, text: String, images: Vec<AgentImage>) {
+    fn send(&mut self, prompt: Prompt) {
         match &mut self.queued {
-            Some(queued) => queued.push((text, images)),
-            None => self.write(wire::user(&text, &images)),
+            Some(queued) => queued.push(prompt),
+            None => self.write_prompt(prompt),
         }
+    }
+
+    fn write_prompt(&mut self, prompt: Prompt) {
+        if let Some(note) = prompt.note {
+            // A CLI that never takes them up keeps no pile.
+            if self.notes.len() >= MAX_NOTES {
+                self.notes.remove(0);
+            }
+            self.notes.push((prompt.text.clone(), note));
+        }
+        self.write(wire::user(&prompt.text, &prompt.images));
+    }
+
+    /// Ovra's note for the prompt the CLI takes up now (`input` of its
+    /// `UserPromptSubmit` hook): the oldest note whose message it is. The
+    /// CLI takes queued messages in order, so the notes before it went
+    /// with messages that never ran (an interrupt) and are dropped.
+    fn note_for(&mut self, input: &Value) -> Option<String> {
+        let prompt = input.get("prompt").and_then(Value::as_str)?;
+        let at = self.notes.iter().position(|(text, _)| text == prompt)?;
+        self.notes.drain(..=at).last().map(|(_, note)| note)
     }
 
     fn interrupt(&mut self) {
@@ -185,7 +222,7 @@ impl Driver {
 
     fn command(&mut self, command: Option<Command>) {
         match command {
-            Some(Command::Send(text, images)) => self.send(text, images),
+            Some(Command::Send(prompt)) => self.send(prompt),
             Some(Command::Interrupt) => self.interrupt(),
             Some(Command::Level(level)) => self.level(level),
             Some(Command::Ask(ask, answer)) => {
@@ -360,6 +397,9 @@ impl Driver {
                         },
                     };
                     wire::success(&request_id, verdict.to_hook_output())
+                } else if callback_id == wire::NOTE_HOOK {
+                    let note = self.note_for(&input);
+                    wire::success(&request_id, wire::prompt_note(note.as_deref()))
                 } else if callback_id == wire::AFTER_HOOK {
                     let event = input
                         .get("hook_event_name")
@@ -395,8 +435,8 @@ impl Driver {
                 if let Some(error) = error {
                     return Err(format!("claude did not start the session: {error}"));
                 }
-                for (text, images) in self.queued.take().unwrap_or_default() {
-                    self.write(wire::user(&text, &images));
+                for prompt in self.queued.take().unwrap_or_default() {
+                    self.write_prompt(prompt);
                 }
             }
             Incoming::Cancel { request_id } => {
@@ -520,12 +560,12 @@ impl Driver {
 }
 
 /// Talks to the process until it closes stdout or ignores a stop. `prompt`
-/// is the first message, with its images.
+/// is the first message, with its images and Ovra's note.
 pub(crate) async fn run(
     stdout: impl AsyncBufRead + Unpin,
     stdin: impl AsyncWrite + Unpin + Send + 'static,
     session: Session,
-    prompt: (String, Vec<AgentImage>),
+    prompt: Prompt,
     mut commands: mpsc::UnboundedReceiver<Command>,
 ) -> Ended {
     let (out, lines) = mpsc::unbounded_channel();
@@ -543,6 +583,7 @@ pub(crate) async fn run(
         ide,
         out: Some(out),
         queued: Some(vec![prompt]),
+        notes: Vec::new(),
         asking: HashMap::new(),
         interrupts: 0,
         levels: 0,

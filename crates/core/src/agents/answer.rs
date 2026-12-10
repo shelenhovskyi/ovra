@@ -173,6 +173,7 @@ pub(super) async fn once_spec(
         cwd: root,
         add_dirs: Vec::new(),
         prompt,
+        note: None,
         executable: account.executable.map(PathBuf::from),
         config_dir: account.config_dir.map(PathBuf::from),
         tools: None,

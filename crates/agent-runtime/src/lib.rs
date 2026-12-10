@@ -611,7 +611,11 @@ async fn session(
             rules,
             contain,
         },
-        (spec.prompt, spec.images),
+        driver::Prompt {
+            text: spec.prompt,
+            images: spec.images,
+            note: spec.note,
+        },
         commands,
     )
     .await;
@@ -823,10 +827,18 @@ const ASK_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
 
 impl RunningAgent for ClaudeProcess {
     fn send(&self, text: String) -> Result<()> {
-        self.command(Command::Send(text, Vec::new()))
+        self.send_noted(text, Vec::new(), None)
     }
     fn send_with_images(&self, text: String, images: Vec<AgentImage>) -> Result<()> {
-        self.command(Command::Send(text, images))
+        self.send_noted(text, images, None)
+    }
+    fn send_noted(
+        &self,
+        text: String,
+        images: Vec<AgentImage>,
+        note: Option<String>,
+    ) -> Result<()> {
+        self.command(Command::Send(driver::Prompt { text, images, note }))
     }
     fn interrupt(&self) -> Result<()> {
         self.command(Command::Interrupt)

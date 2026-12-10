@@ -102,6 +102,8 @@ struct Replay {
     ended: Arc<Mutex<Vec<Ended>>>,
     /// The IDE tools role the session gets, whatever the core asked for.
     ide: Option<ToolRole>,
+    /// Ovra's note for the first message, whatever the core gave.
+    note: Option<String>,
 }
 
 impl AgentRuntime for Replay {
@@ -125,6 +127,7 @@ impl AgentRuntime for Replay {
         *lock(&self.cli) = Some(cli);
         let ended = self.ended.clone();
         let ide = self.ide.or(spec.tools);
+        let note = self.note.clone();
         tokio::spawn(async move {
             let end = driver::run(
                 BufReader::new(ovra_stdout),
@@ -136,7 +139,11 @@ impl AgentRuntime for Replay {
                     rules: vec!["CLAUDE.md".to_owned()],
                     contain: None,
                 },
-                (spec.prompt, spec.images),
+                driver::Prompt {
+                    text: spec.prompt,
+                    images: spec.images,
+                    note: note.or(spec.note),
+                },
                 rx,
             )
             .await;
@@ -374,14 +381,14 @@ async fn a_subagents_messages_name_their_parent() {
     insta::assert_json_snapshot!(transcript);
 }
 
-const INIT: &str = r#"{"ovra":{"type":"control_request","request_id":"init","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["ovra_policy"]}],"PostToolUse":[{"matcher":null,"hookCallbackIds":["ovra_after"]}],"PostToolUseFailure":[{"matcher":null,"hookCallbackIds":["ovra_after"]}]}}}}
+const INIT: &str = r#"{"ovra":{"type":"control_request","request_id":"init","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["ovra_policy"]}],"PostToolUse":[{"matcher":null,"hookCallbackIds":["ovra_after"]}],"PostToolUseFailure":[{"matcher":null,"hookCallbackIds":["ovra_after"]}],"UserPromptSubmit":[{"matcher":null,"hookCallbackIds":["ovra_note"]}]}}}}
 {"cli":{"type":"control_response","response":{"subtype":"success","request_id":"init","response":{}}}}"#;
 
 #[tokio::test]
 async fn a_failed_initialize_fails_the_session() {
     let runtime = Arc::new(Replay {
         steps: steps(concat!(
-            r#"{"ovra":{"type":"control_request","request_id":"init","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["ovra_policy"]}],"PostToolUse":[{"matcher":null,"hookCallbackIds":["ovra_after"]}],"PostToolUseFailure":[{"matcher":null,"hookCallbackIds":["ovra_after"]}]}}}}"#,
+            r#"{"ovra":{"type":"control_request","request_id":"init","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["ovra_policy"]}],"PostToolUse":[{"matcher":null,"hookCallbackIds":["ovra_after"]}],"PostToolUseFailure":[{"matcher":null,"hookCallbackIds":["ovra_after"]}],"UserPromptSubmit":[{"matcher":null,"hookCallbackIds":["ovra_note"]}]}}}}"#,
             "\n",
             r#"{"cli":{"type":"control_response","response":{"subtype":"error","request_id":"init","error":"bad hooks"}}}"#,
         )),
@@ -509,6 +516,54 @@ async fn the_after_hook_adds_nothing_when_ovra_stopped_nothing() {
                 r#"{"cli":{"type":"control_response","response":{"subtype":"success","request_id":"interrupt1","response":{"still_queued":[]}}}}"#,
             )
         )),
+        ..Replay::default()
+    });
+    let core = core_with(runtime.clone());
+    let _ = runtime.core.set(core.clone());
+    let mut rx = core.subscribe();
+    start(&core, ROOT, "hi").await;
+    let cli = lock(&runtime.cli).take();
+    match cli {
+        Some(cli) => cli
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_else(|e| panic!("{e}")),
+        None => panic!("the session did not start"),
+    }
+    assert_eq!(end(&mut rx).await, AgentStatus::Stopped);
+}
+
+/// Ovra's note goes beside the message, as the context of Claude's prompt
+/// hook for that very prompt, never in the message itself (root causes
+/// 2026-12-10, item 2); a prompt it has no note for gets none.
+#[tokio::test]
+async fn ovras_note_rides_the_prompt_hook_not_the_message() {
+    let runtime = Arc::new(Replay {
+        steps: steps(&format!(
+            "{INIT}\n{}",
+            concat!(
+                r#"{"ovra":{"type":"user","message":{"role":"user","content":"hi"}}}"#,
+                "\n",
+                r#"{"cli":{"type":"control_request","request_id":"h0","request":{"subtype":"hook_callback","callback_id":"ovra_note","input":{"hook_event_name":"UserPromptSubmit","prompt":"other"}}}}"#,
+                "\n",
+                r#"{"ovra":{"response":{"request_id":"h0","response":{},"subtype":"success"},"type":"control_response"}}"#,
+                "\n",
+                r#"{"cli":{"type":"control_request","request_id":"h1","request":{"subtype":"hook_callback","callback_id":"ovra_note","input":{"hook_event_name":"UserPromptSubmit","prompt":"hi"}}}}"#,
+                "\n",
+                r#"{"ovra":{"response":{"request_id":"h1","response":{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"<ovra-note>\nWrite in Ukrainian.\n</ovra-note>"}},"subtype":"success"},"type":"control_response"}}"#,
+                "\n",
+                r#"{"cli":{"type":"control_request","request_id":"h2","request":{"subtype":"hook_callback","callback_id":"ovra_note","input":{"hook_event_name":"UserPromptSubmit","prompt":"hi"}}}}"#,
+                "\n",
+                r#"{"ovra":{"response":{"request_id":"h2","response":{},"subtype":"success"},"type":"control_response"}}"#,
+                "\n",
+                r#"{"core":{"method":"agents.stop","params":{"session":"s1"}}}"#,
+                "\n",
+                r#"{"ovra":{"request":{"subtype":"interrupt"},"request_id":"interrupt1","type":"control_request"}}"#,
+                "\n",
+                r#"{"cli":{"type":"control_response","response":{"subtype":"success","request_id":"interrupt1","response":{"still_queued":[]}}}}"#,
+            )
+        )),
+        note: Some("<ovra-note>\nWrite in Ukrainian.\n</ovra-note>".to_owned()),
         ..Replay::default()
     });
     let core = core_with(runtime.clone());

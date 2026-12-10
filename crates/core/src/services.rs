@@ -909,7 +909,13 @@ pub struct AgentSpec {
     /// linked repositories, `docs/specs/multi-repo.md`); a runtime that
     /// cannot add folders refuses a spec with any.
     pub add_dirs: Vec<PathBuf>,
+    /// What the agent reads as the message: the person's words, and a
+    /// coordinator's or another agent's, each marked (`provenance`).
     pub prompt: String,
+    /// Ovra's own notes for this first message (`provenance`, "Ovra's
+    /// notes ride beside the message"): a runtime that can puts them
+    /// beside the message, not in it ([`RunningAgent::send_noted`]).
+    pub note: Option<String>,
     /// The executable the user chose for this agent, if any.
     pub executable: Option<PathBuf>,
     /// The configuration folder of the session's Claude account, given to
@@ -3018,6 +3024,16 @@ fn no_plugins() -> ProtocolError {
     )
 }
 
+/// `text` with Ovra's `note` (already marked as Ovra's, `provenance`) at
+/// its end, for an agent that has no other place for it.
+pub fn with_note(mut text: String, note: Option<&str>) -> String {
+    if let Some(note) = note {
+        text.push_str("\n\n");
+        text.push_str(note);
+    }
+    text
+}
+
 /// A started session, owned by the core.
 pub trait RunningAgent: Send + Sync + Debug {
     /// Queues the next user message.
@@ -3033,6 +3049,19 @@ pub trait RunningAgent: Send + Sync + Debug {
                 "this agent cannot see images",
             ))
         }
+    }
+    /// Queues the next user message `text` with Ovra's `note` beside it,
+    /// not in it, so the message stays the words of who wrote it: Claude
+    /// gets the note as the context of its prompt hook (checked on Claude
+    /// Code 2.1.341). A runtime without a place for it reads it at the end
+    /// of the message ([`with_note`]).
+    fn send_noted(
+        &self,
+        text: String,
+        images: Vec<AgentImage>,
+        note: Option<String>,
+    ) -> Result<()> {
+        self.send_with_images(with_note(text, note.as_deref()), images)
     }
     /// Asks for `level` from the next message on.
     fn set_level(&self, level: Level) -> Result<()> {
