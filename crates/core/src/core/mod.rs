@@ -58,6 +58,7 @@ pub struct CoreBuilder {
     forge: Arc<dyn Forge>,
     resources: Option<Arc<dyn ResourceMonitor>>,
     keep_awake: Arc<dyn KeepAwake>,
+    power_source: Option<Arc<dyn crate::services::PowerSource>>,
     extensions: Arc<dyn Extensions>,
     simulators: Arc<dyn Simulators>,
     databases: Arc<dyn Databases>,
@@ -193,6 +194,13 @@ impl CoreBuilder {
         self
     }
 
+    /// Tells when the computer runs on battery, for "On battery: at most
+    /// N agents at once" (`docs/specs/computer-limits.md`).
+    pub fn power_source(mut self, source: Arc<dyn crate::services::PowerSource>) -> Self {
+        self.power_source = Some(source);
+        self
+    }
+
     /// Extensions the person added (`ext.*`, ADR 0031).
     pub fn extensions(mut self, extensions: Arc<dyn Extensions>) -> Self {
         self.extensions = extensions;
@@ -307,6 +315,7 @@ impl CoreBuilder {
                 lsp_servers: crate::lsp::Servers::default(),
                 audit_state: crate::audit::State::default(),
                 power: crate::power::State::new(self.keep_awake),
+                battery: crate::computer::battery::Battery::new(self.power_source),
                 ext: crate::ext::handle::State::new(self.extensions, netproxy),
                 simulators: self.simulators,
                 simulator: crate::simulator::State::default(),
@@ -340,6 +349,7 @@ impl CoreBuilder {
             .link_ide(self.ide_tools, core.downgrade());
         orchestration::restore(&core);
         crate::schedules::start_clock(&core);
+        crate::computer::battery::start(&core);
         core
     }
 }
@@ -391,6 +401,7 @@ struct Inner {
     forge: Arc<dyn Forge>,
     resources: crate::resources::Resources,
     power: crate::power::State,
+    battery: crate::computer::battery::Battery,
     ext: crate::ext::handle::State,
     simulators: Arc<dyn Simulators>,
     simulator: crate::simulator::State,
@@ -540,6 +551,7 @@ impl Core {
             forge: Arc::new(Unavailable("pull requests")),
             resources: None,
             keep_awake: Arc::new(Unavailable("keeping the computer awake")),
+            power_source: None,
             extensions: Arc::new(Unavailable("extensions")),
             simulators: Arc::new(Unavailable("the iOS Simulator")),
             databases: Arc::new(Unavailable("databases")),
@@ -933,6 +945,10 @@ impl Core {
 
     pub(crate) fn power(&self) -> &crate::power::State {
         &self.inner.power
+    }
+
+    pub(crate) fn battery(&self) -> &crate::computer::battery::Battery {
+        &self.inner.battery
     }
 
     pub(crate) fn terminal_service(&self) -> &dyn TerminalService {

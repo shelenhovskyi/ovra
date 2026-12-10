@@ -52,8 +52,14 @@ pub(crate) const MIN_LIMIT: u32 = 1;
 /// reads them.
 pub(crate) const MAX_LIMIT: u32 = 8;
 
-/// How many agents may work at once in all projects together now.
+/// How many agents may work at once in all projects together now: the
+/// person's number, or fewer on battery when they asked for that.
 pub(crate) fn limit(core: &Core) -> usize {
+    crate::computer::battery::agents(core, chosen(core))
+}
+
+/// The person's number (or the level's) of agents at once.
+fn chosen(core: &Core) -> usize {
     let state = core.orchestration_state();
     if let Some(limit) = state.lock().limit {
         return limit;
@@ -76,7 +82,7 @@ pub(crate) fn limit(core: &Core) -> usize {
 pub(crate) fn view(core: &Core) -> AgentLimit {
     let default = default_here(core, computer(core));
     AgentLimit {
-        limit: u32::try_from(limit(core)).unwrap_or(default),
+        limit: u32::try_from(chosen(core)).unwrap_or(default),
         default,
         min: MIN_LIMIT,
         max: MAX_LIMIT,

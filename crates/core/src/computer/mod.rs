@@ -2,6 +2,7 @@
 //! (`docs/specs/computer-limits.md`): the level and the person's own
 //! numbers, and the top bar's load word ([`load`]).
 
+pub(crate) mod battery;
 pub(crate) mod load;
 
 use crate::Core;
@@ -174,6 +175,9 @@ fn set(core: &Core, set: SetLimits) -> Result<Limits> {
         }
         Ok(())
     })?;
+    if set.battery_agents.is_some() || set.battery_builds_wait.is_some() {
+        battery::setting_changed(core);
+    }
     let limits = limits(core);
     core.emit(ComputerEvent::Changed(limits.clone()));
     // A higher cap lets waiting work go on.

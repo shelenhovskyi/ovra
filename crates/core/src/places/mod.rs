@@ -103,6 +103,7 @@ impl Places {
 
 fn limit(core: &Core, kind: Kind) -> usize {
     let n = match kind {
+        Kind::Build if crate::computer::battery::builds_wait(core) => 0,
         Kind::Build => crate::computer::builds(core),
         Kind::Device => crate::computer::devices(core),
     };
@@ -376,10 +377,17 @@ async fn take_as(
     answer
 }
 
+/// Why a place is not free: the limit is reached, or builds wait for
+/// mains power.
 fn limits_word(core: &Core, kind: Kind) -> String {
+    let full = |n: String| format!("{n} already run on this computer, the most the person allows");
     match kind {
-        Kind::Build => format!("{} builds", crate::computer::builds(core)),
-        Kind::Device => format!("{} simulators", crate::computer::devices(core)),
+        Kind::Build if crate::computer::battery::builds_wait(core) => {
+            "the computer runs on battery, and the person lets builds wait for mains power"
+                .to_owned()
+        }
+        Kind::Build => full(format!("{} builds", crate::computer::builds(core))),
+        Kind::Device => full(format!("{} simulators", crate::computer::devices(core))),
     }
 }
 
@@ -391,9 +399,7 @@ fn words(kind: Option<Kind>, line: usize, limit: &Option<String>) -> String {
         None => "memory",
     };
     let why = match (kind, limit) {
-        (Some(_), Some(limit)) => {
-            format!("{limit} already run on this computer, the most the person allows")
-        }
+        (Some(_), Some(limit)) => limit.clone(),
         _ => "memory is short on this computer".to_owned(),
     };
     format!(
