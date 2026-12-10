@@ -303,10 +303,10 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
     display: grid;
     grid-template-columns: auto 1fr;
     gap: var(--sp-3);
-    padding: var(--sp-3);
+    padding: var(--sp-4) var(--sp-5);
+    /* The same card as on the Coordinator page: a hairline edge, round corners (owner picked E, 2026-12-10). */
     border: 1px solid var(--separator);
-    border-radius: var(--r-md);
-    background: var(--s1);
+    border-radius: var(--r-xl);
   }
   .num {
     display: grid;

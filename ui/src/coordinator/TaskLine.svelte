@@ -59,7 +59,8 @@ const said = $derived(label ?? (word ? WORD[word] : null));
     min-height: var(--ctl-sm);
     padding: 0 var(--sp-2) 0 0;
     color: var(--text-2);
-    font: var(--t-body);
+    /* A line about the work, as every such line in a conversation (owner picked E, 2026-12-10). */
+    font: var(--t-line);
     text-align: start;
     background: none;
     border: 0;
@@ -94,7 +95,6 @@ const said = $derived(label ?? (word ? WORD[word] : null));
   .w {
     flex: none;
     color: var(--waits);
-    font: var(--t-small);
   }
   .line:focus-visible {
     outline: 2px solid var(--accent);

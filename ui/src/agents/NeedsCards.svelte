@@ -222,10 +222,10 @@ const next = $derived(open.find((item) => draftOf(item) === null)?.n ?? null);
     display: grid;
     grid-template-columns: auto 1fr;
     gap: var(--sp-3);
-    padding: var(--sp-3);
-    border-radius: var(--r-sm);
-    background: var(--s1);
-    box-shadow: var(--island-ring);
+    padding: var(--sp-4) var(--sp-5);
+    /* The card everything that waits has (owner picked E, 2026-12-10). */
+    border-radius: var(--r-xl);
+    box-shadow: 0 0 0 1px var(--separator);
   }
   /* The one that waits first: a warm edge, the only colour on the cards. */
   .card.next {

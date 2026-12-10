@@ -239,8 +239,8 @@ test("Skip takes a question that no longer matters off, with Undo, and its asker
   await which.getByTestId("task-ask-skip").click();
   await expect(which).toHaveCount(0);
   await page.clock.fastForward(10_000);
-  // A quiet line, never an answer the person chose.
-  await expect(task.getByTestId("board-answer")).toContainText("You skipped “Which system");
+  // The person's bubble says Skipped under the question, never an answer the person chose.
+  await expect(task.getByTestId("board-answer")).toContainText(/You skipped\s*Which system[\s\S]*Skipped/);
   await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks: the check goes on." })).toHaveCount(1);
 });
 

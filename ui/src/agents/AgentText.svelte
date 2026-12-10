@@ -387,11 +387,8 @@ function onclick(event: MouseEvent): void {
     border-radius: 4px;
     background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
-  /* A task named by its title: the link in the text's own colour, a dot in front while it works. */
-  .md :global(a.task) {
-    color: inherit;
-    text-decoration-color: color-mix(in srgb, var(--text) 30%, transparent);
-  }
+  /* A task named by its title: a link like any other (one link colour everywhere, owner picked E,
+     2026-12-10), a dot in front while it works. */
   .md :global(a.task.works)::before {
     content: "";
     display: inline-block;

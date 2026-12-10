@@ -775,45 +775,32 @@ const LITERAL: ReadonlySet<string> = new Set([
   "content",
   "Input",
 ]);
-/** An answer this short, on one line, was a press on its card (an option, Done): it shows as the picked chip. */
-const PICK_CHARS = 60;
 </script>
 
 <!-- The person's answer on a question's card, where it shows: its own place, or where the card stood. -->
 {#snippet answerCard(entry: Extract<(typeof shown)[number], { kind: "answer" }>, turn: number, at: number)}
-  {#if entry.text === SKIPPED}
-    <!-- A skipped question is no answer the person chose: one quiet line, never an answered card (round 13, 5A). -->
-    {@const question = entry.question ?? asked(entry.of)}
-    <li class="board-skip" class:undone={isUndone(turn)} data-testid="board-answer" data-answer={at}>
-      You skipped{question ? ` “${askLines({ text: question }).title}”` : " a question"}
-    </li>
-  {:else}
-    <!-- The person's answer to a question on the board: an answered card on the right, the question and the
-         picked answer marked, never a chat bubble like their typed words (owner, 2026-12-08). -->
-    {@const picked = !entry.text.includes("\n") && entry.text.length <= PICK_CHARS}
-    {@const question = entry.question ?? asked(entry.of)}
-    <li class="board-answer" class:undone={isUndone(turn)} data-testid="board-answer" data-answer={at}>
-      <span class="visually-hidden">You answered</span>
-      {#if question}
-        <!-- Its first sentence only: the whole question, options and all, is the card it was asked on. -->
-        <p class="asked" title={question}>
-          {entry.asker ? `${titled(entry.asker)}: ` : ""}{askLines({ text: question }).title}
-        </p>
-      {/if}
-      {#if entry.picked.length > 1}
-        <!-- Several options picked: each its own ticked chip (owner, 2026-12-08). -->
-        <ul class="said several" aria-label="Picked">
-          {#each entry.picked as option, i (i)}
-            <li class="picked"><Icon name="check" small /><span>{option}</span></li>
-          {/each}
-        </ul>
-      {:else if picked}
-        <p class="said picked"><Icon name="check" small /><span>{entry.text}</span></p>
-      {:else}
-        <p class="said">{entry.text}</p>
-      {/if}
-    </li>
-  {/if}
+  <!-- The person's answer is their words: the bubble everything they say has, whatever they answered with
+       (a picked option, their own words, Skip), the question small over it (owner picked E, 2026-12-10). -->
+  {@const question = entry.question ?? asked(entry.of)}
+  {@const skipped = entry.text === SKIPPED}
+  <li class="board-answer" class:skipped class:undone={isUndone(turn)} data-testid="board-answer" data-answer={at}>
+    <span class="visually-hidden">{skipped ? "You skipped" : "You answered"}</span>
+    {#if question}
+      <!-- Its first sentence only: the whole question, options and all, is the card it was asked on. -->
+      <p class="asked" title={question}>
+        {entry.asker ? `${titled(entry.asker)}: ` : ""}{askLines({ text: question }).title}
+      </p>
+    {/if}
+    {#if skipped}
+      <p class="said" aria-hidden="true">Skipped</p>
+    {:else if entry.picked.length > 1}
+      <ul class="said several" aria-label="Picked">
+        {#each entry.picked as option, i (i)}<li>{option}</li>{/each}
+      </ul>
+    {:else}
+      <p class="said">{entry.text}</p>
+    {/if}
+  </li>
 {/snippet}
 
 {#snippet card(step: Step)}
@@ -1329,6 +1316,10 @@ const PICK_CHARS = 60;
   .assistant_text {
     position: relative;
   }
+  /* The talk is larger than the lines about the work around it (owner picked E, 2026-12-10). */
+  .assistant_text {
+    font: var(--t-talk);
+  }
   /* Messages stand apart as in Claude's own app: steps sit close, a message has a line's room
      above it, and below it unless a message follows. That room holds the toolbar's upper half
      and the time, so neither covers words (owner, 2026-12-08). */
@@ -1462,8 +1453,11 @@ const PICK_CHARS = 60;
   /* The person's own message: a bubble on the right, as wide as its words, as on the Coordinator page. */
   .user_text.mine {
     position: relative;
-    /* Your words in ink: a faint accent tint, as on the Coordinator page. */
-    background: var(--accent-soft);
+    /* Your words in a calm green bubble, as on the Coordinator page (owner picked E, 2026-12-10). */
+    padding: var(--sp-3) var(--sp-5);
+    font: var(--t-talk);
+    background: var(--bubble);
+    border-radius: var(--r-bubble);
     width: fit-content;
     max-width: 85%;
     margin-left: auto;
@@ -1492,13 +1486,6 @@ const PICK_CHARS = 60;
   }
   .error {
     margin-top: var(--sp-2);
-  }
-  /* An answered question: a quiet card on the person's side, as the card it was answered on. */
-  .board-skip {
-    margin-left: auto;
-    color: var(--text-2);
-    font: var(--t-small);
-    font-style: italic;
   }
   /* The line over the lead's reply that names the question it answers, as Claude's own footnote. */
   .answers {
@@ -1539,14 +1526,13 @@ const PICK_CHARS = 60;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
     width: fit-content;
     max-width: 85%;
     margin-left: auto;
-    padding: var(--sp-3);
-    border: 1px solid var(--separator);
-    border-radius: var(--r-md);
-    background: var(--s1);
+    padding: var(--sp-3) var(--sp-5);
+    border-radius: var(--r-bubble);
+    background: var(--bubble);
   }
   .board-answer:not(:first-child) {
     margin-top: var(--sp-3);
@@ -1559,33 +1545,18 @@ const PICK_CHARS = 60;
     line-clamp: 2;
     overflow: hidden;
     margin: 0;
-    font-size: var(--fs-ui-sm);
+    font: var(--t-line);
     color: var(--text-2);
   }
-  /* The person's answer reads at the conversation's own size, never louder than the agent's words (owner, 2026-12-08). */
   .board-answer .said {
     margin: 0;
-    font-size: var(--fs-ui);
+    font: var(--t-talk);
   }
-  /* The picked option, marked as chosen: a quiet chip, only its check in the accent. */
-  .board-answer .picked {
-    display: inline-flex;
-    gap: var(--sp-1);
-    align-items: center;
-    padding: var(--sp-1) var(--sp-2);
-    border-radius: var(--r-control);
-    background: var(--accent-soft);
-    color: var(--text);
-    font-size: var(--fs-ui-sm);
+  .board-answer.skipped .said {
+    color: var(--text-2);
   }
-  .board-answer .picked > :global(svg) {
-    flex: none;
-    color: var(--accent);
-  }
+  /* Several options picked: one under another, as the person would list them. */
   .board-answer .several {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
     padding: 0;
     list-style: none;
   }
@@ -1605,7 +1576,7 @@ const PICK_CHARS = 60;
   .interrupted,
   .compacted,
   .cleared {
-    font-size: var(--fs-ui);
+    font: var(--t-line);
     color: var(--text-2);
   }
   .step > summary,

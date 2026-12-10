@@ -421,9 +421,11 @@ it("shows the tasks' questions quietly under a footnote to the task; an option a
   // and the focus goes to the box, as nothing else waits.
   expect(target.querySelector('[data-testid="coordinator-questions"]')).toBeNull();
   await settle();
-  expect([...target.querySelectorAll('[data-testid="coordinator-answered-row"] .a')].map((r) => r.textContent)).toEqual(
-    ["Blurry tab bar icons? Redraw", "Anything else? Ship it on Friday", "Dark screenshots too? Light only"],
-  );
+  expect(
+    [...target.querySelectorAll('[data-testid="coordinator-answered-row"]')].map(
+      (r) => `${r.querySelector(".q")?.textContent} ${r.querySelector(".a")?.textContent}`,
+    ),
+  ).toEqual(["Blurry tab bar icons? Redraw", "Anything else? Ship it on Friday", "Dark screenshots too? Light only"]);
   expect(document.activeElement?.closest("#coordinator-dock, [data-testid=coordinator-dock]")).not.toBeNull();
   // Change offers the other options; picking one tells the agent with a note, and the line goes.
   const change = target.querySelectorAll<HTMLButtonElement>('[data-testid="coordinator-answered-row"] button')[0];
@@ -920,7 +922,7 @@ it("keeps what the person answered as a quiet line after the line that was last 
     app = mount(TestHost, { target, props: { transport: core, workspace } });
     await settle();
     const row = () => target.querySelector('[data-testid="coordinator-answered-row"]');
-    expect(row()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Which one? Web Change");
+    expect(row()?.textContent?.replace(/\s+/g, " ").trim()).toBe("You answered Which one? Web Change");
     expect(row()?.closest(".talk > li.quiet")).not.toBeNull();
     // It stays: nothing fades under the person's eyes.
     vi.advanceTimersByTime(60_000);

@@ -304,27 +304,26 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
   .needs .title {
     color: var(--waits);
   }
-  /* A folded report's titles: quiet grey pills in a column of their own, so the eye runs down the lines. */
+  /* A folded report's titles: a bold grey label, never cut ("How to check" read "How to ch…" in a
+     7rem pill: owner, 2026-12-10), then its line. */
   .fold .section:not(.needs) .head :is(button, .row) {
     display: grid;
-    grid-template-columns: auto 7rem minmax(0, 1fr);
+    grid-template-columns: auto minmax(auto, max-content) minmax(0, 1fr);
   }
   .fold .section:not(.needs) .title {
     justify-self: start;
-    max-width: 100%;
-    padding: 0 var(--sp-2);
-    border-radius: var(--r-control);
-    background: var(--btn);
-    font: 500 var(--fs-ui-sm) / 1.6 var(--font);
+    max-width: 14rem;
+    font: 600 var(--fs-ui-sm) / 1.6 var(--font);
     color: var(--text-2);
+    white-space: normal;
   }
   .fold .section:not(.needs) .line {
     font-size: inherit;
     color: var(--text);
   }
-  /* The body lines up with the line, not the pill. */
+  /* The body lines up with the title. */
   .fold .section:not(.needs) .body {
-    padding-left: calc(var(--icon-sm) + 7rem + var(--sp-2) + var(--sp-2));
+    padding-left: calc(var(--icon-sm) + var(--sp-2));
   }
   @container (max-width: 480px) {
     .fold .section:not(.needs) .head :is(button, .row) {

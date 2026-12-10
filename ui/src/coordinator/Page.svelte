@@ -1489,16 +1489,17 @@ export function focus(): void {
   .turn:not(:first-child) {
     margin-top: var(--sp-2);
   }
-  /* What waits, in the conversation's column: quiet, as Claude's own questions, one warm rule at its edge
-     (owner, 2026-12-10, variant A), never a warm card. */
+  /* What waits, in the conversation's column: a calm card with a hairline edge, as the decision cards in
+     Claude's own chat, the same in a task (owner picked E, 2026-12-10); never a warm fill. */
   .talk > .waits {
     /* The answer fields' pill layers (ContextInput) are placed in it, so they scroll with it. */
     position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-    padding-left: var(--sp-3);
-    border-left: 2px solid var(--waits);
+    padding: var(--sp-4) var(--sp-5);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-xl);
   }
   .on-box {
     position: relative;
@@ -1607,9 +1608,21 @@ export function focus(): void {
   /* No content-visibility on the lines: a line skipped out of sight stands at a guessed height and
      grows as it scrolls in, so the text jumps (WebKit has no scroll anchoring), and WebKit repaints
      more while lines come in and out of skipping (docs/design/scrolling.md). */
+  /* The page's own lines are about the work (Started, Applied, Remembered, Stopped): small and grey. The
+     Coordinator's words and the person's are the talk, larger (owner picked E, 2026-12-10). */
   .talk p {
     margin: 0;
-    font: var(--t-body);
+    font: var(--t-line);
+    color: var(--text-2);
+  }
+  .talk > :is([data-testid="coordinator-reply"], [data-testid="coordinator-handed"]),
+  .talk p[data-testid="coordinator-greeting"] {
+    font: var(--t-talk);
+    color: var(--text);
+  }
+  .talk .lines {
+    font: var(--t-line);
+    color: var(--text-2);
   }
   /* The answer's toolbar (MessageBar) is drawn over it. */
   li:has(> :global(.bar)) {
@@ -1641,11 +1654,12 @@ export function focus(): void {
     position: relative;
     align-self: flex-end;
     max-width: 85%;
-    padding: var(--sp-3) var(--sp-4);
+    padding: var(--sp-3) var(--sp-5);
     white-space: pre-wrap;
-    /* Your words in ink: a faint accent tint, not a grey bubble. */
-    background: var(--accent-soft);
-    border-radius: var(--r-lg);
+    font: var(--t-talk);
+    /* Your words in a calm green bubble, the one look of everything the person says (owner picked E, 2026-12-10). */
+    background: var(--bubble);
+    border-radius: var(--r-bubble);
   }
   .from {
     margin: 0;
@@ -1742,8 +1756,7 @@ export function focus(): void {
     text-decoration: line-through;
   }
   .said-text {
-    margin-top: var(--sp-2) !important;
-    color: var(--text-2);
+    margin-top: var(--sp-1) !important;
   }
   .away {
     color: var(--text-3);

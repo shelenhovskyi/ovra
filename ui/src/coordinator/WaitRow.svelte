@@ -162,6 +162,12 @@ function press(): void {
   .inline > :global([data-testid="review-decision"]) {
     padding: 0;
   }
+  /* The card it stands in is the frame: no box in a box (owner picked E, 2026-12-10). */
+  .inline > :global([data-testid="approval-box"]:not(:focus)) {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
   .done {
     display: flex;
     align-items: center;

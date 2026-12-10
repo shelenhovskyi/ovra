@@ -31,6 +31,9 @@
   --accent: #8a9cff;
   --accent-soft: rgba(138, 156, 255, 0.14);
   --accent-ink: #0c1236;
+  /* The person's own words in a conversation: a calm green bubble, as in
+     Claude's own chat (owner picked E, 2026-12-10). Text on it is --text. */
+  --bubble: #1d2925;
   /* Lighter than --danger by 16 L*, so waiting and error part in lightness
      too, where tritan eyes see both as pink (Paper round, item 5). */
   --warn: #f5c27a;
@@ -111,6 +114,7 @@
   --accent: #2f45c5;
   --accent-soft: rgba(47, 69, 197, 0.09);
   --accent-ink: #ffffff;
+  --bubble: #e3ece8;
   --waits-fill: #b86200;
   --warn: #8a4b00;
   --warn-soft: rgba(170, 100, 10, 0.12);
@@ -164,6 +168,7 @@
     --accent: #2f45c5;
     --accent-soft: rgba(47, 69, 197, 0.09);
     --accent-ink: #ffffff;
+    --bubble: #e3ece8;
     --waits-fill: #b86200;
     --warn: #8a4b00;
     --warn-soft: rgba(170, 100, 10, 0.12);
@@ -228,6 +233,11 @@
   --t-title3: 600 1.0625rem / 1.5rem var(--font);
   --t-title2: 600 1.25rem / 1.75rem var(--font);
   --t-title1: 650 1.75rem / 2.125rem var(--font);
+  /* A conversation's words, the agent's and the person's: larger and calmer
+     than the interface around them (owner picked E, 2026-12-10). The lines
+     about the work (tasks, steps, Applied, Remembered) take --t-line. */
+  --t-talk: 400 1.03125rem / 1.65 var(--font);
+  --t-line: 400 0.8125rem / 1.25rem var(--font);
   /* An agent's conversation in the side: a step under the centre's, as the
      second thing on screen beside it (owner, 2026-12-08); its step rows and
      labels take --fs-side. */
@@ -287,6 +297,8 @@
   --r-lg: 12px;
   --r-xl: 16px;
   --r-pill: 999px;
+  /* The person's bubble in a conversation. */
+  --r-bubble: 20px;
   /* Buttons, fields, selects, tabs and segments take --r-control; dots,
      meters, switches and count badges stay round (--r-pill). Cards, menus
      and panels take --r-lg / --r-xl. Six, flat buttons with small corners,

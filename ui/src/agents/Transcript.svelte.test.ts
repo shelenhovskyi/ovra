@@ -993,10 +993,9 @@ it("shows the person's answer on the board as their own words under the question
   });
   flushSync();
   const answer = document.querySelector("[data-testid=board-answer]");
-  // An answered card, not a bubble like the person's typed words (owner, 2026-12-08).
-  expect(answer?.classList.contains("mine")).toBe(false);
+  // The person's bubble, the question small over the answer (owner picked E, 2026-12-10).
   expect(answer?.querySelector(".asked")?.textContent?.trim()).toBe("Check the simulator: Test account or yours?");
-  expect(answer?.querySelector(".said.picked")?.textContent).toBe("use mine");
+  expect(answer?.querySelector(".said")?.textContent).toBe("use mine");
   const lines = [...document.querySelectorAll("[data-testid=burst] > summary .label")].map((l) => l.textContent);
   expect(lines).toEqual(["Used Read · Agent Check the simulator asked you"]);
 });
@@ -1086,10 +1085,7 @@ it("ticks each option picked on a question that takes several", () => {
   });
   flushSync();
   const answer = document.querySelector("[data-testid=board-answer]");
-  expect([...(answer?.querySelectorAll(".several .picked") ?? [])].map((c) => c.textContent)).toEqual([
-    "Apple",
-    "Email",
-  ]);
+  expect([...(answer?.querySelectorAll(".several li") ?? [])].map((c) => c.textContent)).toEqual(["Apple", "Email"]);
 });
 
 it("draws New above the first message the person had not seen, until they write after it", () => {

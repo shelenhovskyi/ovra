@@ -22,6 +22,16 @@ names so every area uses the same pairs. A rule that sets only a size uses
 | `--t-title2`   | 20 / 28     | 600    | sheet and settings pane titles                       |
 | `--t-title1`   | 28 / 34     | 650    | start screen heading only                            |
 | `--t-side`     | 14 / 22     | 400    | an agent's conversation in the side (`--fs-side` 13) |
+| `--t-talk`     | 16.5 / 1.65 | 400    | a conversation's words: the agent's and the person's |
+| `--t-line`     | 13 / 20     | 400    | lines about the work in a conversation: tasks, steps |
+
+A conversation (the Coordinator page, a task's chat) has three looks and no
+more (owner picked prototype E, 2026-12-10): the person's words in a
+`--bubble` with `--r-bubble`, whatever they answered with (typed, a picked
+option, Done, Skip); the agent's words as plain `--t-talk` text; and every
+line about the work in `--t-line` `--text-2`, with a hook and its state as a
+glyph at the end, never a coloured word. A card that waits for the person
+has a 1 px `--separator` edge and `--r-xl`.
 
 - `body` line height is an exact `20px`, so rows land on the 4 px grid.
 - `letter-spacing: -0.01em` from 14 px, `-0.02em` from 17 px (WebKit's
@@ -160,6 +170,7 @@ that froze.
 --r-lg: 12px;   /* islands, cards: approval, composer, toasts, menus */
 --r-xl: 16px;   /* palette, sheets */
 --r-pill: 999px; /* dots, meters, switches, count badges */
+--r-bubble: 20px; /* the person's words in a conversation */
 --r-control: 6px; /* buttons, fields, selects, tabs, segments, icon buttons */
 ```
 

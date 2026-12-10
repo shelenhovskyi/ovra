@@ -1,8 +1,8 @@
 <script lang="ts">
-// What the person decided on the Coordinator page (owner, 2026-12-05,
-// variant 8 A): one quiet line each, the question and the answer, with
-// Change right after it (another option, or the task to say it there), and
-// "Allowed …" with Undo, which takes the sites out of the project's
+// What the person decided on the Coordinator page: each answer in the
+// person's bubble, the question small over it, with Change under it (another
+// option, or the task to say it there; owner picked E, 2026-12-10), and a
+// quiet line "Allowed …" with Undo, which takes the sites out of the project's
 // network list again and tells the task on its board. The lines stand where
 // the answer was given in the conversation and stay there (owner,
 // 2026-12-08, variant B: gathered at the end they read as spam).
@@ -71,16 +71,26 @@ function changeRow(row: Answered): void {
   <section class="answered" aria-label="You decided" data-testid="coordinator-answered">
     <ul class="box">
       {#each rows as row (row.key)}
-        <li data-testid="coordinator-answered-row">
-          <div class="row">
-            <Icon name="check" small />
-            <span class="a">{said(row)}{#if answerOf(row) !== null}{" "}<b>{answerOf(row)}</b>{/if}</span>
-            {#if row.sites}
-              <button type="button" class="btn quiet sm" onclick={() => void undo(row)}>Undo</button>
-            {:else}
-              <button type="button" class="btn quiet sm" aria-expanded={open.has(row.key)} onclick={() => changeRow(row)}>Change</button>
-            {/if}
-          </div>
+        {@const answer = answerOf(row)}
+        <li data-testid="coordinator-answered-row" class:said={answer !== null}>
+          {#if answer !== null}
+            <!-- The person's answer is their words: the bubble everything they say has, the question small
+                 over it (owner picked E, 2026-12-10). -->
+            <span class="visually-hidden">You answered </span>
+            <p class="q">{said(row)}</p>
+            <p class="a">{answer}</p>
+            <button type="button" class="btn quiet sm change" aria-expanded={open.has(row.key)} onclick={() => changeRow(row)}
+              >Change</button
+            >
+          {:else}
+            <div class="row">
+              <Icon name="check" small />
+              <span class="what">{said(row)}</span>
+              {#if row.sites}
+                <button type="button" class="btn quiet sm" onclick={() => void undo(row)}>Undo</button>
+              {/if}
+            </div>
+          {/if}
           {#if open.has(row.key)}
             <div class="others">
               {#each row.options as option, i (i)}
@@ -101,29 +111,64 @@ function changeRow(row: Answered): void {
   .box {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
+    gap: var(--sp-3);
     margin: 0;
     padding: 0;
     list-style: none;
   }
+  /* A line about the work: Applied, Allowed. */
   .row {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
-  }
-  .a {
-    min-width: 0;
-    overflow-wrap: anywhere;
+    font: var(--t-line);
     color: var(--text-2);
   }
-  .a b {
-    color: var(--text);
-    font-weight: 500;
+  .what {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .row > :global(svg) {
     flex: none;
     color: var(--text-3);
+  }
+  .said {
+    align-self: flex-end;
+    max-width: 85%;
+    padding: var(--sp-3) var(--sp-5);
+    background: var(--bubble);
+    border-radius: var(--r-bubble);
+  }
+  .q,
+  .a {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .q {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    font: var(--t-line);
+    color: var(--text-2);
+  }
+  .a {
+    font: var(--t-talk);
+    white-space: pre-wrap;
+  }
+  /* Change shows under the answer on hover or focus, as a message's own toolbar does. */
+  .change {
+    margin-top: var(--sp-1);
+    margin-left: calc(-1 * var(--sp-2));
+  }
+  .said:not(:hover, :focus-within) .change:not([aria-expanded="true"]) {
+    position: absolute;
+    opacity: 0;
+  }
+  .said {
+    position: relative;
   }
   .others {
     display: flex;
