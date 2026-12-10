@@ -4,6 +4,20 @@
      Ovra: dropped on the Dock icon or Finder's Open With (`src/launch.rs`). -->
 <plist version="1.0">
 <dict>
+  <!-- macOS charges what an agent's command touches to Ovra, so these lines
+       show under the system's question; without them it asks with no reason. -->
+  <key>NSAppleMusicUsageDescription</key>
+  <string>A command an agent ran is reading your Music library. Ovra itself never does; unless you asked for it, Don't Allow.</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>A command an agent ran is reading your Photos library. Ovra itself never does; unless you asked for it, Don't Allow.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>A command an agent ran is reading your Desktop. Allow only if a project you work on lives there.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>A command an agent ran is reading your Documents. Allow only if a project you work on lives there.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>A command an agent ran is reading your Downloads. Allow only if a project you work on lives there.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Ovra reaches your phone and devices on this network, and agents' dev servers and device tools need it too.</string>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
