@@ -782,11 +782,15 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             let entry = find(core, &id)?;
             let fine = super::warnings::key_line(core, &entry, &path, line).await?;
             let fine = super::leaks::fine_key(&path, &fine);
-            update(core, &id, |e| {
+            let entry = update(core, &id, |e| {
                 if !e.keys_fine.contains(&fine) {
                     e.keys_fine.push(fine);
                 }
             })?;
+            // What only the key held, Ovra keeps now, as it would have.
+            if entry.state == ReviewState::Open && entry.held.is_some() {
+                super::auto_keep::consider(core, &entry.session);
+            }
             Ok(Response::Ok(OkResponse::Ok))
         }
         ReviewRequest::AutoKeep => Ok(auto_keep_answer(

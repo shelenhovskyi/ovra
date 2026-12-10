@@ -181,6 +181,45 @@ async fn what_needs_the_persons_eyes_waits_for_them() {
     }
 }
 
+/// A line that looks like a key holds Ovra's own keep until the person
+/// calls it fine; then Ovra keeps the work as it would have.
+#[tokio::test]
+async fn a_key_holds_the_keep_until_the_person_calls_it_fine() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    // An AWS key id, built at run time so the repository holds none.
+    let line = format!("const id = \"{}{}A7KQ2ZR9XW4LM8PT\";", "AK", "IA");
+    worker(&f, &[("config.ts", &format!("{line}\n"))]).await;
+    ask_for_review(&f).await;
+    auto_keep::run(&f.core, &sid("s2")).await;
+    let item = first(&f.core).await;
+    assert_eq!(item.state, ReviewState::Open);
+    let Some(Held::Tests {
+        warning: Some(warning),
+    }) = &item.held
+    else {
+        panic!("{:?}", item.held);
+    };
+    assert_eq!(
+        (warning.kind, warning.path.as_str(), warning.line),
+        (ReviewWarningKind::Key, "config.ts", Some(1))
+    );
+    // Every look Ovra had queued holds it too: only the person's answer moves it.
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+    auto_keep::run(&f.core, &sid("s2")).await;
+    assert_eq!(first(&f.core).await.state, ReviewState::Open);
+
+    let mut rx = f.core.subscribe();
+    let fine = json!({"method": "review.key_fine",
+        "params": {"id": "r1", "path": "config.ts", "line": 1}});
+    ok(&f.core, fine).await;
+    let item = decided(&f.core, &mut rx).await;
+    assert_eq!(item.state, ReviewState::Approved, "{:?}", item.held);
+    assert!(item.auto_kept);
+}
+
 /// A part whose lines clash with the person's own edit: its agent combines
 /// both, nothing is left for the person to pick (transcript review
 /// 2026-12-08, item 2). Kept only once the files hold no markers.
