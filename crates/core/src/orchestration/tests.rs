@@ -246,6 +246,44 @@ async fn only_claude_plans_and_splits_a_task() {
 }
 
 #[tokio::test]
+async fn a_lead_that_wrote_to_a_worker_in_english_hears_of_the_person_s_language() {
+    // Owner 2026-12-10: a lead messaged its worker in English, then
+    // answered the person's Ukrainian in English.
+    // The lead is mid-turn, as it is when its tool call ends.
+    let agent =
+        ScriptedAgent::new(say()).for_role(ToolRole::Coordinator, vec![vec![Step::Until("never")]]);
+    let f = fx_of(agent, None).await;
+    let ua = "\u{445}\u{430}\u{439} \u{43d}\u{435} \u{437}\u{430}\u{431}\u{443}\u{432}\u{430}\u{454} \u{434}\u{443}\u{43c}\u{430}\u{442}\u{438} \u{43f}\u{440}\u{43e} \u{43e}\u{43f}\u{442}\u{438}\u{43c}\u{456}\u{437}\u{430}\u{446}\u{456}\u{44e}";
+    let mut rx = f.core.subscribe();
+    ok(
+        &f.core,
+        json!({"method": "orchestration.start", "params": {"project": "p1", "prompt": ua}}),
+    )
+    .await;
+    let host = crate::agents::AgentHost::new(
+        sid("s1"),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    );
+    let boss = caller("s1", ToolRole::Coordinator);
+    let english = "Keep the orbs cheap to draw and measure the frame rate before and after.";
+    let spawned = f.core.spawn_agent(&boss, "orbs", english, false).await;
+    assert!(spawned.is_ok(), "{spawned:?}");
+    let note = host.after_tool().unwrap_or_default();
+    assert!(note.contains(ua), "{note}");
+    assert_eq!(host.after_tool(), None, "told once");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let sent = f.core.send_message(&boss, &sid("s2"), english).await;
+    assert!(sent.is_ok(), "{sent:?}");
+    assert!(host.after_tool().is_some_and(|n| n.contains(ua)));
+    // In the person's language: nothing to say.
+    let sent = f.core.send_message(&boss, &sid("s2"), ua).await;
+    assert!(sent.is_ok(), "{sent:?}");
+    assert_eq!(host.after_tool(), None);
+}
+
+#[tokio::test]
 async fn a_tasks_workers_ask_for_its_coordinators_model() {
     let f = fx(say()).await;
     ok(

@@ -135,6 +135,7 @@ impl Core {
     ) -> Result<Worker> {
         coordinator(caller)?;
         super::share::leaves_room(self, &caller.session).await?;
+        agents::wrote_to_agent(&self.agents_ctx(), &caller.session, task);
         tasks::spawn(
             self,
             &caller.session,
@@ -243,6 +244,8 @@ impl Core {
         let worker = self.worker_of(caller, agent)?;
         let parts = vec![(text.to_owned(), MessageFrom::Coordinator)];
         let session = worker.session.clone();
+        // The lead's reply after this call stays in the person's language.
+        agents::wrote_to_agent(&self.agents_ctx(), &caller.session, text);
         let err = match agents::send(&self.agents_ctx(), worker.session, parts.clone()) {
             Ok(()) => return Ok(()),
             Err(err) => err,

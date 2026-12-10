@@ -180,6 +180,29 @@ pub(crate) fn drift_note(
     ))
 }
 
+/// Ovra's note, after the agent's call, when it wrote `text` to another
+/// agent (a worker's brief, a message) in another script than the person's
+/// last longer message in `earlier`: its reply after the call would
+/// otherwise go on in the language it just wrote in (owner 2026-12-10: a
+/// lead messaged its worker in English, then answered the person's
+/// Ukrainian in English).
+pub(crate) fn wrote_note(earlier: &[AgentMessage], text: &str) -> Option<String> {
+    if letters(text) < FEW_LETTERS {
+        return None;
+    }
+    let sample = person_sample(earlier)?;
+    if mostly_latin(sample)? == mostly_latin(text)? {
+        return None;
+    }
+    let cut: String = sample.chars().take(120).collect();
+    Some(format!(
+        "That message was in another language than the person's. Write whatever the \
+         person reads next (replies, questions, step titles) in the language of their \
+         messages, such as this one: \"{}\".",
+        escaped(cut.trim())
+    ))
+}
+
 /// Ovra's note for a task's lead when the person's own words (the
 /// message's first line) are in another script than what they pasted
 /// or quoted below them: the pasted text, file names and tool output would
@@ -334,6 +357,21 @@ mod tests {
             assert_eq!(escaped_but_said(text, said), kept);
         }
         assert_eq!(escaped_but_said("a < 3", ""), "a < 3");
+    }
+
+    #[test]
+    fn writing_to_an_agent_in_another_language_than_the_person_s_brings_a_note() {
+        let ua = "\u{44f}\u{43a} \u{440}\u{430}\u{434}\u{438}\u{448} \u{437}\u{440}\u{43e}\u{431}\u{438}\u{442}\u{438} \u{446}\u{456} \u{447}\u{43e}\u{442}\u{438}\u{440}\u{438} \u{444}\u{430}\u{439}\u{43b}\u{438}";
+        let earlier = [AgentMessage::UserText {
+            text: ua.to_owned(),
+            from: MessageFrom::Person,
+            at_ms: None,
+        }];
+        let brief = "Keep the orbs cheap to draw and measure the frame rate.";
+        assert!(wrote_note(&earlier, brief).is_some_and(|n| n.contains(ua)));
+        assert_eq!(wrote_note(&earlier, ua), None);
+        assert_eq!(wrote_note(&earlier, "go on"), None, "too short to tell");
+        assert_eq!(wrote_note(&[], brief), None, "no words of the person's");
     }
 
     #[test]

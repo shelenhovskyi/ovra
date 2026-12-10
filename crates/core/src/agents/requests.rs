@@ -683,6 +683,22 @@ fn said_before(ctx: &Ctx<'_>, session: &SessionId) -> Vec<AgentMessage> {
     lead.into_iter().chain(own).collect()
 }
 
+/// After `session` wrote `text` to another agent: Ovra's note that keeps
+/// its next reply in the person's language, given when the call ends
+/// ([`crate::provenance::wrote_note`]).
+pub(crate) fn wrote_to_agent(ctx: &Ctx<'_>, session: &SessionId, text: &str) {
+    let earlier = said_before(ctx, session);
+    if let Some(note) = crate::provenance::wrote_note(&earlier, text) {
+        let _ = ctx.sessions.find(session, |s| {
+            let kept = &mut s.session.stopped_note;
+            *kept = Some(match kept.take() {
+                Some(other) => format!("{other}\n{note}"),
+                None => note,
+            });
+        });
+    }
+}
+
 /// `parts` and then what waits for the agent on its task's board, so one
 /// message starts the turn with the sender's words first. The entries stay
 /// queued until [`delivered`]: a message that would be too long with them

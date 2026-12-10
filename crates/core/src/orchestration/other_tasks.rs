@@ -155,8 +155,10 @@ impl Core {
             task.clone(),
             vec![(note, MessageFrom::Ovra)],
         );
-        if sent.is_err() {
-            uncount(self, &caller.session, task);
+        match sent {
+            // The caller's reply after this call stays in its person's language.
+            Ok(()) => agents::wrote_to_agent(&self.agents_ctx(), &caller.session, text),
+            Err(_) => uncount(self, &caller.session, task),
         }
         sent
     }

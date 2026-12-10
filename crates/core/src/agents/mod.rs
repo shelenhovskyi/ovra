@@ -79,7 +79,7 @@ pub(crate) use requests::{
     AGENTS_IN_FOLDER, Ctx, INTERRUPTED_NOTE, NewSession, Parts, agents as handle_agents,
     can_plan_first, check_model, check_text, no_working_sandbox, not_read_only,
     permissions as handle_permissions, profile, resume, sees_images, send, start, start_queued,
-    stop, stop_by_lead, stop_project, trust,
+    stop, stop_by_lead, stop_project, trust, wrote_to_agent,
 };
 pub(crate) use transcript::MAX_TEXT_BYTES;
 pub(crate) use usage::plan as plan_usage;
@@ -282,7 +282,9 @@ struct Session {
     /// How many pieces of text it streamed (`agents.text_delta`'s `seq`).
     partial_seq: u64,
     /// Why Ovra stopped a program of the running tool call
-    /// (`resources::prompting`), for the agent once the call ends.
+    /// (`resources::prompting`), or that the call wrote to another agent
+    /// in another language than the person's (`wrote_to_agent`), for the
+    /// agent once the call ends.
     stopped_note: Option<String>,
     /// Folders Ovra asked the person to let this session's task use, in
     /// this run of Ovra (`crossing`): each is asked once.
