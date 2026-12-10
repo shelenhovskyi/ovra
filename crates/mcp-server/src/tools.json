@@ -569,7 +569,7 @@
         },
         "options": {
           "type": "array",
-          "description": "2 to 4 short answers to pick from, so the person can answer with one tap.",
+          "description": "2 to 4 short answers to pick from, so the person can answer with one tap. Word each as the person's reply, not your plan.",
           "items": { "type": "string", "minLength": 1, "maxLength": 80 },
           "minItems": 2,
           "maxItems": 4

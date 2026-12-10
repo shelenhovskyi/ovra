@@ -725,7 +725,7 @@ expression: tools
           "type": "boolean"
         },
         "options": {
-          "description": "2 to 4 short answers to pick from, so the person can answer with one tap.",
+          "description": "2 to 4 short answers to pick from, so the person can answer with one tap. Word each as the person's reply, not your plan.",
           "items": {
             "maxLength": 80,
             "minLength": 1,
