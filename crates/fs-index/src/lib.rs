@@ -7,6 +7,7 @@
 //! symlinks are not followed outside the root. Blocking work runs on tokio's
 //! blocking pool.
 
+mod attachments;
 mod edit;
 mod file_list;
 mod files;
@@ -31,6 +32,7 @@ use ovra_core::services::{BoxFuture, EventSink, FsService, RealPath, Result, Sea
 
 use crate::watch::{SharedFiles, Timing, Watch};
 
+pub use crate::attachments::AttachmentFolders;
 pub use crate::import::drops::Drops;
 pub use crate::import::{Clash, Imported};
 
