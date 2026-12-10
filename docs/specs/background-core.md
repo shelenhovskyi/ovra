@@ -90,9 +90,10 @@ that is asked first.
   over 104 bytes keeps the core in the app's process).
 - Framing, hello, ping (the shell pings, as `IDLE` is 60 s), `quit`,
   `replaced`, the 16 MiB line cap and the in-flight cap are the remote
-  `--core`'s (`ovra_transport::stdio`). `Hello` gains `build`: an id per
-  build fixed at build time (a random value from `build.rs`), so two
-  dev builds of one commit differ.
+  `--core`'s (`ovra_transport::stdio`). `Hello` gains `build`: the
+  executable the process started from (device, inode, change time),
+  taken once at start, so a rebuild or an update is another build even
+  on one commit. A remote machine's build id is dropped by the laptop.
 - **Who may connect.** The core checks each connection before writing
   its hello; the shell checks the core before writing a line
   (`local::check`):

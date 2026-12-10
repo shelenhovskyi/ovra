@@ -401,6 +401,7 @@ async fn serve_stdio(args: &Args) -> anyhow::Result<()> {
         os: std::env::consts::OS.to_owned(),
         no_sandbox,
         started_ms: None,
+        build: None,
     };
     let input = tokio::io::BufReader::new(tokio::io::stdin());
     let ended = ovra_transport::stdio::serve(core, input, tokio::io::stdout(), &hello).await;
@@ -462,12 +463,14 @@ async fn serve_core(args: &Args) -> anyhow::Result<()> {
         os: std::env::consts::OS.to_owned(),
         no_sandbox,
         started_ms,
+        build: None,
     };
     ovra_transport::local::serve_core(
         core,
         listener,
         hello,
         ovra_transport::local::Expect::SameUser,
+        None,
     )
     .await;
     std::mem::forget(lock);

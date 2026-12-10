@@ -20,6 +20,7 @@ fn hello() -> Hello {
         os: "linux".into(),
         no_sandbox: None,
         started_ms: Some(5),
+        build: None,
     }
 }
 
@@ -145,7 +146,7 @@ async fn a_new_client_takes_over_only_with_its_first_line_and_quit_ends_the_core
     let listener = ok(bind(&run));
     let socket = dir.path().join("run/core.sock");
     let core = Core::builder("test").build();
-    let served = tokio::spawn(serve_core(core, listener, hello(), Expect::SameUser));
+    let served = tokio::spawn(serve_core(core, listener, hello(), Expect::SameUser, None));
 
     let mut first = Client::connect(&socket).await;
     assert!(first.line().await.contains(r#""started_ms":5"#));
@@ -322,6 +323,7 @@ async fn a_peer_that_is_not_who_the_core_expects_is_closed_unread() {
         listener,
         hello(),
         Expect::Core,
+        None,
     ));
     // This test binary is not run as Ovra's core: closed before any hello.
     let stream = ok(UnixStream::connect(&socket).await);
@@ -373,6 +375,7 @@ async fn a_core_nobody_attaches_to_ends_after_the_quiet_while() {
         listener,
         hello(),
         Expect::SameUser,
+        None,
     ));
     tokio::time::sleep(IDLE_EXIT - Duration::from_secs(60)).await;
     assert!(!served.is_finished());

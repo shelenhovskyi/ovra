@@ -280,6 +280,8 @@ async fn read_hello<R: tokio::io::AsyncBufRead + Unpin>(
             return Ok(Hello {
                 os: plain(&hello.os, 40),
                 no_sandbox: hello.no_sandbox.map(|reason| plain(&reason, 200)),
+                // A remote machine's build id means nothing here.
+                build: None,
                 ..hello
             });
         }

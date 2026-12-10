@@ -12,6 +12,7 @@ fn hello() -> Hello {
         os: "linux".into(),
         no_sandbox: None,
         started_ms: None,
+        build: None,
     }
 }
 
@@ -147,22 +148,29 @@ struct Attached {
     output: tokio::io::Lines<BufReader<DuplexStream>>,
     first: tokio::sync::oneshot::Receiver<()>,
     replace: tokio::sync::oneshot::Sender<()>,
+    core: Core,
 }
 
 fn start_attached(resync: bool) -> Attached {
+    start_with(resync, None)
+}
+
+fn start_with(resync: bool, app: Option<std::sync::Arc<dyn super::AppLines>>) -> Attached {
     let (client_in, server_in) = tokio::io::duplex(1 << 16);
     let (server_out, client_out) = tokio::io::duplex(1 << 16);
     let (first_tx, first_rx) = tokio::sync::oneshot::channel();
     let (replace_tx, replace_rx) = tokio::sync::oneshot::channel();
     let core = Core::builder("test").build();
+    let served = core.clone();
     let attach = super::Attach {
         first_line: Some(first_tx),
         replaced: Some(replace_rx),
         resync,
+        app,
     };
     let task = tokio::spawn(async move {
         super::serve_client(
-            core,
+            served,
             BufReader::new(server_in),
             server_out,
             &hello(),
@@ -176,6 +184,7 @@ fn start_attached(resync: bool) -> Attached {
         output: BufReader::new(client_out).lines(),
         first: first_rx,
         replace: replace_tx,
+        core,
     }
 }
 
@@ -187,6 +196,7 @@ async fn an_attached_client_says_when_it_takes_over_and_hears_when_it_was_replac
         mut output,
         mut first,
         replace,
+        ..
     } = start_attached(true);
     assert!(line(&mut output).await.starts_with(r#"{"hello":"#));
     assert!(line(&mut output).await.contains("info.ready"));
@@ -211,6 +221,7 @@ async fn only_the_exact_quit_line_ends_a_core() {
         mut output,
         first: _first,
         replace: _replace,
+        ..
     } = start_attached(false);
     assert!(line(&mut output).await.starts_with(r#"{"hello":"#));
     assert!(line(&mut output).await.contains("info.ready"));
@@ -225,4 +236,95 @@ async fn only_the_exact_quit_line_ends_a_core() {
         .await
         .unwrap_or_default();
     assert_eq!(task.await.ok(), Some(Ended::Quit));
+}
+
+/// Answers `{"echo": x}` with x and refuses anything else.
+struct Echo;
+
+impl super::AppLines for Echo {
+    fn call(&self, call: serde_json::Value) -> super::AppAnswer {
+        Box::pin(async move {
+            call.get("echo")
+                .cloned()
+                .ok_or_else(|| "no such call".to_owned())
+        })
+    }
+}
+
+#[tokio::test]
+async fn app_lines_are_answered_by_the_program_beside_the_core() {
+    let mut c = start_with(false, Some(std::sync::Arc::new(Echo)));
+    assert!(line(&mut c.output).await.starts_with(r#"{"hello""#));
+    assert!(line(&mut c.output).await.contains("info.ready"));
+    let send = |text: &str| format!("{text}\n").into_bytes();
+    c.input
+        .write_all(&send(r#"{"app":{"id":4,"call":{"echo":[1,2]}}}"#))
+        .await
+        .unwrap_or_default();
+    assert_eq!(
+        line(&mut c.output).await,
+        r#"{"app":{"id":4,"result":[1,2]}}"#
+    );
+    c.input
+        .write_all(&send(r#"{"app":{"id":5,"call":{"other":1}}}"#))
+        .await
+        .unwrap_or_default();
+    assert_eq!(
+        line(&mut c.output).await,
+        r#"{"app":{"id":5,"error":"no such call"}}"#
+    );
+    // Anything else under "app" is not a call.
+    c.input
+        .write_all(&send(r#"{"app":{"id":6,"call":1,"more":2}}"#))
+        .await
+        .unwrap_or_default();
+    assert_eq!(
+        line(&mut c.output).await,
+        r#"{"app":{"id":0,"error":"not an app line"}}"#
+    );
+}
+
+#[tokio::test]
+async fn without_a_program_beside_it_an_app_line_is_only_a_bad_frame() {
+    let mut c = start_attached(false);
+    assert!(line(&mut c.output).await.starts_with(r#"{"hello""#));
+    assert!(line(&mut c.output).await.contains("info.ready"));
+    c.input
+        .write_all(b"{\"app\":{\"id\":4,\"call\":{\"echo\":1}}}\n")
+        .await
+        .unwrap_or_default();
+    let answer = line(&mut c.output).await;
+    assert!(answer.contains("error"), "{answer}");
+    assert!(!answer.starts_with(r#"{"app""#), "{answer}");
+}
+
+/// Sends a piece of text being written in session `s`, the first of its
+/// message or not.
+fn piece(core: &Core, text: &str, start: bool) {
+    use ovra_core::protocol::agents::{AgentsEvent, SessionId};
+    core.emit(AgentsEvent::TextDelta {
+        session: SessionId("s".into()),
+        text: text.into(),
+        seq: 1,
+        start,
+    });
+}
+
+#[tokio::test]
+async fn text_being_written_reaches_a_client_only_for_the_sessions_it_watches() {
+    let mut c = start_attached(false);
+    assert!(line(&mut c.output).await.starts_with(r#"{"hello""#));
+    assert!(line(&mut c.output).await.contains("info.ready"));
+    // Before it asks, a client hears every piece.
+    piece(&c.core, "early", false);
+    assert!(line(&mut c.output).await.contains("early"));
+    c.input
+        .write_all(b"{\"id\":1,\"method\":\"agents.watch_text\",\"params\":{\"sessions\":[]}}\n")
+        .await
+        .unwrap_or_default();
+    assert!(line(&mut c.output).await.starts_with(r#"{"id":1,"#));
+    piece(&c.core, "middle", false);
+    piece(&c.core, "first", true);
+    let next = line(&mut c.output).await;
+    assert!(next.contains("first"), "{next}");
 }

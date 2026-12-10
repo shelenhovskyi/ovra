@@ -210,7 +210,13 @@ pub fn may_end(since: Option<tokio::time::Instant>, now: tokio::time::Instant, r
 /// Serves clients of `core` on `listener` until a client sends
 /// `{"quit":{}}` or the core has been alone with nothing running for
 /// [`IDLE_EXIT`].
-pub async fn serve_core(core: Core, listener: UnixListener, hello: Hello, expect: Expect) {
+pub async fn serve_core(
+    core: Core,
+    listener: UnixListener,
+    hello: Hello,
+    expect: Expect,
+    app: Option<std::sync::Arc<dyn stdio::AppLines>>,
+) {
     let (said_tx, mut said) = mpsc::channel::<Said>(16);
     let mut made = 0u64;
     // The client that took over, and what tells it it was replaced.
@@ -238,7 +244,7 @@ pub async fn serve_core(core: Core, listener: UnixListener, hello: Hello, expect
                 let (replace_tx, replace_rx) = oneshot::channel();
                 let (first_tx, first_rx) = oneshot::channel();
                 waiting.push((n, replace_tx));
-                let attach = Attach { first_line: Some(first_tx), replaced: Some(replace_rx), resync: n > 1 };
+                let attach = Attach { first_line: Some(first_tx), replaced: Some(replace_rx), resync: n > 1, app: app.clone() };
                 let (core, hello, said) = (core.clone(), hello.clone(), said_tx.clone());
                 tokio::spawn(async move {
                     let (read, write) = stream.into_split();

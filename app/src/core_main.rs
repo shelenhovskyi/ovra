@@ -155,6 +155,27 @@ fn end(built: &Built) {
     let _ = std::fs::remove_dir_all(&built.servers_dir);
 }
 
+/// This build of Ovra, as the window and its core compare it: the
+/// executable this process started from (device, inode, change time),
+/// taken once at start, so a binary replaced later (a rebuild, an update)
+/// is another build.
+#[cfg(unix)]
+pub(crate) fn build_id() -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    static ID: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        let meta = std::fs::metadata(std::env::current_exe().ok()?).ok()?;
+        Some(format!(
+            "{}:{}:{}.{}",
+            meta.dev(),
+            meta.ino(),
+            meta.ctime(),
+            meta.ctime_nsec()
+        ))
+    })
+    .clone()
+}
+
 /// The data folder when this process was started as Ovra's window's core
 /// (`--ovra-core <data dir>`); `main` then calls [`run`] and opens no
 /// window.
@@ -268,11 +289,12 @@ fn serve(data_dir: &Path, assets: Assets) -> Result<(), Box<dyn std::error::Erro
                 .duration_since(std::time::UNIX_EPOCH)
                 .ok()
                 .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX)),
+            build: build_id(),
         };
         // A window already attached is still served while this ends: it
         // passed the check, and its link closes with the process.
         tokio::select! {
-            () = local::serve_core(built.core.clone(), listener, hello, local::Expect::Shell) => {}
+            () = local::serve_core(built.core.clone(), listener, hello, local::Expect::Shell, None) => {}
             _ = term.recv() => eprintln!("ovra core: asked to end (SIGTERM)"),
             _ = hangup.recv() => eprintln!("ovra core: asked to end (SIGHUP)"),
         }

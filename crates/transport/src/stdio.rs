@@ -49,6 +49,10 @@ pub struct Hello {
     /// laptop tells from it that a core it left was ended meanwhile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_ms: Option<u64>,
+    /// An id of the build, fixed when it was built: Ovra's window and its
+    /// background core compare it (ADR 0040).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -80,8 +84,74 @@ pub enum Ended {
     Replaced,
 }
 
+/// What the program on the client's side asks the core besides the page's
+/// frames: Ovra's window asks its background core to copy a drop, for the
+/// quit warning and the like (ADR 0040, `docs/specs/background-core.md`).
+/// Only that program writes these lines; it never passes a page's text
+/// through as one.
+pub trait AppLines: Send + Sync {
+    /// Answers one call, or says why not.
+    fn call(&self, call: serde_json::Value) -> AppAnswer;
+}
+
+/// What [`AppLines::call`] answers, later.
+pub type AppAnswer =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<serde_json::Value, String>> + Send>>;
+
+/// An app line as the client writes it: `{"app":{"id":1,"call":...}}`.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppLine {
+    pub app: AppCall,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppCall {
+    pub id: u64,
+    pub call: serde_json::Value,
+}
+
+/// The core's answer to an app line: `{"app":{"id":1,"result":...}}` or
+/// `{"app":{"id":1,"error":"..."}}`.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppReply {
+    pub app: AppResult,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppResult {
+    pub id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Answers an app line with `app`; a line that is not one answers id 0.
+async fn app_line(app: &dyn AppLines, text: &str) -> String {
+    let reply = match serde_json::from_str::<AppLine>(text) {
+        Ok(AppLine { app: call }) => {
+            let answer = app.call(call.call).await;
+            AppResult {
+                id: call.id,
+                error: answer.as_ref().err().cloned(),
+                result: answer.ok(),
+            }
+        }
+        Err(_) => AppResult {
+            id: 0,
+            result: None,
+            error: Some("not an app line".to_owned()),
+        },
+    };
+    serde_json::to_string(&AppReply { app: reply }).unwrap_or_default()
+}
+
 /// What a `--core` adds to serving one client ([`serve_client`]).
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Attach {
     /// Told once, when the client sends its first line: only then may it
     /// replace the current client.
@@ -91,6 +161,18 @@ pub struct Attach {
     /// Sends an `info.resync` right after the hello: events were lost
     /// while no client was attached.
     pub resync: bool,
+    /// Answers the client's app lines; without it they go as frames and
+    /// fail as such.
+    pub app: Option<std::sync::Arc<dyn AppLines>>,
+}
+
+impl std::fmt::Debug for Attach {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Attach")
+            .field("resync", &self.resync)
+            .field("app", &self.app.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 /// Serves one client of `core` on `input` and `output` until it ends.
@@ -118,6 +200,7 @@ where
         mut first_line,
         replaced,
         resync,
+        app,
     } = attach;
     let replaced = async move {
         match replaced {
@@ -149,8 +232,11 @@ where
         return Ended::Gone;
     }
     let client = &client;
+    let app = app.as_deref();
     let mut input = Lines::new(input);
-    let mut running = FuturesUnordered::new();
+    let mut running: FuturesUnordered<
+        std::pin::Pin<Box<dyn std::future::Future<Output = String> + Send + '_>>,
+    > = FuturesUnordered::new();
     let mut deadline = Instant::now() + IDLE;
     loop {
         // Lines first, the deadline last: after a slow write, pings that
@@ -169,9 +255,12 @@ where
                     if let Some(first) = first_line.take() {
                         let _ = first.send(());
                     }
-                    match text.trim() {
-                        PING => {}
-                        _ => running.push(async move { dispatch(client, &text).await }),
+                    match (text.trim(), app) {
+                        (PING, _) => {}
+                        (line, Some(app)) if line.starts_with(r#"{"app":"#) => {
+                            running.push(Box::pin(async move { app_line(app, &text).await }));
+                        }
+                        _ => running.push(Box::pin(async move { dispatch(client, &text).await })),
                     }
                 }
             },
@@ -185,6 +274,9 @@ where
                 }
             },
             event = Core::next_event(&mut events) => match event {
+                // What this client does not watch (another session's
+                // streamed text) stays here, as in the window.
+                Some(event) if !client.shows(&event) => {}
                 Some(event) => {
                     if write_line(&mut output, &event_frame(event)).await.is_err() {
                         return Ended::Gone;

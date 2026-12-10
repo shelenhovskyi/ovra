@@ -763,6 +763,9 @@ fn main() {
     ovra_agent_runtime::claude_hook_if_asked();
     // Started from the Finder or a launcher, the app lacks the user's PATH.
     ovra_sandbox::use_login_path();
+    // Taken before anything could replace the binary.
+    #[cfg(unix)]
+    let _ = core_main::build_id();
     let context = tauri::generate_context!();
     // Started by Ovra's window as its core (ADR 0040), this process serves
     // it and never opens a window.
