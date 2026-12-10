@@ -33,6 +33,17 @@ pub enum InfoRequest {
     /// this Ovra lacks. Answers `info.imported`.
     #[serde(rename = "info.import")]
     Import { name: String },
+    /// How Ovra's last run ended and whether this one is a safe start.
+    /// Answers `info.crash`.
+    #[serde(rename = "info.crash")]
+    Crash,
+    /// The person closed the crash line: it stays closed for this run.
+    #[serde(rename = "info.dismiss_crash")]
+    DismissCrash,
+    /// An error the window's page did not catch, for this run's crash
+    /// report. Nothing leaves the computer.
+    #[serde(rename = "info.window_error")]
+    WindowError { text: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +61,29 @@ pub enum InfoResponse {
     ImportReady { name: String },
     #[serde(rename = "info.imported")]
     Imported(Imported),
+    #[serde(rename = "info.crash")]
+    Crash(CrashState),
+}
+
+/// How Ovra's last run ended (`docs/guide/window.md`, "If Ovra quit unexpectedly").
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CrashState {
+    /// The last run's report, when it quit unexpectedly and left one, and
+    /// the person has not closed its line in this run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<CrashReport>,
+    /// Ovra quit twice in a row while opening, so this run started without
+    /// extensions and without bringing back editor tabs.
+    #[serde(default)]
+    pub safe_start: bool,
+}
+
+/// A crash report file's text, with secrets and the home folder taken out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CrashReport {
+    /// When the run that wrote it started (milliseconds since the epoch).
+    pub at_ms: u64,
+    pub text: String,
 }
 
 /// What an import added.
@@ -137,6 +171,24 @@ mod tests {
                 })),
             ],
             "events": [Event::from(InfoEvent::Backups(state))],
+        }));
+    }
+
+    #[test]
+    fn crash_wire_format_is_stable() {
+        insta::assert_json_snapshot!(serde_json::json!({
+            "requests": [
+                Request::Info(InfoRequest::Crash),
+                Request::Info(InfoRequest::DismissCrash),
+                Request::Info(InfoRequest::WindowError { text: "TypeError: x is null".into() }),
+            ],
+            "responses": [
+                Response::Info(InfoResponse::Crash(CrashState {
+                    report: Some(CrashReport { at_ms: 1_000, text: "panicked".into() }),
+                    safe_start: true,
+                })),
+                Response::Info(InfoResponse::Crash(CrashState::default())),
+            ],
         }));
     }
 }

@@ -120,3 +120,26 @@ impl crate::services::Backups for FakeBackups {
         Ok(lock(&self.merged).clone())
     }
 }
+
+/// Crash reports kept in memory: what [`FakeCrashReports::last`] holds
+/// is the last run's report; each added entry is kept in order.
+#[derive(Debug, Default)]
+pub struct FakeCrashReports {
+    pub last: Mutex<Option<crate::protocol::info::CrashReport>>,
+    pub safe_start: bool,
+    pub added: Mutex<Vec<String>>,
+}
+
+impl crate::services::CrashReports for FakeCrashReports {
+    fn last(&self) -> Option<crate::protocol::info::CrashReport> {
+        lock(&self.last).clone()
+    }
+
+    fn safe_start(&self) -> bool {
+        self.safe_start
+    }
+
+    fn add(&self, entry: &str) {
+        lock(&self.added).push(entry.to_owned());
+    }
+}

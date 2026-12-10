@@ -340,6 +340,20 @@ pub trait KeepAwake: Send + Sync + Debug {
     fn set_awake(&self, awake: bool) -> Result<()>;
 }
 
+/// Crash report files (implemented by `ovra-store`, which also writes
+/// panics into them): what Ovra's last run left when it quit unexpectedly,
+/// and this run's file for errors the window reports. Nothing leaves the
+/// computer.
+pub trait CrashReports: Send + Sync + Debug {
+    /// The last run's report, when it quit unexpectedly and left one.
+    fn last(&self) -> Option<crate::protocol::info::CrashReport>;
+    /// Whether Ovra quit twice in a row while opening, so this run starts
+    /// without extensions and without bringing back editor tabs.
+    fn safe_start(&self) -> bool;
+    /// Adds `entry`, already without secrets, to this run's report.
+    fn add(&self, entry: &str);
+}
+
 /// Quiet daily copies of Ovra's database (implemented by `ovra-store`),
 /// in `<data dir>/backups`, the newest seven kept. Blocking: the core calls
 /// it on a blocking thread.

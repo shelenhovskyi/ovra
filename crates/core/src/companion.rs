@@ -30,7 +30,11 @@ pub(crate) fn allows(request: &Request) -> bool {
             | InfoRequest::Export { .. }
             | InfoRequest::ShowExports
             | InfoRequest::ReceiveImport { .. }
-            | InfoRequest::Import { .. },
+            | InfoRequest::Import { .. }
+            // The computer's crash reports too.
+            | InfoRequest::Crash
+            | InfoRequest::DismissCrash
+            | InfoRequest::WindowError { .. },
         ) => false,
         Request::Projects(r) => match r {
             // The phone shows what the window shows; only the window says what that is.

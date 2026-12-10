@@ -49,7 +49,7 @@ pub use forge::MemoryForge;
 pub use git::MemoryGit;
 pub use lsp::{FakeLanguageServers, FakeServer, HostRecord};
 pub use ondevice::FakeOnDevice;
-pub use power::{FakeBackups, FakeKeepAwake, FakePowerSource};
+pub use power::{FakeBackups, FakeCrashReports, FakeKeepAwake, FakePowerSource};
 pub use remote::FakeRemote;
 pub use servers::{FakeDevServer, FakeDevServers};
 pub use simulator::{FAKE_SCREEN, FakeSimulators, Typed};

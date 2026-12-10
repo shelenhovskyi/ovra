@@ -52,7 +52,12 @@ impl State {
 
 pub(crate) async fn handle(core: &Core, request: InfoRequest) -> Result<Response, ProtocolError> {
     match request {
-        InfoRequest::Get | InfoRequest::Backups => {}
+        // The crash methods go to `crate::crash`.
+        InfoRequest::Get
+        | InfoRequest::Backups
+        | InfoRequest::Crash
+        | InfoRequest::DismissCrash
+        | InfoRequest::WindowError { .. } => {}
         InfoRequest::ShowBackups => reveal(core, FOLDER)?,
         InfoRequest::ShowExports => {
             reveal(core, EXPORTS)?;
