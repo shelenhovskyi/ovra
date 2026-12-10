@@ -134,3 +134,17 @@ it("a wheel down past the end, or End, goes to the end at once", () => {
   box.dispatchEvent(new KeyboardEvent("keydown", { key: "End" }));
   expect(box.scrollTop).toBe(0);
 });
+
+it("lands on the end when a scroll down stops a few pixels short of it", () => {
+  const { box, scrollTo } = scroller([100, 100, 100, 100, 100]);
+  const keeper = endBox(box);
+  scrollTo(-200);
+  expect(keeper.following).toBe(false);
+  scrollTo(-10);
+  expect(keeper.following).toBe(true);
+  expect(box.scrollTop).toBe(0);
+  // A small move up from the end stays where the person put it.
+  scrollTo(-10);
+  expect(box.scrollTop).toBe(-10);
+  keeper.destroy();
+});

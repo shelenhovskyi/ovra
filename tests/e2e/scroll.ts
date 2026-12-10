@@ -13,7 +13,14 @@ export async function expectOneScroll(page: Page): Promise<void> {
     const log = body?.querySelector<HTMLElement>("[data-testid=transcript]");
     if (!body || !log) return { body: -1, blank: -1 };
     const last = [...log.querySelectorAll<HTMLElement>(".entries > *, .entries ~ *")].at(-1);
-    const end = last ? last.getBoundingClientRect().bottom - log.getBoundingClientRect().top + log.scrollTop : 0;
+    const end = last
+      ? last.getBoundingClientRect().bottom -
+        log.getBoundingClientRect().top +
+        // A conversation that keeps its end (kit/end-box) counts scrollTop from its end.
+        (log.style.flexDirection === "column-reverse"
+          ? log.scrollTop + log.scrollHeight - log.clientHeight
+          : log.scrollTop)
+      : 0;
     const pad = Number.parseFloat(getComputedStyle(log).paddingBottom);
     return {
       body: body.scrollHeight - body.clientHeight,

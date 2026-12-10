@@ -18,6 +18,11 @@ export function scrollingHeaders(within: string | null): ScrollingHeader[] {
     const cls = [...el.classList].filter((c) => !c.startsWith("svelte-")).join(".");
     return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ""}${id ? ` [${id}]` : ""}${text ? ` "${text}"` : ""}`;
   };
+  // How far a box is scrolled from its top; a conversation that keeps its end (kit/end-box) counts from its end.
+  const fromTop = (el: Element): number =>
+    (el as HTMLElement).style?.flexDirection === "column-reverse"
+      ? el.scrollTop + el.scrollHeight - el.clientHeight
+      : el.scrollTop;
   const scrolls = (el: Element): boolean => /auto|scroll/.test(getComputedStyle(el).overflowY);
   // Content, not chrome: documents, and an empty state's headline in the body.
   const content = "[data-content], section.empty, .markdown, .cm-editor, .xterm, [role=log], [role=document], article";
@@ -47,7 +52,7 @@ export function scrollingHeaders(within: string | null): ScrollingHeader[] {
     }
     if (!scroller) continue;
     // A header is at the top: nothing but other headers above it in the box.
-    const top = r.top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    const top = r.top - scroller.getBoundingClientRect().top + fromTop(scroller);
     if (top < 72) found.push({ header: label(header), scroller: label(scroller) });
   }
   return found;

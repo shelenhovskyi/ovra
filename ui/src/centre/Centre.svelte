@@ -65,7 +65,8 @@ const headingId = `centre-title-${++centres}`;
     </div>
   </div>
   <div class="scroll" data-testid="centre-body" use:keepPlace={place}>
-    {@render body()}
+    <!-- One child, so a conversation can lay the body out from its end (kit/end-box.ts). -->
+    <div class="scroll-body">{@render body()}</div>
   </div>
   {#if dock}
     <div class="dock" data-testid="centre-dock">
@@ -196,10 +197,21 @@ const headingId = `centre-title-${++centres}`;
     overflow-x: hidden;
     overflow-y: auto;
   }
+  /* The body's one child: as tall as what it holds, at least the body's height. */
+  .scroll-body {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
   /* A task's log scrolls by itself and keeps that room inside it: here it would be a band of
      blank that cut the text off above the reply box (owner, 2026-12-07). */
   .scroll:has(:global([data-testid="transcript"])) {
     padding-block: 0;
+  }
+  /* ...and fills the body's height, giving way to the reply box. */
+  .scroll:has(:global([data-testid="transcript"])) > .scroll-body {
+    flex-shrink: 1;
+    min-height: 0;
   }
   .dock {
     flex: none;

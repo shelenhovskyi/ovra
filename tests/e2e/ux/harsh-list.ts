@@ -178,9 +178,12 @@ async function scrollThrough(page: Page, selector: string): Promise<boolean> {
     const el = document.querySelector(selector);
     if (!el || el.scrollHeight <= el.clientHeight) return false;
     const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
-    el.scrollTop = 0;
+    // A conversation that keeps its end (kit/end-box) counts scrollTop from its end, 0 there.
+    const reverse = (el as HTMLElement).style.flexDirection === "column-reverse";
+    const gap = (): number => (reverse ? -el.scrollTop : el.scrollHeight - el.scrollTop - el.clientHeight);
+    el.scrollTop = -el.scrollHeight;
     await frame();
-    while (el.scrollTop + el.clientHeight < el.scrollHeight - 1) {
+    while (gap() > 1) {
       const before = el.scrollTop;
       el.scrollTop += el.clientHeight * 0.8;
       await frame();

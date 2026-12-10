@@ -123,3 +123,21 @@ unlocked WebKit's 60 fps cap, and about 60 if the cap is back.
   and rows filled with plain DOM (`textContent`) instead of a component per
   coloured part, which cost several milliseconds a step. Paint containment
   or `will-change` on rows made WebKit slower.
+
+## Conversations keep their end
+
+A conversation (a task's, the Coordinator's, the phone's) scrolls in a box
+laid out from its end (`ui/src/kit/end-box.ts`, `flex-direction:
+column-reverse`): its scroll position is 0 at the end and negative above
+it. Text arriving at the end, a step folding or an answer replacing its
+streamed text keeps the end in view with no script and no guess about who
+scrolled, in WebKit too, which has no scroll anchoring (Playwright's WebKit
+build turns anchoring on; the e2e harness turns it off to match the Mac).
+Away from the end the box holds the first line in view where it was when
+content changes below it, and leaves the place alone for 200 ms after a
+wheel, key or touch, as setting the scroll position would cut WebKit's
+scroll short. A wheel down past the end, End, or a scroll that stops within
+16 px of the end lands on the end. Never scroll a conversation with a raw
+`scrollTop = scrollHeight` in product code; use the box's `toEnd`,
+`showAtTop` or `stop`, and in tests count the gap from the end as
+`-scrollTop` when the box's `flexDirection` is `column-reverse`.

@@ -1434,18 +1434,19 @@ it("leaves the person reading up while the Coordinator's lines come, and their o
   await settle();
   const body = target.querySelector<HTMLElement>("[data-testid=centre-body]");
   if (!body) throw new Error("no body");
-  // jsdom lays nothing out: give the body a height.
+  // jsdom lays nothing out: give the body a height. It scrolls from its end (kit/end-box.ts): 0 there,
+  // negative above it.
   Object.defineProperty(body, "scrollHeight", { value: 1000 });
   Object.defineProperty(body, "clientHeight", { value: 200 });
-  body.scrollTop = 780;
-  body.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+  expect(body.style.flexDirection).toBe("column-reverse");
+  body.scrollTop = -20;
   body.dispatchEvent(new Event("scroll"));
   core.say("p1", { kind: "reply", reply_to: 1, text: "One more thing." });
   await settle();
-  expect(body.scrollTop).toBe(780);
+  expect(body.scrollTop).toBe(-20);
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Go on");
   await settle();
-  expect(body.scrollTop).toBe(1000);
+  expect(body.scrollTop).toBe(0);
 });
 
 it("offers to keep a plan once, from the second task it starts, and shows Plan in its header once on", async () => {

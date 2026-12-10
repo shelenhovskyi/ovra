@@ -37,7 +37,12 @@ async function fromEnd(page: Page, marker: string): Promise<number[]> {
     const out: number[] = [];
     for (let i = 0; i < 11; i++) {
       const b = body();
-      if (b) out.push(Math.round(b.scrollHeight - b.scrollTop - b.clientHeight));
+      if (b)
+        out.push(
+          Math.round(
+            b.style.flexDirection === "column-reverse" ? -b.scrollTop : b.scrollHeight - b.scrollTop - b.clientHeight,
+          ),
+        );
       await frame();
     }
     return out;
@@ -83,7 +88,7 @@ test("another project's Coordinator opens at its own end, and stays there", { ta
   const list = page.getByRole("navigation", { name: "Tasks" });
   // Read up in Alpha, then over to Bravo and back: each opens at its own end, never at the other's place.
   await page.getByTestId("centre-body").evaluate((b) => {
-    b.scrollTop = 0;
+    b.scrollTop = -b.scrollHeight;
   });
   await list.locator(`[data-row="coordinator:${bravo.id}"]`).click();
   expect(Math.max(...(await fromEnd(page, "Bravo 6:")))).toBeLessThanOrEqual(2);

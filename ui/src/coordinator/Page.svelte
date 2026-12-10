@@ -46,8 +46,8 @@ import { showCode } from "../code/show";
 import { cards, factsOf } from "../home/cards";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { isApple } from "../keys/shortcut";
+import { type EndBox, endBox } from "../kit/end-box";
 import { focusLost } from "../kit/focus-lost";
-import { type FollowEnd, followEnd } from "../kit/follow-end";
 import { afterEachFrame } from "../kit/frames";
 import { rise } from "../kit/motion";
 import NewLine from "../kit/NewLine.svelte";
@@ -485,14 +485,14 @@ const newAt = $derived.by(() => {
 });
 
 /**
- * At the end of the conversation: what comes or grows there stays in view. The moment the person
- * moves up to read (wheel, keys, scroll bar), it is left alone, until they are back at the end.
+ * At the end of the conversation: what comes or grows there stays in view. Away from it, the line the
+ * person reads stays where it is (kit/end-box.ts: the body scrolls from its end).
  */
-let follower: FollowEnd | null = null;
+let follower: EndBox | null = null;
 $effect(() => {
   const body = scroller;
   if (!body) return;
-  const f = followEnd(body);
+  const f = endBox(body, undefined, () => talk?.querySelector(":scope > ol.talk")?.children ?? []);
   follower = f;
   return () => {
     f.destroy();
@@ -597,12 +597,8 @@ const NEW_ROOM_PX = 16;
 function openAtNew(): boolean {
   const body = scroller;
   const line = untrack(() => newAt) === null ? null : body?.querySelector<HTMLElement>("[data-testid=new-divider]");
-  if (!body || !line) return false;
-  const top = line.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - NEW_ROOM_PX;
-  if (top + body.clientHeight >= body.scrollHeight - 1) return false;
-  follower?.stop();
-  body.scrollTop = Math.max(0, top);
-  return true;
+  if (!body || !line || !follower) return false;
+  return follower.showAtTop(line, NEW_ROOM_PX);
 }
 
 /**
@@ -652,16 +648,12 @@ const waitsAbove = $derived.by(() => {
   return [...placed.keys()].filter((id) => id < first).sort((a, b) => a - b);
 });
 
-/** Draws lines from `entries[at]` on, and keeps what the person reads where it was. */
+/**
+ * Draws lines from `entries[at]` on. What the person reads stays where it was by itself: the body's
+ * scroll position counts from its end (kit/end-box.ts), and nothing below it changed.
+ */
 function drawFromAt(at: number): void {
-  const body = scroller;
-  const before = body ? { top: body.scrollTop, height: body.scrollHeight } : null;
   drawFrom = { project: project?.id ?? null, id: entries[Math.max(0, at)]?.id ?? 0 };
-  void tick().then(() => {
-    if (!body || !before) return;
-    // Chromium keeps the reading in place on its own (scroll anchoring); WebKit does not.
-    if (Math.abs(body.scrollTop - before.top) < 1) body.scrollTop = before.top + body.scrollHeight - before.height;
-  });
 }
 
 function showEarlier(): void {
@@ -691,7 +683,7 @@ $effect(() => {
   const body = scroller;
   if (!body) return;
   const near = () => {
-    if (fromAt > 0 && body.scrollTop < EARLIER_PX) showEarlier();
+    if (fromAt > 0 && (follower?.fromTop ?? body.scrollTop) < EARLIER_PX) showEarlier();
   };
   body.addEventListener("scroll", near, { passive: true });
   return () => body.removeEventListener("scroll", near);

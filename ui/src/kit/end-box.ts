@@ -112,9 +112,15 @@ export function endBox(
     anchor = null;
   };
 
+  let lastTop = box.scrollTop;
   const onscroll = () => {
+    const down = box.scrollTop > lastTop;
+    lastTop = box.scrollTop;
     set(gap() <= NEAR_PX);
     if (!following) pick();
+    // Moving down into the last few pixels is the end: land on it, as a line streaming in would
+    // otherwise leave the view those pixels short.
+    else if (down && gap() > 0) box.scrollTop = lastTop = 0;
   };
   const onreadhere = () => set(false);
   const onhands = () => {

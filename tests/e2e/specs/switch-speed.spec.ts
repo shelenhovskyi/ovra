@@ -42,7 +42,13 @@ async function press(page: Page, start: string): Promise<Shown> {
         log && /auto|scroll/.test(getComputedStyle(log).overflowY)
           ? log
           : log?.closest<HTMLElement>("[data-testid=centre-body]");
-      return !!box && drawn() > 0 && box.scrollHeight - box.scrollTop - box.clientHeight <= 2;
+      return (
+        !!box &&
+        drawn() > 0 &&
+        (box.style.flexDirection === "column-reverse"
+          ? -box.scrollTop
+          : box.scrollHeight - box.scrollTop - box.clientHeight) <= 2
+      );
     };
     const t0 = performance.now();
     row.click();

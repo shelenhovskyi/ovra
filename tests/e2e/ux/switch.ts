@@ -103,7 +103,11 @@ async function press(page: Page, start: string, long: boolean): Promise<Timing> 
         let box: HTMLElement | null = items[items.length - 1]?.parentElement ?? null;
         while (box && box !== centre && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
         if (!box || (long && box.scrollHeight < box.clientHeight + 100)) return false;
-        return box.scrollHeight - box.scrollTop - box.clientHeight <= 2;
+        return (
+          (box.style.flexDirection === "column-reverse"
+            ? -box.scrollTop
+            : box.scrollHeight - box.scrollTop - box.clientHeight) <= 2
+        );
       };
       let items = 0;
       const t0 = performance.now();
