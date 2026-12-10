@@ -42,6 +42,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_HTML: usize = 2 * 1024 * 1024;
 /// Finished calls with a screen kept until `claude`'s hook names them.
 const FINISHED: usize = 16;
+/// A finished call's result or input larger than this is not kept.
+const MAX_KEPT: usize = 1024 * 1024;
 
 /// What a tool's `_meta.ui` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,6 +89,18 @@ struct State {
     finished: VecDeque<Finished>,
     /// Why the connection is gone, once it is.
     closed: Option<String>,
+}
+
+/// An id waiting for its answer; forgotten when its caller stops waiting.
+struct Waiting<'a> {
+    state: &'a Mutex<State>,
+    id: u64,
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        lock(self.state).waiting.remove(&self.id);
+    }
 }
 
 /// A call of a tool with a screen that finished: what its screen shows.
@@ -264,6 +278,11 @@ impl Relay {
             .pointer("/params/arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
+        // The core passes no more to a screen; larger calls show none.
+        let size = |v: &Value| serde_json::to_vec(v).map_or(usize::MAX, |b| b.len());
+        if size(result) > MAX_KEPT || size(&input) > MAX_KEPT {
+            return;
+        }
         let mut state = lock(&self.state);
         if state.finished.len() >= FINISHED {
             state.finished.pop_front();
@@ -285,6 +304,12 @@ impl Relay {
             .iter()
             .position(|f| f.tool == tool && f.input == *input)?;
         state.finished.remove(at)
+    }
+
+    /// Requests of Ovra's own still waiting for their answers.
+    #[cfg(test)]
+    pub(crate) fn waiting(&self) -> usize {
+        lock(&self.state).waiting.len()
     }
 
     /// The person's switches: `off` tools are not called by screens.
@@ -354,7 +379,7 @@ impl Relay {
     /// answer (with that id).
     async fn ask(&self, mut message: Value) -> Result<Value, String> {
         let (answer, wait) = oneshot::channel();
-        {
+        let id = {
             let mut state = lock(&self.state);
             if let Some(why) = &state.closed {
                 return Err(why.clone());
@@ -364,7 +389,13 @@ impl Relay {
             state.waiting.insert(id, answer);
             message["jsonrpc"] = json!("2.0");
             message["id"] = json!(format!("ovra-{id}"));
-        }
+            id
+        };
+        // A caller that stops waiting (a timeout) takes its id back.
+        let _waiting = Waiting {
+            state: &self.state,
+            id,
+        };
         self.send(&message).await;
         wait.await.map_err(|_| self.why_closed())
     }
@@ -484,14 +515,20 @@ impl Servers {
         self.relays.is_empty()
     }
 
-    /// The server and tool an MCP tool name (`mcp__<server>__<tool>`)
-    /// names, if the server is one of these.
-    pub(crate) fn named(&self, name: &str) -> Option<(&str, &Relay, String)> {
-        let rest = name.strip_prefix("mcp__")?;
-        self.relays.iter().find_map(|(server, relay)| {
-            let tool = rest.strip_prefix(server.as_str())?.strip_prefix("__")?;
-            Some((server.as_str(), relay, tool.to_owned()))
-        })
+    /// The servers and tools an MCP tool name (`mcp__<server>__<tool>`)
+    /// can name among these: more than one when a server's name holds
+    /// `__` (`a` and `a__b`).
+    pub(crate) fn named(&self, name: &str) -> Vec<(&str, &Relay, String)> {
+        let Some(rest) = name.strip_prefix("mcp__") else {
+            return Vec::new();
+        };
+        self.relays
+            .iter()
+            .filter_map(|(server, relay)| {
+                let tool = rest.strip_prefix(server.as_str())?.strip_prefix("__")?;
+                Some((server.as_str(), relay, tool.to_owned()))
+            })
+            .collect()
     }
 }
 

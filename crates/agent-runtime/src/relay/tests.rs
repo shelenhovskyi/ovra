@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
+use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::mpsc;
 
@@ -13,11 +14,19 @@ use super::*;
 pub(crate) fn server(
     answer: fn(&str, &Value) -> Option<Value>,
 ) -> (Relay, mpsc::UnboundedReceiver<Value>) {
+    server_after(Duration::ZERO, answer)
+}
+
+/// [`server`] that answers `resources/read` only `delay` after it came.
+pub(crate) fn server_after(
+    delay: Duration,
+    answer: fn(&str, &Value) -> Option<Value>,
+) -> (Relay, mpsc::UnboundedReceiver<Value>) {
     let (relay_end, server_end) = tokio::io::duplex(64 * 1024);
     let (reader, writer) = tokio::io::split(relay_end);
     let relay = Relay::over(BufReader::new(reader), writer, Path::new("/work/my app"));
     let (seen, received) = mpsc::unbounded_channel();
-    tokio::spawn(run(server_end, answer, seen));
+    tokio::spawn(run(server_end, answer, seen, delay));
     (relay, received)
 }
 
@@ -25,6 +34,7 @@ async fn run(
     end: DuplexStream,
     answer: fn(&str, &Value) -> Option<Value>,
     seen: mpsc::UnboundedSender<Value>,
+    delay: Duration,
 ) {
     let (reader, mut writer) = tokio::io::split(end);
     let mut lines = BufReader::new(reader).lines();
@@ -35,6 +45,9 @@ async fn run(
             continue;
         };
         if let Some(result) = answer(method, &message["params"]) {
+            if method == "resources/read" {
+                tokio::time::sleep(delay).await;
+            }
             let out = json!({"jsonrpc": "2.0", "id": id, "result": result});
             writer
                 .write_all(format!("{out}\n").as_bytes())
@@ -314,24 +327,80 @@ async fn a_screen_calls_only_its_servers_tools_for_screens_that_are_on() {
     assert!(!relay.screen_may_call("unknown"));
     relay.turn_off(&["refresh".to_owned()]);
     assert!(!relay.screen_may_call("refresh"));
-    let answer = relay.call("tools/call", json!({"name": "refresh"})).await;
+    let answer = relay.call("tools/call", json!({"name": "chart"})).await;
     assert_eq!(answer.unwrap()["structuredContent"], json!({"n": 1}));
 }
 
 #[test]
-fn a_tool_name_finds_its_server_even_with_underscores_in_it() {
+fn a_tool_name_finds_every_server_it_can_name() {
     let mut servers = Servers::default();
-    servers.add("a__b".into(), Relay::failed("x".into()), None);
-    servers.add("docs".into(), Relay::failed("x".into()), None);
-    let named = |name| servers.named(name).map(|(s, _, t)| (s.to_owned(), t));
+    for name in ["a", "a__b", "docs"] {
+        servers.add(name.into(), Relay::failed("x".into()), None);
+    }
+    let named = |name| {
+        let mut all: Vec<(String, String)> = servers
+            .named(name)
+            .into_iter()
+            .map(|(s, _, t)| (s.to_owned(), t))
+            .collect();
+        all.sort();
+        all
+    };
     assert_eq!(
         named("mcp__a__b__refresh"),
-        Some(("a__b".into(), "refresh".into()))
+        [
+            ("a".to_owned(), "b__refresh".to_owned()),
+            ("a__b".to_owned(), "refresh".to_owned())
+        ]
     );
     assert_eq!(
         named("mcp__docs__chart"),
-        Some(("docs".into(), "chart".into()))
+        [("docs".to_owned(), "chart".to_owned())]
     );
-    assert_eq!(named("mcp__docsx__chart"), None);
-    assert_eq!(named("Bash"), None);
+    assert!(named("mcp__docsx__chart").is_empty());
+    assert!(named("Bash").is_empty());
+}
+
+fn failing(method: &str, params: &Value) -> Option<Value> {
+    match method {
+        "tools/call" if params["arguments"]["fail"] == true => {
+            Some(json!({"content": [], "isError": true}))
+        }
+        "tools/call" if params["arguments"]["big"] == true => {
+            Some(json!({"content": [{"type": "text", "text": "x".repeat(MAX_KEPT + 1)}]}))
+        }
+        _ => with_page(method, params),
+    }
+}
+
+#[tokio::test]
+async fn only_the_newest_calls_that_succeeded_and_fit_are_kept() {
+    let (relay, _seen) = server(failing);
+    listed(&relay).await;
+    for (id, arguments) in [(2, json!({"fail": true})), (3, json!({"big": true}))]
+        .into_iter()
+        .chain((0..=FINISHED).map(|n| (10 + n, json!({"n": n}))))
+    {
+        relay
+            .answer_claude(json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
+                "params": {"name": "chart", "arguments": arguments}}))
+            .await
+            .unwrap();
+    }
+    assert_eq!(relay.take_finished("chart", &json!({"fail": true})), None);
+    assert_eq!(relay.take_finished("chart", &json!({"big": true})), None);
+    assert_eq!(relay.take_finished("chart", &json!({"n": 0})), None);
+    assert!(relay.take_finished("chart", &json!({"n": 1})).is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_screens_call_waits_thirty_seconds_at_most_and_is_forgotten() {
+    use ovra_core::services::ScreenServer;
+    let (relay, _seen) = server_after(Duration::from_secs(3600), with_page);
+    relay.started().await.unwrap();
+    let answer = relay
+        .call("resources/read", json!({"uri": "ui://docs/chart"}))
+        .await;
+    assert_eq!(answer.unwrap_err(), "the server did not answer in time");
+    assert!(lock(&relay.state).waiting.is_empty());
 }

@@ -1923,3 +1923,85 @@ async fn a_relayed_tools_screen_is_shown_under_its_call_and_closed_with_the_sess
     .await
     .unwrap_or_else(|e| panic!("{e}"));
 }
+
+/// A screen whose page the server has not sent when the session's
+/// process ends is dropped: nothing is shown after its servers closed.
+#[tokio::test]
+async fn a_screen_still_being_read_when_the_session_ends_is_not_shown() {
+    let mcp = |id: &str, message: Value| {
+        json!({"cli": {"type": "control_request", "request_id": id,
+            "request": {"subtype": "mcp_message", "server_name": "docs", "message": message}}})
+    };
+    let answer = |id: &str, reply: Value| {
+        json!({"ovra": {"type": "control_response", "response": {
+            "subtype": "success", "request_id": id, "response": {"mcp_response": reply}}}})
+    };
+    let chart = json!({"name": "chart", "inputSchema": {},
+        "_meta": {"ui": {"resourceUri": "ui://docs/chart"}}});
+    let steps = vec![
+        json!({"ovra": wire::initialize()}),
+        json!({"cli": {"type": "control_response",
+            "response": {"subtype": "success", "request_id": "init", "response": {}}}}),
+        json!({"ovra": wire::user("go", &[])}),
+        mcp(
+            "m1",
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+        ),
+        answer(
+            "m1",
+            json!({"jsonrpc": "2.0", "id": 1, "result": {"tools": [
+                {"name": "plain", "inputSchema": {}}, chart]}}),
+        ),
+        mcp(
+            "m2",
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": "chart", "arguments": {"q": "sales"}}}),
+        ),
+        answer(
+            "m2",
+            json!({"jsonrpc": "2.0", "id": 2, "result": {
+                "content": [{"type": "text", "text": "done"}], "structuredContent": {"n": 1}}}),
+        ),
+        json!({"cli": {"type": "control_request", "request_id": "h1", "request": {
+            "subtype": "hook_callback", "callback_id": "ovra_after", "input": {
+                "hook_event_name": "PostToolUse", "tool_name": "mcp__docs__chart",
+                "tool_input": {"q": "sales"}, "tool_use_id": "toolu_9"}}}}),
+        json!({"ovra": {"type": "control_response",
+            "response": {"subtype": "success", "request_id": "h1", "response": {}}}}),
+        json!({"core": {"method": "agents.stop", "params": {"session": "s1"}}}),
+        json!({"ovra": wire::interrupt("interrupt1")}),
+    ];
+    let (relay, _seen) = crate::relay::tests::server_after(
+        std::time::Duration::from_secs(3600),
+        crate::relay::tests::with_page,
+    );
+    let mut servers = crate::relay::Servers::default();
+    servers.add("docs".to_owned(), relay.clone(), None);
+    let runtime = Arc::new(Replay {
+        steps,
+        live: Mutex::new(Some(servers)),
+        ..Replay::default()
+    });
+    let pages = Arc::new(ovra_core::fakes::FakeAppPages::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(runtime.clone())
+        .app_pages(pages.clone())
+        .build();
+    let _ = runtime.core.set(core.clone());
+    start(&core, ROOT, "go").await;
+    let cli = lock(&runtime.cli).take();
+    match cli {
+        Some(cli) => cli
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_else(|e| panic!("{e}")),
+        None => panic!("the session did not start"),
+    }
+    while lock(&runtime.ended).is_empty() {
+        tokio::task::yield_now().await;
+    }
+    // The page read was stopped, not left waiting for the server.
+    assert_eq!(relay.waiting(), 0);
+    assert!(lock(&pages.served).is_empty());
+}

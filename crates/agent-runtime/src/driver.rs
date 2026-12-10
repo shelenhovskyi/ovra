@@ -124,6 +124,8 @@ struct Driver {
     /// Where the commands the core says to contain run.
     contain: Option<crate::contain::Container>,
     servers: crate::relay::Servers,
+    /// Screens being read; stopped before the servers close.
+    screens: tokio::task::JoinSet<()>,
     /// The calls whose command runs in the sandbox, by tool use id, until
     /// they end: what the sandbox kept them out of is asked for then.
     contained: crate::crossing::Contained,
@@ -483,18 +485,27 @@ impl Driver {
     /// A relayed server's tool with a screen finished (`hook` is the
     /// `PostToolUse` input): its page is read and the core shows it under
     /// the call, matched by the call's id (`docs/specs/mcp-apps.md`).
-    fn screen(&self, hook: &Value) {
+    fn screen(&mut self, hook: &Value) {
         let Some(name) = hook.get("tool_name").and_then(Value::as_str) else {
-            return;
-        };
-        let Some((server, relay, tool)) = self.servers.named(name) else {
             return;
         };
         let input = hook
             .get("tool_input")
             .cloned()
             .unwrap_or_else(|| serde_json::json!({}));
-        let Some(finished) = relay.take_finished(&tool, &input) else {
+        // Only one server's kept call may match: else none is shown.
+        let mut found = self
+            .servers
+            .named(name)
+            .into_iter()
+            .filter_map(|(server, relay, tool)| {
+                Some((server, relay, relay.take_finished(&tool, &input)?))
+            })
+            .collect::<Vec<_>>();
+        if found.len() != 1 {
+            return;
+        }
+        let Some((server, relay, finished)) = found.pop() else {
             return;
         };
         let tool_use_id = hook
@@ -503,7 +514,8 @@ impl Driver {
             .unwrap_or_default()
             .to_owned();
         let (host, relay, server) = (self.host.clone(), relay.clone(), server.to_owned());
-        tokio::spawn(async move {
+        while self.screens.try_join_next().is_some() {}
+        self.screens.spawn(async move {
             match relay.page(&finished).await {
                 Ok((html, meta)) => {
                     let shown = ovra_core::services::ShownScreen {
@@ -613,6 +625,7 @@ pub(crate) async fn run(
         rules,
         contain,
         servers,
+        screens: tokio::task::JoinSet::new(),
         contained: Default::default(),
         auto_mode: false,
         peers: Default::default(),
@@ -653,6 +666,9 @@ pub(crate) async fn run(
     for (_, task) in driver.asking.drain() {
         task.abort();
     }
+    // A screen read late is not shown after its servers closed.
+    driver.screens.abort_all();
+    while driver.screens.join_next().await.is_some() {}
     if !driver.servers.is_empty() {
         // The servers stop with the session: their screens close.
         driver.host.servers_closed();
