@@ -18,6 +18,9 @@ use crate::protocol::{ErrorCode, ProtocolError};
 /// The most line comments one `review.comment` carries.
 const MAX_LINE_COMMENTS: usize = 200;
 
+/// The most bytes of a file read to check a discard's write.
+const MAX_CHECK_BYTES: u64 = 5 * 1024 * 1024;
+
 /// What the last `review.discard_hunk` of an item did, while it can be
 /// undone.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -40,12 +43,20 @@ impl Discarded {
 }
 
 /// Outcome of a discard or its undo: the item, conflicts, files written.
+/// With it, whether the write touched only its file and wrote it as it
+/// should, when the person named the fingerprint they looked at: a
+/// refusal comes after the write, which stays and is recorded, so the
+/// answer is a conflict all the same.
 type Done = (ReviewItem, Vec<String>, Vec<String>);
 
-/// Whether the write touched only its file, when the person named the
-/// fingerprint they looked at: a refusal comes after the write, which
-/// stays and is recorded, so the answer is a conflict all the same.
-type Checked = Result<()>;
+/// What a discard or its undo should leave in its file.
+enum Wrote {
+    /// The file as in this snapshot.
+    As(String),
+    /// The file as in the snapshot before the write, with this hunk
+    /// taken back.
+    Reverted(Hunk),
+}
 
 /// `review.discard_hunk`.
 pub(super) async fn discard(
@@ -54,7 +65,7 @@ pub(super) async fn discard(
     path: &str,
     hunk: Hunk,
     expected: Option<String>,
-) -> Result<(Done, Checked)> {
+) -> Result<(Done, Result<()>)> {
     hunk.check()?;
     let path = RelPath::parse(path)?;
     let entry = review::find(core, id)?;
@@ -93,7 +104,6 @@ pub(super) async fn discard(
     let worktrees = core.worktrees();
     let rel = path.clone();
     let seen = entry.clone();
-    let asked = expected.is_some();
     let write = async move {
         let before = worktrees.snapshot(ws.dir.clone()).await?;
         still(core, &seen, Some(&before), expected.as_ref()).await?;
@@ -114,7 +124,7 @@ pub(super) async fn discard(
             // Only what the person saw goes: the file must still hold the
             // hunk. An added file is then empty, and goes as in the base.
             worktrees
-                .revert_hunk(ws.dir.clone(), ws.base.clone(), rel.clone(), hunk)
+                .revert_hunk(ws.dir.clone(), ws.base.clone(), rel.clone(), hunk.clone())
                 .await?;
         }
         if kind != ChangeKind::Modified {
@@ -123,9 +133,13 @@ pub(super) async fn discard(
                 .await?;
         }
         let after = worktrees.snapshot(ws.dir.clone()).await?;
+        let wrote = match kind {
+            ChangeKind::Modified => Wrote::Reverted(hunk),
+            _ => Wrote::As(ws.base.clone()),
+        };
         let checked = match expected {
-            Some(_) => only(core, &seen, &before, &after, &rel).await,
-            None => Ok(None),
+            Some(_) => Some(only(core, &seen, &before, &after, &rel, wrote).await),
+            None => None,
         };
         let discarded = Discarded {
             before,
@@ -141,7 +155,7 @@ pub(super) async fn discard(
         e.discarded = Some(Discarded { noted, ..discarded });
     })?;
     let item = review::in_hand(core, id).await?;
-    Ok(answer(item, path.as_str(), asked, checked))
+    Ok(answer(item, path.as_str(), checked))
 }
 
 /// `review.undo_discard`: the file as it was just before the last discard,
@@ -150,7 +164,7 @@ pub(super) async fn undo(
     core: &Core,
     id: &ReviewId,
     expected: Option<String>,
-) -> Result<(Done, Checked)> {
+) -> Result<(Done, Result<()>)> {
     let entry = review::find(core, id)?;
     let Some(discarded) = entry.discarded.clone() else {
         return Err(conflict("there is no discard to undo"));
@@ -161,7 +175,6 @@ pub(super) async fn undo(
     let worktrees = core.worktrees();
     let rel = path.clone();
     let seen = entry.clone();
-    let asked = expected.is_some();
     let write = async move {
         // With `expected`, everything is checked against snapshots: the
         // files as just before the undo, and as just after it.
@@ -196,9 +209,10 @@ pub(super) async fn undo(
         Ok(match pre {
             Some(pre) => {
                 let post = worktrees.snapshot(ws.dir.clone()).await?;
-                only(core, &seen, &pre, &post, &rel).await
+                let wrote = Wrote::As(discarded.before.clone());
+                Some(only(core, &seen, &pre, &post, &rel, wrote).await)
             }
-            None => Ok(None),
+            None => None,
         })
     };
     let noted = discarded.noted;
@@ -214,50 +228,118 @@ pub(super) async fn undo(
         }
     })?;
     let item = review::item(core, &entry).await?;
-    Ok(answer(item, path.as_str(), asked, checked))
+    Ok(answer(item, path.as_str(), checked))
 }
 
 /// The answer to a discard or its undo. When the person named a
 /// fingerprint, the item carries the one checked after the write, never a
 /// later or kept look's: a worker resumed meanwhile must not slip its
-/// files under the person's review.
+/// files under the person's review. `checked` is `None` when the person
+/// named none.
 fn answer(
     mut item: ReviewItem,
     path: &str,
-    asked: bool,
-    checked: Result<Option<String>>,
-) -> (Done, Checked) {
-    let checked = checked.map(|fingerprint| {
-        if asked {
+    checked: Option<Result<Option<String>>>,
+) -> (Done, Result<()>) {
+    let checked = match checked {
+        Some(Ok(fingerprint)) => {
             item.fingerprint = fingerprint;
+            Ok(())
         }
-    });
+        Some(Err(e)) => Err(e),
+        None => Ok(()),
+    };
     ((item, Vec::new(), vec![path.to_owned()]), checked)
 }
 
 /// Refuses unless the write from snapshot `from` to `to` changed `rel`
-/// alone; answers the worker's fingerprint at `to`.
+/// alone and left it as `wrote` says; answers the worker's fingerprint
+/// at `to`.
 async fn only(
     core: &Core,
     entry: &Entry,
     from: &str,
     to: &str,
     rel: &RelPath,
+    wrote: Wrote,
 ) -> Result<Option<String>> {
-    let deltas = core
-        .worktrees()
-        .diff(entry.workspace.dir.clone(), from.to_owned(), to.to_owned())
+    let worktrees = core.worktrees();
+    let dir = entry.workspace.dir.clone();
+    let changed =
+        || conflict("the worker's files changed since you looked at them; review them again");
+    let deltas = worktrees
+        .diff(dir.clone(), from.to_owned(), to.to_owned())
         .await?;
     let other = deltas
         .iter()
         .any(|d| d.path != rel.as_str() || d.from.as_deref().is_some_and(|f| f != rel.as_str()));
     if other {
-        return Err(conflict(
-            "the worker's files changed since you looked at them; review them again",
-        ));
+        return Err(changed());
+    }
+    let right = match wrote {
+        Wrote::As(tree) => {
+            let deltas = worktrees.diff(dir, tree, to.to_owned()).await?;
+            !deltas
+                .iter()
+                .any(|d| d.path == rel.as_str() || d.from.as_deref() == Some(rel.as_str()))
+        }
+        Wrote::Reverted(hunk) => {
+            let read = |tree: &str| {
+                worktrees.read(dir.clone(), tree.to_owned(), rel.clone(), MAX_CHECK_BYTES)
+            };
+            let (old, new) = (read(from).await?, read(to).await?);
+            match (old.and_then(|f| f.bytes), new.and_then(|f| f.bytes)) {
+                (Some(old), Some(new)) => reverted(&old, &hunk).is_some_and(|r| r == new),
+                _ => false,
+            }
+        }
+    };
+    if !right {
+        return Err(changed());
     }
     let to = to.to_owned();
     Ok(review::listed(core, entry, Some(&to)).await?.1)
+}
+
+/// `text` with `hunk` (of the diff from a base to `text`) taken back: its
+/// new side, which `text` must hold at its lines, becomes its old side.
+fn reverted(text: &[u8], hunk: &Hunk) -> Option<Vec<u8>> {
+    let lines: Vec<&[u8]> = text.split_inclusive(|b| *b == b'\n').collect();
+    let side = |keep: char| {
+        let mut out: Vec<(&str, bool)> = Vec::new();
+        for (i, line) in hunk.lines.iter().enumerate() {
+            if line.starts_with(' ') || line.starts_with(keep) {
+                // Git's `\` note right after a line: no line break after it.
+                let end = !hunk.lines.get(i + 1).is_some_and(|n| n.starts_with('\\'));
+                out.push((&line[1..], end));
+            }
+        }
+        out
+    };
+    let (old, new) = (side('-'), side('+'));
+    let start = usize::try_from(hunk.new_start).ok()?;
+    let at = if new.is_empty() {
+        start
+    } else {
+        start.checked_sub(1)?
+    };
+    let here = lines.get(at..at.checked_add(new.len())?)?;
+    let holds = here
+        .iter()
+        .zip(&new)
+        .all(|(line, (want, _))| line.strip_suffix(b"\n").unwrap_or(line) == want.as_bytes());
+    if !holds {
+        return None;
+    }
+    let mut out: Vec<u8> = lines[..at].concat();
+    for (line, end) in old {
+        out.extend_from_slice(line.as_bytes());
+        if end {
+            out.push(b'\n');
+        }
+    }
+    out.extend(lines[at + new.len()..].concat());
+    Some(out)
 }
 
 /// Refuses when the person named the fingerprint they looked at
@@ -426,6 +508,26 @@ mod tests {
             "Comments on lines:\n- src/a.rs:12: Why a clone?"
         );
         assert_eq!(lined(" Plain. ", &[]), "Plain.");
+    }
+
+    #[test]
+    fn a_reverted_hunk_keeps_line_ends_and_the_rest_of_the_file() {
+        let hunk = |lines: &[&str], new: (u32, u32)| Hunk {
+            old_start: 1,
+            old_lines: 0,
+            new_start: new.0,
+            new_lines: new.1,
+            header: String::new(),
+            lines: lines.iter().map(|l| (*l).to_owned()).collect(),
+        };
+        let crlf = hunk(&[" a\r", "-b\r", "+B\r", " c"], (2, 3));
+        let got = reverted(b"top\na\r\nB\r\nc\nend\n", &crlf);
+        assert_eq!(got.as_deref(), Some(&b"top\na\r\nb\r\nc\nend\n"[..]));
+        let last = hunk(&[" a", "-b", "\\ No newline at end of file", "+b"], (1, 2));
+        assert_eq!(reverted(b"a\nb\n", &last).as_deref(), Some(&b"a\nb"[..]));
+        // Not holding the hunk's new side there: nothing to compare with.
+        assert_eq!(reverted(b"a\nc\n", &last), None);
+        assert_eq!(reverted(b"a\n", &last), None);
     }
 
     #[test]

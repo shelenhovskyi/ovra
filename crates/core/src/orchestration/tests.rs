@@ -5324,6 +5324,21 @@ async fn a_discard_or_undo_that_meets_a_worker_write_is_refused_and_answers_what
     let got = answered(ok(&f.core, undo(&got)).await);
     assert_eq!(got, checked().await);
     assert_eq!(got, now);
+
+    // The worker adds lines to the discarded file itself: refused, as it
+    // is not what the discard writes.
+    *f.wt.also_write.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some(("a.rs".into(), "one\nend\nmore\n".into()));
+    let mut asked = discard("r1", "a.rs", hunk((1, 1), (1, 2), &["+zero", " one"]));
+    asked["params"]["expected"] = json!(now);
+    assert_eq!(code(call(&f.core, asked).await), ErrorCode::Conflict);
+    assert_eq!(text("a.rs").as_deref(), Some("one\nend\nmore\n"));
+    // And while its undo restores it.
+    let now = fingerprint(reviews(&f.core).await.remove(0));
+    *f.wt.also_write.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some(("a.rs".into(), "zero\none\nend\nmore\n".into()));
+    assert_eq!(code(call(&f.core, undo(&now)).await), ErrorCode::Conflict);
+    assert_eq!(text("a.rs").as_deref(), Some("zero\none\nend\nmore\n"));
 }
 
 #[tokio::test]
