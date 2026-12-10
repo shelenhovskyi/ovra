@@ -151,25 +151,39 @@ second `load` of a frame (it navigated away) closes it.
   core, not the UI, checks that the screen belongs to that session and
   server and is open, rebuilds the request from `name` + `arguments` or
   `uri` only, checks the tool against its own `tools/list` (`"app"` in its
-  visibility, not off by the person's switch), runs Ovra's input checks
-  (keys, Ovra's data), then decides in this order: the project's
-  `.claude/settings.json` deny rules (`mcp__srv`, `mcp__srv__tool`,
-  `mcp__srv__*`) refuse; a saved Always allow runs it; otherwise the
-  approval card asks. Hooks do not run for these calls. Each call is in
-  the activity log, marked as the screen's.
+  visibility, not off by the person's switch), then decides in this
+  order: deny rules of Claude's settings (the person's, the account's
+  and the project's: `mcp__srv`, `mcp__srv__tool`, `mcp__srv__*`) and
+  of the project's policy refuse; input naming keys or Ovra's data asks
+  with no rule offered; a saved Always allow runs it where saved answers
+  count; otherwise the approval card asks. Hooks do not run for these
+  calls. Each call is in the activity log, marked as the screen's.
+  A declared wildcard host may cover a whole public suffix
+  (`https://*.co.uk`); the person sees the list before the page runs.
 - Per session and server: at most 4 calls at once and 30 a minute; a
   result posted to the screen is at most 1 MiB.
 
 ## Protocol (`apps.*`, own first commit)
 
-- `apps.shown` (event) `{session, tool_use_id, server, screen, url}`:
-  `screen` is Ovra's id for that frame.
+- `apps.shown` (event) carries a screen: `{id, session, tool_use_id,
+  server, tool, url, ask_first, hosts, closed}`. `id` is Ovra's id for
+  that frame; `ask_first` says the page waits for the person's "Show
+  screen" press; `hosts` are the outside hosts its page may reach, as the
+  person sees them (at most 32, the same list the header holds).
+- `apps.list {session}` → the session's screens (its newest 50; 500 in
+  all), so a reopened conversation finds them again.
 - `apps.data {session, screen}` → `{input, result}` (the call's arguments
-  and the server's result with `structuredContent`; `result` is null over
+  and the server's result with `structuredContent`; each is dropped over
   1 MiB).
-- `apps.call {session, screen, method, params}` → the server's result, or
-  an error.
-- `apps.closed` (event) `{session}` when the session's servers stop.
+- `apps.call {session, screen, method, params}` → `apps.called` with the
+  server's result, or an error. Every call counts against the limit (4 at
+  once, 30 a minute per session and server), also one the person refuses;
+  a call whose session ended while the person was asked runs nothing.
+- `apps.closed` (event) `{session}` when the session's servers stop; its
+  screens stay listed as closed, and their pages are no longer served.
+- A screen's card carries the reason kind `screen`: the phone does not
+  answer it, as it never shows the screen. The activity log notes each
+  decided call "Asked by the screen of <server>".
 
 ## Security
 

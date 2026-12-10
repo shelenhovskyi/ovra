@@ -424,6 +424,12 @@ fn phone_level(core: &Core, level: AccessLevel) -> bool {
 /// extension's card (`ext_try`).
 pub fn desktop_only(request: &PermissionRequest) -> bool {
     request.tool == format!("{}ext_try", crate::orchestration::IDE_TOOL_PREFIX)
+        // A server's screen asks: the phone never shows the screen.
+        || request
+            .reason
+            .as_ref()
+            .and_then(|r| r.kind.as_deref())
+            .is_some_and(|kind| kind == crate::agents::SCREEN_KIND)
 }
 
 /// Whether a phone gets `event`.

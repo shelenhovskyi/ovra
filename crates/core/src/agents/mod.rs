@@ -6,6 +6,7 @@ pub(crate) mod access;
 pub(crate) mod accounts;
 mod answer;
 mod app_reload;
+mod app_screens;
 mod aside;
 pub(crate) mod background;
 mod blocked;
@@ -75,6 +76,7 @@ use crate::services::{
 pub(crate) use answer::ask as answer_once;
 pub(crate) use answer::over as answer_over;
 pub(crate) use answer::{branch as coordinator_branch, converse as coordinator_converse};
+pub(crate) use app_screens::SCREEN_KIND;
 pub(crate) use permissions::Permissions;
 pub(crate) use requests::{
     AGENTS_IN_FOLDER, Ctx, INTERRUPTED_NOTE, NewSession, Parts, agents as handle_agents,
@@ -2814,6 +2816,22 @@ impl AgentHost {
         always: impl FnOnce(Option<&Path>, Option<&SandboxReport>) -> Offer,
         keep_idle: bool,
     ) -> (PermissionAnswer, DecidedBy) {
+        self.ask_person_as(tool, title, reason, always, keep_idle, None)
+            .await
+    }
+
+    /// [`Self::ask_person_by`]; with `screen` (the note the activity log
+    /// keeps), a call a server's screen makes, not the agent: the
+    /// session's status and its direct-session tracking stay as they are.
+    pub(crate) async fn ask_person_as(
+        &self,
+        tool: &ToolRequest,
+        title: Option<String>,
+        reason: Option<PermissionReason>,
+        always: impl FnOnce(Option<&Path>, Option<&SandboxReport>) -> Offer,
+        keep_idle: bool,
+        screen: Option<String>,
+    ) -> (PermissionAnswer, DecidedBy) {
         if crate::code::script_would_wait(&self.session) {
             // A script cannot wait for an answer: the agent makes this
             // call itself, where the person can see it.
@@ -2830,7 +2848,7 @@ impl AgentHost {
             if s.status().is_ended() {
                 return Err(PermissionAnswer::deny("the session ended"));
             }
-            idle = keep_idle && *s.status() == AgentStatus::Idle;
+            idle = screen.is_some() || (keep_idle && *s.status() == AgentStatus::Idle);
             let cwd = s.launch().map(|l| l.cwd);
             let sandbox = s.info().sandbox;
             let offer = always(cwd.as_deref(), sandbox.as_ref());
@@ -2858,12 +2876,16 @@ impl AgentHost {
             Ok(Ok(registered)) => registered,
             Ok(Err(answer)) => {
                 let by = DecidedBy::SessionEnded;
-                return (self.decided(&tool, answer, by.clone()).await, by);
+                self.audit_tool_noted(&tool, false, by.clone(), screen.clone())
+                    .await;
+                return (answer, by);
             }
             Err(_) => {
                 let answer = PermissionAnswer::deny("the session ended");
                 let by = DecidedBy::SessionEnded;
-                return (self.decided(&tool, answer, by.clone()).await, by);
+                self.audit_tool_noted(&tool, false, by.clone(), screen.clone())
+                    .await;
+                return (answer, by);
             }
         };
         let mut waiting = Waiting {
@@ -2873,7 +2895,9 @@ impl AgentHost {
             idle,
         };
         let direct = &self.sessions.direct;
-        direct.tool_waiting(&self.session, &tool).await;
+        if screen.is_none() {
+            direct.tool_waiting(&self.session, &tool).await;
+        }
         self.sink
             .emit(PermissionsEvent::Requested(Box::new(request)));
         if !idle {
@@ -2890,9 +2914,14 @@ impl AgentHost {
         // Queued at once, so the entry survives the future being dropped.
         let allowed = answer.decision == Decision::Allow;
         // Only the person's own words with a denial (`Answered`).
-        let note = words.filter(|_| !allowed);
+        let note = match (words.filter(|_| !allowed), &screen) {
+            (Some(words), Some(screen)) => Some(format!("{screen}: {words}")),
+            (words, screen) => words.or_else(|| screen.clone()),
+        };
         let recorded = self.audit_tool_noted(&tool, allowed, by.clone(), note);
-        direct.tool_answered(&self.session, &tool, allowed).await;
+        if screen.is_none() {
+            direct.tool_answered(&self.session, &tool, allowed).await;
+        }
         // Ignored while other requests of the session still wait.
         if !idle {
             self.set_status(AgentStatus::Working);

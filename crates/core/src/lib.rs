@@ -7,6 +7,7 @@
 //! implementations from other crates, tests plug in the fakes from [`fakes`].
 
 mod agents;
+mod apps;
 mod audit;
 mod backup;
 mod browser;

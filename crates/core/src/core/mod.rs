@@ -68,6 +68,7 @@ pub struct CoreBuilder {
     databases: Arc<dyn Databases>,
     code: Arc<dyn crate::services::CodeRunner>,
     tunnels: Arc<dyn crate::services::Tunnels>,
+    app_pages: Arc<dyn crate::services::AppPages>,
     desktop: Arc<dyn crate::services::DesktopApps>,
     remote: Arc<dyn RemoteAccess>,
     ssh: Arc<dyn RemoteHosts>,
@@ -248,6 +249,12 @@ impl CoreBuilder {
         self
     }
 
+    /// Tool servers' screens on loopback (`docs/specs/mcp-apps.md`).
+    pub fn app_pages(mut self, pages: Arc<dyn crate::services::AppPages>) -> Self {
+        self.app_pages = pages;
+        self
+    }
+
     /// Public links to dev servers (`docs/specs/tunnels.md`).
     pub fn tunnels(mut self, tunnels: Arc<dyn crate::services::Tunnels>) -> Self {
         self.tunnels = tunnels;
@@ -364,6 +371,8 @@ impl CoreBuilder {
                 code: self.code,
                 tunnels: self.tunnels,
                 tunnel_state: crate::tunnels::State::default(),
+                app_pages: self.app_pages,
+                apps: crate::apps::State::default(),
                 desktop: self.desktop,
                 desktop_state: crate::desktop::State::default(),
                 remote: self.remote,
@@ -457,6 +466,8 @@ struct Inner {
     code: Arc<dyn crate::services::CodeRunner>,
     tunnels: Arc<dyn crate::services::Tunnels>,
     tunnel_state: crate::tunnels::State,
+    app_pages: Arc<dyn crate::services::AppPages>,
+    apps: crate::apps::State,
     desktop: Arc<dyn crate::services::DesktopApps>,
     desktop_state: crate::desktop::State,
     remote: Arc<dyn RemoteAccess>,
@@ -610,6 +621,7 @@ impl Core {
             databases: Arc::new(Unavailable("databases")),
             code: Arc::new(Unavailable("Running code")),
             tunnels: Arc::new(Unavailable("public links")),
+            app_pages: Arc::new(Unavailable("tool server screens")),
             desktop: Arc::new(Unavailable("desktop apps")),
             remote: Arc::new(Unavailable("phone access")),
             ssh: Arc::new(Unavailable("remote machines")),
@@ -772,10 +784,7 @@ impl Core {
             Request::Simulator(r) => Box::pin(crate::simulator::handle(self, r)).await,
             Request::Db(r) => Box::pin(crate::db::handle(self, r)).await,
             Request::Tunnels(r) => crate::tunnels::handle(self, r),
-            Request::Apps(_) => Err(ProtocolError::new(
-                ErrorCode::Unavailable,
-                "tool server screens are not available yet",
-            )),
+            Request::Apps(r) => Box::pin(crate::apps::handle(self, r)).await,
             Request::Desktop(r) => crate::desktop::handle(self, r),
             Request::Ext(r) => Box::pin(crate::ext::handle::handle(self, r)).await,
             Request::Logs(r) => crate::logs::handle(self, r),
@@ -1074,6 +1083,14 @@ impl Core {
 
     pub(crate) fn desktop_state(&self) -> &crate::desktop::State {
         &self.inner.desktop_state
+    }
+
+    pub(crate) fn app_pages(&self) -> &dyn crate::services::AppPages {
+        self.inner.app_pages.as_ref()
+    }
+
+    pub(crate) fn apps(&self) -> &crate::apps::State {
+        &self.inner.apps
     }
 
     pub(crate) fn tunnel_state(&self) -> &crate::tunnels::State {
