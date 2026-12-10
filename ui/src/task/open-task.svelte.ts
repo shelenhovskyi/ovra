@@ -625,6 +625,11 @@ export class OpenTask {
     const entry = this.board ? this.#d.boards.entries.get(this.board)?.find((e) => e.id === id) : undefined;
     return entry?.body.kind === "question" ? entry.body.text : null;
   }
+  /** When a question on the task's board was asked (ms); null when not known. */
+  askedAt(id: string): number | null {
+    const entry = this.board ? this.#d.boards.entries.get(this.board)?.find((e) => e.id === id) : undefined;
+    return entry?.body.kind === "question" ? (entry.at_ms ?? null) : null;
+  }
   /** What each part of the open task changed, for the board's "Who changes what". */
   readonly partChanges = $derived.by((): WorkerChanges[] => {
     const { sessions } = this.#d;

@@ -231,6 +231,7 @@ const ready = $derived(
     onreply={(quote, fuller) => void task.replyTo(quote, fuller)}
     asks={task.asks}
     asked={(id) => task.askedWords(id)}
+    askedAt={(id) => task.askedAt(id)}
     reactionsOf={(message) => sessions.reactionsOf(session.id, message)}
     onreact={(message, emoji, on) =>
       void sessions.react(session.id, message, emoji, on).catch(() => (task.error = "Could not react. Try again."))}

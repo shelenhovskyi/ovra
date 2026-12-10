@@ -1030,6 +1030,45 @@ it("shows a long question's first sentence over its answer, never the whole ques
   expect(document.querySelectorAll("li.mine")).toHaveLength(0);
 });
 
+it("keeps a card's answer where the question was asked, and the lead's reply to it names the question", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      bursts: true,
+      askedAt: (id: string) => (id === "b2" ? 1_500 : null),
+      asked: (id: string) => (id === "b2" ? "What about managers who already have standard set?" : null),
+      messages: [
+        { kind: "assistant_text", text: "Estimate: a day for the script.", at_ms: 1_000 },
+        { kind: "user_text", from: "person", text: "Solve it for everyone", at_ms: 2_000 },
+        { kind: "assistant_text", text: "Running the check on the real model.", at_ms: 3_000 },
+        {
+          kind: "user_text",
+          from: "person",
+          text: "My answer to your question b2: nobody knows it exists",
+          at_ms: 4_000,
+        },
+        { kind: "assistant_text", text: "Then I add a hint in the settings.", at_ms: 5_000 },
+      ],
+    },
+  });
+  flushSync();
+  const order = [...document.querySelectorAll("[data-testid=transcript] .entries > li")].map((li) =>
+    li.matches("[data-testid=board-answer]") ? "answer" : (li.textContent ?? "").replace(/\s+/g, " ").trim(),
+  );
+  // The answer stands right after the message it was asked under, never at the end, away from it (owner, 2026-12-10).
+  expect(order.indexOf("answer")).toBe(1);
+  expect(document.querySelectorAll("[data-testid=board-answer]")).toHaveLength(1);
+  // The lead's next message opens with a line naming the question; a press brings the answer into view.
+  const hooks = [...document.querySelectorAll<HTMLButtonElement>("[data-testid=answers-question]")];
+  expect(hooks.map((h) => h.textContent)).toEqual(["Answers What about managers who already have standard set?"]);
+  expect(hooks[0]?.closest("li")?.textContent).toContain("Then I add a hint");
+  const card = document.querySelector<HTMLElement>("[data-testid=board-answer]");
+  const shown = vi.fn();
+  if (card) card.scrollIntoView = shown;
+  hooks[0]?.click();
+  expect(shown).toHaveBeenCalledOnce();
+});
+
 it("ticks each option picked on a question that takes several", () => {
   app = mount(Transcript, {
     target: document.body,

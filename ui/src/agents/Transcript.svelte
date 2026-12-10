@@ -134,6 +134,7 @@ let {
   onreply,
   asks = [],
   asked = () => null,
+  askedAt = () => null,
   newFrom = null,
   reactionsOf = () => [],
   onreact,
@@ -182,6 +183,8 @@ let {
   asks?: readonly string[];
   /** A board question's words by its id, for an answer whose question the conversation never held (a report's Needs you). */
   asked?: (id: string) => string | null;
+  /** When a board question was asked (ms), by its id: its answer stands there, not where it was sent. */
+  askedAt?: (id: string) => number | null;
   /** The first message the person had not seen when the conversation opened: a "New" line goes above it. */
   newFrom?: number | null;
   /** The reactions on a message (reactions.ts); shown under it. */
@@ -382,6 +385,46 @@ const waitsAt = $derived.by(() => {
   );
   return at < 0 ? -1 : Math.max(at, from);
 });
+/**
+ * Answers given on a question's card stand where the card stood, not at the end where they were sent, with
+ * other lines between them and the question (owner, 2026-12-10): `homes` holds them by the entry they go
+ * before, `moved` the ones taken from their own place, and `hooks` the lead's next message after each one
+ * moved, which opens with a line naming the question it answers.
+ */
+const placed = $derived.by(() => {
+  const homes = new Map<number, number[]>();
+  const moved = new Set<number>();
+  const hooks = new Map<number, number>();
+  shown.forEach((entry, i) => {
+    if (entry.kind !== "answer" || !entry.of) return;
+    const asked = askedAt(entry.of);
+    if (asked === null) return;
+    const home = shown.findIndex(
+      (e, j) =>
+        j < i &&
+        e.kind === "message" &&
+        (e.message.kind === "user_text" || e.message.kind === "assistant_text") &&
+        (e.message.at_ms ?? 0) > asked,
+    );
+    if (home < 0 || home < from) return;
+    homes.set(home, [...(homes.get(home) ?? []), i]);
+    moved.add(i);
+    const next = shown.findIndex(
+      (e, k) => k > i && e.kind === "message" && e.message.kind === "assistant_text" && !e.message.parent,
+    );
+    if (next >= 0 && !hooks.has(next)) hooks.set(next, i);
+  });
+  return { homes, moved, hooks };
+});
+
+/** Brings the answer at entry `at` into view with a flash: the line over the lead's reply names it. */
+function showAnswer(at: number): void {
+  const el = box?.querySelector<HTMLElement>(`[data-answer="${at}"]`);
+  if (!el) return;
+  follower?.stop();
+  el.scrollIntoView({ block: "center" });
+  flashPassage(el);
+}
 /** The Markdown the message at `key` (its index in `shown`) was written in, for Copy as Markdown. */
 function sourceOf(key: string): string | null {
   const entry = shown[Number(key)];
@@ -736,6 +779,43 @@ const LITERAL: ReadonlySet<string> = new Set([
 const PICK_CHARS = 60;
 </script>
 
+<!-- The person's answer on a question's card, where it shows: its own place, or where the card stood. -->
+{#snippet answerCard(entry: Extract<(typeof shown)[number], { kind: "answer" }>, turn: number, at: number)}
+  {#if entry.text === SKIPPED}
+    <!-- A skipped question is no answer the person chose: one quiet line, never an answered card (round 13, 5A). -->
+    {@const question = entry.question ?? asked(entry.of)}
+    <li class="board-skip" class:undone={isUndone(turn)} data-testid="board-answer" data-answer={at}>
+      You skipped{question ? ` “${askLines({ text: question }).title}”` : " a question"}
+    </li>
+  {:else}
+    <!-- The person's answer to a question on the board: an answered card on the right, the question and the
+         picked answer marked, never a chat bubble like their typed words (owner, 2026-12-08). -->
+    {@const picked = !entry.text.includes("\n") && entry.text.length <= PICK_CHARS}
+    {@const question = entry.question ?? asked(entry.of)}
+    <li class="board-answer" class:undone={isUndone(turn)} data-testid="board-answer" data-answer={at}>
+      <span class="visually-hidden">You answered</span>
+      {#if question}
+        <!-- Its first sentence only: the whole question, options and all, is the card it was asked on. -->
+        <p class="asked" title={question}>
+          {entry.asker ? `${titled(entry.asker)}: ` : ""}{askLines({ text: question }).title}
+        </p>
+      {/if}
+      {#if entry.picked.length > 1}
+        <!-- Several options picked: each its own ticked chip (owner, 2026-12-08). -->
+        <ul class="said several" aria-label="Picked">
+          {#each entry.picked as option, i (i)}
+            <li class="picked"><Icon name="check" small /><span>{option}</span></li>
+          {/each}
+        </ul>
+      {:else if picked}
+        <p class="said picked"><Icon name="check" small /><span>{entry.text}</span></p>
+      {:else}
+        <p class="said">{entry.text}</p>
+      {/if}
+    </li>
+  {/if}
+{/snippet}
+
 {#snippet card(step: Step)}
   {@const sub = step.use?.parent || step.result?.parent ? "Subagent: " : ""}
   {@const failed = step.result?.is_error ?? false}
@@ -934,6 +1014,7 @@ const PICK_CHARS = 60;
   {#each drawn as entry, n (from + n)}
     {@const i = from + n}
     {@const turn = turnAt[i] ?? 0}
+    {#each placed.homes.get(i) ?? [] as at (at)}{@const home = shown[at]}{#if home?.kind === "answer"}{@render answerCard(home, turnAt[at] ?? 0, at)}{/if}{/each}
     {#if i === waitsAt && waits}<li class="waits-at" data-mark="waits">{@render waits()}</li>{/if}
     {#if i === newAt}
       <NewLine />
@@ -974,38 +1055,8 @@ const PICK_CHARS = 60;
           </details>
         {/if}
       </li>
-    {:else if entry.kind === "answer" && entry.text === SKIPPED}
-      <!-- A skipped question is no answer the person chose: one quiet line, never an answered card (round 13, 5A). -->
-      {@const question = entry.question ?? asked(entry.of)}
-      <li class="board-skip" class:undone={isUndone(turn)} data-testid="board-answer">
-        You skipped{question ? ` “${askLines({ text: question }).title}”` : " a question"}
-      </li>
     {:else if entry.kind === "answer"}
-      <!-- The person's answer to a question on the board: an answered card on the right, the question and the
-           picked answer marked, never a chat bubble like their typed words (owner, 2026-12-08). -->
-      {@const picked = !entry.text.includes("\n") && entry.text.length <= PICK_CHARS}
-      {@const question = entry.question ?? asked(entry.of)}
-      <li class="board-answer" class:undone={isUndone(turn)} data-testid="board-answer">
-        <span class="visually-hidden">You answered</span>
-        {#if question}
-          <!-- Its first sentence only: the whole question, options and all, is the card it was asked on. -->
-          <p class="asked" title={question}>
-            {entry.asker ? `${titled(entry.asker)}: ` : ""}{askLines({ text: question }).title}
-          </p>
-        {/if}
-        {#if entry.picked.length > 1}
-          <!-- Several options picked: each its own ticked chip (owner, 2026-12-08). -->
-          <ul class="said several" aria-label="Picked">
-            {#each entry.picked as option, i (i)}
-              <li class="picked"><Icon name="check" small /><span>{option}</span></li>
-            {/each}
-          </ul>
-        {:else if picked}
-          <p class="said picked"><Icon name="check" small /><span>{entry.text}</span></p>
-        {:else}
-          <p class="said">{entry.text}</p>
-        {/if}
-      </li>
+      {#if !placed.moved.has(i)}{@render answerCard(entry, turn, i)}{/if}
     {:else}
       {@const message = entry.message}
       {@const sub = "parent" in message && message.parent ? "Subagent " : ""}
@@ -1087,6 +1138,17 @@ const PICK_CHARS = 60;
         {:else if message.kind === "assistant_text"}
           <!-- A dialog: the agent speaks on the left, the person on the right, so its
                name is said once, in the reply box; only a subagent is named (owner, 2026-12-06). -->
+          {@const hooked = placed.hooks.get(i)}
+          {@const answer = hooked === undefined ? undefined : shown[hooked]}
+          {#if hooked !== undefined && answer?.kind === "answer"}
+            {@const question = answer.question ?? asked(answer.of)}
+            <!-- What it answers, as Claude's own footnote: a press shows the answered card (owner, 2026-12-10). -->
+            <button type="button" class="answers" data-testid="answers-question" data-find-skip onclick={() => showAnswer(hooked)}
+              ><span class="bend" aria-hidden="true"></span><span class="visually-hidden">{"Answers "}</span><span class="t"
+                >{question ? askLines({ text: question }).title : answer.text}</span
+              ></button
+            >
+          {/if}
           <span class="who" class:visually-hidden={sub === ""}>{sub}{agent}</span>
           <AgentText
             text={message.text}
@@ -1437,6 +1499,41 @@ const PICK_CHARS = 60;
     color: var(--text-2);
     font: var(--t-small);
     font-style: italic;
+  }
+  /* The line over the lead's reply that names the question it answers, as Claude's own footnote. */
+  .answers {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    max-width: 100%;
+    margin: 0 0 var(--sp-1);
+    padding: 0 var(--sp-1) 0 0;
+    color: var(--text-2);
+    font: var(--t-small);
+    text-align: start;
+    background: none;
+    border: 0;
+    border-radius: var(--r-xs);
+    cursor: pointer;
+  }
+  .answers:hover {
+    color: var(--text);
+  }
+  .answers .t {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .answers .bend {
+    flex: none;
+    align-self: flex-start;
+    width: 12px;
+    height: 0.75lh;
+    margin-top: 0.35lh;
+    border-top: 1.5px solid var(--text-3);
+    border-left: 1.5px solid var(--text-3);
+    border-top-left-radius: 6px;
+    opacity: 0.7;
   }
   .board-answer {
     display: flex;
