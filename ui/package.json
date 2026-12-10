@@ -27,6 +27,7 @@
     "mermaid": "11.17.2",
     "micromark": "4.0.3",
     "micromark-extension-gfm": "3.0.0",
+    "pdfjs-dist": "6.5.438",
     "tree-sitter-bash": "0.25.1",
     "tree-sitter-c": "0.24.1",
     "tree-sitter-c-sharp": "0.24.0",

@@ -51,9 +51,9 @@ person, with no netproxy, and its servers listen on the host's loopback.
 Only the person's own start and agents at Full access (which already run
 as the person) may start one; any other agent gets `unavailable`.
 `ServerInfo.host_url` marks such a server; Preview shows it in a frame
-(Tauri CSP `frame-src http://localhost:*`; `blob:` there too since
-2026-12-10, only for the PDF view's own blob frames, `sandbox` attribute, another
-origin than Ovra's) beside "Open in browser". With a sandbox nothing
+(Tauri CSP `frame-src http://localhost:*`, `sandbox` attribute, another
+origin than Ovra's; the PDF view draws pages with PDF.js into canvases, so
+`blob:` frames, allowed for a day on 2026-12-10, are refused again) beside "Open in browser". With a sandbox nothing
 changes: pods never run without it. Never on a remote machine, where
 `localhost` names another computer.
 

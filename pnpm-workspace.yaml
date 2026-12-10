@@ -11,3 +11,6 @@ overrides:
   # GHSA-238p-pmpm-9mq7: mermaid 11 pins katex ^0.16; 0.18.2 is fixed and is
   # what mermaid 12 uses. Drop this when mermaid moves to 12.
   "mermaid>katex": ^0.18.2
+  # PDF.js's optional native canvas is for Node only; the browser never loads
+  # it, and jsdom would pick it up and change every UI test's environment.
+  "pdfjs-dist>@napi-rs/canvas": "-"

@@ -2,8 +2,11 @@ import { flushSync, mount, unmount } from "svelte";
 import { expect, it, vi } from "vitest";
 import { CoreError, type Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
+import { fake } from "./pdf-fake";
 import { peeking, peekOutside } from "./peek.svelte";
 import TestHost from "./TestHost.svelte";
+
+vi.mock("./pdf", () => import("./pdf-fake"));
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
@@ -250,7 +253,7 @@ it("copies what it shows by its button and by Mod+C, and keeps the file's other 
   target.remove();
 });
 
-it("shows a PDF in a frame, and where the page may not frame it, a line that opens it in its own app", async () => {
+it("draws a PDF's pages, and one it cannot read becomes a line that opens it in its own app", async () => {
   const calls: { method: string; params: unknown }[] = [];
   const call = async (r: { method: string; params: unknown }) => {
     calls.push(r);
@@ -262,17 +265,22 @@ it("shows a PDF in a frame, and where the page may not frame it, a line that ope
   const app = mount(TestHost, { target, props: { transport, workspace, quick: true } });
   const body = { kind: "binary", mime: "application/pdf", base64: "JVBERg==" } as const;
   const path = "out/report.pdf";
+  const look = () => target.querySelector("[data-testid=quick-look]");
+  fake.readable = true;
   peeking.show({ path, line: null, project: "p1", read: async () => ({ path, size: 4, mtime_ms: 0, body }) });
-  const look = target.querySelector("[data-testid=quick-look]");
-  await vi.waitFor(() => expect(look?.querySelector("iframe")?.getAttribute("src")).toMatch(/^blob:/), {
+  await vi.waitFor(() => expect(look()?.querySelectorAll("[data-testid=pdf-view] canvas")).toHaveLength(1), {
     timeout: 300,
   });
-  expect(look?.querySelector("iframe")?.getAttribute("title")).toBe("report.pdf");
-  const refused = Object.assign(new Event("securitypolicyviolation"), { blockedURI: "blob:x" });
-  document.dispatchEvent(refused);
+  expect(look()?.querySelector("[data-testid=pdf-view]")?.getAttribute("aria-label")).toBe("report.pdf");
+  expect(look()?.querySelector("[data-testid=pdf-fallback]")).toBeNull();
+  peeking.close();
   flushSync();
-  expect(look?.querySelector("iframe")).toBeNull();
-  const open = look?.querySelector<HTMLButtonElement>("[data-testid=pdf-fallback] button");
+  fake.readable = false;
+  peeking.show({ path, line: null, project: "p1", read: async () => ({ path, size: 4, mtime_ms: 0, body }) });
+  await vi.waitFor(() => expect(look()?.querySelector("[data-testid=pdf-fallback]")).not.toBeNull(), {
+    timeout: 300,
+  });
+  const open = look()?.querySelector<HTMLButtonElement>("[data-testid=pdf-fallback] button");
   expect(open?.textContent).toBe("Open in default app");
   open?.click();
   expect(calls.at(-1)).toEqual({ method: "open.default", params: { project: "p1", path } });
