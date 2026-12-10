@@ -108,6 +108,9 @@ export class FakeReviewCore implements Transport {
   warnings = new Map<string, ReviewWarning[]>();
   /** What `pr.prepare` says of the person's `gh`. */
   gh: GhStatus = { installed: true, version: "2.60.0", host: "github.com", login: "octo", signed_in: true };
+  /** The fingerprint a worker item has after `review.discard_hunk`, and after `review.undo_discard`; null: unchanged. */
+  discardFingerprint: string | null = null;
+  undoFingerprint: string | null = null;
   /** Files `pr.prepare` says conflict with the base. */
   prConflicts: string[] = [];
   /** What `pr.refresh` finds. */
@@ -304,6 +307,8 @@ export class FakeReviewCore implements Transport {
       case "review.undo_discard": {
         const item = this.find(request.params.id);
         item.can_undo_discard = request.method === "review.discard_hunk";
+        const moved = request.method === "review.discard_hunk" ? this.discardFingerprint : this.undoFingerprint;
+        if (moved !== null) item.fingerprint = moved;
         const path = request.method === "review.discard_hunk" ? request.params.path : (item.files[0]?.path ?? "");
         return { type: "review.done", data: { item: structuredClone(item), conflicts: [], restored: [path] } };
       }

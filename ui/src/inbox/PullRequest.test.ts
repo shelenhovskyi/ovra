@@ -200,6 +200,53 @@ describe("Pull requests from a review", () => {
     expect(core.sent("review.key_fine")[0]?.params).toEqual({ id: "r1", path: "NOTES.md", line: 2 });
   });
 
+  async function keyDialog(core: FakeReviewCore) {
+    core.warnings.set("r1", [{ kind: "key", path: "NOTES.md", line: 1, text: "an AWS key" }]);
+    core.patches.set("NOTES.md", "@@ -0,0 +1,1 @@\n+key\n");
+    core.discardFingerprint = "f3";
+    core.undoFingerprint = "f1";
+    const inbox = new ReviewInbox(core);
+    await inbox.show("p1");
+    const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
+    app = mount(TestHost, { target, props: { transport: core, review: task } });
+    await settle();
+    return inbox;
+  }
+
+  it("counts Remove from change as reviewed only when nothing had moved", async () => {
+    const core = new FakeReviewCore();
+    core.items = [worker()];
+    await keyDialog(core);
+    const dialog = await openDialog();
+    button(/Remove from change/, dialog)?.click();
+    await settle();
+    expect(button(/^Create pull request$/, dialog)?.getAttribute("aria-disabled")).toBe("false");
+    type(field(/^New branch/), "notes");
+    button(/^Create pull request$/, dialog)?.click();
+    await settle();
+    expect(core.sent("pr.create")[0]?.params).toMatchObject({ fingerprint: "f3" });
+  });
+
+  it("keeps an item whose files moved before Remove from change moved after it", async () => {
+    const core = new FakeReviewCore();
+    core.items = [worker()];
+    await keyDialog(core);
+    // The worker wrote after the person looked: the dialog reads f2, not f1.
+    const [item] = core.items;
+    if (item) item.fingerprint = "f2";
+    const dialog = await openDialog();
+    expect(button(/^Create pull request$/, dialog)?.getAttribute("aria-disabled")).toBe("true");
+    button(/Remove from change/, dialog)?.click();
+    await settle();
+    expect(core.sent("review.discard_hunk")).toHaveLength(1);
+    expect(button(/^Create pull request$/, dialog)?.getAttribute("aria-disabled")).toBe("true");
+    expect(dialog.textContent).toContain("changed since you looked");
+    // Undo puts back what the person reviewed: it is theirs again.
+    dialog.querySelector<HTMLButtonElement>("[data-testid=key-undo]")?.click();
+    await settle();
+    expect(button(/^Create pull request$/, dialog)?.getAttribute("aria-disabled")).toBe("false");
+  });
+
   it("asks again for a new base and keeps the person's edits", async () => {
     const core = await setup([worker()]);
     const dialog = await openDialog();

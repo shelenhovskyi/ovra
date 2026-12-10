@@ -17,8 +17,11 @@ let {
   inbox: ReviewInbox;
   /** Remove from change is offered for open items only: a kept item's lines are already in the project. */
   items: readonly ReviewItem[];
-  /** The person removed a line or put it back. */
-  onchanged?: () => void;
+  /**
+   * The person removed a line or put it back: the item's fingerprint as
+   * the inbox had it just before the press, and the one the core answered.
+   */
+  onchanged?: (before: string | null, after: string | null) => void;
 } = $props();
 
 let read = $state<{ id: string; warnings: ReviewWarning[] }[]>([]);
@@ -50,16 +53,25 @@ function removable(place: KeyPlace): boolean {
   return items.some((i) => i.id === place.id && i.state === "open");
 }
 
+function fingerprint(id: string): string | null {
+  return items.find((i) => i.id === id)?.fingerprint ?? null;
+}
+
 async function remove(place: KeyPlace): Promise<void> {
   if (busy) return;
   busy = true;
   error = null;
   try {
     const hunk = hunkAdding((await inbox.diff(place.id, place.path)).patch, place.line);
-    if (!hunk) error = "That line changed since; look at it in the changes.";
-    else if (await inbox.discardHunk(place.id, place.path, hunk)) {
+    if (!hunk) {
+      error = "That line changed since; look at it in the changes.";
+      return;
+    }
+    const before = fingerprint(place.id);
+    const done = await inbox.discardHunk(place.id, place.path, hunk);
+    if (done) {
       removed = place.id;
-      onchanged?.();
+      onchanged?.(before, done.fingerprint);
     }
   } finally {
     busy = false;
@@ -71,9 +83,11 @@ async function undo(): Promise<void> {
   if (busy || !id) return;
   busy = true;
   try {
-    if (await inbox.undoDiscard(id)) {
+    const before = fingerprint(id);
+    const done = await inbox.undoDiscard(id);
+    if (done) {
       removed = null;
-      onchanged?.();
+      onchanged?.(before, done.fingerprint);
     }
   } finally {
     busy = false;

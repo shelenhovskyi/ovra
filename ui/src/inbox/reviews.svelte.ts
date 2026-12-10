@@ -13,6 +13,7 @@ import type {
   PullRequest,
   RecordedFrame,
   RecordingInfo,
+  Request,
   ReviewId,
   ReviewItem,
   ReviewWarning,
@@ -362,20 +363,32 @@ export class ReviewInbox {
     this.keptParts = next;
   }
 
-  /** Throws one hunk of `path` away in the agent's workspace, as the diff showed it. */
-  discardHunk(id: ReviewId, path: string, hunk: Hunk): Promise<boolean> {
-    return this.act(id, async () => {
-      const { data } = await this.transport.call({ method: "review.discard_hunk", params: { id, path, hunk } });
-      this.settle("discarded_part", data);
-    });
+  /**
+   * Throws one hunk of `path` away in the agent's workspace, as the diff
+   * showed it. The item as the discard left it (its fingerprint is what the
+   * person sees now), or null when refused.
+   */
+  discardHunk(id: ReviewId, path: string, hunk: Hunk): Promise<ReviewItem | null> {
+    return this.done(id, "discarded_part", { method: "review.discard_hunk", params: { id, path, hunk } });
   }
 
-  /** Puts back the file of the item's last discarded hunk. */
-  undoDiscard(id: ReviewId): Promise<boolean> {
-    return this.act(id, async () => {
-      const { data } = await this.transport.call({ method: "review.undo_discard", params: { id } });
-      this.settle("undone_part", data);
+  /** Puts back the file of the item's last discarded hunk: the item as it is then, or null when refused. */
+  undoDiscard(id: ReviewId): Promise<ReviewItem | null> {
+    return this.done(id, "undone_part", { method: "review.undo_discard", params: { id } });
+  }
+
+  private async done(
+    id: ReviewId,
+    action: Outcome["action"],
+    request: Extract<Request, { method: "review.discard_hunk" | "review.undo_discard" }>,
+  ): Promise<ReviewItem | null> {
+    let item: ReviewItem | null = null;
+    const ok = await this.act(id, async () => {
+      const { data } = await this.transport.call(request);
+      this.settle(action, data);
+      item = data.item;
     });
+    return ok ? item : null;
   }
 
   /** The same session continues with `text` and the comments on `lines`; a decided item stays decided. */
