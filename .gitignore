@@ -12,3 +12,8 @@ playwright-report/
 .claude/worktrees/
 *.snap.new
 *.pending-snap
+/fuzz/target
+/fuzz/corpus
+/fuzz/artifacts
+/fuzz/coverage
+/fuzz/Cargo.lock

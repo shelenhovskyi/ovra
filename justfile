@@ -96,6 +96,16 @@ perf:
 agents-live mode="check": build-headless
     OVRA_UPDATE_FIXTURES={{ if mode == "record" { "1" } else { "0" } }} pnpm --filter @ovra/agents-live test
 
+# Fuzz one target of fuzz/ for `seconds` (full_access, hosts, proxy_url).
+# Needs nightly Rust and cargo-fuzz; outside `just gate` and the budgets.
+# A crash is saved in fuzz/artifacts/<target>/; rerun it with
+# `cargo +nightly fuzz run <target> <file>` in fuzz/.
+fuzz target seconds="60":
+    python3 scripts/fuzz_seeds.py
+    # The workspace's versions: cargo adds libfuzzer-sys and drops the rest.
+    cp Cargo.lock fuzz/Cargo.lock
+    cd fuzz && cargo +nightly fuzz run {{target}} -- -max_total_time={{seconds}} -max_len=512 -timeout=5
+
 # Real flows: sample projects (an iOS-like app, its backend, docs, a
 # Redmine-like CLI) driven through the UI by a scripted person, with the real
 # `claude` and an API key in OVRA_TEST_API_KEY. Opt-in, minutes and dollars;

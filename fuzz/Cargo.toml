@@ -1,0 +1,41 @@
+# Fuzz targets for the checks that read untrusted text (`just fuzz`).
+# Outside the workspace: they need nightly Rust and cargo-fuzz, and run
+# only on demand and in the nightly CI job, never in `just gate`.
+[package]
+name = "ovra-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.10"
+ovra-core = { path = "../crates/core", features = ["fuzzing"] }
+ovra-netproxy = { path = "../crates/netproxy", features = ["fuzzing"] }
+
+# Not part of the main workspace.
+[workspace]
+
+[[bin]]
+name = "full_access"
+path = "fuzz_targets/full_access.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hosts"
+path = "fuzz_targets/hosts.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "proxy_url"
+path = "fuzz_targets/proxy_url.rs"
+test = false
+doc = false
+bench = false

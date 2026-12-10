@@ -26,6 +26,8 @@ mod destructive;
 pub mod ext;
 #[cfg(any(test, feature = "fakes"))]
 pub mod fakes;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 mod git;
 mod grammars;
 mod groups;

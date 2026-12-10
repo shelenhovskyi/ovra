@@ -669,6 +669,8 @@ async fn accept(
     }
 }
 
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 #[cfg(test)]
 mod props;
 #[cfg(test)]

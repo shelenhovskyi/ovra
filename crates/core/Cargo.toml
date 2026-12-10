@@ -10,6 +10,8 @@ publish = false
 [features]
 # In-memory fakes of all services, for tests in other crates.
 fakes = ["tokio/rt", "ovra-services/fakes"]
+# Entry points for the fuzz targets in `fuzz/` (`just fuzz`).
+fuzzing = []
 
 [dependencies]
 ovra-protocol.workspace = true
