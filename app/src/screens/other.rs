@@ -5,16 +5,15 @@
 
 use std::path::PathBuf;
 
-use ovra_core::Core;
 use ovra_core::ext::OpenedScreen;
-use ovra_core::ext::ScreensHere;
 use ovra_core::ext::screen::Served;
 use tauri::AppHandle;
 
 use super::Bounds;
+use crate::core_calls::Here;
 
-pub(super) fn check(_: AppHandle, core: Core, _: PathBuf) {
-    core.set_screens(ScreensHere::Off);
+pub(super) fn check(_: AppHandle, set: super::SetHere, _: PathBuf) {
+    set(Here::Off);
 }
 
 pub(super) async fn open(

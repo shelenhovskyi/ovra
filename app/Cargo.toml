@@ -56,6 +56,7 @@ ovra-resources.workspace = true
 ovra-transport = { workspace = true, features = ["local"] }
 serde.workspace = true
 serde_json.workspace = true
+base64 = "=0.22.1"
 # `unstable`: child webviews for extension screens (`src/screens.rs`,
 # `Window::add_child`); covered by the screens' security re-test on upgrade.
 tauri = { version = "=2.12.7", features = ["tray-icon", "image-png", "unstable", "macos-private-api"] }

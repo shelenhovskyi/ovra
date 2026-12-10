@@ -1,0 +1,95 @@
+---
+source: app/src/core_calls/tests.rs
+expression: "(calls, answers)"
+---
+[
+  [
+    {
+      "quit_warning": {}
+    },
+    {
+      "drop": {
+        "paths": [
+          "/a"
+        ]
+      }
+    },
+    {
+      "import_drop": {
+        "drop_id": "d",
+        "project": "p",
+        "target_dir": "docs",
+        "clash": "keep_both"
+      }
+    },
+    {
+      "project_root": {
+        "project": "p"
+      }
+    },
+    {
+      "set_screens": {
+        "here": "checking"
+      }
+    },
+    {
+      "open_screen": {
+        "project": "p",
+        "path": "a.csv",
+        "ext": "acme.csv",
+        "text": null,
+        "theme": {}
+      }
+    },
+    {
+      "screen_ready": {
+        "n": 1
+      }
+    },
+    {
+      "screen_writes": {
+        "n": 1
+      }
+    },
+    {
+      "screen_open": {
+        "n": 1
+      }
+    },
+    {
+      "close_screen": {
+        "n": 1
+      }
+    },
+    {
+      "screens_gone": {}
+    },
+    {
+      "serve_screen": {
+        "n": 1,
+        "get": true,
+        "uri": "ovra-ext://localhost/x/"
+      }
+    }
+  ],
+  {
+    "clashes": {
+      "kind": "clashes",
+      "names": [
+        "a"
+      ]
+    },
+    "copied": {
+      "kind": "copied",
+      "paths": [
+        "a"
+      ],
+      "skipped_links": []
+    },
+    "opened": {
+      "entry": "index.html",
+      "ext": "acme.csv",
+      "n": 1
+    }
+  }
+]

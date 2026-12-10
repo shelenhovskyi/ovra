@@ -9,6 +9,8 @@ mod capture;
 mod cli;
 #[cfg(target_os = "macos")]
 mod command_keys;
+mod core_calls;
+mod core_link;
 mod core_main;
 mod devtools;
 #[cfg(target_os = "macos")]
@@ -34,14 +36,11 @@ mod tray_panel;
 mod window_state;
 
 use std::sync::Arc;
-use std::time::Instant;
 
-use ovra_core::path::RelPath;
+use ovra_core::Client;
 use ovra_core::protocol::projects::ProjectId;
-use ovra_core::services::{CrashReports as _, ProjectStore};
-use ovra_core::{Client, Core};
-use ovra_fs_index::{Clash, Drops, FsIndex, Imported};
-use ovra_store::{CrashFiles, Store};
+use ovra_core::services::CrashReports as _;
+use ovra_store::CrashFiles;
 use serde_json::json;
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
@@ -334,19 +333,6 @@ async fn ovra_pick_app(webview: tauri::Webview) -> Result<Option<String>, String
         .map_err(|_| "Ovra cannot open apps whose path is not valid Unicode yet.".to_owned())
 }
 
-/// What `ovra_import_drop` copies with. `drops` holds the paths of the
-/// last drop onto the window, in Rust: the window gets only their id
-/// (`ovra://drop`), so no text a page sends names a file outside a
-/// project. Headless mode has no drops.
-struct Importer {
-    fs: Arc<FsIndex>,
-    projects: Arc<Store>,
-    drops: Arc<Drops>,
-    /// Told what an import changed, so a direct session never counts it
-    /// as its agent's.
-    core: Core,
-}
-
 /// What the window learns about a drop: its id, the paths (for opening a
 /// dropped folder as a project, through `projects.add` like a typed path)
 /// and where it landed, in CSS pixels.
@@ -356,26 +342,6 @@ struct DropFrame {
     paths: Vec<String>,
     x: f64,
     y: f64,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum ClashAnswer {
-    Ask,
-    Replace,
-    KeepBoth,
-}
-
-#[derive(serde::Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum ImportReply {
-    Clashes {
-        names: Vec<String>,
-    },
-    Copied {
-        paths: Vec<String>,
-        skipped_links: Vec<String>,
-    },
 }
 
 /// Files dragged over a window from another app, or out of Ovra and back.
@@ -420,7 +386,7 @@ fn keep_drop(
     paths: &[std::path::PathBuf],
     at: tauri::PhysicalPosition<f64>,
 ) {
-    let Some(importer) = window.try_state::<Importer>() else {
+    let Some(link) = window.try_state::<core_link::CoreLink>() else {
         return;
     };
     let at = css_point(window, at);
@@ -428,19 +394,33 @@ fn keep_drop(
     if over_screen(window, at) {
         return;
     }
-    let id = importer.drops.put(paths.to_vec(), Instant::now());
-    let frame = DropFrame {
-        id,
-        paths: paths
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect(),
-        x: at.x,
-        y: at.y,
-    };
-    if let Some(mailboxes) = window.try_state::<mailbox::Mailboxes>() {
-        mailboxes.send("main", json!({ "drop": frame }));
-    }
+    let (link, app) = (link.inner().clone(), window.app_handle().clone());
+    let paths = paths.to_vec();
+    // The core keeps the paths; the page gets their id.
+    tauri::async_runtime::spawn(async move {
+        let call = core_calls::Call::Drop {
+            paths: paths.clone(),
+        };
+        let id: String = match link.ask(call).await {
+            Ok(id) => id,
+            Err(why) => {
+                eprintln!("ovra: a drop was lost: {why}");
+                return;
+            }
+        };
+        let frame = DropFrame {
+            id,
+            paths: paths
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect(),
+            x: at.x,
+            y: at.y,
+        };
+        if let Some(mailboxes) = app.try_state::<mailbox::Mailboxes>() {
+            mailboxes.send("main", json!({ "drop": frame }));
+        }
+    });
 }
 
 /// Where files dragged in from outside are while they are over the main
@@ -480,65 +460,24 @@ fn css_point(
 }
 
 /// Copies the drop `drop_id` into the folder `target_dir` of `project`
-/// (`FsIndex::import_drop`). With `clash: "ask"` and a name that exists
-/// already, nothing is copied, the names come back and the drop stays for
-/// the person's answer until it expires; any other outcome uses it up.
+/// (`core_calls::Calls::import`).
 #[tauri::command]
 async fn ovra_import_drop(
     webview: tauri::Webview,
-    importer: tauri::State<'_, Importer>,
+    link: tauri::State<'_, core_link::CoreLink>,
     drop_id: String,
     project: ProjectId,
     target_dir: String,
-    clash: ClashAnswer,
-) -> Result<ImportReply, String> {
+    clash: core_calls::ClashAnswer,
+) -> Result<core_calls::ImportReply, String> {
     main_only(&webview)?;
-    let into = RelPath::parse(&target_dir).map_err(|e| e.message)?;
-    // A drop for a message box goes to the project's attachments in Ovra's
-    // data folder (`context.attachments` names that folder).
-    let attachments = into.as_str() == ".ovra-attachments";
-    let (root, into) = if attachments {
-        let folder = importer
-            .core
-            .attachments_folder(&project)
-            .map_err(|e| e.message)?;
-        (folder.to_string_lossy().into_owned(), RelPath::root())
-    } else {
-        let root = importer.projects.get(&project).map_err(|e| e.message)?.root;
-        (root, into)
-    };
-    let clash = match clash {
-        ClashAnswer::Ask => Clash::Ask,
-        ClashAnswer::Replace => Clash::Replace,
-        ClashAnswer::KeepBoth => Clash::KeepBoth,
-    };
-    let (fs, drops) = (Arc::clone(&importer.fs), Arc::clone(&importer.drops));
-    let done = tauri::async_runtime::spawn_blocking(move || {
-        let root = std::path::Path::new(&root);
-        fs.import_drop(&drops, &drop_id, Instant::now(), root, &into, clash)
+    link.ask(core_calls::Call::ImportDrop {
+        drop_id,
+        project,
+        target_dir,
+        clash,
     })
     .await
-    .map_err(|err| format!("Copying failed: {err}"))?;
-    Ok(match done.map_err(|e| e.message)? {
-        Imported::Clashes(names) => ImportReply::Clashes { names },
-        Imported::Copied {
-            paths,
-            skipped_links,
-        } => {
-            if attachments {
-                return Ok(ImportReply::Copied {
-                    paths: paths.iter().map(Core::attachment_chip).collect(),
-                    skipped_links,
-                });
-            }
-            // Replaced entries are among `paths`: they keep their names.
-            importer.core.person_changed(&project, &paths);
-            ImportReply::Copied {
-                paths: paths.iter().map(|p| p.as_str().to_owned()).collect(),
-                skipped_links,
-            }
-        }
-    })
 }
 
 /// Tells the UI, before it starts, that the window draws its content under
@@ -624,16 +563,14 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         ..
     } = built;
     app.manage(Arc::clone(&tunnels));
+    let link = core_link::CoreLink::in_process(core_calls::Calls::new(core.clone(), fs, store));
+    app.manage(link.clone());
     app.manage(QuitGuard {
-        core: core.clone(),
+        link: link.clone(),
         confirmed: std::sync::atomic::AtomicBool::new(false),
     });
     app.manage(ServersDir(servers_dir));
-    app.manage(screens::Screens::start(
-        app.handle(),
-        core.clone(),
-        &data_dir,
-    ));
+    app.manage(screens::Screens::start(app.handle(), link, &data_dir));
     app.manage(remote::Remotes::new(ssh));
     app.manage(mailbox::Mailboxes::default());
     // The folders and files Ovra was started with.
@@ -649,12 +586,6 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     command_keys::install(app.handle().clone());
     app.manage(outside::Outside::default());
     app.manage(tray_panel::Panel::default());
-    app.manage(Importer {
-        fs: fs.clone(),
-        projects: store.clone(),
-        drops: Arc::new(Drops::new()),
-        core: core.clone(),
-    });
     let mut events = core.subscribe();
     // One window, one client.
     app.manage(core.connect());
@@ -700,7 +631,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
 /// Asks before the person quits while agents work.
 struct QuitGuard {
-    core: Core,
+    link: core_link::CoreLink,
     /// The person said Quit: the next exit goes through.
     confirmed: std::sync::atomic::AtomicBool,
 }
@@ -712,7 +643,11 @@ impl QuitGuard {
         if self.confirmed.load(Ordering::SeqCst) {
             return false;
         }
-        let Some(warning) = self.core.quit_warning() else {
+        let warning = self
+            .link
+            .ask_now::<Option<String>>(core_calls::Call::QuitWarning {});
+        // A core that does not answer has nothing to warn about.
+        let Ok(Some(warning)) = warning else {
             return false;
         };
         let handle = app.clone();

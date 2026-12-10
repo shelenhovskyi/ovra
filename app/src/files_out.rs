@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 
 use ovra_core::path::RelPath;
 use ovra_core::protocol::projects::ProjectId;
-use ovra_core::services::ProjectStore;
 use tauri::Manager;
 
 use crate::caller::main_only;
@@ -128,10 +127,12 @@ fn files_of(
     paths: &[String],
 ) -> Result<Vec<PathBuf>, String> {
     main_only(webview)?;
-    let importer = webview
-        .try_state::<crate::Importer>()
+    let link = webview
+        .try_state::<crate::core_link::CoreLink>()
         .ok_or("Ovra is still starting.")?;
-    let root = importer.projects.get(project).map_err(|e| e.message)?.root;
+    let root: String = link.ask_now(crate::core_calls::Call::ProjectRoot {
+        project: project.clone(),
+    })?;
     project_files(Path::new(&root), paths)
 }
 

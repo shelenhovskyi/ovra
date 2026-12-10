@@ -13,13 +13,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
-use ovra_core::Core;
+use ovra_core::ext::OpenedScreen;
 use ovra_core::ext::screen::{Changes, MAX_MESSAGE, Offer, Served};
 use ovra_core::protocol::projects::ProjectId;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
 use crate::caller::{main_only, screen_only};
+use crate::core_calls::{Answer, Call, Here, Opened};
+use crate::core_link::CoreLink;
 
 #[cfg(target_os = "linux")]
 #[path = "screens/linux.rs"]
@@ -28,6 +30,9 @@ mod engine;
 #[cfg(not(target_os = "linux"))]
 #[path = "screens/other.rs"]
 mod engine;
+
+/// Tells the core whether screens are offered here.
+type SetHere = Box<dyn Fn(Here) + Send + 'static>;
 
 /// Where the main window keeps a screen's place, in its CSS pixels times
 /// its zoom.
@@ -58,7 +63,7 @@ fn hit(mut places: impl Iterator<Item = Bounds>, zoom: f64, x: f64, y: f64) -> b
 
 /// The screens open in the main window.
 pub(crate) struct Screens {
-    core: Core,
+    link: CoreLink,
     /// `<data>/webview/ext-screens`: a folder per screen, emptied at start.
     dir: PathBuf,
     open: Mutex<HashMap<u64, Open>>,
@@ -82,16 +87,18 @@ fn label(n: u64) -> String {
 impl Screens {
     /// Empties what screens of an earlier run left and starts the engine's
     /// checks; screens are offered once they pass.
-    pub(crate) fn start(app: &AppHandle, core: Core, data_dir: &std::path::Path) -> Self {
+    pub(crate) fn start(app: &AppHandle, link: CoreLink, data_dir: &std::path::Path) -> Self {
         let dir = data_dir.join("webview").join("ext-screens");
         if let Err(e) = std::fs::remove_dir_all(&dir)
             && e.kind() != std::io::ErrorKind::NotFound
         {
             eprintln!("ovra: could not empty {}: {e}", dir.display());
         }
-        engine::check(app.clone(), core.clone(), dir.join("probe"));
+        let setting = link.clone();
+        let set = move |here: Here| setting.tell(Call::SetScreens { here });
+        engine::check(app.clone(), Box::new(set), dir.join("probe"));
         Self {
-            core,
+            link,
             dir,
             open: Mutex::default(),
             zoom: AtomicU64::new(1.0_f64.to_bits()),
@@ -118,7 +125,7 @@ impl Screens {
     /// Closes screen `n` and forgets its file.
     fn close(&self, app: &AppHandle, n: u64) {
         self.lock().remove(&n);
-        self.core.close_screen(n);
+        self.link.tell(Call::CloseScreen { n });
         if let Some(webview) = app.get_webview(&label(n)) {
             let _ = webview.close();
         }
@@ -137,7 +144,14 @@ impl Screens {
     /// Closes the screens that may no longer be open (their extension went
     /// off) and tells the main window.
     pub(crate) async fn close_gone(&self, app: &AppHandle) {
-        for n in self.core.screens_gone().await {
+        let gone: Vec<u64> = match self.link.ask(Call::ScreensGone {}).await {
+            Ok(gone) => gone,
+            Err(why) => {
+                eprintln!("ovra: could not check the open screens: {why}");
+                return;
+            }
+        };
+        for n in gone {
             self.close(app, n);
             tell(app, n, "closed", Value::Bool(true));
         }
@@ -200,11 +214,21 @@ impl Screens {
             return Err("not a place on the window".to_owned());
         }
         let page = self.page.load(Ordering::SeqCst);
-        let opened = self
-            .core
-            .open_screen(&file.project, &file.path, &file.ext, file.text, file.theme)
-            .await
-            .map_err(|e| e.message)?;
+        let opened: Opened = self
+            .link
+            .ask(Call::OpenScreen {
+                project: file.project,
+                path: file.path,
+                ext: file.ext,
+                text: file.text,
+                theme: file.theme,
+            })
+            .await?;
+        let opened = OpenedScreen {
+            n: opened.n,
+            ext: opened.ext,
+            entry: opened.entry,
+        };
         let n = opened.n;
         self.lock().insert(
             n,
@@ -222,7 +246,7 @@ impl Screens {
         // the page's own close): the webview made since goes too.
         let kept = self.page.load(Ordering::SeqCst) == page
             && self.lock().contains_key(&n)
-            && self.core.screen_open(n);
+            && self.link.ask(Call::ScreenOpen { n }).await == Ok(true);
         if !kept {
             self.close(app, n);
             return Err("the screen was closed while it opened".to_owned());
@@ -268,12 +292,12 @@ pub(crate) fn ovra_screen_close(
 /// The bridge: the calling screen's file, Ovra's theme and the
 /// extension's settings, once per screen.
 #[tauri::command]
-pub(crate) fn ext_ready(
+pub(crate) async fn ext_ready(
     webview: tauri::Webview,
     screens: tauri::State<'_, Screens>,
 ) -> Result<Value, String> {
     let n = screen_only(&webview)?;
-    screens.core.screen_ready(n).map_err(|e| e.message)
+    screens.link.ask(Call::ScreenReady { n }).await
 }
 
 /// The bridge: the screen's new text of its file, for a viewer that
@@ -281,7 +305,7 @@ pub(crate) fn ext_ready(
 /// Past [`ovra_core::ext::screen::CHANGES_PER_SECOND`] a second only the
 /// latest text is kept.
 #[tauri::command]
-pub(crate) fn ext_changed(
+pub(crate) async fn ext_changed(
     webview: tauri::Webview,
     screens: tauri::State<'_, Screens>,
     text: String,
@@ -290,7 +314,7 @@ pub(crate) fn ext_changed(
     if text.len() > MAX_MESSAGE {
         return Err("the text is over 16 MiB".to_owned());
     }
-    screens.core.screen_writes(n).map_err(|e| e.message)?;
+    screens.link.ask::<Value>(Call::ScreenWrites { n }).await?;
     let offer = match screens.lock().get_mut(&n) {
         Some(open) => open.changes.offer(Instant::now(), text),
         None => return Err("no such screen".to_owned()),
@@ -321,13 +345,13 @@ pub(crate) fn ext_changed(
 /// The bridge: a web link the screen wants opened. The main window shows
 /// its host and opens it only when the person presses it.
 #[tauri::command]
-pub(crate) fn ext_open(
+pub(crate) async fn ext_open(
     webview: tauri::Webview,
     screens: tauri::State<'_, Screens>,
     link: String,
 ) -> Result<(), String> {
     let n = screen_only(&webview)?;
-    if !screens.core.screen_open(n) {
+    if screens.link.ask(Call::ScreenOpen { n }).await != Ok(true) {
         return Err("no such screen".to_owned());
     }
     let link = ovra_core::ext::screen::link(&link)?;
@@ -351,26 +375,30 @@ pub(crate) fn serve(
     let label = ctx.webview_label().to_owned();
     let get = request.method() == tauri::http::Method::GET;
     let uri = request.uri().to_string();
-    // Reading the extension's file blocks.
-    tauri::async_runtime::spawn_blocking(move || {
-        let served = engine::serve_probe(&app, &label, &uri).unwrap_or_else(|| {
-            match app.try_state::<Screens>() {
-                Some(screens) => {
-                    screens
-                        .core
-                        .serve_screen(crate::caller::screen(&label), get, &uri)
-                }
-                None => Served::refused(403, None),
+    tauri::async_runtime::spawn(async move {
+        let answer = match engine::serve_probe(&app, &label, &uri) {
+            Some(probe) => Answer::from(probe),
+            None => {
+                let call = Call::ServeScreen {
+                    n: crate::caller::screen(&label),
+                    get,
+                    uri,
+                };
+                let asked = match app.try_state::<Screens>() {
+                    Some(screens) => screens.link.ask(call).await.ok(),
+                    None => None,
+                };
+                asked.unwrap_or_else(|| Answer::from(Served::refused(403, None)))
             }
-        });
-        responder.respond(response(served));
+        };
+        responder.respond(response(answer));
     });
 }
 
-fn response(served: Served) -> tauri::http::Response<Vec<u8>> {
+fn response(served: Answer) -> tauri::http::Response<Vec<u8>> {
     let mut builder = tauri::http::Response::builder().status(served.status);
     for (name, value) in &served.headers {
-        builder = builder.header(*name, value);
+        builder = builder.header(name, value);
     }
     builder.body(served.body).unwrap_or_else(|_| {
         let mut refused = tauri::http::Response::new(Vec::new());
@@ -430,7 +458,7 @@ mod tests {
 
     #[test]
     fn every_answer_keeps_the_policy_headers() {
-        let built = response(Served::refused(404, Some("acme.csv-table")));
+        let built = response(Answer::from(Served::refused(404, Some("acme.csv-table"))));
         assert_eq!(built.status(), 404);
         let csp = built
             .headers()

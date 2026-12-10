@@ -20,12 +20,13 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
-use ovra_core::Core;
+use ovra_core::ext::OpenedScreen;
 use ovra_core::ext::screen::{Served, base, stays_on};
-use ovra_core::ext::{OpenedScreen, ScreensHere};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Url, WebviewBuilder, WebviewUrl};
 use webkit2gtk::{PermissionRequestExt, SettingsExt, WebViewExt};
+
+use crate::core_calls::Here;
 
 use super::Bounds;
 
@@ -57,23 +58,19 @@ fn version() -> (u32, u32) {
     }
 }
 
-pub(super) fn check(app: AppHandle, core: Core, dir: PathBuf) {
+pub(super) fn check(app: AppHandle, set: super::SetHere, dir: PathBuf) {
     if version() < OLDEST {
-        core.set_screens(ScreensHere::Off);
+        set(Here::Off);
         return;
     }
-    core.set_screens(ScreensHere::Checking);
+    set(Here::Checking);
     app.manage(Probe::default());
     std::thread::spawn(move || {
         let passed = probe(&app, dir).unwrap_or_else(|e| {
             eprintln!("ovra: extension screens are off: {e}");
             false
         });
-        core.set_screens(if passed {
-            ScreensHere::On
-        } else {
-            ScreensHere::Off
-        });
+        set(if passed { Here::On } else { Here::Off });
     });
 }
 

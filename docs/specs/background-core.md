@@ -133,9 +133,10 @@ that is asked first.
 - **App lines.** What the shell itself asks the core goes as
   `{"app": {"id": n, "call": ...}}`, written only by the shell; a page
   frame carrying `app` is refused:
-  - `import_drop` {paths, project, dir, clash}: the copy moves into the
-    core (`FsIndex::import_drop`, `person_changed`, `attachments_folder`);
-    the drop's paths stay in the shell, the page sends only their id;
+  - `drop` {paths}: the core keeps a drop's paths and answers their id,
+    which the page gets; `import_drop` {drop_id, project, target_dir,
+    clash} copies it (`FsIndex::import_drop`, `person_changed`,
+    `attachments_folder`), so no line names a path to copy from;
   - `project_root` {project}, for `files_out` (dragging files out), so
     the shell never opens the store;
   - `quit_warning`, for the Quit question; `quit_when_idle`, for
@@ -143,7 +144,8 @@ that is asked first.
   - the extension screens: `screen_open`, `screen_ready`,
     `screen_writes`, `close_screen`, `screens_gone`, and `serve_screen`
     for each file of a screen (async in the scheme handler, which
-    Tauri allows), and the Linux engine check;
+    Tauri allows, its body in base64), and `set_screens` after the
+    engine check;
   - `security_test` uses the link like the window.
 - **SSH.** The core owns the hosts and pins (`ssh.*`, `OpenSsh` in the
   core); the shell's remote windows keep their own `OpenSsh` for the
