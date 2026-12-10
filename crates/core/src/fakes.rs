@@ -4,6 +4,7 @@
 use crate::protocol::{ErrorCode, ProtocolError};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+mod apps;
 mod attachments;
 mod browser;
 mod code;
@@ -38,6 +39,7 @@ macro_rules! test_path {
     };
 }
 
+pub use apps::FakeAppPages;
 pub use attachments::MemoryAttachments;
 pub use browser::{FAKE_PNG, FakeBrowser, FakePage};
 pub use code::FakeCodeRunner;

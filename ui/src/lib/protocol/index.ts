@@ -9,6 +9,7 @@ import type {
   TerminalConversationMethod,
   TerminalConversationResponseFor,
 } from "./agents";
+import type { AppsEvent, AppsRequest, AppsResponse, AppsResponseFor } from "./apps";
 import type { AuditLogEvent, AuditRequest, AuditResponse } from "./audit";
 import type { BoardEvent, BoardRequest, BoardResponse, BoardResponseFor } from "./board";
 import type { BrowserEvent, BrowserRequest, BrowserResponse, BrowserResponseFor } from "./browser";
@@ -54,6 +55,7 @@ import type { TerminalsEvent, TerminalsRequest, TerminalsResponse } from "./term
 import type { TunnelsEvent, TunnelsRequest, TunnelsResponse, TunnelsResponseFor } from "./tunnels";
 
 export type * from "./agents";
+export type * from "./apps";
 export type * from "./audit";
 export type * from "./board";
 export type * from "./browser";
@@ -146,6 +148,7 @@ export type Request =
   | TeamRequest
   | DbRequest
   | TunnelsRequest
+  | AppsRequest
   | ProfilesRequest
   | DesktopRequest
   | DebugRequest
@@ -190,6 +193,7 @@ export type Response =
   | TeamResponse
   | DbResponse
   | TunnelsResponse
+  | AppsResponse
   | ProfilesResponse
   | DesktopResponse
   | DebugResponse
@@ -227,6 +231,7 @@ export type CoreEvent =
   | TeamEvent
   | DbEvent
   | TunnelsEvent
+  | AppsEvent
   | ProfilesEvent
   | DesktopEvent
   | DebugEvent
@@ -240,6 +245,12 @@ export type ServerFrame =
   | { id: number; result: Response }
   | { id: number | null; error: ProtocolError }
   | { event: CoreEvent };
+
+/** Answers looked up by method, not by one more nested condition: the
+ * chain below is at TypeScript's depth limit. */
+type ByMethod = { [M in TunnelsRequest["method"]]: TunnelsResponseFor<M> } & {
+  [M in AppsRequest["method"]]: AppsResponseFor<M>;
+};
 
 /** The response type a given request method resolves to. */
 export type ResponseFor<R extends Request> = R extends InfoRequest
@@ -531,8 +542,8 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                       ? LogsResponseFor<R["method"]>
                                                       : R extends DbRequest
                                                         ? DbResponseFor<R["method"]>
-                                                        : R extends TunnelsRequest
-                                                          ? TunnelsResponseFor<R["method"]>
+                                                        : R extends TunnelsRequest | AppsRequest
+                                                          ? ByMethod[R["method"]]
                                                           : R extends ProfilesRequest
                                                             ? ProfilesResponseFor<R["method"]>
                                                             : R extends DesktopRequest

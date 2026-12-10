@@ -772,6 +772,10 @@ impl Core {
             Request::Simulator(r) => Box::pin(crate::simulator::handle(self, r)).await,
             Request::Db(r) => Box::pin(crate::db::handle(self, r)).await,
             Request::Tunnels(r) => crate::tunnels::handle(self, r),
+            Request::Apps(_) => Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "tool server screens are not available yet",
+            )),
             Request::Desktop(r) => crate::desktop::handle(self, r),
             Request::Ext(r) => Box::pin(crate::ext::handle::handle(self, r)).await,
             Request::Logs(r) => crate::logs::handle(self, r),

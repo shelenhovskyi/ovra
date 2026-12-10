@@ -303,6 +303,9 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::Debug(_) => false,
         // The phone has no editor; fetching is the computer's business.
         Request::Grammars(_) => false,
+        // A server's screen is a page on this computer's loopback; the
+        // phone shows its text (`docs/specs/mcp-apps.md`).
+        Request::Apps(_) => false,
     }
 }
 
@@ -465,6 +468,7 @@ pub(crate) fn shows(event: &Event) -> bool {
             | ProjectsEvent::CloneDone { .. } => false,
         },
         Event::Ext(_)
+        | Event::Apps(_)
         | Event::Computer(_)
         | Event::Team(_)
         | Event::Db(_)

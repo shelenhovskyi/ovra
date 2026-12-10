@@ -12,6 +12,7 @@ pub use crate::agents::{AgentHost, BeforeTool, ToolRequest};
 pub use crate::lsp::ServerHost;
 
 mod agents;
+mod apps;
 mod browser;
 mod code;
 mod db;
@@ -31,6 +32,7 @@ mod terminal;
 mod worktree;
 
 pub use agents::*;
+pub use apps::*;
 pub use browser::*;
 pub use code::*;
 pub use db::*;

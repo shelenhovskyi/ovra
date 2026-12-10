@@ -6,6 +6,7 @@
 //! below only combine them. Keep `ui/src/lib/protocol/` in sync.
 
 pub mod agents;
+pub mod apps;
 pub mod audit;
 pub mod board;
 pub mod browser;
@@ -100,6 +101,7 @@ pub enum Request {
     Team(team::TeamRequest),
     Logs(logs::LogsRequest),
     Net(net::NetRequestMsg),
+    Apps(apps::AppsRequest),
 }
 
 /// The core's answer to a [`Request`]. Wire form: `{"type": "<domain>.<name>", "data": ...}`.
@@ -148,6 +150,7 @@ pub enum Response {
     Team(team::TeamResponse),
     Logs(logs::LogsResponse),
     Net(net::NetResponse),
+    Apps(apps::AppsResponse),
     /// The request succeeded and has nothing to return.
     Ok(OkResponse),
 }
@@ -196,6 +199,7 @@ pub enum Event {
     Db(db::DbEvent),
     Tunnels(tunnels::TunnelsEvent),
     Desktop(desktop::DesktopEvent),
+    Apps(apps::AppsEvent),
 }
 
 /// An error returned instead of a [`Response`].
@@ -290,6 +294,12 @@ impl From<board::BoardEvent> for Event {
 impl From<desktop::DesktopEvent> for Event {
     fn from(e: desktop::DesktopEvent) -> Self {
         Self::Desktop(e)
+    }
+}
+
+impl From<apps::AppsEvent> for Event {
+    fn from(e: apps::AppsEvent) -> Self {
+        Self::Apps(e)
     }
 }
 
