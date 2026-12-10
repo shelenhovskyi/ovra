@@ -337,6 +337,17 @@ pub trait KeepAwake: Send + Sync + Debug {
     fn set_awake(&self, awake: bool) -> Result<()>;
 }
 
+/// Quiet daily copies of Ovra's database (implemented by `ovra-store`),
+/// in `<data dir>/backups`, the newest seven kept. Blocking: the core calls
+/// it on a blocking thread.
+pub trait Backups: Send + Sync + Debug {
+    /// When the newest copy was made (milliseconds since the epoch).
+    fn last_backup_ms(&self) -> Result<Option<u64>>;
+    /// Copies the database now, consistently while it is in use, and drops
+    /// all but the newest seven copies; when it was made.
+    fn back_up(&self) -> Result<u64>;
+}
+
 /// Whether the computer runs on battery now (implemented by `ovra-power`),
 /// so fewer agents start then when the person asked for that
 /// (`docs/specs/computer-limits.md`). Blocking: the core reads it on a

@@ -68,3 +68,27 @@ impl PowerSource for FakePowerSource {
         self.battery.load(Ordering::SeqCst)
     }
 }
+
+/// Backups kept in memory: each copy is made at [`FakeBackups::now`].
+#[derive(Debug, Default)]
+pub struct FakeBackups {
+    /// The time the next copy is made at (milliseconds since the epoch).
+    pub now: std::sync::atomic::AtomicU64,
+    /// When each copy was made, oldest first.
+    pub made: Mutex<Vec<u64>>,
+}
+
+impl crate::services::Backups for FakeBackups {
+    fn last_backup_ms(&self) -> Result<Option<u64>> {
+        Ok(lock(&self.made).last().copied())
+    }
+
+    fn back_up(&self) -> Result<u64> {
+        let at = self.now.load(Ordering::SeqCst);
+        let mut made = lock(&self.made);
+        made.push(at);
+        let extra = made.len().saturating_sub(7);
+        made.drain(..extra);
+        Ok(at)
+    }
+}

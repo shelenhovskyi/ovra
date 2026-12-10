@@ -1,0 +1,32 @@
+---
+source: crates/core/src/protocol/info.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Info(InfoRequest::Backups),\n    Request::Info(InfoRequest::ShowBackups),], \"responses\":\n    [Response::Info(InfoResponse::Backups(state))], \"events\":\n    [Event::from(InfoEvent::Backups(state))],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "last_ms": 1000,
+        "on": true
+      },
+      "type": "info.backups"
+    }
+  ],
+  "requests": [
+    {
+      "method": "info.backups"
+    },
+    {
+      "method": "info.show_backups"
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "last_ms": 1000,
+        "on": true
+      },
+      "type": "info.backups"
+    }
+  ]
+}

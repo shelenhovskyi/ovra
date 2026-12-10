@@ -23,6 +23,8 @@ pub(crate) fn allows(request: &Request) -> bool {
     match request {
         Request::Info(InfoRequest::Get)
         | Request::Power(PowerRequest::Get | PowerRequest::SetMode { .. }) => true,
+        // The computer's backups are the computer's own.
+        Request::Info(InfoRequest::Backups | InfoRequest::ShowBackups) => false,
         Request::Projects(r) => match r {
             // The phone shows what the window shows; only the window says what that is.
             ProjectsRequest::List | ProjectsRequest::Shown | ProjectsRequest::Groups => true,
@@ -415,7 +417,8 @@ pub(crate) fn shows(event: &Event) -> bool {
         // What the agent asks to show is for the desktop. A phone hears of
         // a review request through push and re-reads on `review.changed`.
         Event::Orchestration(OrchestrationEvent::Show { .. })
-        | Event::Review(ReviewEvent::Requested { .. }) => false,
+        | Event::Review(ReviewEvent::Requested { .. })
+        | Event::Info(InfoEvent::Backups(_)) => false,
         Event::Agents(e) => match e {
             AgentsEvent::LimitChanged(_)
             | AgentsEvent::Message { .. }

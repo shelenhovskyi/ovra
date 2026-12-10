@@ -22,7 +22,7 @@ import type { DesktopEvent, DesktopRequest, DesktopResponse, DesktopResponseFor 
 import type { ExtEvent, ExtRequest, ExtResponse, ExtResponseFor } from "./ext";
 import type { FsEvent, FsRequest, FsResponse } from "./fs";
 import type { GitRequest, GitResponse, GitResponseFor } from "./git";
-import type { InfoEvent, InfoRequest, InfoResponse } from "./info";
+import type { InfoEvent, InfoRequest, InfoResponse, InfoResponseFor } from "./info";
 import type { LogsRequest, LogsResponse, LogsResponseFor } from "./logs";
 import type { LspEvent, LspRequest, LspResponse } from "./lsp";
 import type { NetRequestMsg, NetResponse } from "./net";
@@ -233,8 +233,8 @@ export type ServerFrame =
   | { event: CoreEvent };
 
 /** The response type a given request method resolves to. */
-export type ResponseFor<R extends Request> = R extends { method: "info.get" }
-  ? Extract<Response, { type: "info" }>
+export type ResponseFor<R extends Request> = R extends InfoRequest
+  ? InfoResponseFor<R["method"]>
   : R extends { method: "projects.list" | "projects.remove" }
     ? Extract<Response, { type: "projects.list" }>
     : R extends { method: "projects.add" | "projects.open" | "projects.trust" | "projects.create" | "projects.rename" }
