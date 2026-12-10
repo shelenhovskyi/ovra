@@ -359,7 +359,7 @@ expression: tools
           "type": "boolean"
         },
         "summary": {
-          "description": "A sentence or two in the person's language, no ids: what it changes and why. The card shows it first.",
+          "description": "What it changes and why, in a sentence in the person's language.",
           "maxLength": 600,
           "type": "string"
         },
