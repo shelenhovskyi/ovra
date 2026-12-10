@@ -131,6 +131,8 @@ pub struct MemorySessions {
     sessions: Mutex<Vec<(StoredSession, Vec<AgentMessage>)>>,
     orchestration: Mutex<BTreeMap<String, String>>,
     direct: Mutex<Option<String>>,
+    /// Each journal's entries with their numbers, oldest first.
+    journals: Mutex<BTreeMap<String, Vec<(u64, String)>>>,
 }
 
 impl SessionStore for MemorySessions {
@@ -219,6 +221,48 @@ impl SessionStore for MemorySessions {
 
     fn save_direct(&self, json: &str) -> Result<()> {
         *lock(&self.direct) = Some(json.to_owned());
+        Ok(())
+    }
+
+    fn journal_append(&self, journal: &str, entry: &str) -> Result<u64> {
+        let mut journals = lock(&self.journals);
+        let entries = journals.entry(journal.to_owned()).or_default();
+        let number = entries.last().map_or(1, |(n, _)| n + 1);
+        entries.push((number, entry.to_owned()));
+        Ok(number)
+    }
+
+    fn journal_read(&self, journal: &str, after: u64, take: usize) -> Result<Vec<(u64, String)>> {
+        Ok(lock(&self.journals)
+            .get(journal)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter(|(n, _)| *n > after)
+                    .take(take)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    fn journal_compact(&self, journal: &str, through: u64, snapshot: &str) -> Result<()> {
+        let mut journals = lock(&self.journals);
+        let entries = journals
+            .get_mut(journal)
+            .filter(|entries| entries.iter().any(|(n, _)| *n == through))
+            .ok_or_else(|| not_found(format!("entry {through} of journal {journal}")))?;
+        entries.retain(|(n, _)| *n >= through);
+        entries[0].1 = snapshot.to_owned();
+        Ok(())
+    }
+
+    fn journals(&self) -> Result<Vec<String>> {
+        Ok(lock(&self.journals).keys().cloned().collect())
+    }
+
+    fn journal_remove(&self, journal: &str) -> Result<()> {
+        lock(&self.journals).remove(journal);
         Ok(())
     }
 }

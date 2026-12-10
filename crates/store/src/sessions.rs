@@ -5,6 +5,7 @@
 //! with it when it is removed.
 
 use ovra_core::protocol::agents::{AgentMessage, SessionId, SessionInfo};
+use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{Result, SessionStore, StoredSession};
 use rusqlite::{OptionalExtension, params};
 
@@ -175,6 +176,87 @@ impl SessionStore for Store {
 
     fn save_direct(&self, json: &str) -> Result<()> {
         self.set_setting(DIRECT, json)
+    }
+
+    fn journal_append(&self, journal: &str, entry: &str) -> Result<u64> {
+        // One statement on the one connection: the number cannot be taken
+        // twice.
+        let number: i64 = self
+            .db()
+            .prepare_cached(
+                "INSERT INTO journal (journal, number, entry)
+                 SELECT ?1, COALESCE(MAX(number), 0) + 1, ?2 FROM journal WHERE journal = ?1
+                 RETURNING number",
+            )
+            .map_err(db_error)?
+            .query_row(params![journal, entry], |row| row.get(0))
+            .map_err(db_error)?;
+        Ok(u64::try_from(number).unwrap_or_default())
+    }
+
+    fn journal_read(&self, journal: &str, after: u64, take: usize) -> Result<Vec<(u64, String)>> {
+        let after = i64::try_from(after).unwrap_or(i64::MAX);
+        let take = i64::try_from(take).unwrap_or(i64::MAX);
+        let db = self.db();
+        let mut select = db
+            .prepare_cached(
+                "SELECT number, entry FROM journal WHERE journal = ?1 AND number > ?2
+                 ORDER BY number LIMIT ?3",
+            )
+            .map_err(db_error)?;
+        select
+            .query_map(params![journal, after, take], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(db_error)?
+            .map(|row| {
+                let (number, entry) = row.map_err(db_error)?;
+                Ok((u64::try_from(number).unwrap_or_default(), entry))
+            })
+            .collect()
+    }
+
+    fn journal_compact(&self, journal: &str, through: u64, snapshot: &str) -> Result<()> {
+        let through = i64::try_from(through).unwrap_or(i64::MAX);
+        let mut db = self.db();
+        let tx = db.transaction().map_err(db_error)?;
+        let replaced = tx
+            .execute(
+                "UPDATE journal SET entry = ?3 WHERE journal = ?1 AND number = ?2",
+                params![journal, through, snapshot],
+            )
+            .map_err(db_error)?;
+        if replaced == 0 {
+            return Err(ProtocolError::new(
+                ErrorCode::NotFound,
+                format!("entry {through} of journal {journal}"),
+            ));
+        }
+        tx.execute(
+            "DELETE FROM journal WHERE journal = ?1 AND number < ?2",
+            params![journal, through],
+        )
+        .map_err(db_error)?;
+        tx.commit().map_err(db_error)
+    }
+
+    fn journals(&self) -> Result<Vec<String>> {
+        let db = self.db();
+        let mut select = db
+            .prepare_cached("SELECT DISTINCT journal FROM journal ORDER BY journal")
+            .map_err(db_error)?;
+        select
+            .query_map([], |row| row.get(0))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(db_error)
+    }
+
+    fn journal_remove(&self, journal: &str) -> Result<()> {
+        self.db()
+            .execute("DELETE FROM journal WHERE journal = ?1", [journal])
+            .map_err(db_error)
+            .map(drop)
     }
 }
 
@@ -376,6 +458,51 @@ mod tests {
         assert_eq!(kept.as_deref(), Some("{\"d\":2}"));
         // The two are kept apart.
         assert_eq!(store.load_orchestration().expect("load").len(), 2);
+
+        journal(store);
+    }
+
+    /// The journal part of the contract (ADR 0042).
+    fn journal(store: &dyn SessionStore) {
+        let entries = |pairs: &[(u64, &str)]| -> Vec<(u64, String)> {
+            pairs.iter().map(|(n, e)| (*n, (*e).to_owned())).collect()
+        };
+        assert_eq!(store.journals().expect("list"), Vec::<String>::new());
+        assert_eq!(store.journal_read("task/t1", 0, 10).expect("read"), []);
+        for (i, entry) in ["a", "b", "c", "d"].iter().enumerate() {
+            let number = store.journal_append("task/t1", entry).expect("append");
+            assert_eq!(number, i as u64 + 1);
+        }
+        assert_eq!(
+            store.journal_append("coordinator/p1", "x").expect("append"),
+            1
+        );
+        assert_eq!(
+            store.journal_read("task/t1", 1, 2).expect("read"),
+            entries(&[(2, "b"), (3, "c")])
+        );
+        assert!(store.journal_compact("task/t1", 9, "s").is_err());
+        assert!(store.journal_compact("nobody", 1, "s").is_err());
+        store
+            .journal_compact("task/t1", 3, "snap")
+            .expect("compact");
+        assert_eq!(
+            store.journal_read("task/t1", 0, 10).expect("read"),
+            entries(&[(3, "snap"), (4, "d")])
+        );
+        // Numbering goes on after a compaction.
+        assert_eq!(store.journal_append("task/t1", "e").expect("append"), 5);
+        assert_eq!(
+            store.journals().expect("list"),
+            ["coordinator/p1", "task/t1"]
+        );
+        store.journal_remove("coordinator/p1").expect("remove");
+        assert_eq!(store.journals().expect("list"), ["task/t1"]);
+        assert_eq!(
+            store.journal_append("coordinator/p1", "y").expect("append"),
+            1
+        );
+        store.journal_remove("coordinator/p1").expect("remove");
     }
 
     #[test]
@@ -398,6 +525,14 @@ mod tests {
         assert_eq!(store.load(10).expect("load").len(), 1);
         assert!(!store.load_orchestration().expect("load").is_empty());
         assert!(store.load_direct().expect("load").is_some());
+        assert_eq!(
+            store.journal_read("task/t1", 0, 10).expect("read"),
+            [
+                (3, "snap".to_owned()),
+                (4, "d".to_owned()),
+                (5, "e".to_owned())
+            ]
+        );
         // A project's sessions go with it.
         ProjectStore::remove(&store, &project).expect("remove project");
         assert!(store.load(10).expect("load").is_empty());

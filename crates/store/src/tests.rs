@@ -760,7 +760,10 @@ fn enclosing_repo_names_the_repository_a_project_sits_in() {
 #[test]
 fn the_single_orchestration_document_becomes_one_part() {
     let data = TempDir::new().expect("temp dir");
-    let last = MIGRATIONS.len() - 1;
+    let last = MIGRATIONS
+        .iter()
+        .position(|sql| sql.contains("CREATE TABLE orchestration"))
+        .expect("the orchestration migration");
     {
         let db = Connection::open(data.path().join(DB_FILE)).expect("create");
         for sql in &MIGRATIONS[..last] {

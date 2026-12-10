@@ -105,6 +105,14 @@ const MIGRATIONS: &[&str] = &[
     INSERT INTO orchestration (key, value)
         SELECT 'all', value FROM settings WHERE key = 'orchestration';
     DELETE FROM settings WHERE key = 'orchestration';",
+    // Task and Coordinator journals (ADR 0042): entries numbered from 1 in
+    // each journal, kept as the core wrote them.
+    "CREATE TABLE journal (
+        journal TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        entry TEXT NOT NULL,
+        PRIMARY KEY (journal, number)
+    ) STRICT, WITHOUT ROWID;",
 ];
 
 /// The `settings` key of [`AgentSettings`].

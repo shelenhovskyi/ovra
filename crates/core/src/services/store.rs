@@ -192,6 +192,22 @@ pub trait SessionStore: Send + Sync + Debug {
     fn load_direct(&self) -> Result<Option<String>>;
     /// Replaces the saved direct-mode state.
     fn save_direct(&self, json: &str) -> Result<()>;
+    /// Adds `entry` to the end of `journal` (a task's or a Coordinator's,
+    /// ADR 0042), starting the journal if it has none, and returns its
+    /// number: 1 for a journal's first entry, then each one more than the
+    /// last. The store keeps entries as they are.
+    fn journal_append(&self, journal: &str, entry: &str) -> Result<u64>;
+    /// `journal`'s entries numbered after `after`, at most `take`, oldest
+    /// first, with their numbers; empty for an unknown journal.
+    fn journal_read(&self, journal: &str, after: u64, take: usize) -> Result<Vec<(u64, String)>>;
+    /// Compacts `journal`, all at once: entry `through` becomes `snapshot`
+    /// and the entries before it are dropped; later ones stay as they are,
+    /// and numbering goes on. Fails if `journal` has no entry `through`.
+    fn journal_compact(&self, journal: &str, through: u64, snapshot: &str) -> Result<()>;
+    /// The names of the journals with entries, in order.
+    fn journals(&self) -> Result<Vec<String>>;
+    /// Forgets `journal` and its entries.
+    fn journal_remove(&self, journal: &str) -> Result<()>;
 }
 
 impl ProjectStore for Unavailable {
@@ -292,6 +308,21 @@ impl SessionStore for Unavailable {
         Ok(None)
     }
     fn save_direct(&self, _: &str) -> Result<()> {
+        Ok(())
+    }
+    fn journal_append(&self, _: &str, _: &str) -> Result<u64> {
+        Ok(0)
+    }
+    fn journal_read(&self, _: &str, _: u64, _: usize) -> Result<Vec<(u64, String)>> {
+        Ok(Vec::new())
+    }
+    fn journal_compact(&self, _: &str, _: u64, _: &str) -> Result<()> {
+        Ok(())
+    }
+    fn journals(&self) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+    fn journal_remove(&self, _: &str) -> Result<()> {
         Ok(())
     }
 }
