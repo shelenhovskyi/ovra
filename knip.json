@@ -25,7 +25,8 @@
         "ux/harsh-list.ts",
         "ux/overflow.ts",
         "ux/scroll-ends.ts",
-        "ux/smooth.ts"
+        "ux/smooth.ts",
+        "ux/switch.ts"
       ]
     },
     "tests/perf": {
