@@ -522,7 +522,11 @@ pub(crate) fn may_name_secret(path: &str) -> bool {
         } else if let Some(end) = name.strip_prefix('*') {
             if tail.is_empty() {
                 // `cert.p*`: the fixed start ends as the name's end starts.
-                (1..=head.len().min(end.len())).any(|n| end.starts_with(&head[head.len() - n..]))
+                // Bytes, as `head` may end inside a character (`café*`).
+                (1..=head.len().min(end.len())).any(|n| {
+                    end.as_bytes()
+                        .starts_with(&head.as_bytes()[head.len() - n..])
+                })
             } else {
                 tail.ends_with(end) || end.ends_with(tail)
             }

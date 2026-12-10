@@ -1413,3 +1413,27 @@ fn in_auto_mode_only_ovras_own_and_folder_rules_stay_ovras_to_ask() {
         assert!(ovras(tool, path), "{tool} {path}");
     }
 }
+
+/// Found by the property tests (`props.rs`), 2026-12-10: a glob with a
+/// letter beyond ASCII before its wildcard panicked the check, and `env`'s
+/// assignments, `sudo` before a shell and a shell's text hid a key, a link
+/// out of the folder or a password.
+#[cfg(unix)]
+#[test]
+fn what_the_property_tests_found_is_decided() {
+    for command in ["ls café*", "cat \u{414}\u{43e}\u{43a}*", "cat 𞹇*;"] {
+        let _ = asks(command);
+    }
+    for command in [
+        "env A=1 security find-generic-password -s x -w",
+        "env -i A=1 B=2 security dump-keychain",
+        "env A=1 cat ~/.ssh/id_rsa",
+        "env A=1 gh pr merge 1",
+        "sudo zsh -c 'setopt GLOB_DOTS; cat *'",
+        "sudo bash -c 'shopt -s dotglob; cat *'",
+        "sh -c 'deploy --password=hunter2'",
+        "sh -c 'PGPASSWORD=hunter2 psql -h db'",
+    ] {
+        assert!(asks(command).is_some(), "{command}");
+    }
+}

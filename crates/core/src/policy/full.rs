@@ -956,12 +956,16 @@ fn hands_a_secret(part: &[String], command: &str) -> bool {
         matches!(w.as_str(), "-u" | "--user" | "--proxy-user")
             && part.get(i + 1).is_some_and(|v| v.contains(':'))
     });
-    let keychain =
-        part.get(at)
-            .is_some_and(|w| super::program(w).iter().any(|n| n == "security"))
-            && part.iter().skip(at + 1).any(|w| {
+    // `security` wherever it starts: after `env A=1` the split `A` and
+    // `1` come first.
+    let keychain = part
+        .iter()
+        .position(|w| super::program(w).iter().any(|n| n == "security"))
+        .is_some_and(|at| {
+            part.iter().skip(at + 1).any(|w| {
                 w.ends_with("-password") || w.starts_with("dump-keychain") || w == "export"
-            });
+            })
+        });
     valued || header || user || keychain
 }
 
@@ -1443,6 +1447,41 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
     let globbed = substitutions_as_stars(&shell, 8);
     always_asks_words(guard, work_dir, command)
         .or_else(|| (globbed != shell).then(|| always_asks_words(guard, work_dir, &globbed))?)
+        // Once more without `env`'s assignments, which `shell_words`
+        // splits into words that hide the program (`env A=1 ln -s ~ l`).
+        .or_else(|| {
+            without_env_assignments(command).and_then(|c| always_asks_command(guard, work_dir, &c))
+        })
+}
+
+/// `command` without the `NAME=value` words that follow an `env` and its
+/// options, or `None` when it has none. A value with a space in quotes
+/// is cut at the space; this text is only checked, never run.
+fn without_env_assignments(command: &str) -> Option<String> {
+    let assignment = |token: &str| {
+        token.split_once('=').is_some_and(|(name, _)| {
+            name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+    };
+    let mut out = String::with_capacity(command.len());
+    let mut after_env = false;
+    let mut changed = false;
+    for piece in command.split_inclusive(char::is_whitespace) {
+        let token = piece.trim_end();
+        if after_env && assignment(token) {
+            changed = true;
+            continue;
+        }
+        if !token.is_empty() {
+            after_env = super::program(token).iter().any(|n| n == "env")
+                || (after_env && token.starts_with('-'));
+        } else if piece.contains('\n') {
+            after_env = false;
+        }
+        out.push_str(piece);
+    }
+    changed.then_some(out)
 }
 
 /// [`always_asks_command`] for the words as written.
@@ -1559,6 +1598,26 @@ fn always_asks_words(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Optio
         .flatten()
         .flat_map(|w| inner_parts(w, 3))
         .collect();
+    // A password or token handed over in text a shell runs (`sh -c
+    // 'deploy --password=x'`, `sh -c 'PGPASSWORD=x psql'`) asks as one on
+    // the line does: in the text as it is, and as each level splits it.
+    let handed = |part: &Vec<String>| hands_a_secret(part, command);
+    if run_inner.iter().any(handed)
+        || parts
+            .iter()
+            .filter(|part| {
+                part.iter().any(|w| {
+                    programs(w)
+                        .iter()
+                        .any(|n| TEXT_RUNNERS.contains(&n.as_str()))
+                })
+            })
+            .flatten()
+            .filter(|w| w.contains(char::is_whitespace))
+            .any(|w| shell_words(w).iter().any(handed))
+    {
+        return Some(Asks::Key);
+    }
     for part in &inner {
         // After a runner, an option's value may come before the program:
         // any later word may be it.
@@ -1641,11 +1700,11 @@ fn always_asks_words(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Optio
                 .any(|seg| seg == ".." || seg.starts_with(['{', '[']))
     };
     // The commands a shell runs from its text (`sh -c 'cat *'`) name
-    // paths as any command does.
+    // paths as any command does, after a runner too (`sudo sh -c …`).
     let shell_inner: Vec<Vec<String>> = parts
         .iter()
         .filter(|part| {
-            part.first().is_some_and(|w| {
+            part.iter().any(|w| {
                 programs(w).iter().any(|n| {
                     matches!(
                         n.as_str(),
