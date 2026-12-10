@@ -19,6 +19,8 @@ const PANEL = '<rect width="18" height="18" x="3" y="3" rx="2"/>';
 export const ICONS = {
   /** folder */
   files: FOLDER,
+  /** mic */
+  mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
   /** camera */
   camera:
     '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',

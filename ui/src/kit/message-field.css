@@ -110,6 +110,16 @@
   margin-inline-start: auto;
   border-radius: var(--r-pill);
 }
+/* The microphone sits beside Send, at the field's right. */
+:is(.btn, #kit).msg-mic {
+  margin-inline-start: auto;
+}
+:is(.btn, #kit).msg-mic + :is(.btn, #kit).msg-send {
+  margin-inline-start: 0;
+}
+:is(.btn, #kit).msg-mic.on {
+  color: var(--accent);
+}
 /* A command's Run is warm, as the field's edge. */
 :is(.btn, #kit).msg-send.run:not(:disabled, [aria-disabled="true"]) {
   color: var(--s0);

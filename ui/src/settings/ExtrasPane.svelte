@@ -13,6 +13,7 @@ import AttemptsField from "./AttemptsField.svelte";
 import ContextMeterField from "./ContextMeterField.svelte";
 import FrameRateField from "./FrameRateField.svelte";
 import MultiRepoField from "./MultiRepoField.svelte";
+import NamesHereField from "./NamesHereField.svelte";
 import PassportField from "./PassportField.svelte";
 import PlanFirstField from "./PlanFirstField.svelte";
 import PlanLimitsField from "./PlanLimitsField.svelte";
@@ -68,6 +69,7 @@ const review = ROWS.filter((r) => r.group === "review" && !on.has(r.pref));
     {#each tasks as row (row.pref)}<row.field />{/each}
     <SchedulesSwitch />
     <TakeRecommendedField />
+    <NamesHereField />
     <AgentLimitField research />
   </div>
 </section>

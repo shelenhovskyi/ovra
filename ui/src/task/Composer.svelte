@@ -12,6 +12,8 @@ import { asides as sideQuestions } from "../agents/asides.svelte";
 import CaptureButton from "../agents/CaptureButton.svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import type { Suggestion } from "../agents/context.svelte";
+import { dictation } from "../agents/dictation.svelte";
+import MicButton from "../agents/MicButton.svelte";
 import { personMessages } from "../agents/message-history";
 import { latestPassport } from "../agents/passport";
 import QueuedMessages from "../agents/QueuedMessages.svelte";
@@ -40,6 +42,7 @@ const { transport } = useOvra();
 const asides = sideQuestions(transport);
 const picks = browserPicks(transport);
 const browsers = sessionBrowsers(transport);
+const dictate = dictation(transport);
 
 let field = $state<HTMLTextAreaElement>();
 let slash = $state<SlashMenu>();
@@ -205,6 +208,7 @@ function onkeydown(event: KeyboardEvent): void {
       id="task-message-context"
       wide
     />
+    <MicButton bind:value={task.reply} {field} key="task-{session.id}" />
     {/if}
     <button
       type="submit"
@@ -218,6 +222,8 @@ function onkeydown(event: KeyboardEvent): void {
   <div class="msg-under">
     {#if command && task.commandRuns}
       <p class="msg-note" data-testid="command-hint">Another command of this task runs: stop it or wait for it.</p>
+    {:else if dictate.problem && !command}
+      <p class="msg-note" role="alert">{dictate.problem}</p>
     {:else if task.queueLine && !command}
       <p class="msg-note">{task.queueLine}</p>
     {/if}

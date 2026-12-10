@@ -13,7 +13,9 @@
 // box turns into a terminal line, and the output waits in the conversation for the next message.
 import CaptureButton from "../agents/CaptureButton.svelte";
 import ContextInput from "../agents/ContextInput.svelte";
+import { dictation } from "../agents/dictation.svelte";
 import LinkedRepos from "../agents/LinkedRepos.svelte";
+import MicButton from "../agents/MicButton.svelte";
 import { providers } from "../agents/providers.svelte";
 import QuoteChip from "../agents/QuoteChip.svelte";
 import SeesToggle from "../agents/SeesToggle.svelte";
@@ -63,6 +65,7 @@ let {
 
 const { transport, workspace } = useOvra();
 const box = coordinatorBox(transport);
+const dictate = dictation(transport);
 const composer = box.composer;
 const agents = providers(transport);
 const threads = coordinatorThread(transport);
@@ -343,6 +346,7 @@ export function focus(): void {
     id="{id}-context"
     wide
   />
+  <MicButton bind:value={composer.text} {field} key="coordinator-{id}" />
   {/if}
   {#if command !== null}
     <button type="submit" class="btn primary icon msg-send run" aria-label="Run" disabled={!command || commandRuns} title="Run (Enter)"
@@ -418,6 +422,8 @@ export function focus(): void {
     </p>
   {:else if composer.error}
     <p class="note" role="alert">{composer.error}</p>
+  {:else if dictate.problem}
+    <p class="note" role="alert">{dictate.problem}</p>
   {/if}
   <div class="msg-under">
     {#if command === null}
