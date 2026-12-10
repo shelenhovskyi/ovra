@@ -100,6 +100,8 @@ async fn a_known_project_at_the_clone_folder_loses_its_trust() {
     };
     let trusted = projects.set_trusted(&old.id, Some(config));
     assert!(trusted.is_ok_and(|p| p.trusted));
+    let auto = crate::policy::access::suggested(None, true);
+    assert!(projects.set_policy(&old.id, &auto).is_ok());
     let mut events = core.subscribe();
     let id = clone(&core, "git@github.com:o/r.git", HOME, "r").await;
     let Ok(id) = id else { panic!("{id:?}") };
@@ -115,6 +117,11 @@ async fn a_known_project_at_the_clone_folder_loses_its_trust() {
     assert!(!project.trusted);
     let kept = projects.trusted_config(&old.id);
     assert!(kept.is_ok_and(|c| c.is_none()));
+    // Nor does its Auto hold for the new code.
+    assert_eq!(
+        level_of(&core, &old.id.0).await,
+        Some(crate::protocol::policy::AccessLevel::AskFirst)
+    );
 }
 
 #[tokio::test]
@@ -200,4 +207,53 @@ fn a_phone_may_not_clone() {
     let cancel = Request::Projects(ProjectsRequest::CloneCancel { id: CloneId(1) });
     assert!(!crate::companion::allows(&clone));
     assert!(!crate::companion::allows(&cancel));
+}
+
+/// The level `project`'s new tasks get, as clients read it.
+async fn level_of(core: &Core, project: &str) -> Option<crate::protocol::policy::AccessLevel> {
+    let get = serde_json::json!({"method": "policy.get", "params": {"project": project}});
+    let request: Request = serde_json::from_value(get).unwrap_or_else(|e| panic!("{e}"));
+    match core.handle(request).await {
+        Ok(Response::Policy(crate::protocol::policy::PolicyResponse::Policy(p))) => p.new_tasks,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_cloned_project_asks_first_in_the_persons_app_and_trust_keeps_it() {
+    use crate::protocol::policy::AccessLevel;
+    let agent = Arc::new(crate::fakes::ScriptedAgent::new(Vec::new()));
+    if let Ok(mut config) = agent.config.lock() {
+        config.fingerprint = "f1".into();
+    }
+    let core = Core::builder("tauri")
+        .projects(Arc::new(MemoryProjects::default()))
+        .forge(Arc::new(MemoryForge::default()))
+        .agents(agent)
+        .build();
+    let mut events = core.subscribe();
+    let id = clone(&core, "https://github.com/o/r.git", HOME, "r").await;
+    let Ok(id) = id else { panic!("{id:?}") };
+    let seen = events_of(&mut events, id).await;
+    let Some(ProjectsEvent::CloneDone {
+        project: Some(project),
+        ..
+    }) = seen.last()
+    else {
+        panic!("{seen:?}");
+    };
+    // Without a sandbox, Ask first: a project the person adds gets Auto.
+    assert_eq!(
+        level_of(&core, &project.id.0).await,
+        Some(AccessLevel::AskFirst)
+    );
+    // Trusting its Claude settings changes no level: the person picks one.
+    let trust = serde_json::json!({"method": "projects.trust",
+        "params": {"id": project.id.0, "trusted": true, "fingerprint": "f1"}});
+    let request: Request = serde_json::from_value(trust).unwrap_or_else(|e| panic!("{e}"));
+    assert!(core.handle(request).await.is_ok());
+    assert_eq!(
+        level_of(&core, &project.id.0).await,
+        Some(AccessLevel::AskFirst)
+    );
 }

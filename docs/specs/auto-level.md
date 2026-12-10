@@ -18,7 +18,9 @@ sandbox.
 ## Levels
 
 - **Ask first**: unchanged.
-- **Auto** (new, the default for new projects in the person's app): the
+- **Auto** (new, the default for new projects in the person's app; a
+  cloned project starts below it until the person picks Auto, ADR 0032
+  amendment 2026-12-10): the
   Claude session starts with `--permission-mode auto`. Claude's own
   classifier decides each call; Ovra adds only its switches (below).
   Stored as `AccessLevel::Auto`. Full access, and Edit files and Work

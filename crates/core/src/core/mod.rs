@@ -1545,17 +1545,49 @@ impl Core {
 
     /// Adds the folder a clone made as a project the person does not trust:
     /// a project once kept at that path (its folder since deleted) loses
-    /// its trust, as what is there now is new code.
+    /// its trust, as what is there now is new code. Either way its tasks
+    /// run below Auto until the person raises its level
+    /// ([`crate::policy::access::suggested_cloned`]).
     pub(crate) fn add_cloned(
         &self,
         root: &std::path::Path,
     ) -> Result<crate::protocol::projects::Project, ProtocolError> {
-        let mut project = self.add_project(root)?;
+        let store = &self.inner.projects;
+        let known: Vec<_> = store.list()?.into_iter().map(|p| p.id).collect();
+        let mut project = store.add(root)?;
+        // Trust goes first: a later step that fails leaves no old trust.
         if project.trusted {
-            project = self.inner.projects.set_trusted(&project.id, None)?;
+            project = store.set_trusted(&project.id, None)?;
             let event = AuditEvent::TrustChanged {
                 trusted: false,
                 fingerprint: None,
+            };
+            crate::audit::record(self, &project.id, None, event);
+        }
+        let status = self.inner.sandbox.as_ref().map(|s| s.status());
+        let cloned = crate::policy::access::suggested_cloned(status.as_ref());
+        let stored = known
+            .contains(&project.id)
+            .then(|| store.policy(&project.id))
+            .transpose()?;
+        let policy = match stored.clone() {
+            Some(stored) => crate::policy::access::at_most_cloned(stored, cloned),
+            None => cloned,
+        };
+        if stored.is_some() {
+            // Tasks of the project once at that path step down to it, even
+            // ones the person set looser: they would run on the new code.
+            // First, so a store that fails below leaves none above it.
+            let level = crate::policy::access::level(&policy);
+            crate::agents::access::clamp(&self.agents_ctx(), self, &project.id, level);
+        }
+        if Some(&policy) != stored.as_ref() {
+            store.set_policy(&project.id, &policy)?;
+            self.emit(crate::protocol::policy::PolicyEvent::Changed {
+                project: project.id.clone(),
+            });
+            let event = AuditEvent::PolicyChanged {
+                policy: policy.clone(),
             };
             crate::audit::record(self, &project.id, None, event);
         }

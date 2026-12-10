@@ -237,3 +237,9 @@ part: the check guards untracked files. Each goes through Ovra's own
 check, whatever the person's Claude settings allow, and runs unasked as
 a `Read` does, with or without a sandbox: a key file, a path the
 person's file rules hold and a link out of the folder still ask.
+
+## Amended by ADR 0032 (2026-12-10)
+
+D1's suggestion no longer reaches a project a clone added: it starts at
+Work alone with a trusted sandbox, else Ask first (ADR 0032, "a cloned
+project starts below Auto").

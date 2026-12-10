@@ -165,3 +165,22 @@ runs, the OS sandbox.
   and levels that do not decide at Auto keep `policy::full` as before; its
   corpus (`policy/full/corpus/`) stays their test. No new point rules go
   into `policy::full` for Claude's sake.
+
+## Amendment, 2026-12-10: a cloned project starts below Auto
+
+The owner's review found that a project added by a clone (Clone from
+URL, an `ovra://clone` link) inherited Auto like a folder the person
+added, so an untrusted repository's code ran as the person, with the Mac
+sandbox off, from its first task. Claude Code itself asks before it
+trusts a folder. Now a clone gives its project Work alone where a
+sandbox quiet mode trusts holds the agents, else Ask first (Edit files
+would read as Auto there), marked as suggested
+(`policy::access::suggested_cloned`). A project once kept at that path
+keeps its rules but not a higher level, and its tasks step down, even
+ones the person set looser. With a trusted sandbox the clone gets Work
+alone, so if the person later runs agents without the sandbox it runs as
+Auto, like any Work alone project. A project restored from the person's
+own backup keeps the usual level. The person raises the level as for any
+project; trusting the project's Claude settings changes no level.
+Folders the person adds keep Auto: they chose them on their own
+computer.

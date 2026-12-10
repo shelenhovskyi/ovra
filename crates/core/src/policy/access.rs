@@ -152,8 +152,7 @@ pub(super) fn plain(mut policy: Policy) -> Policy {
 /// on and Edit files where none is (ADR 0019, D1); the level opt-in on and
 /// saved answers off without a trusted sandbox. Marked as suggested.
 pub(crate) fn suggested(sandbox: Option<&SandboxStatus>, auto: bool) -> Policy {
-    let trusted = matches!(sandbox, Some(SandboxStatus::Available { name, .. })
-        if super::quiet::trusts_sandbox(name));
+    let trusted = trusts(sandbox);
     let level = if auto {
         AccessLevel::Auto
     } else if trusted {
@@ -161,6 +160,46 @@ pub(crate) fn suggested(sandbox: Option<&SandboxStatus>, auto: bool) -> Policy {
     } else {
         AccessLevel::EditFiles
     };
+    at(level, trusted)
+}
+
+/// The policy of a project a clone added (`projects.clone`, an `ovra://`
+/// link's included): its code came from elsewhere and the person has not
+/// trusted it yet, so it never starts at Auto. Work alone where a sandbox
+/// quiet mode trusts holds the agents; Ask first where none does, as
+/// Edit files and Work alone read as Auto there (ADR 0032). Marked as
+/// suggested. The person raises it as any level; the
+/// opt-in is on without a trusted sandbox, as for an added project.
+pub(crate) fn suggested_cloned(sandbox: Option<&SandboxStatus>) -> Policy {
+    let trusted = trusts(sandbox);
+    let level = if trusted {
+        AccessLevel::WorkAlone
+    } else {
+        AccessLevel::AskFirst
+    };
+    at(level, trusted)
+}
+
+/// `stored` kept at most at `cloned`'s level, for a project a clone put
+/// new code into: its rules stay, a higher level goes.
+pub(crate) fn at_most_cloned(stored: Policy, cloned: Policy) -> Policy {
+    if level(&stored) <= level(&cloned) {
+        return stored;
+    }
+    Policy {
+        rules: stored.rules,
+        ..cloned
+    }
+}
+
+fn trusts(sandbox: Option<&SandboxStatus>) -> bool {
+    matches!(sandbox, Some(SandboxStatus::Available { name, .. })
+        if super::quiet::trusts_sandbox(name))
+}
+
+/// `level` as the core suggests it, with the opt-in and saved answers off
+/// without a `trusted` sandbox.
+fn at(level: AccessLevel, trusted: bool) -> Policy {
     let (quiet, ask_commands) = level.switches().unwrap_or((true, false));
     Policy {
         quiet,

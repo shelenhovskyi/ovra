@@ -1785,3 +1785,23 @@ async fn a_relaunch_stop_that_fails_keeps_the_words_for_the_persons_continue() {
         ["go on"]
     );
 }
+
+#[tokio::test]
+async fn a_clone_into_a_known_projects_folder_steps_its_tasks_down() {
+    // The project is already at Ask first; its task was set to Auto by hand.
+    let (core, audit) = running("auto").await;
+    let id = ProjectId("p1".into());
+    let strict = crate::protocol::policy::Policy::default();
+    let store = core.project_store();
+    assert!(store.set_policy(&id, &strict).is_ok());
+    let root = std::path::Path::new(crate::test_path!("/work/a"));
+    let added = core.add_cloned(root).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(added.id, id);
+    assert!(store.policy(&id).is_ok_and(|p| p == strict));
+    assert_eq!(
+        levels_changed(&audit)
+            .last()
+            .map(|(s, _, l)| (s.as_str(), *l)),
+        Some(("s1", AccessLevel::AskFirst))
+    );
+}

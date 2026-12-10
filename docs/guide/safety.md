@@ -27,6 +27,11 @@ there could try to steer it, so for the rest of that run Bypass asks what
 Auto would about keys, settings, pushes and leaving the task's folder, and
 it starts no task in another project without your card.
 
+A project you clone (Clone, or an `ovra://clone` link) is someone else's
+code: it starts at Ask first, or Work alone with a working sandbox (which
+runs as Auto if you later turn the sandbox off). Pick Auto for it once you
+trust its code.
+
 A task's agents use its level, or less where their role allows less. A new
 level holds at once. A running agent that has to start differently for it
 (out of the sandbox, say) starts again with its next message, in the same

@@ -651,3 +651,48 @@ fn full_access_as_stored_before_is_auto() {
     assert_eq!(level, AccessLevel::Auto);
     assert_eq!(serde_json::to_value(level).ok(), Some(json!("auto")));
 }
+
+#[test]
+fn a_cloned_project_never_starts_at_auto() {
+    use crate::services::SandboxStatus;
+    let seatbelt = SandboxStatus::Available {
+        name: "Seatbelt".into(),
+        gaps: Vec::new(),
+    };
+    let off = SandboxStatus::Unavailable {
+        reason: "off".into(),
+    };
+    // Edit files would read as Auto without a sandbox: only Ask first is lower.
+    for (status, want) in [
+        (Some(seatbelt), AccessLevel::WorkAlone),
+        (Some(off.clone()), AccessLevel::AskFirst),
+        (None, AccessLevel::AskFirst),
+    ] {
+        let cloned = super::suggested_cloned(status.as_ref());
+        assert_eq!(super::level(&cloned), want, "{status:?}");
+        assert!(cloned.suggested && cloned == plain(cloned.clone()));
+    }
+    // A known project a clone fills with new code keeps its rules, not its Auto.
+    let rule = PolicyRule {
+        tool: "Bash".into(),
+        pattern: Some("npm test".into()),
+        action: PolicyAction::Auto,
+        exact: false,
+        from_approval: true,
+        added_ms: None,
+    };
+    let mut auto = Policy {
+        suggested: false,
+        ..super::suggested(Some(&off), true)
+    };
+    auto.rules.push(rule.clone());
+    let lowered = super::at_most_cloned(auto, super::suggested_cloned(Some(&off)));
+    assert_eq!(super::level(&lowered), AccessLevel::AskFirst);
+    assert!(lowered.suggested);
+    assert_eq!(lowered.rules, [rule]);
+    let strict = Policy::default();
+    assert_eq!(
+        super::at_most_cloned(strict.clone(), super::suggested_cloned(None)),
+        strict
+    );
+}
