@@ -488,3 +488,25 @@ async fn input_too_large_is_not_passed_to_the_screen() {
         json!({})
     );
 }
+
+#[tokio::test]
+async fn servers_stopping_while_a_page_is_served_still_close_its_origin() {
+    let fx = fx().await;
+    let waiting = fx.pages.hold.lock().await;
+    let core = fx.core.clone();
+    let server = fx.server.clone();
+    let showing =
+        tokio::spawn(async move { host(&core).screen_shown(shown(&server, "<p/>")).await });
+    // One thread: the screen's task runs until serving waits on `hold`.
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    assert!(held(&fx.pages.served).is_empty());
+    host(&fx.core).servers_closed();
+    drop(waiting);
+    showing.await.unwrap_or_else(|e| panic!("{e}"));
+    // Closed when the servers stopped, and again once the late listener
+    // started.
+    assert_eq!(held(&fx.pages.closed).clone(), ["s1/docs", "s1/docs"]);
+    assert!(list(&fx.core).await.is_empty());
+}

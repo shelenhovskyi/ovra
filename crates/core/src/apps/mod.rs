@@ -100,10 +100,20 @@ pub(crate) async fn shown(
         html: shown.html,
         csp,
     };
-    let url = core
+    let key = (session.clone(), shown.server.clone());
+    // Known before the page server starts a listener, so that servers
+    // stopping meanwhile close it too.
+    core.apps().lock().origins.insert(key.clone());
+    let served = core
         .app_pages()
         .serve(&origin(session, &shown.server), page)
-        .await?;
+        .await;
+    if !core.apps().lock().origins.contains(&key) {
+        // The session's servers stopped while the page was being served.
+        core.app_pages().close(&origin(session, &shown.server));
+        return Err(refused("the task's session ended"));
+    }
+    let url = served?;
     let fits =
         |value: &Value| serde_json::to_vec(value).map_or(usize::MAX, |b| b.len()) <= MAX_RESULT;
     let result = fits(&shown.result).then_some(shown.result);
@@ -114,9 +124,6 @@ pub(crate) async fn shown(
     };
     let screen = {
         let mut inner = core.apps().lock();
-        inner
-            .origins
-            .insert((session.clone(), shown.server.clone()));
         inner.next += 1;
         let screen = Screen {
             id: ScreenId(inner.next.to_string()),

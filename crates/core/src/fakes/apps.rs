@@ -11,12 +11,15 @@ use super::lock;
 pub struct FakeAppPages {
     pub served: Mutex<Vec<(String, ScreenPage)>>,
     pub closed: Mutex<Vec<String>>,
+    /// Held by a test, serving waits until it lets go.
+    pub hold: tokio::sync::Mutex<()>,
     ports: Mutex<BTreeMap<String, usize>>,
 }
 
 impl AppPages for FakeAppPages {
     fn serve<'a>(&'a self, origin: &'a str, page: ScreenPage) -> BoxFuture<'a, Result<String>> {
         Box::pin(async move {
+            drop(self.hold.lock().await);
             let port = {
                 let mut ports = lock(&self.ports);
                 let next = 4100 + ports.len();
