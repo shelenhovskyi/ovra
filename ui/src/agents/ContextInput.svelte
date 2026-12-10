@@ -45,7 +45,6 @@ import {
 } from "./context.svelte";
 import FileGroupList from "./FileGroupList.svelte";
 import { type GitHubList, githubKey, githubRows, loadGitHub, offersGitHub } from "./github-context";
-import { hints } from "./hints.svelte";
 import {
   baseOf,
   freeLabel,
@@ -497,7 +496,6 @@ $effect(() => {
   // After the DOM's update: the chips and notes around the field may have moved it.
   void listed.length;
   void error;
-  void copiedNote;
   queueMicrotask(placeLayer);
   // A pill that moved or went is no longer under the pointer.
   peek = null;
@@ -678,8 +676,6 @@ function message(err: unknown): string {
  * them: a drop is copied as one.
  */
 let pendingCopy = $state<{ names: string[]; others: number; copy: () => Promise<string[]> } | null>(null);
-/** A file was just copied into the attachments folder for the first time: say why it is there. */
-let copiedNote = $state(false);
 
 function addDrop(drop: WindowDrop): Promise<void> {
   let inside: string[] | null;
@@ -708,7 +704,7 @@ async function addFiles(files: File[]): Promise<void> {
     pendingCopy = { names: held.map(name), others: 0, copy: () => attachFiles(transport, project, held) };
 }
 
-/** Copies a drop into the project, after Copy anyway when a name looks like a secret: a copy is there for every agent. */
+/** Copies a drop into the attachments, after Copy anyway when a name looks like a secret: a copy is there for every agent of the project. */
 async function copyChecked(names: string[], copy: () => Promise<string[]>): Promise<void> {
   const risky = await riskyNames(names);
   if (risky === null) return;
@@ -731,16 +727,9 @@ async function riskyNames(names: string[]): Promise<string[] | null> {
   }
 }
 
-/** Adds copies as chips; the first time, says why the attachments folder is in the project. */
+/** Adds copies as chips. */
 async function addCopies(copy: () => Promise<string[]>): Promise<void> {
-  await addPaths(async () => {
-    const paths = await copy();
-    if (paths.length > 0 && !hints.has("attached")) {
-      copiedNote = true;
-      hints.mark("attached");
-    }
-    return paths;
-  });
+  await addPaths(copy);
 }
 
 function copyAnyway(): void {
@@ -1269,11 +1258,6 @@ function choose(option: Row): void {
     {/each}
   </ul>
 {/if}
-{#if copiedNote && chips.some((chip) => chip.title.startsWith(".ovra-attachments/"))}
-  <p class="ctx-note" data-testid="context-copied-note">
-    Copied into the project's .ovra-attachments folder so the agent can read it. Git ignores the folder.
-  </p>
-{/if}
 {#if error}
   <p class="ctx-error" role="alert">{error}</p>
 {/if}
@@ -1561,11 +1545,6 @@ function choose(option: Row): void {
     border-radius: inherit;
     background: color-mix(in srgb, var(--accent) 8%, transparent);
     box-shadow: inset 0 0 0 2px var(--accent);
-  }
-  .ctx-note {
-    margin: 0;
-    font-size: var(--fs-ui-sm);
-    color: var(--text-2);
   }
   .ctx-error {
     margin: 0;

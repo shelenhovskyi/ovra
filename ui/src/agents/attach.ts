@@ -183,7 +183,7 @@ export async function copyDrop(transport: Transport, project: ProjectId, drop: W
 /**
  * The names among `paths` (absolute, or bare file names) whose copy would
  * be a secret store, by the core's chip check: those wait for the person's
- * "Copy anyway", since a copy in the project is one every agent can read.
+ * "Copy anyway", since every agent of the project can read an attachment.
  * The file's folder counts too (`.ssh/id_ed25519`).
  */
 export async function secretLooking(transport: Transport, project: ProjectId, paths: string[]): Promise<string[]> {
@@ -210,7 +210,7 @@ function baseName(path: string): string {
   return path.replaceAll("\\", "/").replace(/\/+$/, "").split("/").at(-1) ?? path;
 }
 
-/** The project's attachments folder (the core's `context.attachments`). */
+/** How a chip names the project's attachments, which the core keeps in Ovra's data folder (`context.attachments`). */
 const ATTACHMENTS = ".ovra-attachments";
 
 /** Saves pasted or dropped files in the attachments folder; their project paths. */
