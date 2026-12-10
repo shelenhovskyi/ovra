@@ -113,7 +113,7 @@ stopped, and answers what they change.
 A file named in the conversation opens when you click it. With the side
 panel open it shows there; with the side panel closed it shows over the
 conversation, read-only: Space or Esc closes it, **Open beside** moves it
-into the side panel; a video file plays there. Pictures and videos the agent looked at open there
+into the side panel; a video file plays there, and a PDF shows its pages. Pictures and videos the agent looked at open there
 too, whichever panel is open; a video plays in place, and ← and → go
 through all of them in the conversation's order.
 

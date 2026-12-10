@@ -27,6 +27,7 @@ import Lines from "./Lines.svelte";
 import { formatSize, type Loaded, loadView, touches } from "./load";
 import MarkdownView from "./MarkdownView.svelte";
 import PatchView from "./PatchView.svelte";
+import PdfView from "./PdfView.svelte";
 import StartPanel from "./StartPanel.svelte";
 import TextLine from "./TextLine.svelte";
 
@@ -401,6 +402,8 @@ async function openExternal() {
         />
       {:else if shown.view.kind === "image"}
         <ImageView src={shown.view.src} path={workspace.openPath} />
+      {:else if shown.view.kind === "pdf"}
+        <PdfView base64={shown.view.base64} path={workspace.openPath ?? ""} onopen={openExternal} />
       {:else if shown.view.kind === "patch"}
         <PatchView text={shown.view.text} />
       {:else if shown.view.kind === "text"}

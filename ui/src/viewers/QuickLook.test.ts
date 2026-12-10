@@ -249,3 +249,34 @@ it("copies what it shows by its button and by Mod+C, and keeps the file's other 
   unmount(app);
   target.remove();
 });
+
+it("shows a PDF in a frame, and where the page may not frame it, a line that opens it in its own app", async () => {
+  const calls: { method: string; params: unknown }[] = [];
+  const call = async (r: { method: string; params: unknown }) => {
+    calls.push(r);
+    return { type: "ok" };
+  };
+  const transport = { call, onEvent: () => () => {} } as unknown as Transport;
+  const workspace = new Workspace();
+  const target = document.body.appendChild(document.createElement("div"));
+  const app = mount(TestHost, { target, props: { transport, workspace, quick: true } });
+  const body = { kind: "binary", mime: "application/pdf", base64: "JVBERg==" } as const;
+  const path = "out/report.pdf";
+  peeking.show({ path, line: null, project: "p1", read: async () => ({ path, size: 4, mtime_ms: 0, body }) });
+  const look = target.querySelector("[data-testid=quick-look]");
+  await vi.waitFor(() => expect(look?.querySelector("iframe")?.getAttribute("src")).toMatch(/^blob:/), {
+    timeout: 300,
+  });
+  expect(look?.querySelector("iframe")?.getAttribute("title")).toBe("report.pdf");
+  const refused = Object.assign(new Event("securitypolicyviolation"), { blockedURI: "blob:x" });
+  document.dispatchEvent(refused);
+  flushSync();
+  expect(look?.querySelector("iframe")).toBeNull();
+  const open = look?.querySelector<HTMLButtonElement>("[data-testid=pdf-fallback] button");
+  expect(open?.textContent).toBe("Open in default app");
+  open?.click();
+  expect(calls.at(-1)).toEqual({ method: "open.default", params: { project: "p1", path } });
+  peeking.close();
+  unmount(app);
+  target.remove();
+});

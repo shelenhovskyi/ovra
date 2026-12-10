@@ -5,6 +5,7 @@ import type { FileBody } from "../lib/protocol";
 export type View =
   | { kind: "markdown"; text: string }
   | { kind: "image"; src: string }
+  | { kind: "pdf"; base64: string }
   | { kind: "patch"; text: string }
   | { kind: "text"; text: string }
   | { kind: "binary"; mime: string }
@@ -23,6 +24,7 @@ export function viewFor(path: string, body: FileBody): View {
   if (body.kind === "too_large") return { kind: "too_large" };
   if (body.kind === "binary") {
     if (body.mime.startsWith("image/")) return { kind: "image", src: `data:${body.mime};base64,${body.base64}` };
+    if (body.mime === "application/pdf") return { kind: "pdf", base64: body.base64 };
     return { kind: "binary", mime: body.mime };
   }
   const ext = extension(path);

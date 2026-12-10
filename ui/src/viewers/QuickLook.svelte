@@ -19,6 +19,7 @@ import { editorPrefs } from "../editor/prefs.svelte";
 import { isApple } from "../keys/shortcut";
 import { filesOut } from "../lib/files-out.svelte";
 import { CoreError } from "../lib/transport";
+import { openInDefaultApp } from "../menu/file-items";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import ImageView from "./ImageView.svelte";
@@ -28,6 +29,7 @@ import LookActions from "./LookActions.svelte";
 import { formatSize } from "./load";
 import MarkdownView from "./MarkdownView.svelte";
 import PatchView from "./PatchView.svelte";
+import PdfView from "./PdfView.svelte";
 import { type Peek, peeking, peekOutside, videoOf } from "./peek.svelte";
 import TextLine from "./TextLine.svelte";
 import VideoView from "./VideoView.svelte";
@@ -49,6 +51,17 @@ const peek = $derived(peeking.shown);
 const video = $derived(peek ? videoOf(peek, transport, workspace.project?.id ?? null) : undefined);
 const name = $derived(peek ? peek.path.slice(peek.path.lastIndexOf("/") + 1) : "");
 const folder = $derived(peek?.path.includes("/") ? peek.path.slice(0, peek.path.lastIndexOf("/")) : "");
+
+/** Hands the shown file to its own app, when it has one to go to (a PDF the look cannot show). */
+const openOwn = $derived.by(() => {
+  const now = peek;
+  if (now?.project) {
+    const project = now.project;
+    return () => void openInDefaultApp({ transport, project, fail: (m) => (notice = m) }, now.path);
+  }
+  const outside = now?.outside;
+  return outside ? () => act(outside.open) : undefined;
+});
 
 let loaded = $state<{ view: View; size: number } | { error: string; missing?: true } | null>(null);
 /** A link to a file the project does not have (an agent named one it never wrote): one plain line, nothing to open. */
@@ -99,7 +112,11 @@ const rowHeight = $derived(editorPrefs.fontSize * 1.65);
 const view = $derived(loaded && "view" in loaded ? loaded.view : null);
 /** How the sheet takes its size: a steady stage while paging or playing, a picture's own size, or its text's height. */
 const shape = $derived(
-  video || (peeking.list.length > 1 && view?.kind === "image") ? "stage" : view?.kind === "image" ? "picture" : "text",
+  video || view?.kind === "pdf" || (peeking.list.length > 1 && view?.kind === "image")
+    ? "stage"
+    : view?.kind === "image"
+      ? "picture"
+      : "text",
 );
 /** The file's kind beside its name. */
 const glyph = $derived(
@@ -328,6 +345,8 @@ function openLinked(path: string): void {
         <MarkdownView text={loaded.view.text} path={peek.path} open={openLinked} notify={(m) => (notice = m)} />
       {:else if loaded.view.kind === "image"}
         <ImageView src={loaded.view.src} path={peek.path} />
+      {:else if loaded.view.kind === "pdf"}
+        <PdfView base64={loaded.view.base64} path={peek.path} onopen={openOwn} />
       {:else if loaded.view.kind === "patch"}
         <PatchView text={loaded.view.text} />
       {:else if loaded.view.kind === "text"}

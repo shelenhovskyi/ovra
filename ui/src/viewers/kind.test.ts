@@ -21,6 +21,13 @@ describe("viewFor", () => {
     });
   });
 
+  it("hands a PDF to the web view's own reader", () => {
+    expect(viewFor("out/report.pdf", { kind: "binary", mime: "application/pdf", base64: "JVBERg==" })).toEqual({
+      kind: "pdf",
+      base64: "JVBERg==",
+    });
+  });
+
   it("does not render other binaries or large files", () => {
     expect(viewFor("a.bin", { kind: "binary", mime: "application/octet-stream", base64: "" })).toEqual({
       kind: "binary",
