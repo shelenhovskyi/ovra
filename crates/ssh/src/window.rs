@@ -249,6 +249,7 @@ mod tests {
                 "allow-ovra-remote-install",
                 "allow-ovra-attention",
                 "allow-ovra-global-shortcut",
+                "allow-ovra-background",
                 "allow-ovra-notice",
                 "allow-ovra-zoom",
                 "allow-ovra-edit-keys",
