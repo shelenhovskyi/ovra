@@ -10,7 +10,7 @@ import type { Project, ProjectId } from "../lib/protocol";
 import { intoProject } from "../needs/project";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { openProjects, projectMark } from "../shell/open-projects.svelte";
+import { openProjects, projectMark, projectTitle } from "../shell/open-projects.svelte";
 import { coordinatorThread, yourLines } from "./thread.svelte";
 
 let { over, name }: { over: ProjectId; name: string } = $props();
@@ -53,8 +53,8 @@ $effect(() => {
 });
 
 /** The project an ask went to, by id. */
-function projectName(id: ProjectId): string {
-  return (openProjects().list.find((p) => p.id === id) ?? known.find((p) => p.id === id))?.name ?? "a project";
+function projectOf(id: ProjectId): Project | undefined {
+  return openProjects().list.find((p) => p.id === id) ?? known.find((p) => p.id === id);
 }
 
 /** Opens that project's Coordinator, where the handed ask and its work show. */
@@ -80,10 +80,12 @@ async function openProject(id: ProjectId): Promise<void> {
       {:else if entry.kind === "reply"}
         <li class="said" data-entry={entry.id}><AgentText text={entry.text} onlink={() => {}} /></li>
       {:else if entry.kind === "handed_to"}
+        {@const to = projectOf(entry.project)}
         <li class="said handed" data-entry={entry.id} data-testid="over-handed">
           <button type="button" class="to" onclick={() => void openProject(entry.project)}>
-            <span class="mark" aria-hidden="true">{projectMark(projectName(entry.project))}</span>
-            {projectName(entry.project)}
+            <span class="mark" aria-hidden="true">{projectMark(to?.name ?? "a project")}</span>
+            <!-- With the repository it sits in, as the task list names it: two projects may share a name. -->
+            {to ? projectTitle(to) : "a project"}
           </button>
           <p>{entry.text}</p>
         </li>

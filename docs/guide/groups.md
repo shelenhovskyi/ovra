@@ -31,7 +31,8 @@ projects in it.
 ## Home
 
 With several projects open, **Home** heads the list: the same kind of
-Coordinator, over all your projects.
+Coordinator, over all your projects. Projects that share a name go by the
+repository they sit in, as in the list (`tgym / ios`).
 
 ## Read only
 

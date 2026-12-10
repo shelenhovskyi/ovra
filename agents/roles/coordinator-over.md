@@ -9,7 +9,8 @@ agents. You can read the projects' folders. Answer a question about them
 yourself, in a few sentences, in the person's language.
 
 When the person asks for work, hand each part to the project it belongs
-to: a line `HAND <project name>`, then the ask for that project's
+to: a line `HAND <project>` (as the facts name it; its folder when two
+share a name), then the ask for that project's
 Coordinator in the person's language, complete on its own (it does not
 see this conversation). One `HAND` per project; say first, in a sentence,
 what you handed where and in what order. When one part must wait for

@@ -136,18 +136,12 @@ pub(super) async fn answer(
         coordinator::say(core, &key, Said::Reply { reply_to, text });
     }
     for (to, text) in hands {
-        let named: Vec<&Project> = projects
-            .iter()
-            .filter(|p| p.name.eq_ignore_ascii_case(&to))
-            .collect();
-        let [project] = named[..] else {
-            let message = if named.is_empty() {
-                format!("there is no project called {to} here")
-            } else {
-                format!("more than one project is called {to}: rename one")
-            };
-            coordinator::say(core, &key, Said::NotStarted { reply_to, message });
-            continue;
+        let project = match target(&projects, &to) {
+            Ok(project) => project,
+            Err(message) => {
+                coordinator::say(core, &key, Said::NotStarted { reply_to, message });
+                continue;
+            }
         };
         let said = Said::HandedTo {
             reply_to,
@@ -168,6 +162,32 @@ pub(super) async fn answer(
     }
     // Nothing said at all: the person's line still counts as answered.
     coordinator::answered_by_what_follows(core, &key, reply_to);
+}
+
+/// A project as the task list names it: with the repository it sits in
+/// (`tgym / ios`), as two projects may share a name.
+fn title(project: &Project) -> String {
+    match &project.parent {
+        Some(parent) => format!("{parent} / {}", project.name),
+        None => project.name.clone(),
+    }
+}
+
+/// The project `to` names: by its name as the facts give it, its folder,
+/// or its own name when only one project has it.
+fn target<'a>(projects: &'a [Project], to: &str) -> Result<&'a Project, String> {
+    let by = |matches: &dyn Fn(&Project) -> bool| -> Vec<&'a Project> {
+        projects.iter().filter(|p| matches(p)).collect()
+    };
+    let mut named = by(&|p| title(p).eq_ignore_ascii_case(to) || p.root == to);
+    if named.is_empty() {
+        named = by(&|p| p.name.eq_ignore_ascii_case(to));
+    }
+    match named[..] {
+        [project] => Ok(project),
+        [] => Err(format!("there is no project called {to} here")),
+        _ => Err(format!("more than one project is called {to}")),
+    }
 }
 
 /// The answer split into what it says to the person and the asks it hands
@@ -252,7 +272,7 @@ async fn facts(core: &Core, project: &Project) -> String {
     };
     let mut out = format!(
         "\nProject: {}{read_only}\nFolder: {}\n",
-        escaped(&project.name),
+        escaped(&title(project)),
         escaped(&project.root)
     );
     out.push_str(&answer::git_line(core, &project.root).await);
@@ -273,6 +293,32 @@ async fn facts(core: &Core, project: &Project) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hand_finds_a_shared_name_by_its_repository_or_folder() {
+        let project = |id: &str, name: &str, root: &str, parent: Option<&str>| Project {
+            id: ProjectId(id.into()),
+            name: name.into(),
+            root: root.into(),
+            parent: parent.map(Into::into),
+            last_opened_ms: None,
+            trusted: false,
+        };
+        let projects = [
+            project("p1", "ios", "/tgym/ios", Some("tgym")),
+            project("p2", "ios", "/spark/ios", Some("spark")),
+            project("p3", "api", "/a/api", None),
+            project("p4", "api", "/b/api", None),
+            project("p5", "web", "/web", None),
+        ];
+        let id = |to: &str| target(&projects, to).map(|p| p.id.0.clone());
+        assert_eq!(id("tgym / ios"), Ok("p1".into()));
+        assert_eq!(id("Spark / iOS"), Ok("p2".into()));
+        assert_eq!(id("/b/api"), Ok("p4".into()));
+        assert_eq!(id("web"), Ok("p5".into()));
+        assert!(id("ios").is_err_and(|e| e.contains("more than one")));
+        assert!(id("android").is_err_and(|e| e.contains("no project called")));
+    }
 
     #[test]
     fn hands_split_the_answer_by_project() {
