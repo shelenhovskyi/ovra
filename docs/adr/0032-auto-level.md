@@ -147,7 +147,10 @@ runs, the OS sandbox.
   classifier judges that call as it judges a Bash call. At Auto the
   command then runs as the agent's own Bash call would: the person's deny
   and ask rules, folder rules, plan first and the person's own Claude deny
-  rules still decide first; the "Always asks" list does not. A person's
+  rules still decide first; the "Always asks" list does not. Not when the
+  agent's script (`run_code`) makes the call: the classifier judged only
+  the script, never the command it builds, so such a command keeps the
+  "Always asks" list. A person's
   own Claude setting that allows such an Ovra tool keeps the classifier
   from seeing it, as `Bash(*)` would.
 - **Across repositories.** A Bash call of a task across repositories is

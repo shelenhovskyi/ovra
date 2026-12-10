@@ -1023,6 +1023,42 @@ async fn at_auto_a_long_run_the_classifier_passed_runs_unasked() {
     denied_after_asking(&fx, "terraform apply").await;
 }
 
+/// A long run from the agent's script (`run_code`): Claude's classifier
+/// judged only the script, never the command it built, so "Always asks"
+/// holds; a script cannot wait for the person, so it is refused.
+#[tokio::test]
+async fn at_auto_a_long_run_from_a_script_keeps_the_always_asks_list() {
+    let fx = fx_keys(false, Some("auto"), vec![vec![]], None, false).await;
+    host(&fx.core).auto_mode(true);
+    let (ran, waits) = crate::code::as_script_call(
+        caller().session,
+        fx.core
+            .run_long(&caller(), "source .env && npm run build", "Build"),
+    )
+    .await;
+    assert_eq!(
+        (ran.err().map(|e| e.code), waits),
+        (Some(ErrorCode::Forbidden), true)
+    );
+    assert!(started(&fx).is_empty());
+}
+
+/// Another agent at Auto has no classifier, even if a runtime said it
+/// runs in auto mode: "Always asks" holds for its long runs.
+#[tokio::test]
+async fn at_auto_another_agents_long_run_keeps_the_always_asks_list() {
+    let fx = fx_keys(false, Some("auto"), vec![vec![]], None, false).await;
+    let s1 = crate::protocol::agents::SessionId("s1".into());
+    let gemini = fx.core.sessions().find(&s1, |s| {
+        let mut spec = s.spec().unwrap_or_else(|| panic!("no spec"));
+        spec.agent = crate::protocol::agents::AgentKind::Gemini;
+        s.set_spec(spec, Vec::new());
+    });
+    assert!(gemini.is_ok());
+    host(&fx.core).auto_mode(true);
+    denied_after_asking(&fx, "source .env && npm run build").await;
+}
+
 /// Claude not (yet) in its auto mode: no classifier judged the call, so
 /// a long run at Auto is decided as at Full access, "Always asks" included.
 #[tokio::test]

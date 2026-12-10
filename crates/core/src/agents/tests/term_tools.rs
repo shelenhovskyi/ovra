@@ -344,6 +344,25 @@ async fn at_auto_in_claudes_auto_mode_only_the_persons_rules_ask() {
     assert_eq!(opened.err().map(|e| e.code), Some(ErrorCode::Forbidden));
 }
 
+/// From the agent's script the classifier judged only the script: the
+/// terminal's command keeps "Always asks", and a script cannot wait.
+#[tokio::test(start_paused = true)]
+async fn at_auto_a_terminal_from_a_script_keeps_the_always_asks_list() {
+    let fx = fx_with(false, Some("auto"), vec![vec![]]).await;
+    in_auto_mode(&fx.core);
+    let (opened, waits) = crate::code::as_script_call(
+        caller("s1").session,
+        fx.core
+            .term_open(&caller("s1"), "source .env && flutter run", "Run the app"),
+    )
+    .await;
+    assert_eq!(
+        (opened.err().map(|e| e.code), waits),
+        (Some(ErrorCode::Forbidden), true)
+    );
+    assert!(fx.terminals.open_terminals().is_empty());
+}
+
 #[tokio::test(start_paused = true)]
 async fn below_auto_a_terminal_asks_though_claude_runs_in_auto_mode() {
     let fx = fx_with(false, Some("ask_first"), vec![vec![]]).await;

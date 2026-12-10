@@ -356,9 +356,12 @@ impl Core {
         };
         // Claude runs in its auto mode (as its first line said) and decides
         // at Auto: its classifier judged the tool call that carries the
-        // command, as it judges a Bash call.
+        // command, as it judges a Bash call. Not a call from the agent's
+        // script (`run_code`): the classifier judged only the script, never
+        // the command it builds.
         let claudes = spec.as_ref().is_some_and(|s| s.agent == AgentKind::Claude)
-            && classified(self, session);
+            && classified(self, session)
+            && !crate::code::from_code(session);
         let typed = match (interactive, reported.is_some()) {
             (false, _) => Typed::No { passed: claudes },
             (true, true) => Typed::InSandbox,

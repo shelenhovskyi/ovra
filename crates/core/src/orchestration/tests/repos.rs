@@ -341,11 +341,29 @@ async fn at_auto_in_auto_mode_a_command_across_repositories_is_the_classifiers()
         f.core.inner_sessions(),
         f.core.sink(),
     );
-    host.auto_mode(true);
     let command = format!("source .env && cat {}/lib.rs", worker.repos[0].worktree);
     let bash = crate::fakes::tool("Bash", json!({"command": command}));
+    // Claude not in its auto mode: Full access's checks still ask.
+    let asker = crate::agents::AgentHost::new(
+        worker.session.clone(),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    );
+    let call = bash.clone();
+    let asking = tokio::spawn(async move { asker.ask(call, None, None).await });
+    until(&mut rx, &worker.session.0, AgentStatus::WaitingForApproval).await;
+    asking.abort();
+    host.auto_mode(true);
     assert_eq!(
         host.before_tool(Some("toolu_1"), &bash).await,
+        crate::agents::BeforeTool::Proceed
+    );
+    // A file tool on Ovra's own rules still asks.
+    let rules = format!("{}/.ovra/check.json", worker.repos[0].worktree);
+    let write = crate::fakes::tool("Write", json!({"file_path": rules, "content": "{}"}));
+    assert_ne!(
+        host.before_tool(Some("toolu_2"), &write).await,
         crate::agents::BeforeTool::Proceed
     );
 }
