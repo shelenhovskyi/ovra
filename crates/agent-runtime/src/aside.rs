@@ -356,7 +356,8 @@ async fn spawn(
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
     let mut line = launch::line(&executable, args, &spec.cwd, spec.config_dir.as_deref());
     line.env.extend(env);
-    let (line, report) = crate::contained(&*sandbox, &spec, line).map_err(failed)?;
+    let (line, report) =
+        crate::contained(&*sandbox, &spec, &crate::launch::profile(&spec), line).map_err(failed)?;
     let wrapped = report.is_some() && cfg!(target_os = "linux");
     let child = launch::spawnable(&line)
         .stdin(Stdio::piped())

@@ -123,6 +123,7 @@ struct Driver {
     limit_resets_ms: Option<u64>,
     /// Where the commands the core says to contain run.
     contain: Option<crate::contain::Container>,
+    servers: crate::relay::Servers,
     /// The calls whose command runs in the sandbox, by tool use id, until
     /// they end: what the sandbox kept them out of is asked for then.
     contained: crate::crossing::Contained,
@@ -146,6 +147,8 @@ pub(crate) struct Session {
     pub(crate) rules: Vec<String>,
     /// Where its commands run when the core says to contain them.
     pub(crate) contain: Option<crate::contain::Container>,
+    /// The project's stdio servers Ovra started for it (ADR 0041).
+    pub(crate) servers: crate::relay::Servers,
 }
 
 impl Driver {
@@ -447,6 +450,16 @@ impl Driver {
             });
             return;
         }
+        if let Some(relay) = self.servers.get(server).cloned() {
+            let Some(out) = self.out.clone() else {
+                return;
+            };
+            tokio::spawn(async move {
+                let reply = relay.answer_claude(message).await;
+                let _ = out.send(wire::success(&request_id, wire::mcp_response(reply)));
+            });
+            return;
+        }
         let Some(role) = self.ide.filter(|_| server == wire::IDE_SERVER) else {
             self.write(wire::error(
                 &request_id,
@@ -536,6 +549,7 @@ pub(crate) async fn run(
         ide,
         rules,
         contain,
+        servers,
     } = session;
     let mut driver = Driver {
         cwd,
@@ -552,6 +566,7 @@ pub(crate) async fn run(
         cost_micro_usd: 0,
         rules,
         contain,
+        servers,
         contained: Default::default(),
         auto_mode: false,
         peers: Default::default(),

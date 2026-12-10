@@ -241,6 +241,7 @@ fn line(
             spec.level,
         ),
         spec,
+        false,
     );
     args.push(OsString::from("--settings"));
     let mut settings = settings(program, folder, rules);
@@ -309,7 +310,12 @@ pub(crate) async fn session(
         .sandbox
         .write
         .push(hook::events_file(&folder.0));
-    let line = match crate::contained(sandbox, &profile_spec, line) {
+    let line = match crate::contained(
+        sandbox,
+        &profile_spec,
+        &launch::profile(&profile_spec),
+        line,
+    ) {
         Ok((line, report)) => {
             host.sandboxed(report);
             line

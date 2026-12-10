@@ -46,8 +46,12 @@ keep one server or one tool off (claude-code#6915).
 
 ## Security
 
-- **stdio servers** are started by `claude` inside the session's sandbox,
-  so they get its file rules, its protected paths and its netproxy. A
+- **stdio servers** are started by Ovra inside the session's sandbox, as
+  `claude`'s children were until 2026-12-10, so they get its file rules,
+  its protected paths and its netproxy, but not Claude's own login files
+  or provider keys. `claude` reaches them through Ovra as `sdk` servers
+  (`docs/specs/mcp-apps.md`, ADR 0041); servers over HTTP are still
+  `claude`'s. A
   server fetched with `npx`/`uvx` needs its registry host; the per-session
   package cache applies.
 - **HTTP/SSE servers**: turning one on adds its URL's host and port to that

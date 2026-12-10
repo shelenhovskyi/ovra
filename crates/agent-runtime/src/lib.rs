@@ -21,6 +21,7 @@ mod peers;
 mod plugins;
 mod policy;
 mod project;
+mod relay;
 mod rules;
 mod sign_in;
 mod terminal;
@@ -538,7 +539,7 @@ async fn session(
     // A session no sandbox contains gets a temporary folder of its own
     // (`TMPDIR`), removed when it exits; full access lets it work there
     // unasked (ADR 0019).
-    let (line, own_temp, wrapped) = match contained(sandbox, &spec, line) {
+    let (line, own_temp, wrapped) = match contained(sandbox, &spec, &launch::profile(&spec), line) {
         Ok((line, report)) => {
             let unsandboxed = report.is_none();
             host.sandboxed(report);
@@ -582,6 +583,11 @@ async fn session(
         let _ = stderr.read_to_string(&mut text).await;
         tail(&text)
     });
+    let servers = relays(
+        sandbox,
+        &spec,
+        own_temp.as_ref().map(tempfile::TempDir::path),
+    );
     let rules = {
         let (cwd, config_dir) = (spec.cwd.clone(), spec.config_dir.clone());
         let project_settings =
@@ -610,6 +616,7 @@ async fn session(
             ide: spec.tools,
             rules,
             contain,
+            servers,
         },
         (spec.prompt, spec.images),
         commands,
@@ -639,6 +646,80 @@ async fn session(
     }
 }
 
+/// Starts the project's stdio servers `spec` gets, which `claude` was
+/// told are `sdk` servers ([`launch::with_servers`], ADR 0041): each in the
+/// session's sandbox as `claude`'s child would be, but without Claude's own
+/// state (its login files and provider keys), and in `temp` where the
+/// session has a temporary folder of its own. One that cannot start answers
+/// `claude` with why.
+fn relays(
+    sandbox: &dyn Sandbox,
+    spec: &AgentSpec,
+    temp: Option<&std::path::Path>,
+) -> relay::Servers {
+    let mut servers = relay::Servers::default();
+    if spec.mode == ovra_core::protocol::agents::SessionMode::Research {
+        return servers;
+    }
+    let profile = ovra_core::services::SandboxProfile {
+        agent_state: None,
+        ..spec.sandbox.clone()
+    };
+    let path = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+    // `claude` is told of the first server of each name only
+    // ([`launch::with_servers`]).
+    let mut named = std::collections::HashSet::new();
+    for server in &spec.servers {
+        if !named.insert(server.name.as_str()) || !relay::relayed(server) {
+            continue;
+        }
+        let Some(line) = relay::line(&server.definition, &spec.cwd) else {
+            continue;
+        };
+        let line = match relay::runnable(line, &spec.cwd, &path) {
+            Ok(line) => line,
+            Err(why) => {
+                servers.add(server.name.clone(), relay::Relay::failed(why), None);
+                continue;
+            }
+        };
+        let started = contained(sandbox, spec, &profile, line).and_then(|(line, report)| {
+            let line = match temp {
+                Some(temp) if report.is_none() => env::with_temp(line, temp, cfg!(windows)),
+                _ => line,
+            };
+            let mut command = launch::spawnable(&line);
+            command
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .kill_on_drop(true);
+            #[cfg(unix)]
+            command.process_group(0);
+            let child = command
+                .spawn()
+                .map_err(|e| format!("could not start {}: {e}", line.program.display()))?;
+            let wrapped = report.is_some() && cfg!(target_os = "linux");
+            Ok(tree::Owned::new(child, wrapped))
+        });
+        let (relay, process) = match started {
+            Ok(mut process) => match process.pipes() {
+                (Some(stdin), Some(stdout), _) => (
+                    relay::Relay::over(BufReader::new(stdout), stdin, &spec.cwd),
+                    Some(process),
+                ),
+                _ => (
+                    relay::Relay::failed("started without pipes".to_owned()),
+                    None,
+                ),
+            },
+            Err(why) => (relay::Relay::failed(why), None),
+        };
+        servers.add(server.name.clone(), relay, process);
+    }
+    servers
+}
+
 /// The command line of `spec`'s session in `conversation`, before a
 /// sandbox wraps it; `home` and `own` as for [`claude_ai_args`].
 fn session_line(
@@ -660,6 +741,7 @@ fn session_line(
             spec,
         ),
         spec,
+        true,
     )
     .into_iter()
     .chain(launch::add_dirs(&spec.add_dirs))
@@ -688,7 +770,7 @@ fn converse_args(
     if !acting {
         return (args, Vec::new());
     }
-    claude_ai_args(launch::with_servers(args, spec), spec, home, own)
+    claude_ai_args(launch::with_servers(args, spec, false), spec, home, own)
 }
 
 /// `args` for `spec`'s session opened to the person's claude.ai
@@ -734,6 +816,7 @@ fn plugin_settings(spec: &AgentSpec) -> Vec<std::ffi::OsString> {
 fn contained(
     sandbox: &dyn Sandbox,
     spec: &AgentSpec,
+    profile: &ovra_core::services::SandboxProfile,
     line: CommandLine,
 ) -> std::result::Result<(CommandLine, Option<SandboxReport>), String> {
     if spec.outside_sandbox {
@@ -743,9 +826,14 @@ fn contained(
             None,
         ));
     }
+    let what = line
+        .program
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
     match sandbox.status() {
         SandboxStatus::Available { name, gaps } => sandbox
-            .wrap(&launch::profile(spec), line)
+            .wrap(profile, line)
             .map(|line| {
                 let report = SandboxReport {
                     name,
@@ -754,7 +842,7 @@ fn contained(
                 };
                 (line, Some(report))
             })
-            .map_err(|e| format!("the sandbox could not wrap claude: {}", e.message)),
+            .map_err(|e| format!("the sandbox could not wrap {what}: {}", e.message)),
         SandboxStatus::Unavailable { .. } => {
             let outer = std::env::vars_os().map(|(name, _)| name);
             Ok((

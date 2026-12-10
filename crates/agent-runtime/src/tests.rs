@@ -102,6 +102,8 @@ struct Replay {
     ended: Arc<Mutex<Vec<Ended>>>,
     /// The IDE tools role the session gets, whatever the core asked for.
     ide: Option<ToolRole>,
+    /// Relayed servers that could not start, by name, with why.
+    relayed: Vec<(&'static str, &'static str)>,
 }
 
 impl AgentRuntime for Replay {
@@ -125,6 +127,14 @@ impl AgentRuntime for Replay {
         *lock(&self.cli) = Some(cli);
         let ended = self.ended.clone();
         let ide = self.ide.or(spec.tools);
+        let mut servers = crate::relay::Servers::default();
+        for (name, why) in &self.relayed {
+            servers.add(
+                (*name).to_owned(),
+                crate::relay::Relay::failed((*why).to_owned()),
+                None,
+            );
+        }
         tokio::spawn(async move {
             let end = driver::run(
                 BufReader::new(ovra_stdout),
@@ -135,6 +145,7 @@ impl AgentRuntime for Replay {
                     ide,
                     rules: vec!["CLAUDE.md".to_owned()],
                     contain: None,
+                    servers,
                 },
                 (spec.prompt, spec.images),
                 rx,
@@ -1430,6 +1441,17 @@ async fn messages_for_the_ovra_and_extension_servers_reach_the_core() {
             "m4",
             json!({"jsonrpc": "2.0", "id": 6, "result": {"tools": []}}),
         ),
+        // A project server Ovra starts: its relay answers.
+        mcp(
+            "m5",
+            "docs",
+            json!({"jsonrpc": "2.0", "id": 7, "method": "tools/list"}),
+        ),
+        answer(
+            "m5",
+            json!({"jsonrpc": "2.0", "id": 7,
+                "error": {"code": -32603, "message": "could not start npx"}}),
+        ),
         mcp(
             "m3",
             "github",
@@ -1443,6 +1465,7 @@ async fn messages_for_the_ovra_and_extension_servers_reach_the_core() {
     let runtime = Arc::new(Replay {
         steps,
         ide: Some(ToolRole::Worker),
+        relayed: vec![("docs", "could not start npx")],
         ..Replay::default()
     });
     let core = Core::builder("test")
@@ -1488,9 +1511,18 @@ fn full_access_runs_claude_outside_an_available_sandbox() {
     };
     let mut spec = crate::launch::tests::spec();
     // In the sandbox, one that cannot wrap fails the session.
-    assert!(crate::contained(&sandbox, &spec, line.clone()).is_err());
+    assert!(
+        crate::contained(
+            &sandbox,
+            &spec,
+            &crate::launch::profile(&spec),
+            line.clone()
+        )
+        .is_err()
+    );
     spec.outside_sandbox = true;
-    let (bare, report) = crate::contained(&sandbox, &spec, line).unwrap_or_else(|e| panic!("{e}"));
+    let (bare, report) = crate::contained(&sandbox, &spec, &crate::launch::profile(&spec), line)
+        .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(report, None);
     assert_eq!(bare.program, std::path::PathBuf::from("claude"));
 }
@@ -1749,4 +1781,59 @@ fn artifact(
     env.iter()
         .find(|(name, _)| name == crate::claude_ai::ARTIFACT_VAR)
         .map(|(_, value)| value.clone())
+}
+
+#[tokio::test]
+async fn ovra_starts_only_the_projects_stdio_servers_and_without_claudes_state() {
+    let sandbox = ovra_core::fakes::FakeSandbox {
+        fails: true,
+        ..ovra_core::fakes::FakeSandbox::available()
+    };
+    let server = |name: &str, definition: Value| ovra_core::services::ProjectServer {
+        name: name.into(),
+        definition,
+        tools_off: Vec::new(),
+    };
+    let mut spec = crate::launch::tests::spec();
+    // The sandbox refuses to wrap what it is given.
+    spec.servers = vec![
+        server("docs", json!({"command": "/bin/sh"})),
+        server("gone", json!({"command": "-i"})),
+        // Only the first of a name counts, as for claude.
+        server("docs", json!({"command": "/bin/other"})),
+        server("ext_x_mcp", json!({"command": "/bin/sh"})),
+        server("web", json!({"type": "http", "url": "https://w.example"})),
+    ];
+    let servers = crate::relays(&sandbox, &spec, None);
+    let wrapped = lock(&sandbox.wrapped).clone();
+    assert_eq!(wrapped.len(), 1, "only docs reached the sandbox");
+    assert_eq!(wrapped[0].agent_state, None);
+    assert_eq!(wrapped[0].work_dir, spec.sandbox.work_dir);
+    let answer = |name: &str| {
+        let relay = servers.get(name).cloned();
+        async move {
+            let relay = relay?;
+            relay
+                .answer_claude(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
+                .await
+        }
+    };
+    let docs = answer("docs").await.unwrap_or_default();
+    assert!(
+        docs["error"]["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("could not wrap"),
+        "{docs}"
+    );
+    let gone = answer("gone").await.unwrap_or_default();
+    let gone = gone["error"]["message"].as_str().unwrap_or("").to_owned();
+    // On Windows the name is looked for and not found; on unix `env` would
+    // read it as an option.
+    assert!(gone.starts_with("-i is not"), "{gone}");
+    assert_eq!(answer("ext_x_mcp").await, None);
+    assert_eq!(answer("web").await, None);
+    // A research session gets none.
+    spec.mode = ovra_core::protocol::agents::SessionMode::Research;
+    assert_eq!(format!("{:?}", crate::relays(&sandbox, &spec, None)), "[]");
 }

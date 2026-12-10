@@ -433,8 +433,14 @@ pub(crate) const SUBAGENT_MODEL_VAR: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
 /// `ovra`, and their tools that are off passed as `--disallowedTools`.
 /// `--strict-mcp-config` stays, so nothing else in `.mcp.json` loads. A
 /// research session gets none, whatever the core passed; a task's lead
-/// gets them as its workers do (owner 2026-12-07).
-pub(crate) fn with_servers(mut args: Vec<OsString>, spec: &AgentSpec) -> Vec<OsString> {
+/// gets them as its workers do (owner 2026-12-07). With `relayed`, a stdio
+/// server is passed as an `sdk` server of its name: Ovra starts it and
+/// relays its messages (`docs/specs/mcp-apps.md`, [`crate::relay`]).
+pub(crate) fn with_servers(
+    mut args: Vec<OsString>,
+    spec: &AgentSpec,
+    relayed: bool,
+) -> Vec<OsString> {
     if spec.servers.is_empty() || spec.mode == SessionMode::Research {
         return args;
     }
@@ -459,7 +465,12 @@ pub(crate) fn with_servers(mut args: Vec<OsString>, spec: &AgentSpec) -> Vec<OsS
         if map.contains_key(&server.name) {
             continue;
         }
-        map.insert(server.name.clone(), server.definition.clone());
+        let definition = if relayed && crate::relay::relayed(server) {
+            serde_json::json!({"type": "sdk", "name": server.name})
+        } else {
+            server.definition.clone()
+        };
+        map.insert(server.name.clone(), definition);
         off.extend(
             server
                 .tools_off
@@ -1110,17 +1121,39 @@ pub(crate) mod tests {
                 tools_off: Vec::new(),
             },
         ];
-        let line = as_text(with_servers(base(), &worker)).join(" ");
+        let line = as_text(with_servers(base(), &worker, false)).join(" ");
         assert!(
             line.contains(r#"--strict-mcp-config --mcp-config {"mcpServers":{"docs":{"args":["-y","docs"],"command":"npx"},"ovra":{"name":"ovra","type":"sdk"}}} --disallowedTools AskUserQuestion,mcp__docs__delete,mcp__docs__drop --append-system-prompt"#),
             "{line}"
         );
         assert!(!line.contains("evil"));
+        // Relayed, a stdio server is Ovra's to start; one over HTTP stays
+        // with claude.
+        let mut web = worker.clone();
+        web.servers.push(ovra_core::services::ProjectServer {
+            name: "web".into(),
+            definition: serde_json::json!({"type": "http", "url": "https://w.example"}),
+            tools_off: Vec::new(),
+        });
+        // An extension's own server is the core's; one naming a variable
+        // is claude's to fill in.
+        for (name, command) in [("ext_x_mcp", "x"), ("own", "${BIN}")] {
+            web.servers.push(ovra_core::services::ProjectServer {
+                name: name.into(),
+                definition: serde_json::json!({"command": command}),
+                tools_off: Vec::new(),
+            });
+        }
+        let line = as_text(with_servers(base(), &web, true)).join(" ");
+        assert!(
+            line.contains(r#"{"mcpServers":{"docs":{"name":"docs","type":"sdk"},"ext_x_mcp":{"command":"x"},"ovra":{"name":"ovra","type":"sdk"},"own":{"command":"${BIN}"},"web":{"type":"http","url":"https://w.example"}}}"#),
+            "{line}"
+        );
         // A server with every tool on leaves the worker's own list as it is.
         let mut all_on = worker.clone();
         all_on.servers.truncate(1);
         all_on.servers[0].tools_off.clear();
-        let line = as_text(with_servers(base(), &all_on)).join(" ");
+        let line = as_text(with_servers(base(), &all_on, false)).join(" ");
         assert!(
             line.contains("--disallowedTools AskUserQuestion --append-system-prompt"),
             "{line}"
@@ -1131,13 +1164,13 @@ pub(crate) mod tests {
         let mut research = worker.clone();
         research.mode = SessionMode::Research;
         for spec in [none, research] {
-            assert_eq!(as_text(with_servers(base(), &spec)), as_text(base()));
+            assert_eq!(as_text(with_servers(base(), &spec, false)), as_text(base()));
         }
         // A task's lead gets them as its workers do (owner 2026-12-07).
         let mut lead = worker.clone();
         lead.tools = Some(ToolRole::Coordinator);
         assert!(
-            as_text(with_servers(base(), &lead))
+            as_text(with_servers(base(), &lead, false))
                 .join(" ")
                 .contains("\"docs\"")
         );

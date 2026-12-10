@@ -105,6 +105,7 @@ with the session), a random path per screen, `GET` only, `Host` checked,
 nothing else served (so no service worker). Headers:
 
 - `Content-Security-Policy` from the resource's `_meta.ui.csp`:
+
   ```
   default-src 'none'; script-src 'self' 'unsafe-inline' <R>;
   style-src 'self' 'unsafe-inline' <R>; img-src 'self' data: <R>;
@@ -112,6 +113,7 @@ nothing else served (so no service worker). Headers:
   connect-src <C or 'none'>; frame-src 'none'; object-src 'none';
   base-uri 'self'; form-action 'none'; frame-ancestors <Ovra's UI origins>
   ```
+
   `R` = `resourceDomains`, `C` = `connectDomains`. A host is taken only if
   it matches `^https://(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]{1,5})?$`
   and is no IP literal, `localhost`, `.localhost`, `.local`, or a wildcard
