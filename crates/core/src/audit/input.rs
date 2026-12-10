@@ -42,20 +42,22 @@ const BUILT_IN_TOOLS: [&str; 18] = [
     "Write",
 ];
 
-/// How known tokens start; each needs at least [`MIN_TOKEN_TAIL`] more
-/// characters to count. JWTs are recognised by their shape instead.
-const TOKEN_PREFIXES: [&str; 11] = [
-    "sk-",
-    "ghp_",
-    "gho_",
-    "ghu_",
-    "ghs_",
-    "ghr_",
-    "github_pat_",
-    "glpat-",
-    "xox",
-    "AKIA",
-    "ASIA",
+/// How known tokens start, with what each is called ("an AWS key"); each
+/// needs at least [`MIN_TOKEN_TAIL`] more characters to count. JWTs are
+/// recognised by their shape instead. The review's key warning reads
+/// them too (`orchestration::leaks`).
+pub(crate) const TOKEN_KINDS: [(&str, &str); 11] = [
+    ("sk-", "an API key"),
+    ("ghp_", "a GitHub token"),
+    ("gho_", "a GitHub token"),
+    ("ghu_", "a GitHub token"),
+    ("ghs_", "a GitHub token"),
+    ("ghr_", "a GitHub token"),
+    ("github_pat_", "a GitHub token"),
+    ("glpat-", "a GitLab token"),
+    ("xox", "a Slack token"),
+    ("AKIA", "an AWS key"),
+    ("ASIA", "an AWS key"),
 ];
 const MIN_TOKEN_TAIL: usize = 8;
 
@@ -467,7 +469,7 @@ fn token_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b"-_.+/=".contains(&b)
 }
 
-/// Replaces each word that looks like a token: one of [`TOKEN_PREFIXES`]
+/// Replaces each word that looks like a token: one of [`TOKEN_KINDS`]
 /// with a long enough tail, or a JWT. A word starts a run of token bytes,
 /// or follows one of its bytes that cannot be part of a word (`.`, `/`, ...),
 /// and always ends where the run does.
@@ -503,9 +505,9 @@ fn looks_like_token(word: &str) -> bool {
     if word.starts_with("eyJ") {
         return word.split('.').filter(|part| !part.is_empty()).count() >= 3;
     }
-    TOKEN_PREFIXES
+    TOKEN_KINDS
         .iter()
-        .any(|prefix| word.starts_with(prefix) && word.len() >= prefix.len() + MIN_TOKEN_TAIL)
+        .any(|(prefix, _)| word.starts_with(prefix) && word.len() >= prefix.len() + MIN_TOKEN_TAIL)
 }
 
 /// The start of a string that the cut JSON could show, without a word cut

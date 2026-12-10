@@ -99,8 +99,16 @@ const SECRET_WORDS: [&str; 5] = [
     "password=",
 ];
 
-/// Token prefixes the audit log's detector does not know.
-const MORE_PREFIXES: [&str; 5] = ["sk_live_", "rk_live_", "sk_test_", "whsec_", "AIza"];
+/// Token prefixes the audit log's detector does not know, with what each
+/// is called; the review's key warning reads them too
+/// (`orchestration::leaks`).
+pub(crate) const MORE_KINDS: [(&str, &str); 5] = [
+    ("sk_live_", "a Stripe key"),
+    ("rk_live_", "a Stripe key"),
+    ("sk_test_", "a Stripe test key"),
+    ("whsec_", "a webhook secret"),
+    ("AIza", "a Google API key"),
+];
 
 pub(crate) async fn handle(core: &Core, request: ContextRequest) -> Result<Response> {
     match request {
@@ -687,7 +695,7 @@ fn holds_secret(text: &str, known: &[SecretValue]) -> bool {
     let lower = text.to_lowercase();
     crate::audit::holds_secret(text, known)
         || text.contains("PRIVATE KEY-----")
-        || MORE_PREFIXES.iter().any(|p| text.contains(p))
+        || MORE_KINDS.iter().any(|(p, _)| text.contains(p))
         || SECRET_WORDS.iter().any(|w| lower.contains(w))
         || url_with_password(text)
 }
