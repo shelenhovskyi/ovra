@@ -163,6 +163,7 @@ pub(crate) fn cmdline(raw: &[u8]) -> Vec<OsString> {
 type AuditToken = [u32; 8];
 
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
 unsafe extern "C" {
     /// libproc, in libSystem (macOS 11+): the program of the process the token names,
     /// failing once that process exited or exec'd since the token.
@@ -179,6 +180,7 @@ unsafe extern "C" {
 /// of this call, not of its connect, so connect-fork-exec may still pass
 /// (the spec's residual risk, as on Linux).
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
 fn describe(stream: &UnixStream, cred: &tokio::net::unix::UCred) -> Result<Peer, &'static str> {
     use std::os::fd::AsRawFd;
     let mut token: AuditToken = [0; 8];
@@ -211,6 +213,7 @@ fn describe(stream: &UnixStream, cred: &tokio::net::unix::UCred) -> Result<Peer,
 }
 
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
 fn executable(token: &mut AuditToken) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStrExt;
     let mut buf = vec![0u8; usize::try_from(libc::PROC_PIDPATHINFO_MAXSIZE).ok()?];
@@ -223,6 +226,7 @@ fn executable(token: &mut AuditToken) -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
 fn arguments(pid: i32) -> Option<Vec<OsString>> {
     let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
     let mut len: libc::size_t = 0;

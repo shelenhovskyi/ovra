@@ -39,5 +39,18 @@ tokio-tungstenite.workspace = true
 futures-util.workspace = true
 tempfile = "=3.27.0"
 
-[lints]
-workspace = true
+# The workspace's lints, except that `unsafe_code` is denied rather than
+# forbidden: reading a macOS peer's audit token and arguments in
+# `src/local/peer.rs` needs libc calls, and only those items allow it.
+# Keep the rest in step with the root Cargo.toml.
+[lints.rust]
+unreachable_pub = "warn"
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+undocumented_unsafe_blocks = "warn"
