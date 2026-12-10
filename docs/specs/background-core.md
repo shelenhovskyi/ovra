@@ -44,9 +44,10 @@ Nothing in Settings: no switch, no new word in the UI.
   same embedded assets: `tauri::generate_context!` runs once in `main`
   and its assets go to either path), tunnels, and the pods' folder
   cleanup on exit.
-- The data-folder lock (`stdio.lock`, as the remote `--core` takes it,
-  with the holder's pid written in it) makes a second core on the same
-  data exit at once with `EXIT_BUSY`.
+- The data-folder lock (`core.lock`, held until the process ends, with
+  the holder's pid written in it) makes a second core on the same data
+  exit at once with `EXIT_BUSY`. Step 3 makes the window's in-process
+  fallback take the same lock.
 - Started by the shell: its own session (`setsid`), stdin and stdout on
   `/dev/null`, stderr on `<data>/core.log` (cut to 1 MiB, as remote),
   working folder `$HOME`, the shell's environment.

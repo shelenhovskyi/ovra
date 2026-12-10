@@ -53,7 +53,7 @@ ovra-browser.workspace = true
 ovra-servers.workspace = true
 ovra-forge.workspace = true
 ovra-resources.workspace = true
-ovra-transport.workspace = true
+ovra-transport = { workspace = true, features = ["local"] }
 serde.workspace = true
 serde_json.workspace = true
 # `unstable`: child webviews for extension screens (`src/screens.rs`,
@@ -69,7 +69,7 @@ tauri-plugin-notification = "=2.8.1"
 tauri-plugin-single-instance = "=2.5.5"
 # Remembers each window's size, place and maximized state between runs.
 tauri-plugin-window-state = "=2.5.0"
-tokio = { workspace = true, features = ["sync", "time"] }
+tokio = { workspace = true, features = ["sync", "time", "rt-multi-thread", "signal"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Extension screens on WebKitGTK (`src/screens/linux.rs`): their settings,

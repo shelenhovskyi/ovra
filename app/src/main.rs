@@ -9,6 +9,7 @@ mod capture;
 mod cli;
 #[cfg(target_os = "macos")]
 mod command_keys;
+mod core_main;
 mod devtools;
 #[cfg(target_os = "macos")]
 mod drop_promise;
@@ -35,22 +36,12 @@ mod window_state;
 use std::sync::Arc;
 use std::time::Instant;
 
-use ovra_agent_runtime::ClaudeCli;
-use ovra_browser::ChromiumBrowser;
 use ovra_core::path::RelPath;
 use ovra_core::protocol::projects::ProjectId;
-use ovra_core::services::{CrashReports as _, ProjectStore, Secrets};
+use ovra_core::services::{CrashReports as _, ProjectStore};
 use ovra_core::{Client, Core};
-use ovra_forge::GhForge;
 use ovra_fs_index::{Clash, Drops, FsIndex, Imported};
-use ovra_mcp_server::IdeServer;
-use ovra_opener::SystemOpener;
-use ovra_pty::Pty;
-use ovra_resources::SysResources;
-use ovra_secrets::KeychainSecrets;
-use ovra_servers::PodServers;
 use ovra_store::{CrashFiles, Store};
-use ovra_worktree::{GitRepo, GitWorktrees};
 use serde_json::json;
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
@@ -610,90 +601,29 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let _ = window.hide();
     }
     app.manage(background);
-    let store = Arc::new(Store::open(&data_dir)?);
-    let secrets: Arc<dyn Secrets> = Arc::new(KeychainSecrets::new(&data_dir));
-    let servers_dir = ovra_servers::servers_dir()?;
-    let fs = Arc::new(FsIndex::new());
-    let ssh = Arc::new(ovra_ssh::OpenSsh::new(&data_dir));
-    // Phone access (ADR 0014) serves the mobile app from the
-    // app's own embedded files.
-    let resolver = app.handle().clone();
-    let remote = Arc::new(ovra_remote::RemoteServer::new(
-        &data_dir.join("remote"),
-        Arc::new(move |path: &str| {
-            let asset = resolver.asset_resolver().get(path.to_owned())?;
-            Some(ovra_remote::Asset::new(path, asset.bytes))
-        }),
-    ));
-    // Kept to close every public link the moment the app quits.
-    let tunnels = Arc::new(ovra_tunnel::PersonTunnels::default());
-    app.manage(Arc::clone(&tunnels));
-    let mut builder = Core::builder("tauri");
-    if !safe_start {
-        builder = builder.extensions(Arc::new(ovra_ext_host::ExtHost::open(&data_dir)?));
-    }
     if let Some(crashes) = &crashes {
-        builder = builder.crash_reports(crashes.clone());
         app.manage(crashes.clone());
     }
-    let core = builder
-        .secrets(secrets.clone())
-        .projects(store.clone())
-        .sessions(store.clone())
-        .backups(store.clone())
-        .audit(store.clone())
-        .fs(fs.clone())
-        .opener(Arc::new(SystemOpener::new()))
-        .worktrees(Arc::new(GitWorktrees::new()))
-        .git(Arc::new(GitRepo::new()))
-        .forge(Arc::new(GhForge::new()))
-        .resources(Arc::new(SysResources::new()))
-        .keep_awake(Arc::new(ovra_power::SystemKeepAwake::default()))
-        .on_device(Arc::new(ovra_ondevice::SwiftOnDevice::new(&data_dir)))
-        .power_source(Arc::new(ovra_power::SystemPowerSource))
-        .simulators(Arc::new(ovra_simulator::XcodeSimulators::new()))
-        .databases(Arc::new(ovra_db::PersonDatabases))
-        .code(ovra_code_mode::runner())
-        .tunnels(tunnels.clone())
-        .debuggers(Arc::new(ovra_debugger::Adapters::new()))
-        .worktrees_dir(data_dir.join("worktrees"))
-        .data_dir(data_dir.clone())
-        .attachments(Arc::new(ovra_fs_index::AttachmentFolders::new(
-            data_dir.join("attachments"),
-        )))
-        .ide_tools(Arc::new(IdeServer::new()))
-        .terminals(Arc::new(Pty::new()))
-        .long_runs(Arc::new(ovra_pty::LongRunner::new()))
-        .containers(Arc::new(ovra_servers::DockerContainers::default()))
-        .netproxy(Arc::new(ovra_netproxy::NetProxies::from_env(secrets)?))
-        .lsp(Arc::new(ovra_lsp::Servers::new(
-            ovra_sandbox::for_this_os(&data_dir),
-            data_dir.join("lsp"),
-        )))
-        .agents(Arc::new(ovra_core::runtimes::AgentRuntimes::new(vec![
-            Arc::new(ClaudeCli::new(None, ovra_sandbox::for_this_os(&data_dir))),
-            Arc::new(ovra_acp_client::AcpAgents::new(
-                ovra_acp_client::known(),
-                ovra_sandbox::for_this_os(&data_dir),
-            )),
-        ])))
-        .dev_servers(Arc::new(PodServers::new(
-            ovra_sandbox::for_this_os(&data_dir),
-            servers_dir.clone(),
-        )))
-        .browser(Arc::new(ChromiumBrowser::new(
-            ovra_sandbox::for_this_os(&data_dir),
-            None,
-        )))
-        .remote(remote.clone())
-        .ssh(ssh.clone())
-        .sandbox(ovra_sandbox::for_this_os(&data_dir))
-        .build();
-    let restored = core.clone();
-    tauri::async_runtime::spawn(async move { remote.restore(restored) });
-    // Work the last run left mid-turn goes on by itself.
-    let going_on = core.clone();
-    tauri::async_runtime::spawn(async move { going_on.go_on_after_restart().await });
+    let resolver = app.handle().clone();
+    let built = core_main::build(
+        &data_dir,
+        Arc::new(move |path: &str| Some(resolver.asset_resolver().get(path.to_owned())?.bytes)),
+        crashes.clone(),
+        safe_start,
+    )?;
+    core_main::start_work(&built, |work| {
+        tauri::async_runtime::spawn(work);
+    });
+    let core_main::Built {
+        core,
+        fs,
+        store,
+        ssh,
+        tunnels,
+        servers_dir,
+        ..
+    } = built;
+    app.manage(Arc::clone(&tunnels));
     app.manage(QuitGuard {
         core: core.clone(),
         confirmed: std::sync::atomic::AtomicBool::new(false),
@@ -833,6 +763,20 @@ fn main() {
     ovra_agent_runtime::claude_hook_if_asked();
     // Started from the Finder or a launcher, the app lacks the user's PATH.
     ovra_sandbox::use_login_path();
+    let context = tauri::generate_context!();
+    // Started by Ovra's window as its core (ADR 0040), this process serves
+    // it and never opens a window.
+    #[cfg(unix)]
+    if let Some(data_dir) = core_main::asked() {
+        let context: &'static tauri::Context = Box::leak(Box::new(context));
+        core_main::run(
+            &data_dir,
+            Arc::new(|path: &str| {
+                let key = tauri::utils::assets::AssetKey::from(path);
+                Some(context.assets().get(&key)?.into_owned())
+            }),
+        );
+    }
     let builder = tauri::Builder::default();
     // On macOS the menu bar runs the UI's commands; elsewhere there is none.
     let builder = if cfg!(target_os = "macos") {
@@ -954,7 +898,7 @@ fn main() {
             screens::ext_changed,
             screens::ext_open
         ])
-        .build(tauri::generate_context!());
+        .build(context);
     match result {
         Ok(app) => app.run(|app, event| {
             // The person's own quit (Cmd+Q, the last window closed) asks
