@@ -725,6 +725,11 @@ test("Reply buttons never cover words, in a task at any width and on the Coordin
   await page.mouse.move(arrow.x + arrow.width / 2, y);
   await page.getByTestId("reply-item").click();
   await expect(page.getByTestId("reply-quote")).toContainText("Give the agent a way");
+  // A quote longer than the box ends in "…" inside it, never past the box's edge (owner, 2026-12-10).
+  const quote = await page.getByTestId("reply-quote").boundingBox();
+  const field = await task.locator(".msg-field").boundingBox();
+  if (!quote || !field) throw new Error("no quote or reply box");
+  expect(quote.x + quote.width).toBeLessThanOrEqual(field.x + field.width);
 });
 
 test("an answer's time never lies over the task line hung under it", { tag: "@look" }, async ({ page }) => {

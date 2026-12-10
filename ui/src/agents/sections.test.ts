@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { answerScaffold, introParts, leadsWithResult, needsItems, readyItems, reportSections } from "./sections";
+import {
+  answerScaffold,
+  introParts,
+  leadsWithResult,
+  needsItems,
+  needsQuestions,
+  readyItems,
+  reportSections,
+} from "./sections";
 
 const report = `All 33 archives are new; nothing from build 20 is fixed on dev.
 
@@ -142,6 +150,21 @@ it("reads Needs you items as cards: first sentence as the title, the rest as det
   expect(needsItems("- Still waiting:\n  - your sign-in").map((i) => [i.title, i.details])).toEqual([
     ["Still waiting: - your sign-in", ""],
   ]);
+});
+
+it("reads prose that asks nothing as one step, and never puts the Still waiting line in a question", () => {
+  // Owner, 2026-12-10: a reminder came as a question with no way to answer it, "Still waiting: 1 earlier." in it.
+  const body = "Still waiting: 1 earlier.\nThe change is only in a temporary folder and may be lost.";
+  expect(needsItems(body).map((i) => [i.title, i.todo, i.text])).toEqual([
+    [
+      "The change is only in a temporary folder and may be lost.",
+      true,
+      "The change is only in a temporary folder and may be lost.",
+    ],
+  ]);
+  expect(needsItems("Still waiting: 2 earlier.")).toEqual([]);
+  expect(needsItems("今すぐ出す？")).toEqual([]);
+  expect(needsQuestions(`Done.\n\n## Needs you\nStill waiting: 1 earlier.\nShip it now?`)).toEqual(["Ship it now?"]);
 });
 
 it("reads a decision marked (pick any) as one that takes several of its options", () => {

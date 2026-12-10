@@ -31,9 +31,11 @@
 .msg-field:focus-within {
   border-color: var(--msg-edge-focus);
 }
-/* Every line above the buttons (a quote, chips, the text) takes the field's whole width. */
+/* Every line above the buttons (a quote, chips, the text) takes the field's whole width, and no more:
+   a long quote ends in "…" inside the field (min-width 0), never past its edge (owner, 2026-12-10). */
 .msg-field > :not(.msg-plus, .msg-send) {
   flex-basis: 100%;
+  min-width: 0;
 }
 .msg-field > :is(.msg-plus, .msg-send) {
   order: 1;

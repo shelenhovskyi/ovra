@@ -192,9 +192,18 @@ export function needsQuestions(text: string): string[] | null {
     const item = /^(?:[-*+]|\d{1,3}[.)])[ \t]+(\S.*)$/.exec(line)?.[1];
     return item ? [plain(item.replace(TODO, ""))] : [];
   });
-  // Without a list the section is one question in prose.
-  return asked.length > 0 ? asked : [plain(lines.filter((l) => l.trim() && !/^ {0,3}#/.test(l)).join(" "))];
+  // Without a list the section is one question in prose, without the lead's own count of what waits.
+  if (asked.length > 0) return asked;
+  return [plain(lines.filter((l) => l.trim() && !/^ {0,3}#/.test(l) && !STILL_WAITING.test(l)).join(" "))];
 }
+
+/**
+ * The line a lead opens its Needs you with when earlier questions still wait (agents/roles/answers.md,
+ * core board.rs `still_waiting`): it asks nothing, so it is never part of a question.
+ */
+const STILL_WAITING = /^\s*still waiting:/i;
+/** A question mark in any script (core board.rs `asks`). */
+const ASKS = /[?\uff1f\u061f]/;
 
 /** One request under Needs you, as a card: a title line, the rest as details. */
 export interface NeedsItem {
@@ -253,7 +262,8 @@ const TITLE_CHARS = 120;
 
 /**
  * The top-level items of a Needs you section as cards, or none when it is
- * not a list (one question in prose stays as the agent wrote it). A `###`
+ * not a list and asks a question (one question in prose stays as the agent
+ * wrote it; prose that asks nothing is one step). A `###`
  * label (who answers) does not stop the list; a line after an item that is
  * not indented joins it, as Markdown would.
  */
@@ -265,6 +275,17 @@ export function needsItems(body: string): NeedsItem[] {
     else if (/^ {0,3}#{1,6}[ \t]/.test(line) || line.trim() === "") items.at(-1)?.more.push("");
     // Words before the first item are the section's own line.
     else if (items.length > 0) items.at(-1)?.more.push(line.replace(/^ {2,4}/, ""));
+  }
+  // Prose that asks nothing is one step for the person, never a question without a way to answer it
+  // (owner, 2026-12-10); core board.rs `needs_items` gives its board question Done and Do it for me.
+  if (items.length === 0) {
+    const prose = body
+      .split("\n")
+      .filter((l) => l.trim() && !STILL_WAITING.test(l) && !/^ {0,3}#{1,6}[ \t]/.test(l))
+      .join("\n")
+      .trim();
+    if (prose && !ASKS.test(prose))
+      items.push({ head: `todo: ${prose.split("\n")[0]}`, more: prose.split("\n").slice(1) });
   }
   return items.map((item, i) => {
     const todo = TODO.test(item.head);

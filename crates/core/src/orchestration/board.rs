@@ -3086,11 +3086,14 @@ fn needs_items(report: &str) -> Vec<Asked> {
                 .trim()
                 .eq_ignore_ascii_case("needs you")
     };
+    // The lead's own count of what waits ("Still waiting: 1 earlier.",
+    // agents/roles/answers.md) asks nothing: never part of a question.
     let body: Vec<&str> = report
         .lines()
         .skip_while(|l| !needs(l))
         .skip(1)
         .take_while(|l| !heading(l))
+        .filter(|l| !still_waiting(l))
         .collect();
     let top = |line: &&str| !line.starts_with("  ") && !line.starts_with('\t');
     let mut items: Vec<(&str, Vec<&str>)> = Vec::new();
@@ -3106,25 +3109,19 @@ fn needs_items(report: &str) -> Vec<Asked> {
         }
     }
     if items.is_empty() {
-        // "Still waiting: 1 earlier." alone asks nothing new: the earlier
-        // ones are on the board already (owner, 2026-12-10, a card that
-        // asked only that line).
-        let text = body
-            .iter()
-            .filter(|l| !still_waiting(l))
-            .copied()
-            .collect::<Vec<_>>()
-            .join("\n")
-            .trim()
-            .to_owned();
-        return if text.is_empty() {
-            Vec::new()
-        } else {
-            vec![Asked {
-                text,
-                choices: Choices::default(),
-            }]
-        };
+        let text = body.join("\n").trim().to_owned();
+        if text.is_empty() {
+            return Vec::new();
+        }
+        // Prose that asks nothing ("the change is still only in a temporary
+        // folder") is a step for the person, never a question without a way
+        // to answer it (owner, 2026-12-10): Done, or Do it for me.
+        let mut choices = Choices::default();
+        if !asks(&text) {
+            choices.done = Some(TODO_DONE.to_owned());
+            choices.fallback = Some(TODO_HAND_BACK.to_owned());
+        }
+        return vec![Asked { text, choices }];
     }
     items
         .into_iter()
@@ -3139,6 +3136,11 @@ fn still_waiting(line: &str) -> bool {
     line.strip_prefix("Still waiting:")
         .and_then(|rest| rest.trim().strip_suffix("earlier"))
         .is_some_and(|n| n.trim().chars().all(|c| c.is_ascii_digit()) && !n.trim().is_empty())
+}
+
+/// Whether `text` asks something: a question mark in any script.
+fn asks(text: &str) -> bool {
+    text.contains(['?', '\u{ff1f}', '\u{061f}'])
 }
 
 /// One top-level item of a Needs you list, `head` its first line without
@@ -3371,6 +3373,27 @@ mod tests {
         let prose = "## Needs you\n2026 is the year to ship.";
         assert_eq!(texts(prose), ["2026 is the year to ship."]);
         assert!(needs_items("## Status\n- done: x").is_empty());
+    }
+
+    #[test]
+    fn prose_that_asks_nothing_is_a_step_and_never_holds_the_still_waiting_line() {
+        // Owner, 2026-12-10: a reminder came as a question with no way to
+        // answer it, "Still waiting: 1 earlier." in its words.
+        let report = "Done.\n\n## Needs you\nStill waiting: 1 earlier.\n\
+            The change is only in a temporary folder and may be lost.";
+        let asked = needs_items(report);
+        assert_eq!(
+            asked[0].text,
+            "The change is only in a temporary folder and may be lost."
+        );
+        assert_eq!(asked[0].choices.done.as_deref(), Some("Done"));
+        assert_eq!(asked[0].choices.fallback.as_deref(), Some("Do it for me"));
+        // A question in prose is answered in words, in any script.
+        for asked in ["## Needs you\nShip it now?", "## Needs you\n今すぐ出す？"] {
+            assert_eq!(needs_items(asked)[0].choices, Choices::default());
+        }
+        // Only the count waits: nothing new is asked.
+        assert!(needs_items("## Needs you\nStill waiting: 2 earlier.\n").is_empty());
     }
 
     #[test]
