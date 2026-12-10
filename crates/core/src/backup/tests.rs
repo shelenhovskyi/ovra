@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -5,9 +6,12 @@ use std::time::Duration;
 
 use super::{DAY_MS, tick};
 use crate::Core;
-use crate::fakes::{FakeBackups, RecordingOpener};
-use crate::protocol::info::{BackupState, InfoRequest, InfoResponse};
+use crate::fakes::{FakeBackups, MemoryProjects, RecordingOpener};
+use crate::protocol::agents::AgentSettings;
+use crate::protocol::info::{BackupState, Imported, InfoRequest, InfoResponse};
+use crate::protocol::policy::Policy;
 use crate::protocol::{ErrorCode, Request, Response};
+use crate::services::{ImportedData, ProjectStore};
 
 const START: u64 = 1_800_000_000_000;
 
@@ -87,5 +91,125 @@ async fn without_the_service_there_are_none() {
     assert_eq!(
         ask(&core, InfoRequest::ShowBackups).await,
         Err(ErrorCode::Unavailable)
+    );
+}
+
+async fn call(core: &Core, request: InfoRequest) -> Result<InfoResponse, ErrorCode> {
+    match core.handle(Request::Info(request)).await {
+        Ok(Response::Info(response)) => Ok(response),
+        Ok(Response::Ok(_)) => Ok(InfoResponse::Backups(BackupState::default())),
+        Ok(other) => panic!("{other:?}"),
+        Err(e) => Err(e.code),
+    }
+}
+
+#[tokio::test]
+async fn an_export_carries_the_ui_and_a_received_file_is_kept() {
+    let backups = Arc::new(FakeBackups::default());
+    let opener = Arc::new(RecordingOpener::default());
+    let core = core(&backups, &opener);
+    let ui = BTreeMap::from([("ovra.look".to_owned(), "{}".to_owned())]);
+    let exported = call(&core, InfoRequest::Export { ui: ui.clone() }).await;
+    assert_eq!(
+        exported,
+        Ok(InfoResponse::Exported {
+            name: "e1.ovra".into()
+        })
+    );
+    assert_eq!(
+        backups.exports.lock().map(|e| e.clone()).ok(),
+        Some(vec![ui])
+    );
+    assert!(call(&core, InfoRequest::ShowExports).await.is_ok());
+    let revealed = opener
+        .revealed
+        .lock()
+        .map(|r| r.clone())
+        .unwrap_or_default();
+    assert_eq!(
+        revealed,
+        [PathBuf::from(crate::test_path!("/data")).join("exports")]
+    );
+
+    let received = call(
+        &core,
+        InfoRequest::ReceiveImport {
+            data: "AQID".into(),
+        },
+    )
+    .await;
+    assert_eq!(
+        received,
+        Ok(InfoResponse::ImportReady {
+            name: "i1.ovra".into()
+        })
+    );
+    assert_eq!(
+        backups.received.lock().map(|r| r.clone()).ok(),
+        Some(vec![vec![1, 2, 3]])
+    );
+    for data in [
+        "not base64!".to_owned(),
+        "A".repeat(super::MAX_RECEIVED + 4),
+    ] {
+        assert_eq!(
+            call(&core, InfoRequest::ReceiveImport { data }).await,
+            Err(ErrorCode::BadRequest)
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_import_backs_up_first_then_adds_with_a_new_projects_policy() {
+    let backups = Arc::new(FakeBackups::default());
+    let opener = Arc::new(RecordingOpener::default());
+    let projects = Arc::new(MemoryProjects::default());
+    backups.now.store(START, Ordering::SeqCst);
+    let core = Core::builder("test")
+        .backups(backups.clone())
+        .opener(opener)
+        .projects(projects.clone())
+        .data_dir(PathBuf::from(crate::test_path!("/data")))
+        .build();
+    // The copy made at start, so the import's is the second.
+    made(&backups, 1).await;
+    // What the store's import inserted.
+    let app = projects
+        .add(std::path::Path::new(crate::test_path!("/work/app")))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let from = AgentSettings {
+        plans: BTreeMap::from([(app.id.clone(), true)]),
+        ..AgentSettings::default()
+    };
+    *backups.merged.lock().unwrap_or_else(|e| e.into_inner()) = ImportedData {
+        added: vec![app.id.clone()],
+        missing: vec![app.id.clone()],
+        agents: Some(from),
+        groups: None,
+        ui: BTreeMap::from([("ovra.look".to_owned(), "{}".to_owned())]),
+    };
+    let done = call(
+        &core,
+        InfoRequest::Import {
+            name: "i1.ovra".into(),
+        },
+    )
+    .await;
+    assert_eq!(
+        done,
+        Ok(InfoResponse::Imported(Imported {
+            added: vec![app.clone()],
+            missing: vec![app.id.clone()],
+            ui: BTreeMap::from([("ovra.look".to_owned(), "{}".to_owned())]),
+        }))
+    );
+    assert_eq!(
+        backups.imported.lock().map(|i| i.clone()).ok(),
+        Some(vec![("i1.ovra".to_owned(), 2)])
+    );
+    assert_ne!(projects.policy(&app.id), Ok(Policy::default()));
+    assert_eq!(
+        projects.agent_settings().map(|s| s.plans),
+        Ok(BTreeMap::from([(app.id, true)]))
     );
 }

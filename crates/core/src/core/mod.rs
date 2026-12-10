@@ -675,7 +675,7 @@ impl Core {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
                 mode: self.inner.mode.clone(),
             }))),
-            Request::Info(r) => crate::backup::handle(self, r),
+            Request::Info(r) => Box::pin(crate::backup::handle(self, r)).await,
             Request::Projects(r) => Box::pin(self.projects(r, held)).await,
             Request::Fs(r) => Box::pin(self.fs(r)).await,
             Request::Open(r) => self.open(r).await.map(|()| Response::Ok(OkResponse::Ok)),
@@ -1373,10 +1373,24 @@ impl Core {
                 self.emit_projects_changed();
                 Ok(ProjectsResponse::Project(project))
             }
-            ProjectsRequest::Relocate { .. } => Err(ProtocolError::new(
-                ErrorCode::Unavailable,
-                "relocating comes next",
-            )),
+            ProjectsRequest::Relocate { id, root } => {
+                let root = PathBuf::from(root);
+                if !root.is_absolute() {
+                    return Err(ProtocolError::new(
+                        ErrorCode::BadRequest,
+                        "project root must be an absolute path",
+                    ));
+                }
+                if lock(&self.inner.open).contains_key(&id) {
+                    return Err(ProtocolError::new(
+                        ErrorCode::Conflict,
+                        "the project is open",
+                    ));
+                }
+                let project = store.relocate(&id, &root)?;
+                self.emit_projects_changed();
+                Ok(ProjectsResponse::Project(project))
+            }
         };
         response.map(Response::Projects)
     }
@@ -1410,7 +1424,7 @@ impl Core {
     }
 
     /// Changes the groups under one lock, keeps them and tells the clients.
-    fn change_groups<T>(
+    pub(crate) fn change_groups<T>(
         &self,
         change: impl FnOnce(&mut crate::protocol::projects::Groups) -> Result<T, ProtocolError>,
     ) -> Result<T, ProtocolError> {
@@ -1453,13 +1467,18 @@ impl Core {
         let known: Vec<_> = store.list()?.into_iter().map(|p| p.id).collect();
         let project = store.add(root)?;
         if !known.contains(&project.id) {
-            let status = self.inner.sandbox.as_ref().map(|s| s.status());
-            let policy = crate::policy::access::suggested(status.as_ref(), self.suggests_auto());
-            store.set_policy(&project.id, &policy)?;
-            let event = AuditEvent::PolicyChanged { policy };
-            crate::audit::record(self, &project.id, None, event);
+            self.first_policy(&project.id)?;
         }
         Ok(project)
+    }
+
+    /// Gives a project new here the policy a new project gets.
+    pub(crate) fn first_policy(&self, id: &ProjectId) -> Result<(), ProtocolError> {
+        let status = self.inner.sandbox.as_ref().map(|s| s.status());
+        let policy = crate::policy::access::suggested(status.as_ref(), self.suggests_auto());
+        self.inner.projects.set_policy(id, &policy)?;
+        crate::audit::record(self, id, None, AuditEvent::PolicyChanged { policy });
+        Ok(())
     }
 
     /// Adds the folder at `root` to the person's projects, as their own
@@ -1479,7 +1498,7 @@ impl Core {
         self.emit_projects_changed();
     }
 
-    fn emit_projects_changed(&self) {
+    pub(crate) fn emit_projects_changed(&self) {
         let open = lock(&self.inner.open).keys().cloned().collect();
         self.emit(ProjectsEvent::Changed { open });
     }
