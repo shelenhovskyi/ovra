@@ -16,6 +16,7 @@ import Popover from "../kit/Popover.svelte";
 import type { ReviewItem } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import { diffLayout } from "../viewers/side-by-side.svelte";
 import type { OpenReview } from "./open-review.svelte";
 
 let {
@@ -157,6 +158,17 @@ async function discardRest(): Promise<void> {
                 >{rest.length === 1 ? "Discard the other attempt" : `Discard the other ${rest.length} attempts`}</button
               >
             {/if}
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={diffLayout.side}
+              title="Old and new side by side, for every diff wide enough"
+              data-testid="diff-side-by-side"
+              onclick={() => {
+                diffLayout.side = !diffLayout.side;
+                close();
+              }}>Side by side{#if diffLayout.side}<Icon name="check" small />{/if}</button
+            >
           </div>
         {/if}
       </Popover>
@@ -193,7 +205,8 @@ async function discardRest(): Promise<void> {
     gap: var(--sp-1);
     min-width: calc(var(--sp-16) * 4);
   }
-  [role="menuitem"] {
+  [role="menuitem"],
+  [role="menuitemcheckbox"] {
     min-height: var(--row);
     padding: 0 var(--sp-3);
     font: var(--t-small);
@@ -206,8 +219,16 @@ async function discardRest(): Promise<void> {
   [role="menuitem"].danger {
     color: var(--danger);
   }
+  [role="menuitemcheckbox"] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+  }
   [role="menuitem"]:hover,
-  [role="menuitem"]:focus-visible {
+  [role="menuitem"]:focus-visible,
+  [role="menuitemcheckbox"]:hover,
+  [role="menuitemcheckbox"]:focus-visible {
     background: var(--sel);
   }
   .commit {

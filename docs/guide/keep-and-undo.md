@@ -38,6 +38,10 @@ What happens to your files depends on how the task ran
 | **Discard**           | It is **Undo these changes**: the files the agent changed go back to how they were when it started. | The copy's changes are dropped. Your folder is not touched. |
 | **Ask for changes**   | The agent works on the same task again, with your note.                                             | The same, in the same copy.                                 |
 
+Changes shows each file's diff inline; **Side by side** in the bar's More
+(and on a Git diff's header) puts the old text left of the new, for every
+diff from then on, where the pane is at least 720 px wide.
+
 Discard of a copy cannot be undone, so it asks once. Discard puts back
 files only: it cannot take back what a command did, such as a package it
 installed or a request it sent.

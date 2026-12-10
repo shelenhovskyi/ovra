@@ -8,6 +8,7 @@ import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
 import type { Hunk, LineComment } from "../lib/protocol";
 import PatchView from "../viewers/PatchView.svelte";
+import { diffLayout, sideRows, watchWidth } from "../viewers/side-by-side.svelte";
 import { CHUNK, type Chunk, chunksOf, estimate, FIRST_CHUNKS, MARGIN_PX, type Metrics, WINDOW_FROM } from "./chunks";
 import { commentLine, type HunkLine, hunkPlace, type ParsedHunk, parseHunks } from "./hunks";
 import type { Step } from "./steps";
@@ -58,6 +59,24 @@ const hunks = $derived.by(() => {
 });
 const size = $derived(hunks.reduce((n, h) => n + h.lines.length, 0));
 const shownWhole = $derived(hunks.length === 0 || size > MAX_LINES);
+/** The pane's width: side by side needs room for two columns. */
+let width = $state(0);
+/** Side by side, each part's lines paired into rows (old | new), by part; null inline. */
+const pairs = $derived(diffLayout.fits(width) ? new Map(hunks.map((h) => [h.key, sideRows(h.lines)] as const)) : null);
+/** Side by side, the row each line of a part is in. */
+const rowOfLine = $derived.by(() => {
+  if (!pairs) return null;
+  return new Map(
+    [...pairs].map(([key, rows]) => {
+      const at: number[] = [];
+      rows.forEach((row, r) => {
+        if (row.left !== null) at[row.left] = r;
+        if (row.right !== null) at[row.right] = r;
+      });
+      return [key, at] as const;
+    }),
+  );
+});
 
 /** Syntax colour per line, the file highlighted as one text once the worker answers. */
 let painted = $state.raw(new WeakMap<HunkLine, Segment[]>());
@@ -159,7 +178,9 @@ const starts = $derived.by(() => {
 });
 const windowed = $derived(!shownWhole && size > WINDOW_FROM && typeof IntersectionObserver !== "undefined");
 /** Each part's chunks, named by the part's place: a part's key is its whole text. */
-const chunks = $derived(new Map(hunks.map((h, i) => [h.key, chunksOf(String(i), h.lines.length)] as const)));
+const chunks = $derived(
+  new Map(hunks.map((h, i) => [h.key, chunksOf(String(i), pairs?.get(h.key)?.length ?? h.lines.length)] as const)),
+);
 const partAt = $derived(new Map(hunks.map((h, i) => [h.key, i] as const)));
 /** Chunks near the screen. */
 let near = $state.raw(new Set<string>());
@@ -172,7 +193,8 @@ let measuredAt = $state(0);
 let probe = $state<HTMLElement | null>(null);
 
 /** The chunk of part `key` that holds line `index`. */
-const chunkAt = (key: string, index: number): string => `${partAt.get(key) ?? 0}#${Math.floor(index / CHUNK)}`;
+const chunkAt = (key: string, index: number): string =>
+  `${partAt.get(key) ?? 0}#${Math.floor((rowOfLine?.get(key)?.[index] ?? index) / CHUNK)}`;
 
 /** Chunks always drawn: comments, the one written, and each part's first changed line (its Tab stop). */
 const pinned = $derived.by(() => {
@@ -196,9 +218,14 @@ const isDrawn = (id: string): boolean => !windowed || near.has(id) || pinned.has
 
 function heightOf(part: ParsedHunk, chunk: Chunk): number {
   void measuredAt;
+  const rows = pairs?.get(part.key);
+  const lines = rows
+    ? rows.slice(chunk.start, chunk.start + chunk.count).flatMap((r) => part.lines[r.left ?? r.right ?? -1] ?? [])
+    : part.lines.slice(chunk.start, chunk.start + chunk.count);
+  // Side by side, a line has half the columns.
+  const fit = metrics ?? { line: 18, row: 20, cols: 100 };
   return (
-    measured.get(chunk.id) ??
-    estimate(part.lines.slice(chunk.start, chunk.start + chunk.count), metrics ?? { line: 18, row: 20, cols: 100 })
+    measured.get(chunk.id) ?? estimate(lines, rows ? { ...fit, cols: Math.max(1, Math.floor(fit.cols / 2)) } : fit)
   );
 }
 
@@ -312,7 +339,7 @@ function codeOffset(row: HTMLElement, node: Node, offset: number): number | null
 /** A selection over lines not drawn: copy them from the diff itself, code only. */
 function oncopy(event: ClipboardEvent): void {
   const selection = document.getSelection();
-  if (!windowed || !diff || !selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+  if (!windowed || pairs || !diff || !selection || selection.rangeCount === 0 || selection.isCollapsed) return;
   const range = selection.getRangeAt(0);
   const row = (node: Node) =>
     (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>("[data-at]") ?? null;
@@ -367,7 +394,14 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
   {/if}
   <PatchView text={patch} alone />
 {:else}
-  <div class="hunks" class:windowed data-testid="hunk-diff" bind:this={diff} {oncopy}>
+  <div
+    class="hunks"
+    class:windowed
+    data-testid="hunk-diff"
+    bind:this={diff}
+    {oncopy}
+    {@attach watchWidth((w) => (width = w))}
+  >
     {#if windowed}<span class="probe" aria-hidden="true" bind:this={probe}>0000000000</span>{/if}
     {#if discard !== true}
       <p class="note" data-testid="hunks-why">{discard}</p>
@@ -425,82 +459,29 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
             {@const drawn = isDrawn(chunk.id)}
             <div class="chunk" role="none" data-chunk={chunk.id} style:height={drawn ? null : `${heightOf(part, chunk)}px`}>
             {#if drawn}
+            {#if pairs}
+            {#each (pairs.get(part.key) ?? []).slice(chunk.start, chunk.start + chunk.count) as pair, k (chunk.start + k)}
+              {#if pair.note}
+                <div class="row note-line" role="listitem">{part.lines[pair.left ?? 0]?.text}</div>
+              {:else}
+                <div class="pair" role="none">
+                  {@render cell(part, pair.left, null, "old")}
+                  {@render cell(part, pair.right, null, pair.left === pair.right ? "twin" : "new")}
+                </div>
+                {#if pair.left !== null}{@render after(part, pair.left)}{/if}
+                {#if pair.right !== null && pair.right !== pair.left}{@render after(part, pair.right)}{/if}
+              {/if}
+            {/each}
+            {:else}
             {#each part.lines.slice(chunk.start, chunk.start + chunk.count) as line, k (chunk.start + k)}
               {#if line.kind === "note"}
                 <div class="row note-line" role="listitem">{line.text}</div>
               {:else}
-                {@const at = commentLine(line)}
-                {@const said = at ? comments.find((c) => lineKey(c) === lineKey(at)) : undefined}
-                {@const first = at !== null && lineKey(at) === lineKey(firstChanged(part.lines) ?? { line: -1 })}
-                <div class="row {line.kind}" role="listitem" data-at={(starts.get(part.key) ?? 0) + chunk.start + k}>
-                  <button
-                    type="button"
-                    class="no"
-                    tabindex={first ? 0 : -1}
-                    title="Comment on this line (Up and Down move between lines)"
-                    aria-label="Comment on {LABEL[line.kind]} line {at?.line}"
-                    data-line-no={at ? `${part.key}|${lineKey(at)}` : undefined}
-                    onkeydown={onLineKeydown}
-                    onclick={() => at && open(part.key, at)}
-                  >
-                    <span>{at?.line}</span>
-                  </button>
-                  <span class="sign" aria-hidden="true">{SIGN[line.kind]}</span>
-                  <span class="visually-hidden">{LABEL[line.kind]} line {at?.line}:</span>
-                  <span class="code" {@attach codeOf(line.text, painted.get(line))}></span>
-                </div>
-                {#if said && !(writing && writing.hunk === part.key && lineKey(writing) === lineKey(said))}
-                  <div class="said" role="listitem" data-testid="line-comment">
-                    <span>{said.text}</span>
-                    <button class="btn quiet sm" type="button" onclick={() => at && open(part.key, at)}>Edit</button>
-                    <button class="btn danger sm" type="button" onclick={() => onuncomment(said)}>Remove</button>
-                  </div>
-                {/if}
-                {#if writing && at && writing.hunk === part.key && lineKey(writing) === lineKey(at)}
-                  <form
-                    class="write"
-                    role="listitem"
-                    onsubmit={(e) => {
-                      e.preventDefault();
-                      save();
-                    }}
-                  >
-                    <label for="line-comment-{lineKey(at)}">
-                      Comment on {at.old ? "removed line" : "line"}
-                      {at.line}, sent with your next comment to the agent
-                    </label>
-                    <select
-                      aria-label="Line"
-                      value={lineKey(at)}
-                      onchange={(e) => {
-                        const [side, no] = e.currentTarget.value.split(":");
-                        open(part.key, { line: Number(no), old: side === "old" });
-                      }}
-                    >
-                      {#each part.lines as other, o (o)}
-                        {@const there = commentLine(other)}
-                        {#if there}
-                          <option value={lineKey(there)}
-                            >{there.old ? "Removed line" : "Line"} {there.line}: {other.text.slice(0, 40)}</option
-                          >
-                        {/if}
-                      {/each}
-                    </select>
-                    <textarea
-                      id="line-comment-{lineKey(at)}"
-                      rows="2"
-                      bind:value={draft}
-                      aria-keyshortcuts="Control+Enter Meta+Enter"
-                      onkeydown={onDraftKeydown}
-                    ></textarea>
-                    <div class="row-actions">
-                      <button class="btn primary sm" type="submit" aria-disabled={!draft.trim()} data-testid="line-comment-add">Add comment</button>
-                      <button class="btn quiet sm" type="button" onclick={() => (writing = null)}>Cancel</button>
-                    </div>
-                  </form>
-                {/if}
+                {@render cell(part, chunk.start + k, (starts.get(part.key) ?? 0) + chunk.start + k, null)}
+                {@render after(part, chunk.start + k)}
               {/if}
             {/each}
+            {/if}
             {/if}
             </div>
             {/each}
@@ -510,6 +491,101 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     {/each}
   </div>
 {/if}
+
+<!-- One line: its number (a press writes a comment), sign and code. Side by side, `side` says which column it is
+     in; an unchanged line's second copy (`twin`) is only seen: the screen reader and the keyboard meet it once. -->
+{#snippet cell(part: ParsedHunk, index: number | null, dataAt: number | null, side: "old" | "new" | "twin" | null)}
+  {@const line = index === null ? undefined : part.lines[index]}
+  {#if !line || line.kind === "note"}
+    <div class="row gap" aria-hidden="true"></div>
+  {:else}
+    {@const at = commentLine(line)}
+    {@const first = side !== "twin" && at !== null && lineKey(at) === lineKey(firstChanged(part.lines) ?? { line: -1 })}
+    {@const number = side === "old" && line.kind === "context" ? line.old : at?.line}
+    {#if side === "twin"}
+      <div class="row {line.kind}" aria-hidden="true">
+        <span class="no"><span>{number}</span></span>
+        <span class="sign">{SIGN[line.kind]}</span>
+        <span class="code" {@attach codeOf(line.text, painted.get(line))}></span>
+      </div>
+    {:else}
+      <div class="row {line.kind}" role="listitem" data-at={dataAt ?? undefined}>
+        <button
+          type="button"
+          class="no"
+          tabindex={first ? 0 : -1}
+          title="Comment on this line (Up and Down move between lines)"
+          aria-label="Comment on {LABEL[line.kind]} line {at?.line}"
+          data-line-no={at ? `${part.key}|${lineKey(at)}` : undefined}
+          onkeydown={onLineKeydown}
+          onclick={() => at && open(part.key, at)}
+        >
+          <span>{number}</span>
+        </button>
+        <span class="sign" aria-hidden="true">{SIGN[line.kind]}</span>
+        <span class="visually-hidden">{LABEL[line.kind]} line {at?.line}:</span>
+        <span class="code" {@attach codeOf(line.text, painted.get(line))}></span>
+      </div>
+    {/if}
+  {/if}
+{/snippet}
+
+<!-- Under a line: its comment, or the form that writes it. -->
+{#snippet after(part: ParsedHunk, index: number)}
+  {@const line = part.lines[index]}
+  {@const at = line ? commentLine(line) : null}
+  {@const said = at ? comments.find((c) => lineKey(c) === lineKey(at)) : undefined}
+  {#if said && !(writing && writing.hunk === part.key && lineKey(writing) === lineKey(said))}
+    <div class="said" role="listitem" data-testid="line-comment">
+      <span>{said.text}</span>
+      <button class="btn quiet sm" type="button" onclick={() => at && open(part.key, at)}>Edit</button>
+      <button class="btn danger sm" type="button" onclick={() => onuncomment(said)}>Remove</button>
+    </div>
+  {/if}
+  {#if writing && at && writing.hunk === part.key && lineKey(writing) === lineKey(at)}
+    <form
+      class="write"
+      role="listitem"
+      onsubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <label for="line-comment-{lineKey(at)}">
+        Comment on {at.old ? "removed line" : "line"}
+        {at.line}, sent with your next comment to the agent
+      </label>
+      <select
+        aria-label="Line"
+        value={lineKey(at)}
+        onchange={(e) => {
+          const [side, no] = e.currentTarget.value.split(":");
+          open(part.key, { line: Number(no), old: side === "old" });
+        }}
+      >
+        {#each part.lines as other, o (o)}
+          {@const there = commentLine(other)}
+          {#if there}
+            <option value={lineKey(there)}
+              >{there.old ? "Removed line" : "Line"} {there.line}: {other.text.slice(0, 40)}</option
+            >
+          {/if}
+        {/each}
+      </select>
+      <textarea
+        id="line-comment-{lineKey(at)}"
+        rows="2"
+        bind:value={draft}
+        aria-keyshortcuts="Control+Enter Meta+Enter"
+        onkeydown={onDraftKeydown}
+      ></textarea>
+      <div class="row-actions">
+        <button class="btn primary sm" type="submit" aria-disabled={!draft.trim()} data-testid="line-comment-add">Add comment</button>
+        <button class="btn quiet sm" type="button" onclick={() => (writing = null)}>Cancel</button>
+      </div>
+    </form>
+  {/if}
+{/snippet}
 
 <style>
   .hunks {
@@ -597,6 +673,17 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     min-height: 20px;
     border-left: 3px solid transparent;
     white-space: pre-wrap;
+  }
+  /* Side by side: the old line on the left, the new on the right, each pair one row as tall as its longer side. */
+  .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .pair > .row + .row {
+    box-shadow: inset 1px 0 var(--separator);
+  }
+  .gap {
+    background: var(--s2);
   }
   .lone {
     display: flex;
