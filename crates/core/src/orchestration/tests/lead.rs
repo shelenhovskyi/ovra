@@ -1401,7 +1401,8 @@ async fn a_needs_you_item_too_long_for_the_board_is_cut_not_left_out() {
         2,
         "the window shows the lead's Needs you only from the board"
     );
-    assert!(asks[1].starts_with("Which one?") && asks[1].ends_with('…'));
+    assert!(asks[1].starts_with("Which one?") && asks[1].ends_with("detail…"));
+    assert!(asks[1].chars().count() <= 2000);
 }
 
 #[tokio::test(start_paused = true)]

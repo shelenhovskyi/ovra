@@ -4109,6 +4109,41 @@ async fn an_agent_takes_back_only_its_own_question_to_the_person() {
 }
 
 #[tokio::test]
+async fn each_board_change_says_which_questions_still_wait_for_the_person() {
+    let (f, mut rx) = board_fx().await;
+    let lead = caller("s1", ToolRole::Coordinator);
+    let (first, _) = f
+        .core
+        .board_ask(&lead, "person", "Keep the old flag?")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (second, _) = f
+        .core
+        .board_ask(&lead, "person", "Which port?")
+        .unwrap_or_else(|e| panic!("{e}"));
+    f.core
+        .board_answer(&lead, &first.id, "Withdrawn: dropped it anyway")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut lists = Vec::new();
+    while let Ok(event) = rx.try_recv() {
+        if let Event::Board(crate::protocol::board::BoardEvent::Changed {
+            open_for_person, ..
+        }) = event
+        {
+            lists.push(open_for_person);
+        }
+    }
+    // The window shows each event's list as it stands: the withdrawn one is gone.
+    assert_eq!(
+        lists,
+        [
+            vec![first.id.clone()],
+            vec![first.id.clone(), second.id.clone()],
+            vec![second.id.clone()],
+        ]
+    );
+}
+
+#[tokio::test]
 async fn the_person_answers_questions_on_the_board_and_only_they_do() {
     let (f, _rx) = board_fx().await;
     let lint = caller("s2", ToolRole::Worker);

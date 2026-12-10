@@ -144,5 +144,3 @@ export function footerBox(state: FooterState): FooterBox {
   if (state.turnFailed && idle) return { kind: "error" };
   return { kind: "composer" };
 }
-
-/** A list item's marker, and runs of white space: what tells two copies of one question apart. */

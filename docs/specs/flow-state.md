@@ -40,8 +40,8 @@ Needs you, the notifier and the decision bar use. Both are checked against
 one table of cases (`docs/specs/flow-state.cases.json`), so they cannot
 drift apart.
 
-Since 2026-12-10 the core also sends each task's phase (E below), so the
-window no longer applies the rule to a task's sessions itself.
+Not in this: sending the state from the core with each task; E below
+plans it.
 
 ## C. Who did what
 

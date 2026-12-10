@@ -69,8 +69,8 @@ let {
 const READY = /^ready to start$/i;
 /** A Needs you list as cards; none for one question in prose. */
 const cardsOf = (section: Section) => (section.needs && !asksOnBoard ? needsItems(section.text) : []);
-/** The sections drawn: a Needs you the board's cards ask is not drawn twice. */
-const sections = $derived(asksOnBoard && !settled ? report.sections.filter((s) => !s.needs) : report.sections);
+/** A Needs you the board's cards ask is not drawn twice; places stay those of `report.sections`. */
+const hidden = (section: Section) => asksOnBoard && !settled && section.needs;
 /** A Needs you that still waits for the person. */
 const waits = (section: Section | undefined) => !!section?.needs && !settled && !toLead;
 /** A Needs you its lead has now: the person may still answer it, quietly. */
@@ -100,10 +100,11 @@ const REFERENCE = /^(all\b|details$|reference|appendix|sources$)/i;
 const foldsByDefault = (section: Section | undefined) =>
   !waits(section) && (!!section?.needs || REFERENCE.test(section?.title ?? ""));
 /** In a folded report, the one section that starts open: the first after Needs you. */
-const firstOpen = $derived(sections.findIndex((s) => !s.needs));
+const firstOpen = $derived(report.sections.findIndex((s) => !s.needs));
 /** Sections the person opened, and the open ones they closed, by place. */
 const toggled = new SvelteSet<number>();
-const startsOpen = (n: number) => (fold ? waits(sections[n]) || n === firstOpen : !foldsByDefault(sections[n]));
+const startsOpen = (n: number) =>
+  fold ? waits(report.sections[n]) || n === firstOpen : !foldsByDefault(report.sections[n]);
 const isOpen = (n: number) => startsOpen(n) !== toggled.has(n);
 const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(n));
 </script>
@@ -139,8 +140,8 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
   {#if section.line}<span class="line">{plainChat(section.line)}</span>{/if}
 {/snippet}
 
-{#if sections.length > 0}<div class="sections" class:fold data-testid="report-sections">
-  {#each sections as section, n (n)}
+{#if report.sections.some((s) => !hidden(s))}<div class="sections" class:fold data-testid="report-sections">
+  {#each report.sections as section, n (n)}{#if !hidden(section)}
     {@const action = actionOf(section)}
     <section class="section" class:needs={waits(section)}>
       <div class="head-row">
@@ -193,7 +194,7 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
         </div>
       {/if}
     </section>
-  {/each}
+  {/if}{/each}
 </div>{/if}
 
 <style>

@@ -66,6 +66,11 @@ export class TaskBoards {
       question,
       setTimeout(() => {
         this.skipTimers.delete(question);
+        // Off the list before it leaves `skipping`, so the card never comes back while the answer goes.
+        this.open.set(
+          task,
+          (this.open.get(task) ?? []).filter((id) => id !== question),
+        );
         this.skipping.delete(question);
         void this.answer(task, question, SKIPPED).catch(() => {});
       }, SKIP_UNDO_MS),
