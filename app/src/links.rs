@@ -83,8 +83,8 @@ fn id(path: &str) -> Option<String> {
     (!id.is_empty() && id.len() <= MAX_ID && id.chars().all(plain)).then(|| id.to_owned())
 }
 
-/// An `https://HOST/PATH` address with no user part, space, control
-/// character or backslash. The core checks it again before it clones
+/// An ASCII `https://HOST/PATH` address with no user part, space, control
+/// character or backslash (no look-alike letters or bidi marks in the form). The core checks it again before it clones
 /// (`ovra_forge` `clone_url`); this only keeps the form from showing
 /// something it would refuse.
 fn https_address(address: &str) -> bool {
@@ -95,6 +95,7 @@ fn https_address(address: &str) -> bool {
         return false;
     };
     address.len() <= MAX_LINK
+        && address.is_ascii()
         && !authority.is_empty()
         && !authority.contains('@')
         && !path.trim_matches('/').is_empty()
@@ -164,6 +165,8 @@ mod tests {
             "ovra://clone?url=https://me:token@github.com/a/b",
             "ovra://clone?url=https://github.com/",
             "ovra://clone?url=https://github.com/a%20b",
+            "ovra://clone?url=https://g%D1%96thub.com/a/b",
+            "ovra://clone?url=https://github.com/a/%E2%80%AEb",
             "ovra://clone?url=https://github.com/a/b&url=https://x.org/c",
             "ovra://clone?url=https://github.com/a/b&depth=1",
             "ovra://clone/x?url=https://github.com/a/b",

@@ -26,10 +26,15 @@ pub(crate) struct Target {
 
 /// What the paths `args` (the program's name left out) open; relative ones
 /// are read from `cwd`. Flags and links are not paths; paths that do not
-/// exist come back apart, for the person to hear about.
+/// exist come back apart, for the person to hear about. A launch with a
+/// link opens no paths at all: a link with a raw `"` could hand Windows'
+/// `"%1"` more arguments, and those must not open as folders.
 pub(crate) fn targets(args: &[String], cwd: &Path) -> (Vec<Target>, Vec<String>) {
     let mut found = Vec::new();
     let mut missing = Vec::new();
+    if args.iter().any(|a| is_link(a)) {
+        return (found, missing);
+    }
     let paths = args
         .iter()
         .filter(|a| !a.is_empty() && !a.starts_with('-') && !is_link(a));
@@ -115,7 +120,7 @@ impl Waiting {
 }
 
 /// Opens what `args` name, read from `cwd`, in the main window, and brings
-/// it up; says which paths were not found.
+/// it up; says which paths were not found. Links come alone.
 pub(crate) fn open_args<R: tauri::Runtime>(app: &tauri::AppHandle<R>, args: &[String], cwd: &Path) {
     for link in links(args) {
         open_link(app, link);
@@ -261,6 +266,16 @@ mod tests {
                 Link::Unknown
             ]
         );
+    }
+
+    #[test]
+    fn links_come_alone() {
+        let home = tempfile::tempdir().expect("temp dir");
+        let dir = text(home.path());
+        let given = args(&["ovra://task/s1\"", &dir, "gone"]);
+        let (found, missing) = targets(&given, home.path());
+        assert!(found.is_empty() && missing.is_empty());
+        assert_eq!(links(&given), vec![Link::Unknown]);
     }
 
     #[test]

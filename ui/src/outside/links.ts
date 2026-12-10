@@ -13,9 +13,9 @@ import type { Workspace } from "../shell/workspace.svelte";
 /** What the window shows for a link it cannot open by itself. */
 export type LinkAsk = { kind: "clone"; url: string } | { kind: "missing"; what: "task" | "project" };
 
-/** The link that opens `session`'s task, for "Copy link". */
+/** The link that opens `session`'s task, for "Copy link": session ids are letters, digits and `-_.:` already. */
 export function taskLink(session: SessionId): string {
-  return `ovra://task/${encodeURIComponent(session)}`;
+  return `ovra://task/${session}`;
 }
 
 /** `id`'s session wherever Ovra knows it: the loaded ones first, then each project's list. */

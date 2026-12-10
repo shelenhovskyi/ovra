@@ -106,6 +106,13 @@ it("fills the clone form from a clone link and clones only on the person's press
   click({ kind: "clone", url: "https://github.com/owner/repo" });
   await vi.waitFor(() => expect(button("Clone")?.disabled).toBe(false));
   expect(dialog()?.querySelector("[data-testid=link-clone-url]")?.textContent).toBe("https://github.com/owner/repo");
+  // Focus starts on Cancel: an Enter typed for something else clones nothing.
+  expect(document.activeElement).toBe(button("Cancel"));
+  // A later link does not take the form's place.
+  click({ kind: "task", id: "s99" });
+  await new Promise((r) => setTimeout(r, 0));
+  flushSync();
+  expect(dialog()?.querySelector("[data-testid=link-clone-url]")).not.toBeNull();
   expect(cloned).toEqual([]);
   button("Clone")?.click();
   await vi.waitFor(() =>

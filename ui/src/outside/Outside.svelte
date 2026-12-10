@@ -137,7 +137,8 @@ let linkAsk = $state<LinkAsk | null>(null);
 $effect(() =>
   transport.onOpenLink?.((link) => {
     void openLink(transport, workspace, link).then((ask) => {
-      if (ask) linkAsk = ask;
+      // A clone form stays until the person closes it: a new link never takes its place.
+      if (ask && linkAsk?.kind !== "clone") linkAsk = ask;
     });
   }),
 );

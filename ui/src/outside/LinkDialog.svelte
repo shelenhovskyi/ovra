@@ -24,6 +24,7 @@ const opener = new FolderOpener(transport, (project) => {
 });
 
 let dialog = $state<HTMLDialogElement>();
+let cancel = $state<HTMLButtonElement>();
 // svelte-ignore state_referenced_locally
 let name = $state(ask.kind === "clone" ? repoFolder(ask.url) : "");
 let parent = $state("");
@@ -31,6 +32,9 @@ let parent = $state("");
 onMount(() => {
   dialog?.showModal();
   if (ask.kind !== "clone") return;
+  // A page can send a clone link while the person types elsewhere: their
+  // next Enter must not clone, so focus starts on Cancel, not on a field.
+  cancel?.focus();
   void transport
     .call({ method: "projects.folders", params: {} })
     .then((r) => {
@@ -99,7 +103,7 @@ async function clone(event: SubmitEvent): Promise<void> {
           >
         {:else}
           <button type="submit" class="btn primary" disabled={opener.busy || !parent.trim() || !name.trim()}>Clone</button>
-          <button type="button" class="btn quiet" onclick={close}>Cancel</button>
+          <button type="button" class="btn quiet" bind:this={cancel} onclick={close}>Cancel</button>
         {/if}
       </div>
     </form>
