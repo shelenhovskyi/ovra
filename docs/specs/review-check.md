@@ -130,6 +130,13 @@ plain text, cut at 160 characters, without hidden characters.
 - `review.check_log { id }` answers `review.check_log { lines }`.
 - `review.run_check { id }` runs it again for an open item; answers `ok`.
 - `review.warnings { id }` answers `review.warnings { warnings }`.
+- `review.warnings` also lists added lines of the agent's files that look
+  like keys or passwords (kind `key`, `text` names what it looks like,
+  never the line): known token prefixes, private key blocks, JWTs and
+  `password = "..."` with a random-looking value. The decision bar and
+  Upload's dialog show them as one line with Remove from change and
+  It's fine; `review.key_fine { id, path, line }` stores a hash of that
+  file and line text on the task, so it is not warned about again.
 - `review.changed` is sent when a check starts and ends.
 
 ### Not now

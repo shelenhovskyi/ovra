@@ -29,7 +29,8 @@ when all of these hold:
   files merge cleanly (Keep merges them, as Keep all does);
 - `review.warnings` finds nothing but edited tests that lost no assertion
   (a deleted or skipped test, a removed assertion, a silenced check or
-  changed check config hold it; owner, 2026-12-05);
+  changed check config hold it; owner, 2026-12-05; so does an added line
+  that looks like a key or password, until the person calls it fine);
 - the task has no open question to the person, is not one of several
   attempts at one prompt, does not span repositories, and was not stopped;
 - the person has not taken the item in hand: asked for changes, discarded

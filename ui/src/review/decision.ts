@@ -85,6 +85,8 @@ export function heldLine(items: readonly ReviewItem[]): string | null {
   const held = items.find((i) => i.state === "open" && i.held)?.held;
   if (!held) return null;
   let why: string;
+  // The key line above the buttons says it (inbox/KeyLine.svelte).
+  if (held.kind === "tests" && held.warning?.kind === "key") return null;
   if (held.kind === "tests" && held.warning) why = warningWhy(held.warning);
   else if (held.kind !== "clash") why = HELD[held.kind];
   else {

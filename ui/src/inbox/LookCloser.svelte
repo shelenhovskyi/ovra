@@ -30,7 +30,8 @@ $effect(() => {
   };
 });
 
-const warnings = $derived(shown !== null && shown.id === item.id ? shown.warnings : []);
+// Keys have their own line by Keep (KeyLine.svelte).
+const warnings = $derived(shown !== null && shown.id === item.id ? shown.warnings.filter((w) => w.kind !== "key") : []);
 const rows = $derived(closerRows(warnings));
 </script>
 

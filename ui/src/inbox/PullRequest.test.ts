@@ -182,6 +182,24 @@ describe("Pull requests from a review", () => {
     expect(target.textContent).toContain("Pull request #7 opened.");
   });
 
+  it("says where a line looks like a key, without holding Create back", async () => {
+    const core = new FakeReviewCore();
+    core.items = [worker()];
+    core.warnings.set("r1", [{ kind: "key", path: "NOTES.md", line: 2, text: "an AWS key" }]);
+    const inbox = new ReviewInbox(core);
+    await inbox.show("p1");
+    const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
+    app = mount(TestHost, { target, props: { transport: core, review: task } });
+    await settle();
+    const dialog = await openDialog();
+    expect(dialog.querySelector("[data-testid=key-line]")?.textContent).toContain("NOTES.md:2 looks like an AWS key");
+    expect(button(/^Create pull request$/, dialog)?.getAttribute("aria-disabled")).not.toBe("true");
+    const fine = dialog.querySelector<HTMLElement>("[data-testid=key-line]");
+    if (fine) button(/It's fine/, fine)?.click();
+    await settle();
+    expect(core.sent("review.key_fine")[0]?.params).toEqual({ id: "r1", path: "NOTES.md", line: 2 });
+  });
+
   it("asks again for a new base and keeps the person's edits", async () => {
     const core = await setup([worker()]);
     const dialog = await openDialog();

@@ -26,6 +26,13 @@ An optional **check before Keep** runs your project's check
 (`.ovra/check.json`) or a checker agent on each ready agent's work. When it fails,
 the bar offers **Ask the agent to fix it** first and **Keep anyway**.
 
+When a line the agent added looks like a key or password, the bar says
+where ("config.ts:12 looks like an AWS key"; several: "3 places look like
+keys", which opens to each), and so does Upload's dialog. **Remove from
+change** drops that part of the change (Undo beside it); **It's fine**
+stops the warning for that line in this task. Keep still works with one
+press. A task's lead hears the same and can have the key taken out first.
+
 ## What each answer does
 
 What happens to your files depends on how the task ran

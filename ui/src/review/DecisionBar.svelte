@@ -22,6 +22,7 @@ import { tick, untrack } from "svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import { updatedText } from "../inbox/behind";
 import { gitWarning, notCopiedHint } from "../inbox/describe";
+import KeyLine from "../inbox/KeyLine.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { shownKeys } from "../keys/keybindings";
 import { announce } from "../kit/announce.svelte";
@@ -383,6 +384,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
       </label>
     {/each}
     {#each gitWarnings as warning (warning)}<p class="case" role="note">{warning}</p>{/each}
+    <KeyLine {inbox} items={open} />
     {#if waits}<p class="case">{waits}</p>{/if}
     {#if review.keepAllWaits && !stuck && open.length > 1}<p class="case">{review.keepAllWaits}</p>{/if}
     {#if inbox.error}<p class="case error" role="alert">{inbox.error}</p>{/if}

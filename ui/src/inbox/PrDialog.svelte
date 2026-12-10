@@ -10,6 +10,7 @@ import { scrollEnd } from "../kit/scroll-end";
 import type { PrPrepared, ReviewItem } from "../lib/protocol";
 import { openTerminalIn } from "../terminal/open-in";
 import { fileSummary } from "./describe";
+import KeyLine from "./KeyLine.svelte";
 import { ghAccount, ghProblem, protectedWarning } from "./pull-request";
 import { message as errorText, type ReviewInbox } from "./reviews.svelte";
 
@@ -84,6 +85,12 @@ async function load(asked: string | null, fill: boolean): Promise<void> {
   } finally {
     checking = false;
   }
+}
+
+/** The person removed a line the key warning named, or put it back: what they see now is what they reviewed. */
+async function keysChanged(): Promise<void> {
+  await load(base.trim() || null, false);
+  if (prepared) reviewed = prepared.fingerprint;
 }
 
 /** A new base changes what conflicts: ask again, keeping the person's edits. */
@@ -187,6 +194,8 @@ function onkeydown(event: KeyboardEvent): void {
         </li>
       {/each}
     </ul>
+
+    <KeyLine {inbox} items={[item]} onchanged={() => void keysChanged()} />
 
     {#if marked.length > 0}
       <div class="warn" role="note" data-testid="pr-protected">

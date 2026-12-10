@@ -43,7 +43,7 @@ think.
   Ctrl+J) walks you through it.
 - **Keep, or look first.** By default Ovra keeps a finished agent's work
   by itself when nothing about it needs you (the check passed, no protected
-  files changed, no tests weakened, no clash), and Undo takes it back. Finished work
+  files changed, no tests weakened, nothing that looks like a key, no clash), and Undo takes it back. Finished work
   ends the task's conversation as **Ready to look at**; **Look** opens it
   over the window, before and after pictures first and the diff a tab away,
   with **Keep**, **Ask for changes** or **Discard**, and walks you on to the
