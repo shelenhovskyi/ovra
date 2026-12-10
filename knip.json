@@ -13,7 +13,14 @@
     },
     "ui": {
       "project": ["src/**/*.{ts,svelte}"],
-      "entry": ["src/lib/protocol/*.ts", "src/test-runner.ts"]
+      "entry": ["src/lib/protocol/*.ts", "src/test-runner.ts"],
+      "ignoreDependencies": [
+        "tree-sitter-bash",
+        "tree-sitter-c-sharp",
+        "tree-sitter-cpp",
+        "tree-sitter-php",
+        "tree-sitter-ruby"
+      ]
     },
     "tests/e2e": {
       "entry": [

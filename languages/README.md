@@ -40,7 +40,8 @@ The large grammars are not built into Ovra: `downloads.json` pins each by
 SHA-256, size and two HTTPS sources, and the core fetches it the first time a
 file of that language opens (`docs/specs/grammars-on-demand.md`). The tests
 read the same grammar from `ui/node_modules` or this folder and check that
-it matches its pin.
+it matches its pin; that is why the fetched grammars' packages stay in
+`ui/package.json` (and in `ignoreDependencies` in `knip.json`).
 
 ## Sources
 
