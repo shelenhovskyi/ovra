@@ -2033,7 +2033,7 @@ async fn the_person_s_own_words_reach_a_part_and_answer_its_question_unchanged()
 }
 
 #[tokio::test]
-async fn an_answer_to_a_stopped_task_s_question_settles_it_and_starts_no_task() {
+async fn a_stopped_task_s_question_is_withdrawn() {
     use crate::protocol::board::{Author, Choices, EntryBody};
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();
@@ -2058,23 +2058,16 @@ async fn an_answer_to_a_stopped_task_s_question_settles_it_and_starts_no_task() 
     )
     .await;
     until(&mut rx, "s1", AgentStatus::Stopped).await;
-    // The person's short reply answers the question that waits: never a
-    // task of its own.
-    let answer = "[SAY Q1] skip the measuring";
-    ok(&f.core, send(answer)).await;
-    next_line(&mut events).await;
-    let (said, _) = next_line(&mut events).await;
-    let Said::Answered { answers, .. } = said else {
-        panic!("unexpected {said:?}");
-    };
-    assert_eq!(answers[0].answer, answer);
+    // Nothing works on it any more, so it asks nothing (docs/specs/flow-state.md, B).
+    let open = crate::orchestration::board::open_questions(&f.core, &ProjectId("p1".into()));
+    assert!(open.is_empty());
     let (all, _) = f
         .core
         .board_read(&boss, 0)
         .unwrap_or_else(|e| panic!("{e}"));
     assert!(all.iter().any(|e| matches!(&e.body,
-        EntryBody::Answer { question, text } if question == &asked.0.id && text == answer)
-        && e.author == Author::Person));
+        EntryBody::Answer { question, text } if question == &asked.0.id && text.starts_with("Withdrawn:"))
+        && e.author == Author::Ovra));
 }
 
 #[tokio::test]

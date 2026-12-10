@@ -78,14 +78,16 @@ pub(super) struct Board {
     #[serde(skip)]
     sending: BTreeMap<SessionId, Vec<usize>>,
     /// The lead's report whose `## Needs you` went on the board, and the
-    /// question it became ([`ask_from_report`]). Not saved.
-    #[serde(skip)]
+    /// question it became ([`ask_from_report`]). Saved, so that the
+    /// person's words after a restart still settle them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     from_report: Option<FromReport>,
 }
 
 /// A lead's report put to the person: where it is in the lead's
 /// transcript, and its questions (one per Needs you item), until settled.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 struct FromReport {
     at: usize,
     questions: Vec<EntryId>,
@@ -2739,30 +2741,36 @@ pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
     };
     let mut questions = Vec::new();
     for (n, item) in asked.into_iter().enumerate() {
+        let item_text = item.text.clone();
         let body = EntryBody::Question {
             to: Recipient::Person,
             text: item.text,
             choices: Box::new(item.choices),
         };
+        let mut seen = false;
         let pushed = push(core, &seat, body, |board| {
-            if n > 0 {
-                return Ok(());
+            if n == 0 && board.from_report.as_ref().is_some_and(|r| r.at >= at) {
+                seen = true;
+                return Err(conflict("this report is on the board already"));
             }
-            let seen = board.from_report.as_ref().is_some_and(|r| r.at >= at);
-            let waits = open_for_person(&board.entries).iter().any(|id| {
-                board
-                    .entries
-                    .iter()
-                    .any(|e| &e.id == id && e.author == Author::Coordinator)
+            // A question of the lead's that still waits is not asked twice;
+            // the report's new ones go on the board beside it
+            // (`docs/specs/flow-state.md`, B).
+            let open = open_for_person(&board.entries);
+            let twice = board.entries.iter().any(|e| {
+                e.author == Author::Coordinator
+                    && open.contains(&e.id)
+                    && matches!(&e.body, EntryBody::Question { text: t, .. } if same_ask(t, &item_text))
             });
-            if seen || waits {
-                return Err(conflict("the lead asks already"));
+            if twice {
+                return Err(conflict("the lead asks this already"));
             }
             Ok(())
         });
         match pushed {
             Ok((entry, _)) => questions.push(entry.id),
-            Err(_) => break,
+            Err(_) if seen => break,
+            Err(_) => {}
         }
     }
     if questions.is_empty() {
@@ -2770,9 +2778,19 @@ pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
     }
     let state = core.orchestration_state();
     if let Some(board) = state.lock().boards.get_mut(&seat.task.id) {
+        // An earlier report's questions that still wait stay linked: the
+        // person's words after this report settle them too.
+        let open = open_for_person(&board.entries);
+        let mut all: Vec<EntryId> = board
+            .from_report
+            .take()
+            .map(|r| r.questions)
+            .unwrap_or_default();
+        all.retain(|q| open.contains(q));
+        all.extend(questions);
         board.from_report = Some(FromReport {
             at,
-            questions,
+            questions: all,
             read: at,
             ..FromReport::default()
         });
@@ -2999,10 +3017,52 @@ pub(super) fn settle_quoted(core: &Core, lead: &SessionId) {
     }
 }
 
+/// Withdraws every question to the person open on the task `lead` leads,
+/// with `why`: the person stopped or archived it, so nothing works on it
+/// and it asks nothing (`docs/specs/flow-state.md`, B). A task that goes on
+/// again asks anew what it still needs.
+pub(crate) fn withdraw_open(core: &Core, lead: &SessionId, why: &str) {
+    let Ok(task) = tasks::of_coordinator(core, lead) else {
+        return;
+    };
+    let open = open_for_person(&entries_of(core, &task.id));
+    let seat = Seat {
+        task,
+        author: Author::Ovra,
+        phone: None,
+    };
+    for question in open {
+        let body = EntryBody::Answer {
+            question: question.clone(),
+            text: format!("{WITHDRAWN} {why}"),
+        };
+        let _ = push(core, &seat, body, |board| {
+            if let Some(r) = board.from_report.as_mut() {
+                r.questions.retain(|q| q != &question);
+            }
+            if answered(&board.entries, &question) {
+                return Err(conflict("that question has an answer already"));
+            }
+            Ok(())
+        });
+    }
+}
+
 /// How many requests the `## Needs you` of the latest report in
 /// `transcript` makes: a part's go to its lead (ADR 0027).
 pub(super) fn report_asks(transcript: &[AgentMessage]) -> usize {
     report_needs(transcript).map_or(0, |(_, asked)| asked.len())
+}
+
+/// Whether two questions ask the same: the same words, case and spacing
+/// aside.
+fn same_ask(a: &str, b: &str) -> bool {
+    let words = |t: &str| {
+        t.split_whitespace()
+            .map(str::to_lowercase)
+            .collect::<Vec<_>>()
+    };
+    words(a) == words(b)
 }
 
 /// Whether the person's `message` quotes the question `asked` (a Needs you
@@ -3347,6 +3407,28 @@ mod tests {
             &asked
         ));
         assert!(!quotes_question("> Something else…\n\nok", &asked));
+    }
+
+    #[test]
+    fn a_board_keeps_its_report_s_questions_when_saved() {
+        let board = Board {
+            from_report: Some(FromReport {
+                at: 4,
+                questions: vec![EntryId("b2".into())],
+                read: 6,
+                replied: true,
+                ..FromReport::default()
+            }),
+            ..Board::default()
+        };
+        let json = serde_json::to_string(&board).unwrap_or_default();
+        let back: Board = serde_json::from_str(&json).unwrap_or_default();
+        let report = back.from_report.unwrap_or_default();
+        assert_eq!((report.at, report.read, report.replied), (4, 6, true));
+        assert_eq!(report.questions, [EntryId("b2".into())]);
+        // A board saved before has none.
+        let old: Board = serde_json::from_str(r#"{"entries":[]}"#).unwrap_or_default();
+        assert!(old.from_report.is_none());
     }
 
     #[test]

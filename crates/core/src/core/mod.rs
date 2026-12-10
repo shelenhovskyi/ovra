@@ -1276,6 +1276,11 @@ impl Core {
                 Ok(ProjectsResponse::Project(project))
             }
             ProjectsRequest::SetShown { shown } => {
+                let before = lock(&self.inner.shown)
+                    .as_ref()
+                    .map(|s| s.hidden.clone())
+                    .unwrap_or_default();
+                crate::orchestration::archived(self, &before, &shown.hidden);
                 *lock(&self.inner.shown) = Some(shown.clone());
                 self.emit(ProjectsEvent::Shown(shown));
                 return Ok(Response::Ok(OkResponse::Ok));

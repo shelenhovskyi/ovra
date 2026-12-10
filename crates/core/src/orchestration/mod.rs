@@ -385,6 +385,14 @@ pub(crate) async fn orchestration(core: &Core, request: OrchestrationRequest) ->
     tasks::handle(core, request).await
 }
 
+/// The window hid `hidden` (archived tasks and their parts): the
+/// questions of each task it leads ask nothing any more.
+pub(crate) fn archived(core: &Core, before: &[SessionId], hidden: &[SessionId]) {
+    for session in hidden.iter().filter(|s| !before.contains(s)) {
+        board::withdraw_open(core, session, "the person archived the task.");
+    }
+}
+
 /// Called whenever a session changes state (and with `starting` when it
 /// starts or resumes). A running session holds its project like an open
 /// window does, so its review diff stays live; the end lets go.
@@ -475,6 +483,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         .unwrap_or(false);
     if status.is_ended() && asked_to_stop {
         tasks::set_ended(core, session, true);
+        board::withdraw_open(core, session, "the person stopped the task.");
     }
     tasks::lead_ended(core, session, status, asked_to_stop);
     if status.is_ended() && state.lock().holds.remove(session) {

@@ -1915,3 +1915,77 @@ async fn a_task_whose_tests_run_in_the_background_is_not_reported_done() {
     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
     assert_eq!(reports(&core), 0);
 }
+
+fn asker(lead: &SessionId) -> ToolCaller {
+    ToolCaller {
+        session: lead.clone(),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_task_the_person_stopped_asks_them_nothing() {
+    let (core, _) = core_with(Vec::new()).await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Ask about the upload").await;
+    until_status(&mut rx, &lead, AgentStatus::Idle).await;
+    core.board_ask(&asker(&lead), "person", "Which server?")
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(open_asks(&core).len(), 1);
+    ok(
+        &core,
+        json!({"method": "orchestration.stop", "params": {"task": "t1"}}),
+    )
+    .await;
+    until_status(&mut rx, &lead, AgentStatus::Stopped).await;
+    assert!(open_asks(&core).is_empty(), "{:?}", open_asks(&core));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_archived_task_asks_nothing() {
+    let (core, _) = core_with(Vec::new()).await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Ask about the upload").await;
+    until_status(&mut rx, &lead, AgentStatus::Idle).await;
+    core.board_ask(&asker(&lead), "person", "Which server?")
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    ok(
+        &core,
+        json!({"method": "projects.set_shown", "params": {"shown": {"projects": ["p1"], "hidden": [lead.0]}}}),
+    )
+    .await;
+    assert!(open_asks(&core).is_empty(), "{:?}", open_asks(&core));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_s_new_questions_reach_the_board_while_an_older_one_waits() {
+    let (core, _) = core_with(vec![(
+        vec!["release"],
+        vec![
+            vec![Step::Say("Looked at it.")],
+            vec![Step::Say(
+                "Built.\n\n## Needs you\n- Which server?\n- Ship to testers today?",
+            )],
+        ],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Ship the release").await;
+    until_status(&mut rx, &lead, AgentStatus::Idle).await;
+    core.board_ask(&asker(&lead), "person", "Which server?")
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    ok(
+        &core,
+        json!({"method": "agents.send", "params": {"session": lead.0, "text": "build it first"}}),
+    )
+    .await;
+    until_status(&mut rx, &lead, AgentStatus::Working).await;
+    until_status(&mut rx, &lead, AgentStatus::Idle).await;
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    // The one it asked already is not asked twice; the new one is on the board.
+    assert_eq!(
+        open_asks(&core),
+        ["Which server?", "Ship to testers today?"]
+    );
+}
