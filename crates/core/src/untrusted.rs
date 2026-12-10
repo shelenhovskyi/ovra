@@ -16,12 +16,21 @@ pub fn untrusted(origin: &str, text: &str) -> String {
 /// Whether `c` hides or fakes text where a person reads it: a control
 /// character other than a line break or tab, a line or paragraph
 /// separator, or a format character (text direction, zero width, soft
-/// hyphen, byte order mark).
+/// hyphen, byte order mark), a blank filler letter, or a tag or
+/// supplementary variation selector, which a model reads and a person
+/// never sees.
 pub fn hides_text(c: char) -> bool {
     (c.is_control() && c != '\n' && c != '\t')
         || matches!(
             c,
             '\u{00ad}'
+                | '\u{034f}'
+                | '\u{115f}'
+                | '\u{1160}'
+                | '\u{3164}'
+                | '\u{ffa0}'
+                | '\u{e0000}'..='\u{e007f}'
+                | '\u{e0100}'..='\u{e01ef}'
                 | '\u{061c}'
                 | '\u{180e}'
                 | '\u{200b}'..='\u{200f}'

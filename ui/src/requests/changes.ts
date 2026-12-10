@@ -85,6 +85,14 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
         risk: "Ovra runs this command each time the server starts.",
       };
     }
+    case "personal_skill": {
+      const about = skillDescription(change.text);
+      return {
+        text: `Save skill ${change.name} for all your projects${about ? `: ${about}` : ""}`,
+        risk: "Your Claude loads it in every project, outside Ovra too.",
+        answer: `Saved skill ${change.name} in your own Claude folder`,
+      };
+    }
     case "folder":
       return change.write
         ? { text: `Let this task change ${change.path}`, risk: "Its commands can then change and delete files there." }
@@ -106,6 +114,19 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
         answer: `I approve this exact action: \`${change.action}\``,
       };
   }
+}
+
+/** The `description:` of a `SKILL.md` header, when it is one plain line (the only kind the core lets through). */
+export function skillDescription(text: string): string | null {
+  const header = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
+  const line = /^description:[ \t]*(.*)$/m.exec(header)?.[1]?.trim() ?? "";
+  if (/^[|>[{&*!%@`]/.test(line)) return null;
+  return line.replace(/^(["'])(.*)\1$/, "$2").trim() || null;
+}
+
+/** Where a personal skill is saved, relative to the account's own Claude folder. */
+export function skillPath(name: string): string {
+  return `skills/${name}/SKILL.md`;
 }
 
 type Once = Extract<SettingsChange, { key: "once" }>;
@@ -274,6 +295,9 @@ async function applyOne(
       // project's workers see it too (`docs/specs/settings-requests.md`).
       await addServer(transport, session.project, change.server);
       return;
+    case "personal_skill":
+      await saveSkill(transport, session.project, change.name, change.text);
+      return;
     case "folder":
       await transport.call({
         method: "agents.grant",
@@ -288,6 +312,18 @@ async function applyOne(
       // Nothing to change: the answer itself lets it run.
       return;
   }
+}
+
+/**
+ * Writes the skill into the project's Claude account folder as Skills and instructions' Personal
+ * level does, only as a new one: a skill already there is never replaced from a card (the core
+ * refuses it), so an agent cannot change one the person wrote.
+ */
+async function saveSkill(transport: Transport, project: string, name: string, text: string): Promise<void> {
+  await transport.call({
+    method: "catalog.write_personal",
+    params: { project, path: skillPath(name), text, expected_mtime_ms: null, create: true },
+  });
 }
 
 /** Apply stopped: `made` changes went in before the core refused the next, for this message. */

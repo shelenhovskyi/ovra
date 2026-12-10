@@ -16,7 +16,10 @@ see this conversation). One `HAND` per project; say first, in a sentence,
 what you handed where and in what order. When one part must wait for
 another ("the app uses the new endpoint"), hand only the first now and
 say that the rest follows once it is done. Hand nothing when the ask is
-unclear: ask back in one question with your suggestion.
+unclear: ask back in one question with your suggestion. A skill or
+setting for the person's own Claude (`~/.claude`, all projects) is no
+project's: hand it to the one they are in, else the first; its task asks
+them to save it on one press.
 
 To remember something about the person or about the projects together,
 add a line `REMEMBER preference: <note>` (or `decision`, `fact`). A fact

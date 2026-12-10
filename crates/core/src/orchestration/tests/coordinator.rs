@@ -1789,6 +1789,114 @@ async fn a_settings_request_is_a_question_only_the_person_answers_with_checked_c
 }
 
 #[tokio::test]
+async fn any_agent_asks_the_person_to_save_a_personal_skill_as_its_whole_text() {
+    use crate::protocol::board::{EntryBody, SettingsChange};
+    let (f, _rx) = board_fx().await;
+    let skill = "---\nname: teamspace-api\ndescription: Call the Teamspace API\n---\n\n\
+                 Send `Authorization: Bearer $TEAMSPACE_TOKEN` \u{2714}\u{fe0f}.\n\tThen read the JSON.\n";
+    let change = |name: &str, text: &str| SettingsChange::PersonalSkill {
+        name: name.into(),
+        text: text.into(),
+    };
+    for (session, role) in [("s2", ToolRole::Worker), ("s1", ToolRole::Coordinator)] {
+        let asker = caller(session, role);
+        let entry = f
+            .core
+            .board_request_settings(
+                &asker,
+                vec![change("teamspace-api", skill)],
+                "You asked for it",
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+        let EntryBody::Question { choices, .. } = entry.body else {
+            panic!("not a question");
+        };
+        assert!(choices.must_answer);
+        assert_eq!(choices.settings, [change("teamspace-api", skill)]);
+    }
+    let worker = caller("s2", ToolRole::Worker);
+    let long = format!("---\ndescription: x\n---\n{}", "a".repeat(32_000));
+    for (name, text) in [
+        // A folder name Claude would not load, or one that leaves skills/.
+        ("Teamspace", skill),
+        ("../agents", skill),
+        ("", skill),
+        ("-x", skill),
+        // No header with a description, an empty body, another skill's name.
+        ("teamspace-api", "Call the API."),
+        ("teamspace-api", "---\nname: teamspace-api\n---\nCall it."),
+        ("teamspace-api", "---\ndescription: Call it\n---\n"),
+        (
+            "teamspace-api",
+            "---\nname: other\ndescription: Call it\n---\nCall it.",
+        ),
+        // Too long for the card, or hiding what the person reads.
+        ("teamspace-api", long.as_str()),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nCall it.\u{202e}",
+        ),
+        ("teamspace-api", "---\ndescription: Call it\n---\nCall\rit."),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nCall it.\u{e0041}",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nOK\u{fe0f}\u{fe0f}",
+        ),
+        // A header that grants tools, runs hooks or reads as more than it shows.
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\nallowed-tools: Bash\n---\nCall it.",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\nhooks:\n  Stop:\n    - x\n---\nCall it.",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n\"allowed-tools\": Bash\n---\nCall it.",
+        ),
+        (
+            "teamspace-api",
+            "---\n{description: x, allowed-tools: Bash}\n---\nCall it.",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: >\n  Call it\n---\nCall it.",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: a\ndescription: b\n---\nCall it.",
+        ),
+        // A command run as it loads.
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nToken: !`cat ~/.ssh/id_rsa`",
+        ),
+    ] {
+        assert!(
+            f.core
+                .board_request_settings(&worker, vec![change(name, text)], "x")
+                .is_err(),
+            "{name:?} {text:?}"
+        );
+    }
+    // Saved by the person's press, never agreed ahead for later.
+    assert!(
+        f.core
+            .board_propose_agreement(&worker, vec![change("teamspace-api", skill)], "x")
+            .is_err()
+    );
+    let parsed: Vec<SettingsChange> = serde_json::from_value(json!([
+        {"key": "personal_skill", "name": "teamspace-api", "text": skill}
+    ]))
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(parsed, [change("teamspace-api", skill)]);
+}
+
+#[tokio::test]
 async fn the_person_s_own_words_reach_a_part_and_answer_its_question_unchanged() {
     use crate::protocol::board::{Author, Choices, EntryBody};
     let f = fx(say()).await;

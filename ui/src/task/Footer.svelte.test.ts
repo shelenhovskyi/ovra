@@ -624,6 +624,57 @@ it("answers a stopped step of a task that stopped since and sets the task going 
   ]);
 });
 
+// Owner 2026-12-10: any agent may make a skill for all the person's projects, which they save on one press.
+it("shows a personal skill's whole text on its card and saves it on Apply", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Make a Teamspace skill");
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const text = "---\nname: teamspace-api\ndescription: Call the Teamspace API\n---\nUse $TEAMSPACE_TOKEN.\n";
+  core.boards.set("t1", [
+    {
+      id: "b1",
+      author: { kind: "coordinator" },
+      body: {
+        kind: "question",
+        to: { kind: "person" },
+        text: "You asked for a Teamspace skill.",
+        must_answer: true,
+        settings: [{ key: "personal_skill", name: "teamspace-api", text }],
+      },
+    },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  taskBoards(core).watch("t1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
+  await settle();
+  await settle(ARM_MS);
+  const card = document.querySelector("[data-testid=task-ask]");
+  expect(card?.textContent).toContain("Save skill teamspace-api for all your projects");
+  const details = card?.querySelector<HTMLDetailsElement>("[data-testid=skill-details]");
+  expect(details?.open).toBe(true);
+  expect(details?.querySelector("code")?.textContent).toBe(text);
+  document.querySelector<HTMLButtonElement>("[data-testid=settings-apply]")?.click();
+  await settle();
+  await settle();
+  expect(core.sent("catalog.write_personal").map((c) => c.params)).toEqual([
+    { project: "p1", path: "skills/teamspace-api/SKILL.md", text, expected_mtime_ms: null, create: true },
+  ]);
+  expect(core.sent("board.answer")[0]?.params).toMatchObject({
+    question: "b1",
+    text: "Applied: Saved skill teamspace-api in your own Claude folder.",
+  });
+});
+
 it("offers no Apply for a settings request once its task stopped", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Run the tests", { state: "stopped" });

@@ -160,6 +160,11 @@ pub enum SettingsChange {
     /// A server added to the project's `.ovra/servers.json`, which only the
     /// person changes; never with `env`.
     Server { server: ServerDef },
+    /// A skill saved in the person's own Claude account folder
+    /// (`~/.claude/skills/<name>/SKILL.md`, `catalog.write_personal`), which
+    /// every session of that account loads, in every project. Agents never
+    /// write that folder: the person saves it on one press.
+    PersonalSkill { name: String, text: String },
     /// A folder beyond the asking task's boundary (`agents.grant`), written
     /// with `write`. Only Ovra asks for one, when the sandbox refused a
     /// command a path there (`docs/specs/task-boundary.md`, "Crossing").

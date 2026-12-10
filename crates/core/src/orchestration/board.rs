@@ -1759,6 +1759,7 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
                     return Err(bad("a server is plain text"));
                 }
             }
+            SettingsChange::PersonalSkill { name, text } => check_skill(name, text)?,
             SettingsChange::Folder { .. } => {
                 return Err(bad(
                     "Ovra asks for a folder itself when the sandbox keeps a command out of it",
@@ -1783,6 +1784,92 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
             }
             _ => {}
         }
+    }
+    Ok(())
+}
+
+/// The longest `SKILL.md` a request may carry, in bytes: the card shows
+/// all of it.
+const MAX_SKILL: usize = 32_000;
+
+/// Refuses a personal skill whose folder name Claude would not load, or
+/// whose `SKILL.md` would do more than tell Claude what to do: its header
+/// holds only `name` (the skill's own) and a `description`, each on one
+/// plain line, so no header grants tools, runs hooks or picks a model;
+/// the text runs no command as it loads (`` !`...` ``). Refused too: no
+/// steps after the header, a text too long for the card, or a character
+/// that hides or reorders what the person reads (only new lines and tabs
+/// pass, and a variation selector only once, after an emoji).
+fn check_skill(name: &str, text: &str) -> Result<()> {
+    let named = !name.is_empty()
+        && name.len() <= 64
+        && name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !named {
+        return Err(bad(
+            "a skill's name is 1 to 64 lowercase letters, digits and dashes",
+        ));
+    }
+    if text.len() > MAX_SKILL {
+        return Err(bad(format!("a skill's text is at most {MAX_SKILL} bytes")));
+    }
+    let selector = |c: char| matches!(c, '\u{fe00}'..='\u{fe0f}');
+    let mut before = ' ';
+    for c in text.chars() {
+        let lone_emoji_selector =
+            matches!(c, '\u{fe0e}' | '\u{fe0f}') && !before.is_ascii() && !selector(before);
+        if crate::untrusted::hides_text(c) || (selector(c) && !lone_emoji_selector) {
+            return Err(bad("a skill is plain text"));
+        }
+        before = c;
+    }
+    if text.contains("!`") {
+        return Err(bad(
+            "a skill runs no command as it loads: write the command as a step",
+        ));
+    }
+    let wrong = || {
+        bad(
+            "a skill's text is its SKILL.md: a --- header of name and description lines, then what to do",
+        )
+    };
+    let rest = text.strip_prefix("---\n").ok_or_else(wrong)?;
+    let (header, body) = rest
+        .split_once("\n---\n")
+        .or_else(|| rest.strip_suffix("\n---").map(|h| (h, "")))
+        .ok_or_else(wrong)?;
+    let (mut seen_name, mut described) = (false, false);
+    for line in header.lines() {
+        let (key, value) = line.split_once(':').ok_or_else(wrong)?;
+        let value = value.trim();
+        // One plain value: no block, flow, anchor, alias or tag that a YAML
+        // reader could take for more.
+        let plain = !value.is_empty()
+            && !value.starts_with(['|', '>', '[', '{', '&', '*', '!', '%', '@', '`']);
+        let unquoted = value
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
+            .unwrap_or(value);
+        match key {
+            "name" if plain && !seen_name => {
+                if unquoted != name {
+                    return Err(bad("the header's name is the skill's name"));
+                }
+                seen_name = true;
+            }
+            "description" if plain && !described => described = true,
+            _ => {
+                return Err(bad(
+                    "a skill's header holds only its name and description; it grants no tools, hooks or model",
+                ));
+            }
+        }
+    }
+    if !described || body.trim().is_empty() {
+        return Err(wrong());
     }
     Ok(())
 }

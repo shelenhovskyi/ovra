@@ -66,6 +66,8 @@ export type SettingsChange =
   | { key: "effort"; effort: AgentEffort }
   | { key: "agent_limit"; limit: number }
   | { key: "server"; server: ServerDef }
+  /** A skill saved in the person's own Claude folder (`~/.claude/skills/<name>/SKILL.md`); `text` is the whole file. */
+  | { key: "personal_skill"; name: string; text: string }
   /** A folder beyond the task's boundary; only Ovra asks for one, when the sandbox refused a command it. */
   | { key: "folder"; path: string; write?: boolean }
   /** One of Ovra's tools the task then uses without asking; only in an agreement. */

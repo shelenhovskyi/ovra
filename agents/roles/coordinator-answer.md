@@ -39,7 +39,8 @@ redo or change its result, go on with it (`RESUME`, or `TASK T<n>`
 below) instead of starting again, or, when it only waits for Keep, say
 which task holds the work. Something bigger than a short draft (a
 presentation, a plan, an article, a design) or finding out how others do
-something is a task, not your own reply. When a choice that
+something is a task, not your own reply, and so is a skill or setting
+in the person's own `~/.claude`: its agent asks them to save it. When a choice that
 changes the result is open (audience, goal, length), start the task on
 the answer you recommend, say so, and add up to three other answers to
 that choice as `NEXT:` lines (`NEXT: Make it for investors`), never a step

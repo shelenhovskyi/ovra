@@ -35,6 +35,25 @@ IDE, extension and MCP keys (step C) build on this card later.
      file as the Servers form does; a worker's worktree also has the
      definitions of the main checkout that its own file does not name
      (by name or port), so the asking part can start it at once;
+   - `personal_skill {name, text}`: a skill saved in the person's own
+     Claude folder, `skills/<name>/SKILL.md` of the project's account
+     (owner, 2026-12-10: "not only Home, any agent may make one"). Agents
+     never write that folder (it is agent state every sandbox and full
+     access keep): the agent drafts the whole file and the person saves
+     it with one press, as the Personal level of Skills and instructions
+     does (`catalog.write_personal`), only as a new skill: one already
+     there is never replaced from a card, so an agent cannot change a
+     skill the person wrote. The name is what Claude loads (lowercase
+     letters, digits, dashes, at most 64). The text is at most 32,000
+     bytes; its header holds only one-line `name` (the skill's own) and
+     `description`, so it grants no tools, runs no hooks and picks no
+     model; it runs no command as it loads (no `` !` ``); and it is plain
+     but for new lines, tabs and a variation selector after an emoji. The
+     card says the risk (Claude loads it in every project, outside Ovra
+     too) and shows the whole text, open, under **Skill text**. Never in
+     an agreement, never from the phone (it cannot reach `catalog.*`).
+     The Home and group Coordinators hand such an ask to a project; a
+     project's Coordinator starts a task for it;
    - `folder {path, write}`: a folder beyond the task's boundary
      (`agents.grant`). Only Ovra asks for one, when the sandbox kept a
      command out of it (`task-boundary.md`, "Crossing the boundary"); the

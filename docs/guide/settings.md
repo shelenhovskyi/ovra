@@ -145,6 +145,12 @@ How many agents work at once, the plan, speed and your own agents are in
 task's model, effort and account are in the run settings by its Start
 button.
 
+Skills for all your projects live in your own Claude folder
+(`~/.claude/skills`); **Skills and tools** shows them under **Personal**.
+Agents never write that folder themselves: ask any agent or the
+Coordinator for such a skill, and its task shows a card with the skill's
+text and **Apply**, which saves it.
+
 ## Setup check
 
 Under Agents. What Ovra needs on this computer (claude, git, gh, the

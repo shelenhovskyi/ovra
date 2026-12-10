@@ -3,7 +3,16 @@ import type { Request, SessionInfo } from "../lib/protocol";
 import type { SettingsChange } from "../lib/protocol/board";
 import { CoreError, type Transport } from "../lib/transport";
 import { FakePolicyCore } from "../policy/fake-policy";
-import { AppliedSome, appliedAnswer, apply, describe, onceTitle, onceWhy } from "./changes";
+import {
+  AppliedSome,
+  appliedAnswer,
+  apply,
+  describe,
+  onceTitle,
+  onceWhy,
+  phoneApplies,
+  skillDescription,
+} from "./changes";
 
 const SANDBOX = { sandbox: true, computer: "this computer" };
 const session = {
@@ -230,5 +239,33 @@ group("a settings request", () => {
       { session, newTasks: null, here: SANDBOX },
     );
     expect(blurred.text).toBe('Dev server web: pnpm "dev --host 0.0.0.0" "a\u00a0b", port 5173');
+  });
+
+  it("saves a skill in the person's own Claude folder only as a new one, never from the phone", async () => {
+    const sent: Request[] = [];
+    const transport = {
+      call: ((request: Request): Promise<unknown> => {
+        sent.push(request);
+        return Promise.resolve({ type: "catalog.written", data: { mtime_ms: 9 } });
+      }) as unknown as Transport["call"],
+      onEvent: () => () => {},
+    } as unknown as Transport;
+    const text = '---\nname: teamspace-api\ndescription: "Call the Teamspace API"\n---\nUse $TEAMSPACE_TOKEN.';
+    const change: SettingsChange = { key: "personal_skill", name: "teamspace-api", text };
+    const line = describe(change, { session, newTasks: null, here: SANDBOX });
+    expect([line.text, line.risk !== null, line.answer]).toEqual([
+      "Save skill teamspace-api for all your projects: Call the Teamspace API",
+      true,
+      "Saved skill teamspace-api in your own Claude folder",
+    ]);
+    expect(skillDescription("---\ndescription: >\n  x\n---\n")).toBeNull();
+    await apply(transport, session, [change]);
+    expect(sent.map((r) => [r.method, "params" in r ? r.params : null])).toEqual([
+      [
+        "catalog.write_personal",
+        { project: "p1", path: "skills/teamspace-api/SKILL.md", text, expected_mtime_ms: null, create: true },
+      ],
+    ]);
+    expect(phoneApplies(change, true)).toBe(false);
   });
 });

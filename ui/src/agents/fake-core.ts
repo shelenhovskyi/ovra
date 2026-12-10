@@ -1025,6 +1025,8 @@ export class FakeAgentCore implements Transport {
         return { type: "ok" };
       case "catalog.list":
         return { type: "catalog.items", data: { items: [...this.catalog], plugins: [] } };
+      case "catalog.write_personal":
+        return { type: "catalog.written", data: { mtime_ms: 1 } };
       case "shell.run": {
         const { command, ...rest } = request.params;
         const at = atOf(rest);

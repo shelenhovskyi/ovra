@@ -125,6 +125,15 @@ function errorText(err: unknown): string {
     {#each changes as change, i (i)}{#if change.key === "once"}<code>{change.action}</code>{/if}{/each}
   </details>
 {/if}
+{#each changes as change, i (i)}
+  {#if change.key === "personal_skill"}
+    <!-- The whole file Apply saves, one press away: what the person agrees to is exactly this text. -->
+    <details class="exact skill" open data-testid="skill-details">
+      <summary>Skill text</summary>
+      <code>{change.text}</code>
+    </details>
+  {/if}
+{/each}
 {#if ended && !goesOn}<p class="ended" data-testid="settings-ended">Its task stopped.</p>{/if}
 <!-- Right-aligned, the main button rightmost, as on macOS; the card's "Other" first. -->
 <span class="buttons">
@@ -189,6 +198,11 @@ function errorText(err: unknown): string {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
+  }
+  /* Open, as it holds what every later session of the person's Claude reads; a long one scrolls. */
+  .skill code {
+    max-height: 16em;
+    overflow-y: auto;
   }
   .ended {
     margin: 0;
