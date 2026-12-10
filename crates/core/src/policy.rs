@@ -3,7 +3,7 @@
 //! counts in a sandboxed session whose network is limited; everything else
 //! asks.
 
-pub(crate) use ovra_services::glob::{may_match, segment};
+pub(crate) use ovra_services::glob::{may_match, segment, wildcard};
 use std::path::{Component, Path, PathBuf};
 
 use crate::Core;
@@ -1203,14 +1203,7 @@ pub(crate) fn fold(name: &str) -> String {
 }
 
 fn segments(pattern: &[&str], path: &[&str]) -> bool {
-    match pattern.split_first() {
-        None => path.is_empty(),
-        Some((&"**", rest)) => (0..=path.len()).any(|skip| segments(rest, &path[skip..])),
-        Some((first, rest)) => match path.split_first() {
-            Some((name, more)) => segment(first, name) && segments(rest, more),
-            None => false,
-        },
-    }
+    wildcard(pattern, path, |p| *p == "**", |p, name| segment(p, name))
 }
 
 pub(crate) mod access;
@@ -1218,6 +1211,8 @@ pub(crate) mod folders;
 pub(crate) mod full;
 pub(crate) mod keys;
 pub(crate) mod offer;
+#[cfg(test)]
+mod props;
 pub(crate) mod quiet;
 pub(crate) mod reads;
 pub(crate) mod start;

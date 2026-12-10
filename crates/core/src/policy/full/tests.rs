@@ -1424,6 +1424,12 @@ fn what_the_property_tests_found_is_decided() {
     for command in ["ls café*", "cat \u{414}\u{43e}\u{43a}*", "cat 𞹇*;"] {
         let _ = asks(command);
     }
+    // The fuzz target's hang: many backquotes, each read as a `*` (the
+    // runner's 3 s limit catches it).
+    let _ = asks(&format!(
+        "`d /tmp n&t( &r(/.cl d{}z`le <<'E'\nall:\n",
+        "`".repeat(50)
+    ));
     for command in [
         "env A=1 security find-generic-password -s x -w",
         "env -i A=1 B=2 security dump-keychain",
