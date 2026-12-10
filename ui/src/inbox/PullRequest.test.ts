@@ -80,10 +80,10 @@ function type(input: HTMLInputElement | HTMLTextAreaElement | null | undefined, 
 }
 
 async function openDialog() {
-  // Upload and open a pull request is one of the More choices beside Keep.
+  // Push and open a pull request is one of the More choices beside Keep.
   target.querySelector<HTMLButtonElement>("button[aria-label=More]")?.click();
   await settle();
-  button(/^Upload and open a pull request/)?.click();
+  button(/^Push and open a pull request/)?.click();
   await settle();
   const dialog = $<HTMLDialogElement>("[data-testid=pr-dialog]");
   if (!dialog) throw new Error("no dialog");

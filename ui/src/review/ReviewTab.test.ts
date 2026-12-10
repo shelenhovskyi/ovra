@@ -204,7 +204,7 @@ describe("a task's Review tab", () => {
     expect(target.querySelector("[data-testid=review-mark-read]")?.getAttribute("aria-pressed")).toBe("true");
     expect(named("Summary")?.textContent).toContain("1 of 2 read");
 
-    expect(text("review-decision")).toContain("Keep adds these changes to your project. Nothing is uploaded.");
+    expect(text("review-decision")).toContain("Keep adds these changes to your project. Nothing is pushed.");
     // Typing in a field, the key is the field's: nothing is kept.
     const field = document.body.appendChild(document.createElement("textarea"));
     field.focus();

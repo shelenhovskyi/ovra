@@ -12,13 +12,13 @@ export const BIG_REVIEW = 10;
 export function keepLine(items: readonly ReviewItem[], branch: string | null): string {
   const into = branch ? `your project (branch ${branch})` : "your project";
   if (items.every((i) => i.mode === "direct"))
-    return "These changes are already in your folder; Keep accepts them. Nothing is uploaded.";
+    return "These changes are already in your folder; Keep accepts them. Nothing is pushed.";
   const only = items.length === 1 ? items[0] : undefined;
   if (only?.commit !== undefined)
     return only.push === true
       ? `Keep commits these changes to ${into} and pushes the branch, as you asked.`
-      : `Keep commits these changes to ${into}, as you asked. Nothing is uploaded.`;
-  return `Keep adds these changes to ${into}. Nothing is uploaded.`;
+      : `Keep commits these changes to ${into}, as you asked. Nothing is pushed.`;
+  return `Keep adds these changes to ${into}. Nothing is pushed.`;
 }
 
 /**

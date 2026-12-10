@@ -129,7 +129,7 @@ it("shows the branch and the lists, stages and unstages files and opens them", a
 
   expect(text("[data-testid=git-branch]")).toBe("Branch: main");
   // The one way to the remote that applies now sits in the top row, the count on it.
-  expect(text("[data-testid=git-push]")).toBe("Upload 2");
+  expect(text("[data-testid=git-push]")).toBe("Push 2");
   expect(names("conflicts")).toEqual(["c.ts , conflicted"]);
   // A file in both lists has two rows with different names: one reads "staged".
   expect(names("staged")).toEqual(["a.ts src , modified, staged"]);
@@ -161,8 +161,8 @@ it("gets and sends commits from the top row's one button, and says why it could 
   core.status = repo({ upstream: "origin/main", ahead: 1, behind: 3 });
   await setup(core);
   // Plain words and the count on the button, the git word in the tooltip.
-  expect(text("[data-testid=git-pull]")).toBe("Get 3");
-  expect($("[data-testid=git-pull]")?.title).toBe("Pull: bring 3 new commits from origin/main, then upload yours");
+  expect(text("[data-testid=git-pull]")).toBe("Pull 3");
+  expect($("[data-testid=git-pull]")?.title).toBe("Pull: bring 3 new commits from origin/main, then push yours");
   // Uploading waits until the new commits are in.
   expect($("[data-testid=git-push]")).toBeNull();
   core.failNext.set(
@@ -172,18 +172,18 @@ it("gets and sends commits from the top row's one button, and says why it could 
   click("[data-testid=git-pull]");
   await settle();
   expect(text("[data-testid=git-sync-error]")).toBe(
-    "Could not get the commits. This branch and origin/main both have new commits.",
+    "Could not pull the commits. This branch and origin/main both have new commits.",
   );
   // As a press does: the button has focus, and goes away once the commits are in.
   $("[data-testid=git-pull]")?.focus();
   click("[data-testid=git-pull]");
   await settle();
   expect(core.calls.filter((c) => c.method === "git.pull")).toHaveLength(2);
-  expect(text("[data-testid=git-got] strong")).toBe("Got 3 commits");
-  expect(text("[data-testid=git-announce]")).toBe("Got 3 commits.");
+  expect(text("[data-testid=git-got] strong")).toBe("Pulled 3 commits");
+  expect(text("[data-testid=git-announce]")).toBe("Pulled 3 commits.");
   // The pressed button went away: focus goes on to the Got card, not to the page.
   expect(document.activeElement?.closest("[data-testid=git-got]")).not.toBeNull();
-  expect(text("[data-testid=git-push]")).toBe("Upload 1");
+  expect(text("[data-testid=git-push]")).toBe("Push 1");
   expect($("[data-testid=git-push]")?.title).toBe(
     "Push: send 1 commit to origin/main. They are only on this computer.",
   );
@@ -191,19 +191,19 @@ it("gets and sends commits from the top row's one button, and says why it could 
   await settle();
   expect(core.methods()).toContain("git.push");
   expect($("[data-testid=git-push]")).toBeNull();
-  expect(text("[data-testid=git-announce]")).toBe("Uploaded 1 commit.");
+  expect(text("[data-testid=git-announce]")).toBe("Pushed 1 commit.");
 
   // A new branch is only here until it is published once.
   core.status = repo({ branch: "topic", publish_to: "origin" });
   core.emit({ type: "fs.git_changed", data: { project: "p1" } });
   await settle();
-  expect(text("[data-testid=git-publish]")).toBe("Upload branch");
+  expect(text("[data-testid=git-publish]")).toBe("Push branch");
   expect($("[data-testid=git-publish]")?.title).toContain("topic is only on this computer");
   click("[data-testid=git-publish]");
   await settle();
   expect(core.methods()).toContain("git.publish");
   expect($("[data-testid=git-publish]")).toBeNull();
-  expect(text("[data-testid=git-announce]")).toBe("Uploaded topic to origin.");
+  expect(text("[data-testid=git-announce]")).toBe("Pushed topic to origin.");
 });
 
 it("gets and sends commits from the palette, or says why not", async () => {
@@ -214,17 +214,17 @@ it("gets and sends commits from the palette, or says why not", async () => {
   await command("git.push")?.run();
   await settle();
   expect(core.methods()).not.toContain("git.push");
-  expect(text("[data-testid=git-announce]")).toBe("Get changes first, then upload yours.");
+  expect(text("[data-testid=git-announce]")).toBe("Pull first, then push yours.");
   await command("git.pull")?.run();
   await settle();
   expect(core.methods()).toContain("git.pull");
   await command("git.push")?.run();
   await settle();
   expect(core.methods()).toContain("git.push");
-  expect(text("[data-testid=git-announce]")).toBe("Uploaded 1 commit.");
+  expect(text("[data-testid=git-announce]")).toBe("Pushed 1 commit.");
   await command("git.push")?.run();
   await settle();
-  expect(text("[data-testid=git-announce]")).toBe("There are no commits to upload.");
+  expect(text("[data-testid=git-announce]")).toBe("There are no commits to push.");
 });
 
 it("says when the project is not a repository and sets up git in one press", async () => {

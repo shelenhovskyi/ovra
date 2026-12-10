@@ -140,7 +140,7 @@ async function discardRest(): Promise<void> {
             {#if one}<button type="button" role="menuitem" onclick={commitFirst}>Keep and commit…</button>{/if}
             {#if prItem}
               <button type="button" role="menuitem" title="Pushes a branch (git push) and opens a pull request" onclick={() => { prFor = prItem; close(); }}
-                >Upload and open a pull request…</button
+                >Push and open a pull request…</button
               >
             {/if}
             {#if first && first.files.length > 0}

@@ -132,7 +132,7 @@ check it yet. Merging the two tables is a follow-up.
 | One agent, In my folder (how it runs)                                                              | "alone", "asks": those words belong to the access levels           |
 | No sandbox; Ovra cannot limit what a command does once it runs                                     | contain, Not contained, Nothing contains                           |
 | Keys, pushes and Ovra's own settings still ask (`ALWAYS_ASKS` in Settings > Access)                | Asks only about 3 things                                           |
-| Upload ("push" in the tooltip)                                                                     | Push, pushed, without the plain word first                         |
+| Push, Pull (git's own words, owner 2026-12-10; "1 to push", "2 to pull" beside the branch)          | Upload, Get, Send, Sync                                            |
 
 Access and sandbox sentences (`ui/src/access/words.ts`, the approval box)
 are read at the moment of a decision, also by people with B1 English: one

@@ -88,7 +88,7 @@ export type GitRequest =
   | { method: "git.pull"; params: { project: ProjectId } }
   /**
    * Fetches the current branch's upstream and records where it is; HEAD and the files stay.
-   * The panel sends it on its own so "Get N commits" shows. Emits `fs.git_changed`.
+   * The panel sends it on its own so "Pull N" shows. Emits `fs.git_changed`.
    */
   | { method: "git.fetch"; params: { project: ProjectId } }
   /** Sends the current branch's commits to its upstream, never forced ("Send commits"). */

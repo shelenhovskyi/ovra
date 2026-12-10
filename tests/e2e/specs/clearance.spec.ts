@@ -9,7 +9,7 @@ const page = (gap: number) => `<!doctype html><body style="margin:0;font:14px sa
     <header style="padding:12px 16px;border-bottom:1px solid rgba(40,30,10,.11)">Git</header>
     <div style="padding:${gap}px 16px 16px;display:flex;justify-content:space-between;align-items:center">
       <span>main</span>
-      <button style="height:34px;padding:0 16px;border:0;border-radius:6px;background:#2f45c5;color:#fff">Upload 1</button>
+      <button style="height:34px;padding:0 16px;border:0;border-radius:6px;background:#2f45c5;color:#fff">Push 1</button>
     </div>
     <div role="separator" style="height:8px"></div>
   </aside></body>`;

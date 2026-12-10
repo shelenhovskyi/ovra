@@ -4,7 +4,7 @@
 // (who pays, how it runs, what it used), What it did without asking, Rename,
 // where it came from (your message, the task it is part of),
 // the task's Terminal and Preview tabs while it has them, "Continue in terminal" once it stopped
-// (docs/specs/terminal-sessions.md), "Upload and open a pull request" once its changes were kept,
+// (docs/specs/terminal-sessions.md), "Push and open a pull request" once its changes were kept,
 // "Next task on top of this…" while one agent's changes wait for review (docs/specs/task-after-task.md),
 // find in the conversation and the conversation as Markdown (copy, or save in the project), and Archive.
 // Archive asks first only when parts of the task still work: stopping them is no step Undo takes back.
@@ -221,7 +221,7 @@ function menu(): void {
     tabs.includes("terminal") && { label: "Terminal", run: () => show("terminal") },
     tabs.includes("preview") && { label: "Preview", run: () => show("preview") },
     toTerminal && { label: "Continue in terminal", run: () => void continueInTerminal() },
-    kept !== null && canOpenKeptPr(kept) && { label: "Upload and open a pull request…", run: opens("pr") },
+    kept !== null && canOpenKeptPr(kept) && { label: "Push and open a pull request…", run: opens("pr") },
     followable && { label: "Next task on top of this…", run: opens("next") },
     !part &&
       !isBusy(session.status) &&

@@ -352,7 +352,7 @@ test("a copy's changes open as a draft pull request whose checks show with its c
   await start(page, "Write the notes", "One agent");
   await allowWrites(page, 1, /Wants approval/);
   const look = await lookAt(page);
-  await fromMore(page, look.getByTestId("review-decision"), "Upload and open a pull request…");
+  await fromMore(page, look.getByTestId("review-decision"), "Push and open a pull request…");
 
   const dialog = page.getByRole("dialog", { name: "Open pull request" });
   await expect(dialog.getByRole("list", { name: "Files in the pull request" })).toContainText("NOTES.md");

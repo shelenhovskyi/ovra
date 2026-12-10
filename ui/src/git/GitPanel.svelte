@@ -98,7 +98,7 @@ function more(): void {
 
 /**
  * The one way to the remote that applies now, in the top row: get new commits first,
- * then upload, or upload a branch the remote does not have yet.
+ * then push, or push a branch the remote does not have yet.
  */
 const next = $derived.by(() => {
   if (!status) return null;
@@ -231,10 +231,10 @@ async function dismissGot(): Promise<void> {
           type="button"
           class="btn primary"
           data-testid="git-pull"
-          title={`Pull: bring ${plural(status.behind, "new commit")} from ${status.upstream}${status.ahead > 0 ? ", then upload yours" : ""}`}
+          title={`Pull: bring ${plural(status.behind, "new commit")} from ${status.upstream}${status.ahead > 0 ? ", then push yours" : ""}`}
           aria-disabled={model.busy}
           onclick={() => void sync("pull", status.behind)}
-          ><Icon name="download" small />{model.syncing === "pull" ? "Getting…" : `Get ${status.behind}`}</button
+          ><Icon name="download" small />{model.syncing === "pull" ? "Pulling…" : `Pull ${status.behind}`}</button
         >
       {:else if next === "push" && status.upstream}
         <button
@@ -244,7 +244,7 @@ async function dismissGot(): Promise<void> {
           title={`Push: send ${plural(status.ahead, "commit")} to ${status.upstream}. They are only on this computer.`}
           aria-disabled={model.busy}
           onclick={() => void sync("push", status.ahead)}
-          ><Icon name="upload" small />{model.syncing === "push" ? "Uploading…" : `Upload ${status.ahead}`}</button
+          ><Icon name="upload" small />{model.syncing === "push" ? "Pushing…" : `Push ${status.ahead}`}</button
         >
       {:else if next === "publish" && status.branch && status.publish_to}
         {@const branch = status.branch}
@@ -256,7 +256,7 @@ async function dismissGot(): Promise<void> {
           title={`Push: ${branch} is only on this computer. Publish it to ${remote} and keep the two connected.`}
           aria-disabled={model.busy}
           onclick={() => void model.publish(branch, remote)}
-          ><Icon name="upload" small />{model.syncing === "publish" ? "Uploading…" : "Upload branch"}</button
+          ><Icon name="upload" small />{model.syncing === "publish" ? "Pushing…" : "Push branch"}</button
         >
       {/if}
       <button
@@ -281,7 +281,7 @@ async function dismissGot(): Promise<void> {
     {/if}
     {#if model.got !== null}
       <div class="sync" data-testid="git-got">
-        <p><strong>Got {plural(model.got, "commit")}</strong></p>
+        <p><strong>Pulled {plural(model.got, "commit")}</strong></p>
         <div class="buttons">
           {#if status.head && !assist.busy}
             <button
@@ -458,7 +458,7 @@ async function dismissGot(): Promise<void> {
     height: 100%;
     min-height: 0;
     /* Text on the panel's --pad-panel line, under the header's title; the first row's
-       buttons (Upload, Get) keep --sp-2 clear of the header's line. */
+       buttons (Push, Pull) keep --sp-2 clear of the header's line. */
     padding: var(--sp-2) var(--pad-panel) var(--scroll-end);
     background: var(--s1);
     box-sizing: border-box;

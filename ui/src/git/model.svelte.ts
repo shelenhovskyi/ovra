@@ -181,14 +181,14 @@ export class GitModel {
    * survives the box going and coming back while the status reloads.
    */
   message = $state("");
-  /** "Get changes", "Upload" or "Upload branch" is under way. */
+  /** "Pull", "Push" or "Push branch" is under way. */
   syncing = $state<"pull" | "push" | "publish" | null>(null);
   /** How many commits the last "Get commits" brought, until dismissed. */
   got = $state<number | null>(null);
 
   private loading: Promise<void> | null = null;
   private again = false;
-  /** The fetch under way, with its status reload: "Get commits" and "Send commits" wait for it, so their refs win. */
+  /** The fetch under way, with its status reload: "Pull" and "Push" wait for it, so their refs win. */
   private fetching: Promise<void> | null = null;
   /** The action `act` runs, with its status reload. */
   private acting: Promise<boolean> | null = null;
@@ -221,7 +221,7 @@ export class GitModel {
   }
 
   /**
-   * Asks the remote for new commits now and then, so "Get N commits" shows without a terminal:
+   * Asks the remote for new commits now and then, so "Pull N" shows without a terminal:
    * every `FETCH_EVERY_MS` while the window is shown, and when the person comes back to it.
    */
   private fetchWhenShown(): () => void {
@@ -390,7 +390,7 @@ export class GitModel {
   /** Commits what is staged; true when a commit was made. */
   commit(text: string, amend: boolean): Promise<boolean> {
     this.committed = null;
-    // "Got N commits" is old news once the person moves on.
+    // "Pulled N commits" is old news once the person moves on.
     this.got = null;
     return this.act(
       "commit",
@@ -472,8 +472,8 @@ export class GitModel {
     const done = await this.act(
       "sync",
       () => this.call({ method: "git.publish", params: { project: this.project } }),
-      `Uploaded ${branch} to ${remote}.`,
-      (err) => ({ message: `Could not upload the branch. ${sentence(message(err))}` }),
+      `Pushed ${branch} to ${remote}.`,
+      (err) => ({ message: `Could not push the branch. ${sentence(message(err))}` }),
     );
     this.syncing = null;
     return done;
@@ -492,8 +492,8 @@ export class GitModel {
     const done = await this.act(
       "sync",
       () => this.call({ method: what === "pull" ? "git.pull" : "git.push", params: { project: this.project } }),
-      what === "pull" ? `Got ${commits}.` : `Uploaded ${commits}.`,
-      (err) => ({ message: `Could not ${what === "pull" ? "get" : "upload"} the commits. ${sentence(message(err))}` }),
+      what === "pull" ? `Pulled ${commits}.` : `Pushed ${commits}.`,
+      (err) => ({ message: `Could not ${what === "pull" ? "pull" : "push"} the commits. ${sentence(message(err))}` }),
     );
     this.syncing = null;
     // The remote answered: fetching on its own may go on.

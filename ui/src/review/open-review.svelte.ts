@@ -248,7 +248,7 @@ export class OpenReview {
 
   /** The branch of the main repository Keep adds to; null until read, or detached. */
   branch = $state<string | null>(null);
-  /** Whether the main repository has somewhere to upload to. */
+  /** Whether the main repository has somewhere to push to. */
   remote = $state(false);
 
   /** Reads the repositories' names (for a task across several) and the main one's branch. */
@@ -362,7 +362,7 @@ export class OpenReview {
     const kept =
       rest > 0
         ? `Kept ${keeps.map((i) => this.nameOf(i)).join(", ")}. ${rest === 1 ? `1 ${unit} waits` : `${rest} ${unit === "agent" ? "agents" : "repositories"} wait`}.`
-        : `${keptWhere(this.branch)}${this.remote ? " To upload it, use More." : ""}`;
+        : `${keptWhere(this.branch)}${this.remote ? " To push it, use More." : ""}`;
     this.said = conflicts.length > 0 ? `${kept} Left for you to merge: ${conflicts.join(", ")}.` : kept;
     return true;
   }

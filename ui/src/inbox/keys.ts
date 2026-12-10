@@ -1,5 +1,5 @@
 // Lines an agent added that look like keys or passwords (`review.warnings`,
-// kind `key`): one warm line before Keep or Upload, never a block. The
+// kind `key`): one warm line before Keep or Push, never a block. The
 // core says what a line looks like ("an AWS key"), never the key itself.
 import type { Hunk, ReviewId, ReviewWarning } from "../lib/protocol";
 import { parseHunks } from "./hunks";

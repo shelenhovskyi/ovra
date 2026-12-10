@@ -22,7 +22,7 @@ let {
   status: RepoStatus;
   assist: Assist;
   staging: boolean;
-  /** Another button is the panel's next step (Upload, say): Commit is not filled. */
+  /** Another button is the panel's next step (Push, say): Commit is not filled. */
   quiet?: boolean;
 } = $props();
 

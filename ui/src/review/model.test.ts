@@ -141,10 +141,10 @@ describe("read marks and the place last seen", () => {
 describe("the decision bar's words", () => {
   it("says what Keep does and why it waits", () => {
     expect(keepLine([review("r1", { mode: "isolated" })], "main")).toBe(
-      "Keep adds these changes to your project (branch main). Nothing is uploaded.",
+      "Keep adds these changes to your project (branch main). Nothing is pushed.",
     );
     expect(keepLine([review("r1")], null)).toBe(
-      "These changes are already in your folder; Keep accepts them. Nothing is uploaded.",
+      "These changes are already in your folder; Keep accepts them. Nothing is pushed.",
     );
     // The agent's commit tool: Keep commits (and pushes), as the person asked.
     const commit = review("r1", { mode: "isolated", commit: "Add health", push: true });

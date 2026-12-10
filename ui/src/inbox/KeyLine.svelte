@@ -1,9 +1,9 @@
 <script lang="ts">
-// "config.ts:12 looks like an AWS key", above Keep and in Upload's dialog
+// "config.ts:12 looks like an AWS key", above Keep and in the pull request dialog
 // (`review.warnings`, kind `key`). Several: "3 places look like keys", which
 // opens to each. Remove from change drops the hunk that added the line
 // (`review.discard_hunk`, Undo beside it); It's fine is remembered for that
-// line in this task. Never blocks Keep or Upload.
+// line in this task. Never blocks Keep or Push.
 import UndoLine from "../kit/UndoLine.svelte";
 import type { ReviewItem, ReviewWarning } from "../lib/protocol";
 import { hunkAdding, type KeyPlace, keyPlaces, keysHeadline, placeLine } from "./keys";

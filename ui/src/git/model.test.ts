@@ -126,7 +126,7 @@ describe("GitModel", () => {
       expect(core.methods().filter((m) => m === "git.pull")).toHaveLength(1);
       expect(core.methods()).not.toContain("git.commit");
       expect(model.got).toBe(3);
-      expect(model.notice).toBe("Got 3 commits.");
+      expect(model.notice).toBe("Pulled 3 commits.");
       model.dispose();
     } finally {
       vi.useRealTimers();
