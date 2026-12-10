@@ -155,6 +155,15 @@ null}` and `phone.quiet {quiet?}` (quiet hours, section 6). After an answer the 
 never another agent's. Home does not use Focus's view model yet
 (follow-up).
 
+With the computer off (owner, 2026-12-10): the app registers its service
+worker on every load, which keeps the app's own static files (the page,
+`/assets/`, icons, manifest; never `/api` or the socket). A page load waits
+3 s for the computer, then opens the kept copy; files the new page no
+longer names are dropped. Until the computer answers once, the app shows
+"Can't reach your computer", when it was last reached and Try again; the
+transport keeps trying underneath and the app opens by itself once it
+answers.
+
 The phone lists what the computer's window lists (owner, 2026-12-07): the
 window tells the core its project blocks and the tasks it archived
 (`projects.set_shown`, sent after its blocks come back, on each change and

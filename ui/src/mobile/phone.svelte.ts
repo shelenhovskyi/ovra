@@ -29,6 +29,7 @@ import type {
   TaskId,
 } from "../lib/protocol";
 import { type ConnectionStatus, CoreError, type Transport } from "../lib/transport";
+import { saveReached } from "./offline";
 
 /** A Web Push subscription as `PushSubscription.toJSON()` gives it. */
 export type PushSubscriptionJson = { endpoint: string; keys: { p256dh: string; auth: string } };
@@ -70,6 +71,8 @@ export function errorText(err: unknown): string {
 
 export class Phone {
   status = $state<ConnectionStatus>("connecting");
+  /** The last try to reach the computer failed, and none has worked since. */
+  unreachable = $state(false);
   projects = $state<Project[]>([]);
   /** The person's groups of projects, each with its own Coordinator (ADR 0038). */
   groups = $state<Group[]>([]);
@@ -109,7 +112,12 @@ export class Phone {
     if (transport.onStatus) {
       transport.onStatus((status) => {
         this.status = status;
-        if (status === "open") void this.load();
+        if (status === "closed") this.unreachable = true;
+        if (status === "open") {
+          this.unreachable = false;
+          saveReached(Date.now());
+          void this.load();
+        }
       });
     } else {
       this.status = "open";

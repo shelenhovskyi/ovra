@@ -10,6 +10,7 @@ import Coordinator from "./Coordinator.svelte";
 import Home from "./Home.svelte";
 import type { Identity, IdentityStore } from "./identity";
 import { arrive } from "./nav";
+import Offline from "./Offline.svelte";
 import Pair from "./Pair.svelte";
 import { leaveForHomeScreen, pairLink, pairSecret, takeFromSafari } from "./pair";
 import { Phone } from "./phone.svelte";
@@ -180,6 +181,8 @@ $effect(() => {
         </form>
       {/if}
     </section>
+  {:else if phone && phone.unreachable && !phone.loaded}
+    <Offline />
   {:else if phone}
     {#if route.screen === "task"}
       <Task {phone} session={route.session} />

@@ -9,4 +9,6 @@ const target = document.getElementById("app");
 if (!target) throw new Error("#app element missing");
 
 startLook();
+// Keeps the app's files, so it opens and says so when the computer is off.
+if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});
 mount(App, { target, props: { store: browserStore, origin: location.origin } });
