@@ -3106,7 +3106,17 @@ fn needs_items(report: &str) -> Vec<Asked> {
         }
     }
     if items.is_empty() {
-        let text = body.join("\n").trim().to_owned();
+        // "Still waiting: 1 earlier." alone asks nothing new: the earlier
+        // ones are on the board already (owner, 2026-12-10, a card that
+        // asked only that line).
+        let text = body
+            .iter()
+            .filter(|l| !still_waiting(l))
+            .copied()
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim()
+            .to_owned();
         return if text.is_empty() {
             Vec::new()
         } else {
@@ -3120,6 +3130,15 @@ fn needs_items(report: &str) -> Vec<Asked> {
         .into_iter()
         .map(|(head, rest)| asked_item(head, &rest))
         .collect()
+}
+
+/// The line `Still waiting: N earlier.` (agents/roles/answers.md), which
+/// points at questions asked before.
+fn still_waiting(line: &str) -> bool {
+    let line = line.trim().trim_end_matches('.');
+    line.strip_prefix("Still waiting:")
+        .and_then(|rest| rest.trim().strip_suffix("earlier"))
+        .is_some_and(|n| n.trim().chars().all(|c| c.is_ascii_digit()) && !n.trim().is_empty())
 }
 
 /// One top-level item of a Needs you list, `head` its first line without
@@ -3326,6 +3345,16 @@ mod tests {
             &asked
         ));
         assert!(!quotes_question("> Something else…\n\nok", &asked));
+    }
+
+    #[test]
+    fn still_waiting_alone_asks_nothing_new() {
+        assert!(texts("Done.\n\n## Needs you\nStill waiting: 1 earlier.\n").is_empty());
+        assert!(texts("## Needs you\n\nStill waiting: 12 earlier.").is_empty());
+        assert_eq!(
+            texts("## Needs you\nStill waiting: 1 earlier.\nShip it today?"),
+            ["Ship it today?"]
+        );
     }
 
     #[test]
