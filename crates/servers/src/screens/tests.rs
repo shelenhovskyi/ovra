@@ -4,7 +4,7 @@ use ovra_core::services::{AppPages, ScreenPage};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::{MAX_ORIGINS, MAX_PAGES, ScreenPages};
+use super::{MAX_BYTES, MAX_ORIGINS, MAX_PAGES, ScreenPages};
 
 fn page(html: &str) -> ScreenPage {
     ScreenPage {
@@ -122,4 +122,30 @@ async fn a_policy_of_more_than_one_line_is_refused() {
     let mut bad = page("x");
     bad.csp.push_str("\r\nSet-Cookie: a=b");
     assert!(pages.serve("s1/docs", bad).await.is_err());
+}
+
+#[tokio::test]
+async fn an_origin_keeps_at_most_its_bytes_of_pages() {
+    let pages = pages();
+    let big = "x".repeat(MAX_BYTES / 2);
+    let first = pages.serve("s1/docs", page(&big)).await.unwrap();
+    let second = pages.serve("s1/docs", page(&big)).await.unwrap();
+    let third = pages.serve("s1/docs", page("small")).await.unwrap();
+    let (port, path) = split(&first);
+    assert!(
+        get(port, "GET", &path, None)
+            .await
+            .starts_with("HTTP/1.1 404 ")
+    );
+    for url in [second, third] {
+        let (port, path) = split(&url);
+        let host = format!("127.0.0.1:{port}");
+        assert!(
+            get(port, "GET", &path, Some(&host))
+                .await
+                .starts_with("HTTP/1.1 200 ")
+        );
+    }
+    // Closing a key never served does nothing.
+    pages.close("s9/none");
 }

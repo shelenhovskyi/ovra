@@ -22,6 +22,9 @@ use crate::pages::{HEAD_TIMEOUT, SEND_TIMEOUT, lock, parse, read_head};
 const MAX_ORIGINS: usize = 16;
 /// Pages an origin keeps: a session keeps as many screens.
 const MAX_PAGES: usize = 50;
+/// Bytes of pages an origin keeps; older pages go first. All origins
+/// together keep at most 16 times this.
+const MAX_BYTES: usize = 8 * 1024 * 1024;
 /// Connections at once, of all origins.
 const MAX_CONNECTIONS: usize = 32;
 
@@ -148,10 +151,13 @@ fn url(port: u16, token: &str) -> String {
 
 fn push(pages: &Pages, token: String, page: Arc<ScreenPage>) {
     let mut pages = lock(pages);
-    if pages.len() >= MAX_PAGES {
+    pages.push_back((token, page));
+    let bytes = |pages: &VecDeque<(String, Arc<ScreenPage>)>| -> usize {
+        pages.iter().map(|(_, p)| p.html.len()).sum()
+    };
+    while pages.len() > MAX_PAGES || (pages.len() > 1 && bytes(&pages) > MAX_BYTES) {
         pages.pop_front();
     }
-    pages.push_back((token, page));
 }
 
 async fn listen(listener: TcpListener, port: u16, pages: Pages, room: Arc<tokio::sync::Semaphore>) {
