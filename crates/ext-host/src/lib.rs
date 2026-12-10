@@ -16,7 +16,10 @@ use ovra_core::protocol::fs::EntryKind;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{ExtFolder, ExtListed, Extensions, Result};
 
+mod pinned;
 mod tree;
+
+pub use pinned::PinnedDownloads;
 
 use tree::{io_error, refuse};
 

@@ -247,6 +247,9 @@ async fn serve() -> anyhow::Result<()> {
         builder = builder.crash_reports(crashes.clone());
     }
     let core = builder
+        .pinned_files(Arc::new(ovra_ext_host::PinnedDownloads::new(
+            &args.data_dir,
+        )))
         .simulators(simulators(&args))
         .databases(Arc::new(ovra_db::PersonDatabases))
         .code(ovra_code_mode::runner())

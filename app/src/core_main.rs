@@ -84,6 +84,7 @@ pub(crate) fn build(
         .keep_awake(Arc::new(ovra_power::SystemKeepAwake::default()))
         .on_device(Arc::new(ovra_ondevice::SwiftOnDevice::new(data_dir)))
         .power_source(Arc::new(ovra_power::SystemPowerSource))
+        .pinned_files(Arc::new(ovra_ext_host::PinnedDownloads::new(data_dir)))
         .simulators(Arc::new(ovra_simulator::XcodeSimulators::new()))
         .databases(Arc::new(ovra_db::PersonDatabases))
         .code(ovra_code_mode::runner())

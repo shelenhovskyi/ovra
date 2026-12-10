@@ -1,6 +1,6 @@
 [package]
 name = "ovra-ext-host"
-description = "Extensions copied into Ovra's data folder (implements ovra_core::services::Extensions)."
+description = "Extensions copied into Ovra's data folder and grammars fetched on first use (implements ovra_core::services::Extensions and PinnedFiles)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,8 +10,10 @@ publish = false
 [dependencies]
 ovra-core.workspace = true
 serde_json.workspace = true
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 sha2 = "=0.10.9"
 tracing.workspace = true
+ureq = { version = "=3.5.0", default-features = false, features = ["platform-verifier", "rustls-no-provider"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["fs"] }
