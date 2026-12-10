@@ -62,8 +62,14 @@ jobs:
       - name: Flaky tests
         if: ${{ !cancelled() }}
         run: python3 scripts/flaky_summary.py target/nextest/ci/junit.xml >> "$GITHUB_STEP_SUMMARY"
-      - run: pnpm --filter @ovra/e2e exec playwright install --with-deps chromium
+      - run: pnpm --filter @ovra/e2e exec playwright install --with-deps chromium webkit
       - run: just e2e
+      # The same specs in WebKit, the engine of the macOS app's window: a
+      # WebKit bug fails here before the owner meets it on a Mac. Runs even
+      # when Chromium failed, so both are seen in one run.
+      - name: e2e in WebKit
+        if: ${{ !cancelled() }}
+        run: just e2e-webkit
       # Timing-dependent specs (tagged @extra) are optional (owner,
       # 2026-12-08): they report here but never fail the build.
       - name: Optional e2e (@extra)
