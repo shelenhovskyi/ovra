@@ -99,6 +99,12 @@ think.
   can chain these tools in one short Python script and get back only the
   summary; each call is checked and logged as if made
   on its own.
+- **Tool servers' own screens.** A project's stdio MCP server whose tool
+  brings a screen (MCP Apps) shows it under that call in the conversation,
+  served from a separate origin on this computer. A call the screen makes
+  asks you on the task's card, naming the screen; your saved Always allow
+  and deny rules count, the task's access level does not. Where the
+  agents' network is limited, a screen waits for **Show screen**.
 - **A light IDE beside it.** The side panel holds Changes, Files with an
   editor and language servers, Terminal, Preview (pages agents and the
   Coordinator show you open there, never in another browser; a page a task
@@ -137,6 +143,8 @@ your own plan.
   that does not report where its conversation stands (an ACP agent, a
   conversation from before) keeps its memory of the later turns: only the
   files go back, In my folder.
+- Tool server screens show only for stdio servers in `.mcp.json`, in the
+  window: HTTP servers and the phone show the text result.
 - Import brings in projects and settings, not yet the tasks and
   conversations an export holds.
 - Scheduled tasks run only while Ovra runs; turn on Open at login in
