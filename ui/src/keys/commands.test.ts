@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { listCommands, registerCommand } from "./commands";
+import { afterEach, describe, expect, it } from "vitest";
+import { keyBindings } from "./bindings.svelte";
+import { defaultKeys, listCommands, registerCommand } from "./commands";
+
+afterEach(() => keyBindings.resetAll());
 
 describe("command registry", () => {
   it("registers, lists by title and unregisters", () => {
@@ -9,5 +12,15 @@ describe("command registry", () => {
     offA();
     offB();
     expect(listCommands()).toEqual([]);
+  });
+
+  it("lists the keys the person chose, and keeps the default apart", () => {
+    const off = registerCommand({ id: "t.save", title: "Save", keys: "Mod+S", run: () => {} });
+    keyBindings.set("t.save", "Mod+Alt+S", defaultKeys("t.save"));
+    expect(listCommands()[0]?.keys).toBe("Mod+Alt+S");
+    expect(defaultKeys("t.save")).toBe("Mod+S");
+    keyBindings.reset("t.save");
+    expect(listCommands()[0]?.keys).toBe("Mod+S");
+    off();
   });
 });

@@ -2,6 +2,8 @@
 // register their commands here; task 1.C builds the palette and key handling
 // on top. Changing these types is a shared hot spot.
 
+import { keyBindings } from "./bindings.svelte";
+
 export type Command = {
   /** Stable id, `<area>.<name>`, e.g. `tree.reveal`. */
   id: string;
@@ -28,6 +30,20 @@ export function registerCommand(command: Command): () => void {
   return () => commands.delete(command.id);
 }
 
+/**
+ * Every command, by title, each with the keys it is bound to now: the
+ * person's own from Settings > Keyboard, else its default.
+ */
 export function listCommands(): Command[] {
-  return [...commands.values()].sort((a, b) => a.title.localeCompare(b.title));
+  return [...commands.values()]
+    .map((command) => {
+      const chosen = keyBindings.get(command.id);
+      return chosen === undefined ? command : { ...command, keys: chosen };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** The keys command `id` was registered with, whatever the person chose since. */
+export function defaultKeys(id: string): string | undefined {
+  return commands.get(id)?.keys;
 }
