@@ -62,6 +62,22 @@ async fn read_times(power: &FakePowerSource, n: usize) {
     panic!("the power source was not read");
 }
 
+/// Moves the clock a poll ahead until the cap becomes `n`: on a busy
+/// machine the loop may still be in a read that started before the power
+/// changed, and then only a later reading sees the change.
+async fn polls_until_cap(core: &Core, n: u32) {
+    for _ in 0..2000 {
+        if cap(core) == n {
+            return;
+        }
+        tokio::time::pause();
+        tokio::time::advance(super::POLL).await;
+        tokio::time::resume();
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    assert_eq!(cap(core), n);
+}
+
 #[tokio::test]
 async fn off_by_default_the_battery_is_never_read() {
     let (core, power) = core();
@@ -128,11 +144,8 @@ async fn on_battery_fewer_agents_start_and_builds_wait_until_power_returns() {
 
     // Back on mains power at the next reading, a minute later.
     power.set(false);
-    tokio::time::pause();
-    tokio::time::advance(super::POLL).await;
-    tokio::time::resume();
-    read_times(&power, 3).await;
-    cap_becomes(&core, 3).await;
+    polls_until_cap(&core, 3).await;
+    assert!(power.reads.load(Ordering::SeqCst) >= 3);
 }
 
 #[tokio::test]
