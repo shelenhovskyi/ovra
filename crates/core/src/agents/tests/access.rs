@@ -3,6 +3,7 @@
 //! no waiting request by itself.
 
 use super::*;
+use crate::agents::BeforeTool;
 use crate::protocol::agents::{SandboxNetwork, SandboxReport};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::permissions::Decision;
@@ -697,6 +698,56 @@ async fn after_its_browser_read_the_web_bypass_asks_what_full_access_asks() {
         outcome.push(format!("{command}: {said}"));
     }
     assert_eq!(outcome, ["npm test: runs", "git push origin main: asks"]);
+}
+
+/// The wall between groups (ADR 0038, amendment 2026-12-10): a session of
+/// a group's project never reads a project outside it, even at Bypass, and
+/// its runtime is told the folder as well.
+#[tokio::test]
+async fn at_bypass_a_session_still_never_reads_past_the_wall_between_groups() {
+    let agent = Arc::new(ScriptedAgent::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .terminals(Arc::new(EchoTerminals::default()))
+        .agents(agent.clone())
+        .build();
+    project(&core).await;
+    let other = crate::test_path!("/work/other");
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": other}}),
+    )
+    .await;
+    ok(
+        &core,
+        json!({"method": "projects.group", "params": {"name": "client", "projects": ["p1"]}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("bypass");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    host(&core).status(AgentStatus::Working);
+    let started = agent
+        .started
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)[0]
+        .clone();
+    assert_eq!(started.walled, [std::path::PathBuf::from(other)]);
+    let read = crate::fakes::tool("Read", json!({ "file_path": format!("{other}/src/a.rs") }));
+    let BeforeTool::Deny(why) = host(&core).before_tool(None, &read).await else {
+        panic!("the wall let it through");
+    };
+    assert!(why.contains("another group"), "{why}");
+    let answer = host(&core).ask(read, None, None).await;
+    assert_eq!(answer.decision, Decision::Deny);
+    // Its own files go on as before.
+    let own = crate::fakes::tool("Read", json!({"file_path": "src/a.rs"}));
+    assert!(matches!(
+        host(&core).before_tool(None, &own).await,
+        BeforeTool::Proceed
+    ));
 }
 
 #[tokio::test]

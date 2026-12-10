@@ -784,3 +784,19 @@ async fn a_local_port_that_is_no_server_of_the_session_is_refused_at_once_withou
         .browser_open(&caller, "http://localhost:5173/".into(), None);
     assert!(own.await.is_ok());
 }
+
+/// What the agent read in its browser: its own granted server is not the
+/// web, a listed site is (owner 2026-12-10: fewer rights after the web).
+#[tokio::test]
+async fn a_page_from_outside_this_computer_marks_the_session_as_having_read_the_web() {
+    let f = fx(true).await;
+    let session = crate::protocol::agents::SessionId("s1".into());
+    ready_web(&f).await;
+    assert!(open(&f.core, "http://localhost:5173/").await.is_ok());
+    assert!(!super::navigation::has_read_the_web(&f.core, &session));
+    let list = json!({"method": "netproxy.set_allowlist", "params": {
+        "project": "p1", "allowlist": {"hosts": [{"host": "example.com", "port": 443}]}}});
+    ok(&f.core, list).await;
+    assert!(open(&f.core, "https://example.com/a").await.is_ok());
+    assert!(super::navigation::has_read_the_web(&f.core, &session));
+}

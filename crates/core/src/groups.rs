@@ -69,8 +69,9 @@ pub(crate) fn apart(groups: &Groups, a: &ProjectId, b: &ProjectId) -> bool {
 /// The folders agents on `side` never read or write: those of every
 /// project on another side, but for `except` (projects the person joined
 /// to the task, `docs/specs/multi-repo.md`) and a folder that holds
-/// `own` (the session's own folder; walling it would wall the session
-/// off its own work, so the sandbox alone keeps that one).
+/// `own` (the session's own folder), an excepted project's or one on
+/// `side`: walling it would wall the agent off work it may do, so the
+/// sandbox alone keeps that one.
 pub(crate) fn walled_roots(
     groups: &Groups,
     projects: &[Project],
@@ -78,10 +79,21 @@ pub(crate) fn walled_roots(
     own: Option<&Path>,
     except: &[ProjectId],
 ) -> Vec<String> {
+    let open = |p: &Project| group_of(groups, &p.id) == side || except.contains(&p.id);
+    let mut kept: Vec<&Path> = projects
+        .iter()
+        .filter(|p| open(p))
+        .map(|p| Path::new(&p.root))
+        .collect();
+    kept.extend(own);
     projects
         .iter()
-        .filter(|p| group_of(groups, &p.id) != side && !except.contains(&p.id))
-        .filter(|p| own.is_none_or(|own| crate::policy::inside(Path::new(&p.root), own).is_none()))
+        .filter(|p| !open(p))
+        .filter(|p| {
+            !kept
+                .iter()
+                .any(|k| crate::policy::inside(Path::new(&p.root), k).is_some())
+        })
         .map(|p| p.root.clone())
         .collect()
 }

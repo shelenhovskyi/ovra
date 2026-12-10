@@ -39,13 +39,13 @@ pub(crate) async fn ask(
 /// The answer of the Coordinator over several projects (ADR 0038): as
 /// [`ask`], in `project`'s folder, and reading the other projects'
 /// folders `also` too, still read only; never `walled`, when given, in
-/// place of the wall `project`'s side has (Home's own, which may wall its
-/// very folder off). Not streamed.
+/// place of the wall `project`'s side has (Home's own), and in `cwd`, when
+/// given, in place of `project`'s folder. Not streamed.
 pub(crate) async fn over(
     ctx: &Ctx<'_>,
     project: &ProjectId,
     also: Vec<PathBuf>,
-    walled: Option<Vec<PathBuf>>,
+    (cwd, walled): (Option<PathBuf>, Option<Vec<PathBuf>>),
     account: Option<&str>,
     prompt: String,
 ) -> Result<String> {
@@ -62,6 +62,13 @@ pub(crate) async fn over(
     spec.add_dirs = also;
     if let Some(walled) = walled {
         spec.walled = walled;
+    }
+    // Home over groups alone: its own empty folder, not a group's.
+    if let Some(cwd) = cwd {
+        // Nor that project's attachments: only what `also` names.
+        spec.sandbox.read.clone_from(&spec.add_dirs);
+        spec.sandbox.work_dir.clone_from(&cwd);
+        spec.cwd = cwd;
     }
     ctx.runtime.answer_streaming(spec, Box::new(|_| {})).await
 }

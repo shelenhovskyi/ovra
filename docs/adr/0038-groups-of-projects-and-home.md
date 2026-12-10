@@ -62,10 +62,19 @@ be in code, not in a prompt. This narrows access, so it needs no ask.
   open to it; a folder that holds the session's own is the sandbox's to
   keep. A shell command that builds a path, or a link, is also the
   sandbox's: without one, the check reads only paths written out in full.
+  A terminal session gets the same deny rules, and its policy refuses
+  writes there.
 - **Home** reads only the projects in no group. It knows a group's
   projects by their facts (name, folder, git line, latest tasks) and hands
-  questions about their files to them. A group's Coordinator reads its own
+  questions about their files to them. With every project in a group it
+  answers in an empty folder of its own in Ovra's data, so no group's
+  `CLAUDE.md` or git state reaches it. A group's Coordinator reads its own
   projects only, as before.
+- A walled folder that holds a folder the agent may use (its own, one on
+  its side, a project joined to its task) is left to the sandbox, so the
+  wall never hides the agent's own work. A command's text and another
+  server's tool input are matched for walled folders written out in full;
+  a file tool's content (a doc that names a path) is not.
 - **`start_task` across the wall** always shows the person's card, with
   the exact text that goes over: no saved rule and no Bypass carries one
   group's text into another's task.

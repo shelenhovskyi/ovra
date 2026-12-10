@@ -228,6 +228,7 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
         .agents(agent.clone())
         .worktrees(Arc::new(MemoryWorktrees::default()))
         .worktrees_dir(PathBuf::from(WORKTREES))
+        .attachments(Arc::new(crate::fakes::MemoryAttachments::default()))
         .build();
     let api = crate::test_path!("/spark/api");
     for root in [ROOT, api, crate::test_path!("/other")] {
@@ -302,7 +303,7 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
     let over = &asked[0];
     assert_eq!(over.cwd, PathBuf::from(ROOT));
     assert_eq!(over.add_dirs, [PathBuf::from(api)]);
-    assert_eq!(over.sandbox.read, [PathBuf::from(api)]);
+    assert!(over.sandbox.read.contains(&PathBuf::from(api)));
     assert!(
         over.sandbox.work_dir_read_only && over.sandbox.write.is_empty() && over.tools.is_none()
     );
@@ -336,6 +337,36 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
         home.prompt
             .contains("in a group: Home does not read its files")
     );
+    // All in groups: Home answers in a folder of its own, reading none.
+    ok(
+        &core,
+        json!({"method": "projects.group", "params": {"name": "solo", "projects": ["p3"]}}),
+    )
+    .await;
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "home", "text": "[Fine again.]"}}),
+    )
+    .await;
+    let alone = loop {
+        let asked = agent
+            .answered_once
+            .lock()
+            .map(|a| a.clone())
+            .unwrap_or_default();
+        let homes: Vec<_> = asked
+            .iter()
+            .filter(|a| a.prompt.contains("Home: all"))
+            .collect();
+        if let [_, second, ..] = homes[..] {
+            break second.clone();
+        }
+        tokio::task::yield_now().await;
+    };
+    assert!(alone.cwd.ends_with("home"), "{:?}", alone.cwd);
+    assert_eq!(alone.sandbox.work_dir, alone.cwd);
+    assert!(alone.add_dirs.is_empty());
+    assert_eq!(alone.walled.len(), 3);
     // Unknown groups are refused.
     let refused = call(
         &core,

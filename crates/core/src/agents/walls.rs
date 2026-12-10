@@ -30,11 +30,23 @@ pub(crate) fn refusal(walled: &[String], cwd: &Path, request: &ToolRequest) -> O
             .iter()
             .any(|root| crate::policy::folders::within(Path::new(root), cwd, path).is_some())
     });
-    let text = match call.kind {
-        ToolKind::Execute => call.command.clone().unwrap_or_default(),
-        _ => request.input.to_string(),
+    // A command, or another server's tool, names a folder in its text; a
+    // file tool's own content (a doc that names a path) reveals nothing.
+    let texts: Vec<String> = match call.kind {
+        ToolKind::Execute => call.command.iter().cloned().collect(),
+        ToolKind::Other => {
+            let mut texts = Vec::new();
+            strings(&request.input, &mut texts);
+            texts
+        }
+        _ => Vec::new(),
     };
-    let by_text = walled.iter().any(|root| names(&text, root));
+    let by_text = texts.iter().any(|text| {
+        let text = crate::policy::fold(text);
+        walled
+            .iter()
+            .any(|root| names(&text, &crate::policy::fold(root)))
+    });
     (by_path || by_text).then(|| REFUSAL.to_owned())
 }
 
@@ -42,6 +54,16 @@ pub(crate) fn refusal(walled: &[String], cwd: &Path, request: &ToolRequest) -> O
 const REFUSAL: &str = "That folder belongs to a project in another group: agents here never \
      read or change it (the wall between groups). Work with what this project has; if the \
      work needs that project, say so in your answer and the person can start a task there.";
+
+/// Every string in `value`, decoded (a Windows path's `\\` as one).
+fn strings(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(text) => out.push(text.clone()),
+        serde_json::Value::Array(items) => items.iter().for_each(|v| strings(v, out)),
+        serde_json::Value::Object(map) => map.values().for_each(|v| strings(v, out)),
+        _ => {}
+    }
+}
 
 /// Whether `text` holds the folder `root` written out in full, as itself
 /// or the start of a longer path (`/w/api` in `cat /w/api/x`, not in
@@ -112,6 +134,10 @@ mod tests {
                 r.input = serde_json::json!({"path": "/w/tgym/src"});
             })
         ));
+        // A file that only names the folder in its text is no read of it.
+        let mut write = request("Write", ToolKind::Edit, &["docs/a.md"], None);
+        write.input = serde_json::json!({"file_path": "docs/a.md", "content": "see /w/tgym/x"});
+        assert!(!refused(&write));
         // Its own folder, a longer name, and Ovra's own tools go on.
         assert!(!refused(&request(
             "Read",

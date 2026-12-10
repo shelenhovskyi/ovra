@@ -81,3 +81,8 @@ for the rest of that session Bypass decides as Full access did: the
 "Always asks" list (keys, settings, pushes, leaving its folder) asks
 again, and `start_task` shows the card. The person's own rules still
 decide first. This narrows access, so it needs no ask.
+
+Limits: the mark lives with the session's browser in memory, so a session
+that Ovra starts again after a restart gets Bypass back; and Claude's own
+web tools (`WebFetch`, `WebSearch`) and other servers' fetch tools do not
+set it yet. Both are follow-ups.

@@ -547,8 +547,11 @@ pub(crate) fn with_walls(mut args: Vec<OsString>, walled: &[std::path::PathBuf])
     let Some(value) = args.get_mut(at + 1) else {
         return args;
     };
-    let mut settings: serde_json::Value =
-        serde_json::from_str(&value.to_string_lossy()).unwrap_or_else(|_| serde_json::json!({}));
+    // Ovra passes its settings as JSON; anything else is left as it is.
+    let Ok(mut settings) = serde_json::from_str::<serde_json::Value>(&value.to_string_lossy())
+    else {
+        return args;
+    };
     let rules: Vec<serde_json::Value> = walled
         .iter()
         .flat_map(|folder| {
@@ -556,16 +559,25 @@ pub(crate) fn with_walls(mut args: Vec<OsString>, walled: &[std::path::PathBuf])
             ["Read", "Edit"].map(|tool| serde_json::Value::from(format!("{tool}({folder}/**)")))
         })
         .collect();
-    let deny = settings
-        .as_object_mut()
-        .map(|o| {
-            o.entry("permissions")
-                .or_insert_with(|| serde_json::json!({}))
-        })
-        .and_then(serde_json::Value::as_object_mut)
-        .map(|p| p.entry("deny").or_insert_with(|| serde_json::json!([])));
-    if let Some(serde_json::Value::Array(list)) = deny {
-        list.extend(rules);
+    let Some(object) = settings.as_object_mut() else {
+        return args;
+    };
+    let permissions = object
+        .entry("permissions")
+        .or_insert_with(|| serde_json::json!({}));
+    if !permissions.is_object() {
+        *permissions = serde_json::json!({});
+    }
+    if let Some(permissions) = permissions.as_object_mut() {
+        let deny = permissions
+            .entry("deny")
+            .or_insert_with(|| serde_json::json!([]));
+        if !deny.is_array() {
+            *deny = serde_json::json!([]);
+        }
+        if let serde_json::Value::Array(list) = deny {
+            list.extend(rules);
+        }
     }
     *value = OsString::from(settings.to_string());
     args

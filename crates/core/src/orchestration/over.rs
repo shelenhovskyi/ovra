@@ -91,6 +91,20 @@ pub(super) async fn answer(
     let Some(first) = reads.first().or(projects.first()) else {
         return;
     };
+    // Home over groups alone answers from the facts, in a folder of its own.
+    let cwd = if reads.is_empty() {
+        let Some(folder) = neutral(core) else {
+            let said = Said::NotStarted {
+                reply_to,
+                message: "Home has no folder of its own to answer in".into(),
+            };
+            coordinator::say(core, &key, said);
+            return;
+        };
+        Some(folder)
+    } else {
+        None
+    };
     let prompt = prompt(core, &key, &name, &projects, reply_to, &message.text).await;
     let ctx = core.agents_ctx();
     // It runs in the first project's folder it reads and reads the others'
@@ -110,7 +124,7 @@ pub(super) async fn answer(
             &ctx,
             &first.id,
             also,
-            walled,
+            (cwd, walled),
             message.account.as_deref(),
             prompt,
         ) => said,
@@ -189,11 +203,25 @@ fn sides(
         let all = projects.iter().map(|p| p.root.clone().into()).collect();
         return (Vec::new(), Some(all));
     };
-    let (grouped, loose): (Vec<&Project>, Vec<&Project>) = projects
+    let loose = projects
         .iter()
-        .partition(|p| crate::groups::group_of(&groups, &p.id).is_some());
-    let walled = grouped.iter().map(|p| p.root.clone().into()).collect();
-    (loose.into_iter().cloned().collect(), Some(walled))
+        .filter(|p| crate::groups::group_of(&groups, &p.id).is_none())
+        .cloned()
+        .collect();
+    let walled = crate::groups::walled_roots(&groups, projects, None, None, &[])
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    (loose, Some(walled))
+}
+
+/// Where Home answers when it reads no project's files: its own empty
+/// folder in Ovra's data, so no group's folder, its `CLAUDE.md` or its
+/// git state, reaches it. `None` without one: it then does not answer.
+fn neutral(core: &Core) -> Option<std::path::PathBuf> {
+    let home = ProjectId(HOME.to_owned());
+    core.attachments().make_folder(&home).ok()?;
+    core.attachments().folder(&home)
 }
 
 /// A project as the task list names it: with the repository it sits in

@@ -257,6 +257,8 @@ fn line(
         settings["enabledPlugins"] = serde_json::Value::Object(enabled);
     }
     args.push(OsString::from(launch::no_peers(settings).to_string()));
+    // The wall between groups holds in a terminal too (ADR 0038).
+    let args = launch::with_walls(args, &spec.walled);
     let mut line = launch::line(executable, args, &spec.cwd, spec.config_dir.as_deref());
     line.env.push((
         OsString::from("TERM"),

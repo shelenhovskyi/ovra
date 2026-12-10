@@ -818,3 +818,34 @@ async fn a_folder_the_person_adds_while_the_card_waits_keeps_its_level() {
     // The person's project stays.
     assert!(f.core.project_store().get(&added.id).is_ok());
 }
+
+/// A lead at Bypass whose browser read the web starts nothing elsewhere
+/// unseen (owner 2026-12-10).
+#[tokio::test]
+async fn after_its_browser_read_the_web_bypass_asks_before_a_task_elsewhere() {
+    let f = fx().await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "check the docs", "access": "bypass"}});
+    let Response::Orchestration(OrchestrationResponse::Task(task)) = ok(&f.core, start).await
+    else {
+        panic!("no task");
+    };
+    let boss = ToolCaller {
+        session: task
+            .coordinator
+            .clone()
+            .unwrap_or_else(|| panic!("no lead")),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    crate::browser::navigation::mark_read_the_web(&f.core, &boss.session);
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let asking = tokio::spawn(async move {
+        core.start_task_elsewhere(&boss, "product-docs", TASK, "", false)
+            .await
+    });
+    let request = asked(&mut rx).await;
+    assert_eq!(request.tool, "StartTask");
+    asking.abort();
+}
