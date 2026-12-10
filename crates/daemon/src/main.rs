@@ -247,9 +247,7 @@ async fn serve() -> anyhow::Result<()> {
         builder = builder.crash_reports(crashes.clone());
     }
     let core = builder
-        .pinned_files(Arc::new(ovra_ext_host::PinnedDownloads::new(
-            &args.data_dir,
-        )))
+        .pinned_files(pinned_files(&args))
         .simulators(simulators(&args))
         .databases(Arc::new(ovra_db::PersonDatabases))
         .code(ovra_code_mode::runner())
@@ -553,6 +551,21 @@ fn phone_access(args: &Args) -> (Arc<dyn RemoteAccess>, Option<Arc<RemoteServer>
         return (Arc::new(ovra_core::fakes::FakeRemote::default()), None);
     }
     real_phone_access(args)
+}
+
+#[cfg(not(feature = "fake-agent"))]
+fn pinned_files(args: &Args) -> Arc<dyn ovra_core::services::PinnedFiles> {
+    Arc::new(ovra_ext_host::PinnedDownloads::new(&args.data_dir))
+}
+
+/// With the fake agent, grammars are never fetched: e2e runs stay off the
+/// network, and a fetched language shows as plain text.
+#[cfg(feature = "fake-agent")]
+fn pinned_files(args: &Args) -> Arc<dyn ovra_core::services::PinnedFiles> {
+    if args.fake_agent {
+        return Arc::new(ovra_core::fakes::FakePinnedFiles::default());
+    }
+    Arc::new(ovra_ext_host::PinnedDownloads::new(&args.data_dir))
 }
 
 #[cfg(not(feature = "fake-agent"))]

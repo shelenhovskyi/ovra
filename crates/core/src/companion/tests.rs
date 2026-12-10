@@ -177,6 +177,8 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "computer.set", "params": {"devices": 3}}),
         json!({"method": "computer.clean_device", "params": {"device": "A1B2C3D4-0000-4000-8000-000000000001"}}),
         json!({"method": "computer.idle_devices_off"}),
+        // The phone has no editor; grammars are fetched for the computer's.
+        json!({"method": "grammars.get", "params": {"file": "swift/tree-sitter-swift.wasm"}}),
     ];
     for value in refused {
         assert!(

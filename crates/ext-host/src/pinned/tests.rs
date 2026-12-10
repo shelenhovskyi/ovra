@@ -118,3 +118,30 @@ fn the_real_agent_refuses_plain_http() {
     };
     assert!(error.to_lowercase().contains("https"), "{error}");
 }
+
+#[test]
+fn a_link_in_place_of_the_copy_is_replaced_not_followed() {
+    let data = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let dir = data.path().join("grammars");
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    let elsewhere = data.path().join("elsewhere");
+    fs::write(&elsewhere, GRAMMAR).unwrap_or_else(|e| panic!("{e}"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&elsewhere, dir.join(pin().sha256))
+        .unwrap_or_else(|e| panic!("{e}"));
+    fs::write(dir.join(format!(".{}.1.2.part", pin().sha256)), b"half")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (files, log) = serving(data.path(), &[("https://one.test/g.wasm", Some(GRAMMAR))]);
+    assert_eq!(files.get(&pin()).ok().as_deref(), Some(GRAMMAR));
+    #[cfg(unix)]
+    assert_eq!(asked(&log).len(), 1, "the link was followed");
+    let kept = dir.join(pin().sha256);
+    assert!(fs::symlink_metadata(&kept).is_ok_and(|m| m.is_file()));
+    let left: Vec<_> = fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(fs::read(&elsewhere).ok().as_deref(), Some(GRAMMAR));
+}

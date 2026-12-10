@@ -75,6 +75,11 @@ export function commentTokens(language: Language | null): CommentTokens | null {
   return (language && COMMENTS[language.id]) ?? null;
 }
 
+/** Whether `language`'s grammar ships with Ovra; the rest are fetched on first use. */
+export function builtIn(language: Language): boolean {
+  return language.grammar in grammarUrls;
+}
+
 /** What the highlight worker needs: the grammar (built-in URL or fetched bytes) and the query texts. */
 export async function languageSource(language: Language): Promise<LanguageSource> {
   const grammar = grammarUrls[language.grammar] ?? (await fetchedGrammar(language.grammar));

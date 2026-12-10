@@ -49,13 +49,30 @@ impl PinnedDownloads {
 
     fn kept(&self, pin: &Pinned) -> Option<Vec<u8>> {
         let path = self.dir.join(&pin.sha256);
-        let bytes = fs::read(&path).ok()?;
-        if matches(pin, &bytes) {
-            return Some(bytes);
+        let meta = fs::symlink_metadata(&path).ok()?;
+        // Only a plain file of the pinned size is read; a link or a broken copy is fetched again.
+        if meta.is_file() && meta.len() == pin.size {
+            let bytes = fs::read(&path).ok()?;
+            if matches(pin, &bytes) {
+                return Some(bytes);
+            }
         }
-        // A broken copy: fetch it again.
         let _ = fs::remove_file(&path);
         None
+    }
+
+    /// Removes copies a crash left half written.
+    fn drop_parts(&self, pin: &Pinned) {
+        let prefix = format!(".{}.", pin.sha256);
+        for entry in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            if name
+                .to_str()
+                .is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".part"))
+            {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
 
     fn keep(&self, pin: &Pinned, bytes: &[u8]) -> std::io::Result<()> {
@@ -90,6 +107,7 @@ impl PinnedFiles for PinnedDownloads {
         if let Some(bytes) = self.kept(pin) {
             return Ok(bytes);
         }
+        self.drop_parts(pin);
         let mut failed = Vec::new();
         for url in &pin.urls {
             match (self.fetch)(url, pin.size) {
@@ -110,8 +128,9 @@ impl PinnedFiles for PinnedDownloads {
     }
 }
 
-/// HTTPS only, the system's certificates (so a company proxy's own CA
-/// works) and the system's proxy settings.
+/// HTTPS only (on every redirect too), certificates checked by the
+/// system's verifier (so a company proxy's own CA works), and the proxy in
+/// `HTTPS_PROXY` / `ALL_PROXY` when one is set.
 fn agent() -> ureq::Agent {
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::Rustls)

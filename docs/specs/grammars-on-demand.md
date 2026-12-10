@@ -21,12 +21,22 @@ extensions.
   the pins is refused, so no front end can make the core fetch anything else.
 - The `PinnedFiles` service (`crates/ext-host/src/pinned.rs`) keeps each file
   in `<data>/grammars/<sha256>`; a kept copy that no longer matches is fetched
-  again. It speaks HTTPS only, with the system's certificates and proxy, and
-  reads no more than the pinned size. The core checks the hash again before
+  again. It speaks HTTPS only, checks certificates with the system's verifier, goes
+  through the proxy in `HTTPS_PROXY` when one is set, and reads no more than the pinned size. The core checks the hash again before
   it hands the bytes to the editor.
 - While a grammar is on its way, or offline, the file shows as plain text;
   the next open tries again. Nothing asks the person.
-- Settings > Access, "What leaves this computer", says that Ovra fetches them.
+- Settings > Access, "What leaves this computer", says that Ovra fetches
+  them and from where: the sources learn the computer's IP address and
+  which of these languages it opened, nothing else.
+- e2e runs never fetch: the daemon built with `fake-agent` has none.
+
+## Not extensions
+
+These are Ovra's own assets, pinned in the repository, not extension
+downloads: ADR 0031's "no marketplace, no downloads" for extensions still
+holds. The fetch code lives in `ovra-ext-host` only because that crate
+already owns Ovra's data-folder files; it fetches nothing but the pins.
 
 ## Bumping a grammar
 

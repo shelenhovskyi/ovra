@@ -168,8 +168,9 @@ export const ALWAYS_ASKS: { title: string; line: string }[] = [
 /**
  * "What leaves this computer" in Settings > Access (LAW-1): what goes out,
  * to whom, and what only goes out once the person turns it on or asks.
- * Ovra itself fetches from the project's git remote (the git panel) and
- * the grammars in `languages/downloads.json`, and sends no usage data; the agent's own program talks to its company.
+ * Ovra itself fetches from the project's git remote (the git panel)
+ * and the grammars in `languages/downloads.json`, and sends no usage
+ * data; the agent's own program talks to its company.
  */
 export function leaves(here: Here): { title: string; line: string }[] {
   return [
@@ -189,7 +190,7 @@ export function leaves(here: Here): { title: string; line: string }[] {
     },
     {
       title: "Ovra itself",
-      line: "It asks your project's git remote for new commits now and then. The first time you open a Swift, Kotlin, C++, C#, Ruby, PHP or shell file, it fetches that language's colouring from jsDelivr. It sends no usage data.",
+      line: "It asks your project's git remote for new commits now and then. The first time you open a Swift, Kotlin, C++, C#, Ruby, PHP or shell file, it fetches that language's colouring from jsDelivr, or unpkg or GitHub if that fails. It sends no usage data.",
     },
   ];
 }

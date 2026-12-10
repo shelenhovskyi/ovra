@@ -5,6 +5,7 @@ import { AUTO_SAVE_DELAY_MS, AutoSaver } from "./autosave";
 import { type Buffer, Buffers } from "./buffers.svelte";
 import { Drafts } from "./drafts.svelte";
 import { FakeCore, MemoryStorage } from "./fake-core";
+import { fetchGrammarsWith } from "./grammar-fetch";
 import type { HighlightClient } from "./highlight/client";
 import { indentLabel, indentTab } from "./indent";
 import { editorPrefs } from "./prefs.svelte";
@@ -301,6 +302,29 @@ describe("Buffer", () => {
     expect(highlighter.open).toHaveBeenCalledWith(expect.objectContaining({ id: "rust" }), "fn main() {}");
     type("\n");
     expect(edits).toEqual([[{ from: 12, to: 12, insert: "\n" }]]);
+  });
+
+  test("a file whose grammar is fetched opens at once as plain text and colours when it arrives", async () => {
+    let arrive: (base64: string) => void = () => {};
+    fetchGrammarsWith({
+      call: () =>
+        new Promise((resolve) => (arrive = (base64) => resolve({ type: "grammars.grammar", data: { base64 } }))),
+    } as never);
+    const highlighter = {
+      open: vi.fn(() => ({
+        edit: () => {},
+        highlight: async () => [[0, 4, "tok-keyword"]] as [number, number, string][],
+        close: () => {},
+      })),
+    } as unknown as HighlightClient;
+    const { core, view, show } = setup(highlighter);
+    core.put("App.swift", "func a() {}");
+    const buffer = await show("App.swift");
+    expect([buffer.status, buffer.text]).toEqual(["ready", "func a() {}"]);
+    expect(highlighter.open).not.toHaveBeenCalled();
+    arrive("AGFzbQ==");
+    await vi.waitFor(() => expect(view.dom.querySelector(".tok-keyword")?.textContent).toBe("func"));
+    expect(highlighter.open).toHaveBeenCalledWith(expect.objectContaining({ id: "swift" }), "func a() {}");
   });
 
   test("a minified or very large file opens as plain text, without the highlighter", async () => {

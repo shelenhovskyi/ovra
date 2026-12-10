@@ -55,7 +55,7 @@ import { treeSitterHighlighting } from "./highlight/extension";
 import type { FoundTest, LanguageSource } from "./highlight/protocol";
 import { dedentLines, fileIndentation, indentLines, indentTab, newlineKeepIndent, smartIndent } from "./indent";
 import { type EditHost, inlineEditExtension } from "./inline-edit";
-import { commentTokens, type Language, languageFor, languageSource } from "./languages";
+import { builtIn, commentTokens, type Language, languageFor, languageSource } from "./languages";
 import type { LocalHistory, VersionReason } from "./local-history";
 import { formatBeforeSave, formatterFor } from "./lsp/format";
 import { diagnosticsIn, hasLinted, linted, setLinted } from "./lsp/lint";
@@ -217,6 +217,8 @@ export class Buffer {
   private readonly label = new Compartment();
   /** Line wrapping, tab size and indent style, as `editorPrefs` says. */
   private readonly prefs = new Compartment();
+  /** Syntax colour, switched on later when the grammar is fetched on first use. */
+  private readonly colour = new Compartment();
   /** The file's own indentation when it was read ("Tab", "Spaces: N"); it wins over the preferences. */
   private fileIndent: string | null = null;
   /** The columns of a tab when `.editorconfig` says, else the preferences'. */
@@ -451,8 +453,10 @@ export class Buffer {
       return;
     }
     const draft = this.options.drafts.get(this.options.project, this.path);
+    // A grammar fetched on first use never holds the file back: it opens as plain text and colours on arrival.
+    const later = this.language && !builtIn(this.language) ? this.language : null;
     try {
-      this.source = this.language ? await languageSource(this.language) : null;
+      this.source = this.language && !later ? await languageSource(this.language) : null;
     } catch {
       this.source = null; // Unknown grammar or query: plain text.
     }
@@ -469,6 +473,27 @@ export class Buffer {
     if (!this.dirty) this.options.drafts.remove(this.options.project, this.path);
     this.status = "ready";
     void this.lint();
+    if (later) void this.colourWhenFetched(later);
+  }
+
+  /** Switches syntax colour on once `language`'s grammar is here; offline, the file stays plain until it opens again. */
+  private async colourWhenFetched(language: Language): Promise<void> {
+    let source: LanguageSource;
+    try {
+      source = await languageSource(language);
+    } catch {
+      return;
+    }
+    const state = this.current;
+    const highlighter = !this.heavy && this.options.highlighter();
+    if (this.disposed || this.source || !state || !highlighter) return;
+    this.source = source;
+    this.highlight = highlighter.open(source, state.doc.toString());
+    const highlight = this.highlight;
+    this.mirror?.dispatch({ effects: this.colour.reconfigure(treeSitterHighlighting(highlight, { edits: false })) });
+    const effects = this.colour.reconfigure(treeSitterHighlighting(highlight, { edits: true }));
+    if (this.view) this.view.dispatch({ effects });
+    else this.state = state.update({ effects }).state;
   }
 
   /** Shows what the project's linters find in the text (`ext.lint`), when it opens and after each save. */
@@ -620,7 +645,7 @@ export class Buffer {
       commentData(this.language),
       theme,
       searchPhrases,
-      this.highlight ? treeSitterHighlighting(this.highlight, { edits: !mirror }) : [],
+      this.colour.of(this.highlight ? treeSitterHighlighting(this.highlight, { edits: !mirror }) : []),
       // Language features live in the buffer's own view.
       mirror ? [] : [this.server.of(this.serverExtension), linted],
       gitExtension({
