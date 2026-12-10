@@ -490,7 +490,14 @@ impl Core {
         }
         // Decided as the command itself; the adapter is what runs it.
         let (line, _host, boxed, _) = self
-            .agent_command_as(caller, command, description, false, Some(&adapter.runs))
+            .agent_command_as(
+                caller,
+                command,
+                description,
+                false,
+                Some(&adapter.runs),
+                None,
+            )
             .await?;
         let cwd = line.cwd.clone();
         let launch = Launch::of(command.trim(), &cwd).map_err(|why| bad(&why))?;

@@ -130,8 +130,8 @@ impl Core {
         crate::places::check_long(self, session, &caller.project, own.trim())
             .await
             .map_err(|words| unavailable(&words))?;
-        let (line, host, _) = self
-            .agent_command(caller, command, description, false)
+        let (line, host, _, _) = self
+            .agent_command_as(caller, command, description, false, None, Some(own))
             .await?;
         let data = self
             .data_dir()
@@ -277,7 +277,7 @@ impl Core {
         interactive: bool,
     ) -> Result<(CommandLine, AgentHost, bool)> {
         let (line, host, _, classified) = self
-            .agent_command_as(caller, command, description, interactive, None)
+            .agent_command_as(caller, command, description, interactive, None, None)
             .await?;
         Ok((line, host, classified))
     }
@@ -286,6 +286,8 @@ impl Core {
     /// line `runs`: a program that runs `command` itself, such as a debug
     /// adapter told to launch it (`docs/specs/debugger.md`). The flag says
     /// whether it runs in the sandbox, the second as [`Core::agent_command`]'s.
+    /// `own`: the agent's own words where `command` wraps them (a profiled
+    /// run), as its tool call carried them.
     pub(crate) async fn agent_command_as(
         &self,
         caller: &ToolCaller,
@@ -293,6 +295,7 @@ impl Core {
         description: &str,
         interactive: bool,
         runs: Option<&str>,
+        own: Option<&str>,
     ) -> Result<(CommandLine, AgentHost, bool, bool)> {
         let (command, description) = (command.trim(), description.trim());
         if command.is_empty() || command.len() > MAX_COMMAND {
@@ -358,11 +361,15 @@ impl Core {
         // at Auto: its classifier judged the tool call that carries the
         // command, as it judges a Bash call. Not a call from the agent's
         // script (`run_code`): the classifier judged only the script, never
-        // the command it builds.
+        // the command it builds. Nor one the CLI asked about: its
+        // classifier did not pass it, so the person decides.
+        let prompted = host.take_prompted(own.unwrap_or(command));
         let claudes = spec.as_ref().is_some_and(|s| s.agent == AgentKind::Claude)
             && classified(self, session)
-            && !crate::code::from_code(session);
+            && !crate::code::from_code(session)
+            && !prompted;
         let typed = match (interactive, reported.is_some()) {
+            (false, _) if prompted => Typed::Prompted,
             (false, _) => Typed::No { passed: claudes },
             (true, true) => Typed::InSandbox,
             // Nothing asks at Bypass (ADR 0024), on a remote machine only
@@ -377,6 +384,8 @@ impl Core {
             // `term_send` call too, so what the agent types is checked as
             // its Bash calls are.
             (true, false) if claudes => Typed::Classified,
+            // The CLI asked about it: no classifier passed it, so the
+            // person decides, each time, as below.
             (true, false) => Typed::Unboxed { bypass: false },
         };
         let contained = decide(&host, command, description, unwrapped, typed).await?;
@@ -460,7 +469,7 @@ async fn decide(
         },
         written: None,
     };
-    let typed_into = !matches!(typed, Typed::No { .. });
+    let typed_into = !matches!(typed, Typed::No { .. } | Typed::Prompted);
     let reason = match host.before_tool_as(None, &tool, typed_into).await {
         BeforeTool::Deny(why) => return Err(forbidden(&why)),
         BeforeTool::Contain(grants) => return Ok(Some(grants)),
@@ -477,6 +486,12 @@ async fn decide(
         Typed::No { passed: true } | Typed::Classified => {
             let reason = reason.map(|text| PermissionReason { text, kind: None });
             host.ask_passed(tool, None, reason).await
+        }
+        // The CLI asked about the tool call that carries it: the person
+        // decides, as for a Bash call the classifier did not pass.
+        Typed::Prompted => {
+            let reason = reason.map(|text| PermissionReason { text, kind: None });
+            host.ask(tool, None, reason).await
         }
         // Where the agent's own settings might let a command run unasked,
         // this follows only Ovra's rules: never less asked than the
@@ -518,6 +533,9 @@ enum Typed {
     /// It gets none (`run_long`); `passed`: Claude's classifier let its
     /// tool call through in auto mode at Auto.
     No { passed: bool },
+    /// It gets none, and the CLI asked about its tool call in auto mode at
+    /// Auto: its classifier did not pass it.
+    Prompted,
     /// The agent types into it, inside the sandbox that holds its Bash
     /// calls too.
     InSandbox,

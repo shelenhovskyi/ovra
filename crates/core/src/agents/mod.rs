@@ -293,6 +293,10 @@ struct Session {
     /// The latest calls the hook left to Claude's auto mode, by tool use
     /// id, so a call it stops can be put to the person (`blocked`).
     classified: std::collections::VecDeque<(String, ToolRequest)>,
+    /// Commands of Ovra tool calls (`run_long`, `term_open`, ...) the CLI
+    /// asked about in auto mode instead of letting its classifier pass
+    /// them (`prompted`): the person decides each such command.
+    prompted: std::collections::VecDeque<String>,
     /// Actions Ovra asked the person to run once, in this run of Ovra
     /// (`blocked`): each is asked once.
     asked_once: Vec<String>,
@@ -465,6 +469,7 @@ impl Sessions {
                 stopped_note: None,
                 asked_folders: Vec::new(),
                 classified: std::collections::VecDeque::new(),
+                prompted: std::collections::VecDeque::new(),
                 asked_once: Vec::new(),
             };
             // What a go-back restored is kept with the checkpoints, if it
@@ -603,6 +608,7 @@ impl Sessions {
             stopped_note: None,
             asked_folders: Vec::new(),
             classified: std::collections::VecDeque::new(),
+            prompted: std::collections::VecDeque::new(),
             asked_once: Vec::new(),
         };
         let _ = self.store.save(&session.stored());
@@ -2631,6 +2637,15 @@ impl AgentHost {
             // Ovra's own tools are decided by role and limits, never asked.
             return match self.sessions.core() {
                 Some(core) => {
+                    // The CLI asks about a call its classifier should judge
+                    // only when it would not pass it: a command such a call
+                    // carries is not one it passed (ADR 0032, amendment
+                    // 2026-12-10).
+                    if seen == Seen::Asked && long_runs::classified(&core, &self.session) {
+                        if let Some(command) = tool.input.get("command").and_then(|c| c.as_str()) {
+                            self.prompted(command);
+                        }
+                    }
                     let answer =
                         crate::orchestration::decide(&core, &self.session, name, &tool.input);
                     self.decided(&tool, answer, DecidedBy::Role).await

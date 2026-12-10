@@ -150,7 +150,9 @@ runs, the OS sandbox.
   rules still decide first; the "Always asks" list does not. Not when the
   agent's script (`run_code`) makes the call: the classifier judged only
   the script, never the command it builds, so such a command keeps the
-  "Always asks" list. A person's
+  "Always asks" list. Nor when the CLI asks about the call instead of its
+  classifier passing it (a prompt in auto mode): the person decides that
+  command. A person's
   own Claude setting that allows such an Ovra tool keeps the classifier
   from seeing it, as `Bash(*)` would.
 - **Across repositories.** A Bash call of a task across repositories is

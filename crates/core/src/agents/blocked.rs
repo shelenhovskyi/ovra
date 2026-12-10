@@ -30,6 +30,30 @@ impl AgentHost {
         });
     }
 
+    /// Remembers `command`, which an Ovra tool call the CLI asked about
+    /// carries: its classifier did not pass it.
+    pub(super) fn prompted(&self, command: &str) {
+        let _ = self.sessions.find(&self.session, |s| {
+            let commands = &mut s.session.prompted;
+            if commands.len() == REMEMBERED {
+                commands.pop_front();
+            }
+            commands.push_back(command.trim().to_owned());
+        });
+    }
+
+    /// Whether the CLI asked about an Ovra tool call carrying `command`
+    /// (`Self::prompted`); takes it off the list.
+    pub(super) fn take_prompted(&self, command: &str) -> bool {
+        self.sessions
+            .find(&self.session, |s| {
+                let commands = &mut s.session.prompted;
+                let at = commands.iter().position(|c| c == command.trim());
+                at.and_then(|at| commands.remove(at)).is_some()
+            })
+            .unwrap_or(false)
+    }
+
     /// Claude's auto mode stopped the call `tool_use_id` for `reason`: the
     /// person is asked once whether to run it, when the session works in
     /// a task and the call is one the hook left to the classifier.

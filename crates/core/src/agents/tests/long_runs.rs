@@ -1023,6 +1023,48 @@ async fn at_auto_a_long_run_the_classifier_passed_runs_unasked() {
     denied_after_asking(&fx, "terraform apply").await;
 }
 
+/// The CLI asked about the `run_long` call in auto mode instead of its
+/// classifier passing it: the person decides the command, once.
+#[tokio::test]
+async fn at_auto_a_long_run_the_cli_asked_about_is_put_to_the_person() {
+    let fx = fx_keys(false, Some("auto"), vec![vec![]], None, false).await;
+    host(&fx.core).auto_mode(true);
+    let call = crate::fakes::tool(
+        "mcp__ovra__run_long",
+        json!({"command": "npm run build", "description": "Build"}),
+    );
+    // Decided by role (this fixture's session is no task's part); the
+    // command it carries is remembered either way.
+    let _ = host(&fx.core).ask(call, None, None).await;
+    denied_after_asking(&fx, "npm run build").await;
+    // The next one its classifier passed runs unasked.
+    let again = fx.core.run_long(&caller(), "npm run build", "Build").await;
+    assert!(again.is_ok(), "{again:?}");
+}
+
+/// A passed long run is still refused by the person's own Claude deny
+/// rules, and a profiled one runs as passed too.
+#[tokio::test]
+async fn at_auto_a_passed_long_run_keeps_claudes_deny_rules_and_profiles_unasked() {
+    let fx = fx_keys(false, Some("auto"), vec![vec![]], None, false).await;
+    host(&fx.core).auto_mode(true);
+    let profiled = fx
+        .core
+        .profile_run(&caller(), "python3 bench.py", "Profile the bench")
+        .await;
+    assert!(profiled.is_ok(), "{profiled:?}");
+    fx.fs.put(
+        std::path::Path::new(ACCOUNT),
+        "settings.json",
+        r#"{"permissions": {"deny": ["Bash(xcodebuild:*)"]}}"#,
+    );
+    let denied = fx
+        .core
+        .run_long(&caller(), "make && xcodebuild test", "Run the tests")
+        .await;
+    assert_eq!(denied.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+}
+
 /// A long run from the agent's script (`run_code`): Claude's classifier
 /// judged only the script, never the command it built, so "Always asks"
 /// holds; a script cannot wait for the person, so it is refused.
