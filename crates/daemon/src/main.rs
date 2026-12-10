@@ -267,9 +267,14 @@ async fn serve() -> anyhow::Result<()> {
         token: token.clone(),
         allowed_origins,
     };
+    // The UI in a browser tab frames only loopback pages, as the app's
+    // window does (ADR 0008, 0041): a screen cannot take its frame to the web.
+    let ui = axum::Router::new()
+        .fallback_service(static_files)
+        .layer(axum::middleware::map_response(frames_only_loopback));
     let app = ws::router(core, access.clone())
         .merge(fake_ssh(&args, access))
-        .fallback_service(static_files);
+        .fallback_service(ui);
 
     println!("OVRA_URL=http://{addr}/?token={token}");
     tracing::info!(%addr, "ovra-daemon listening");
@@ -2122,11 +2127,31 @@ fn new_token() -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The UI page's `frame-src`: the app window's own (`app/tauri.conf.json`).
+const UI_FRAMES: &str = "frame-src http://localhost:*";
+
+async fn frames_only_loopback<B>(mut response: axum::http::Response<B>) -> axum::http::Response<B> {
+    response.headers_mut().insert(
+        axum::http::header::CONTENT_SECURITY_POLICY,
+        axum::http::HeaderValue::from_static(UI_FRAMES),
+    );
+    response
+}
+
 #[cfg(test)]
 mod tests {
     use clap::Parser;
 
     use super::Args;
+
+    #[tokio::test]
+    async fn the_ui_page_frames_what_the_app_window_frames() {
+        let response = super::frames_only_loopback(axum::http::Response::new(())).await;
+        let csp = response.headers()[axum::http::header::CONTENT_SECURITY_POLICY].clone();
+        assert_eq!(csp, super::UI_FRAMES);
+        let window = include_str!("../../../app/tauri.conf.json");
+        assert!(window.contains(&format!("; {}; ", super::UI_FRAMES)));
+    }
 
     #[test]
     fn a_remote_core_keeps_its_data_in_the_users_data_folder() {
