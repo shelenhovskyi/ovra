@@ -60,8 +60,16 @@ pub(crate) async fn over(
     .await?;
     spec.sandbox.read.extend(also.iter().cloned());
     spec.add_dirs = also;
-    if let Some(walled) = walled {
-        spec.walled = walled;
+    match walled {
+        Some(walled) => spec.walled = walled,
+        // A group's: a walled folder that holds one it reads is the
+        // sandbox's to keep.
+        None => spec.walled.retain(|root| {
+            !spec
+                .add_dirs
+                .iter()
+                .any(|dir| crate::policy::inside(root, dir).is_some())
+        }),
     }
     // Home over groups alone: its own empty folder, not a group's.
     if let Some(cwd) = cwd {
@@ -186,7 +194,7 @@ pub(super) async fn once_spec(
         cwd: root,
         add_dirs: Vec::new(),
         // The wall between groups (ADR 0038, amendment 2026-12-10).
-        walled: crate::groups::walled_for(ctx.projects, project, Some(Path::new(&found.root)), &[])
+        walled: crate::groups::walled_for(ctx.projects, project, &[Path::new(&found.root)], &[])
             .into_iter()
             .map(PathBuf::from)
             .collect(),

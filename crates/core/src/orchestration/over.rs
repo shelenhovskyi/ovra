@@ -203,12 +203,16 @@ fn sides(
         let all = projects.iter().map(|p| p.root.clone().into()).collect();
         return (Vec::new(), Some(all));
     };
-    let loose = projects
+    let loose: Vec<Project> = projects
         .iter()
         .filter(|p| crate::groups::group_of(&groups, &p.id).is_none())
         .cloned()
         .collect();
-    let walled = crate::groups::walled_roots(&groups, projects, None, None, &[])
+    let reads: Vec<&std::path::Path> = loose
+        .iter()
+        .map(|p| std::path::Path::new(&p.root))
+        .collect();
+    let walled = crate::groups::walled_roots(&groups, projects, None, &reads, &[])
         .into_iter()
         .map(Into::into)
         .collect();

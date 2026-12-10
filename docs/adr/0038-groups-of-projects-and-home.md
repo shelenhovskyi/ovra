@@ -64,14 +64,17 @@ be in code, not in a prompt. This narrows access, so it needs no ask.
   sandbox's: without one, the check reads only paths written out in full.
   A terminal session gets the same deny rules, and its policy refuses
   writes there.
+  A wildcard pattern (`/w/*/.env`) and a relative path in a command
+  (`cat ../tgym/x`) also pass the core's check; Claude's deny rules and
+  the sandbox are what hold those.
 - **Home** reads only the projects in no group. It knows a group's
   projects by their facts (name, folder, git line, latest tasks) and hands
   questions about their files to them. With every project in a group it
   answers in an empty folder of its own in Ovra's data, so no group's
   `CLAUDE.md` or git state reaches it. A group's Coordinator reads its own
   projects only, as before.
-- A walled folder that holds a folder the agent may use (its own, one on
-  its side, a project joined to its task) is left to the sandbox, so the
+- A walled folder that holds a folder the agent works in or reads (its
+  own, one it reads, a project joined to its task) is left to the sandbox, so the
   wall never hides the agent's own work. A command's text and another
   server's tool input are matched for walled folders written out in full;
   a file tool's content (a doc that names a path) is not.

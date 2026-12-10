@@ -2006,11 +2006,15 @@ async fn run(
         .get(&project)
         .ok()
         .map(|p| PathBuf::from(p.root));
-    let walled: Vec<PathBuf> =
-        crate::groups::walled_for(ctx.projects, &project, own_root.as_deref(), &joined)
-            .into_iter()
-            .map(PathBuf::from)
-            .collect();
+    let walled: Vec<PathBuf> = crate::groups::walled_for(
+        ctx.projects,
+        &project,
+        &own_root.as_deref().into_iter().collect::<Vec<_>>(),
+        &joined,
+    )
+    .into_iter()
+    .map(PathBuf::from)
+    .collect();
     // A terminal session's hook decides from the policy alone; one that
     // cannot be read does not start (`docs/specs/claude-terminal-fallback.md`).
     let policy = if target.terminal {

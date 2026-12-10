@@ -3060,8 +3060,12 @@ impl AgentHost {
             .into_iter()
             .map(|(project, _)| project)
             .collect();
-        let walled =
-            crate::groups::walled_for(core.project_store(), &self.project, own.as_deref(), &linked);
+        let walled = crate::groups::walled_for(
+            core.project_store(),
+            &self.project,
+            &own.as_deref().into_iter().collect::<Vec<_>>(),
+            &linked,
+        );
         walls::refusal(&walled, &cwd, request)
     }
 

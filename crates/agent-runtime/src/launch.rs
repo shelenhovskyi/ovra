@@ -623,6 +623,24 @@ pub(crate) mod tests {
         // Nothing walled: the line as it was.
         let plain = settings_args(serde_json::json!({}));
         assert_eq!(with_walls(plain.clone(), &[]), plain);
+        let walled = [std::path::PathBuf::from("/w/a")];
+        let deny_of = |value: &str| {
+            let args = with_walls(
+                vec![OsString::from("--settings"), OsString::from(value)],
+                &walled,
+            );
+            args[1].to_string_lossy().into_owned()
+        };
+        // A settings file, not JSON, is left as it is.
+        assert_eq!(deny_of("/etc/settings.json"), "/etc/settings.json");
+        // Odd shapes are mended; a deny list of its own is kept.
+        let rules = r#"["Read(//w/a/**)","Edit(//w/a/**)"]"#;
+        assert!(deny_of(r#"{"permissions":1}"#).contains(rules));
+        assert!(deny_of(r#"{"permissions":{"deny":"x"}}"#).contains(rules));
+        assert!(
+            deny_of(r#"{"permissions":{"deny":["Bash(rm:*)"]}}"#)
+                .contains(r#"["Bash(rm:*)","Read(//w/a/**)","Edit(//w/a/**)"]"#)
+        );
     }
 
     #[test]

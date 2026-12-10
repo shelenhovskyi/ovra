@@ -68,27 +68,27 @@ pub(crate) fn apart(groups: &Groups, a: &ProjectId, b: &ProjectId) -> bool {
 
 /// The folders agents on `side` never read or write: those of every
 /// project on another side, but for `except` (projects the person joined
-/// to the task, `docs/specs/multi-repo.md`) and a folder that holds
-/// `own` (the session's own folder), an excepted project's or one on
-/// `side`: walling it would wall the agent off work it may do, so the
+/// to the task, `docs/specs/multi-repo.md`) and a folder that holds one
+/// of `kept` (the folders this agent works in or reads) or an excepted
+/// project's: walling it would wall the agent off its own work, so the
 /// sandbox alone keeps that one.
 pub(crate) fn walled_roots(
     groups: &Groups,
     projects: &[Project],
     side: Option<&GroupId>,
-    own: Option<&Path>,
+    kept: &[&Path],
     except: &[ProjectId],
 ) -> Vec<String> {
-    let open = |p: &Project| group_of(groups, &p.id) == side || except.contains(&p.id);
-    let mut kept: Vec<&Path> = projects
-        .iter()
-        .filter(|p| open(p))
-        .map(|p| Path::new(&p.root))
-        .collect();
-    kept.extend(own);
+    let mut kept: Vec<&Path> = kept.to_vec();
+    kept.extend(
+        projects
+            .iter()
+            .filter(|p| except.contains(&p.id))
+            .map(|p| Path::new(&p.root)),
+    );
     projects
         .iter()
-        .filter(|p| !open(p))
+        .filter(|p| group_of(groups, &p.id) != side && !except.contains(&p.id))
         .filter(|p| {
             !kept
                 .iter()
@@ -98,13 +98,13 @@ pub(crate) fn walled_roots(
         .collect()
 }
 
-/// [`walled_roots`] for a session of `project` in `own`, from the store
+/// [`walled_roots`] for a session of `project` working in `kept`, from the store
 /// alone. Groups that cannot be read wall nothing, as they hold no read
 /// only project either: the list then shows no groups at all.
 pub(crate) fn walled_for(
     store: &dyn crate::services::ProjectStore,
     project: &ProjectId,
-    own: Option<&Path>,
+    kept: &[&Path],
     except: &[ProjectId],
 ) -> Vec<String> {
     let (Ok(projects), Ok(groups)) = (store.list(), store.groups()) else {
@@ -114,7 +114,7 @@ pub(crate) fn walled_for(
     let known: Vec<ProjectId> = projects.iter().map(|p| p.id.clone()).collect();
     let groups = pruned(groups, &known);
     let side = group_of(&groups, project).cloned();
-    walled_roots(&groups, &projects, side.as_ref(), own, except)
+    walled_roots(&groups, &projects, side.as_ref(), kept, except)
 }
 
 /// Sets project `id` of its group to read only, or back.
@@ -284,7 +284,13 @@ mod tests {
             .id;
         let tgym = create(&mut groups, "tgym", vec![p("c")]).expect("group").id;
         let walled = |side: Option<&GroupId>, own: Option<&str>, except: &[ProjectId]| {
-            walled_roots(&groups, &projects, side, own.map(Path::new), except)
+            walled_roots(
+                &groups,
+                &projects,
+                side,
+                &own.map(Path::new).into_iter().collect::<Vec<_>>(),
+                except,
+            )
         };
         // Spark's agents read spark, never tgym or the loose projects; a
         // loose folder that holds their own stays the sandbox's to keep.
@@ -305,6 +311,13 @@ mod tests {
             walled(None, None, &[p("c")]),
             ["/w/spark/ios", "/w/spark/api"]
         );
+        // A loose project inside a group's folder opens that folder to
+        // its own session only, not to every loose one.
+        let mut inside = projects.to_vec();
+        inside.push(project("tools", "/w/tgym/tools"));
+        let walled_from = |own: &str| walled_roots(&groups, &inside, None, &[Path::new(own)], &[]);
+        assert!(walled_from("/x/other").contains(&"/w/tgym".to_owned()));
+        assert!(!walled_from("/w/tgym/tools").contains(&"/w/tgym".to_owned()));
         assert!(apart(&groups, &p("a"), &p("c")) && apart(&groups, &p("a"), &p("loose")));
         assert!(!apart(&groups, &p("a"), &p("b")) && !apart(&groups, &p("loose"), &p("parent")));
     }

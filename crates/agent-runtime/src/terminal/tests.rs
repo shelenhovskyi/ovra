@@ -130,3 +130,31 @@ fn a_research_session_hook_allows_only_its_tools() {
     spec.policy = None;
     assert!(super::rules(&spec).is_none());
 }
+
+#[test]
+fn a_terminal_session_gets_the_wall_between_groups_as_deny_rules() {
+    let mut spec = crate::launch::tests::spec();
+    spec.terminal = true;
+    spec.walled = vec!["/w/tgym".into()];
+    let line = line(
+        Path::new("/bin/claude"),
+        &spec,
+        &Conversation::New("00000000-0000-0000-0000-000000000001".into()),
+        Path::new("/opt/ovra"),
+        Path::new("/tmp/ovra-claude-1"),
+        "abc123",
+    );
+    let at = line
+        .args
+        .iter()
+        .position(|a| a == "--settings")
+        .unwrap_or_else(|| panic!("no settings"));
+    let settings: serde_json::Value =
+        serde_json::from_str(&line.args[at + 1].to_string_lossy()).unwrap_or_default();
+    let deny = settings["permissions"]["deny"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert!(deny.contains(&"Read(//w/tgym/**)".into()), "{settings}");
+    assert!(deny.contains(&"Edit(//w/tgym/**)".into()), "{settings}");
+}
