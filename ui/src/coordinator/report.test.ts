@@ -148,6 +148,17 @@ it("leaves out a task whose Started line is right above, as one task", () => {
   expect(shownReports([you, started(2, "s1"), reply, report(5, [done("s1")])]).get(5)).toEqual([done("s1")]);
 });
 
+it("names a task once when its lead answered the person while its parts work", () => {
+  // Owner 2026-12-10: a line added to a running task showed its title three times.
+  const replied = item("s1", { state: "replied" });
+  expect(reportView([replied], ["s1", "s2"], title).working).toEqual(["s2"]);
+  const you: CoordinatorEntry = { id: 1, at_ms: 1, kind: "you", text: "mind the speed" };
+  const passed: CoordinatorEntry = { id: 2, at_ms: 2, kind: "forwarded", reply_to: 1, task: "t-s1", session: "s1" };
+  const report: CoordinatorEntry = { id: 3, at_ms: 3, kind: "report", items: [replied], working: ["s1"] };
+  // The Passed on line right above names it: no row of its own.
+  expect(shownReports([you, passed, report]).size).toBe(0);
+});
+
 it("says what turned ready meanwhile too, and only why a task failed, in plain words", () => {
   const report = (at_ms: number, items: ReportItem[]): CoordinatorEntry => ({
     id: at_ms,

@@ -1802,7 +1802,8 @@ async fn a_lead_s_reply_to_the_person_s_answer_is_said_while_its_part_works() {
             .is_some_and(|a| a.contains("Hi! Who builds the backend part?")),
         "{items:?}"
     );
-    assert_eq!(working, [SessionId("s1".into())]);
+    // Named once: its row says it still works, not a second line.
+    assert!(working.is_empty(), "{working:?}");
     // The Coordinator's follow-up reads the reply whole.
     let conversation =
         crate::orchestration::answer::conversation(&core, &ProjectId("p1".into()), u64::MAX);

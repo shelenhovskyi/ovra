@@ -125,13 +125,15 @@ export function shownReports(
 
 /**
  * The tasks whose Started line sits right above each report, by entry id: their
- * row there shows no title again, only what they put into the project.
+ * row there shows no title again, only what they put into the project. A line
+ * passed on to a running task names it the same way: its lead's answer is not
+ * a second line of the same task (owner, 2026-12-10).
  */
 export function startedAbove(entries: readonly CoordinatorEntry[]): Map<number, Set<SessionId>> {
   const above = new Map<number, Set<SessionId>>();
   let started = new Set<SessionId>();
   for (const entry of entries) {
-    if (entry.kind === "started") started.add(entry.session);
+    if (entry.kind === "started" || entry.kind === "forwarded") started.add(entry.session);
     else if (entry.kind === "report") above.set(entry.id, new Set(started));
     else started = new Set();
   }
@@ -153,8 +155,10 @@ export function reportView(
     rows.length === 1 && first
       ? alone(title(first.item.session), first.item.outcome)
       : `${rows.length} tasks: ${counts(tally)}.`;
-  if (working.length > 0) lead += ` ${working.length} still working.`;
-  return { lead, rows, working: [...working] };
+  // A task with a row (a lead that answered while its parts work) is not named again as still working.
+  const still = working.filter((s) => !items.some((i) => i.session === s));
+  if (still.length > 0) lead += ` ${still.length} still working.`;
+  return { lead, rows, working: still };
 }
 
 /**

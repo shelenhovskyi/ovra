@@ -598,7 +598,7 @@ fn hold(core: &Core, project: &ProjectId) {
 }
 
 /// Says what `project` held, with the tasks still `working`.
-fn flush(core: &Core, project: &ProjectId, working: Vec<SessionId>) {
+fn flush(core: &Core, project: &ProjectId, mut working: Vec<SessionId>) {
     let items = core.orchestration_state().lead.with(|i| {
         i.timers.remove(project);
         i.held.remove(project).unwrap_or_default()
@@ -606,6 +606,9 @@ fn flush(core: &Core, project: &ProjectId, working: Vec<SessionId>) {
     if items.is_empty() {
         return;
     }
+    // A task the report names (a lead that answered the person while its
+    // parts work) is not named again as still working: one task, one line.
+    working.retain(|s| !items.iter().any(|i| &i.session == s));
     // A task that came to something other than a wait may be news to act
     // on: the Coordinator decides whether to go on or say a word.
     let settled = items
