@@ -101,3 +101,39 @@ fn a_panic_goes_into_the_report_without_secrets() {
     assert!(!report.text.contains("ghp_abcdef"), "{}", report.text);
     assert!(report.text.contains("crash/tests.rs"), "{}", report.text);
 }
+
+#[test]
+fn settling_after_the_person_quit_leaves_nothing_to_show() {
+    let data = tempfile::tempdir().expect("tempdir");
+    let first = start(data.path(), 1_000);
+    first.add("entry\n");
+    first.quit();
+    first.settled();
+    let next = start(data.path(), 2_000);
+    assert_eq!(next.last(), None);
+    assert!(!next.safe_start());
+}
+
+#[test]
+fn only_whole_home_folder_names_become_a_tilde() {
+    let home = "/home/dan";
+    assert_eq!(
+        super::without_home(
+            "at /home/dan/x.rs and /home/dana/y and \"/home/dan\" /home/dan",
+            home
+        ),
+        "at ~/x.rs and /home/dana/y and \"~\" ~"
+    );
+}
+
+#[test]
+fn a_report_stops_growing_at_its_cap() {
+    let data = tempfile::tempdir().expect("tempdir");
+    let mut files = start(data.path(), 1_000);
+    files.max_file = 200;
+    for _ in 0..20 {
+        files.add(&"x".repeat(50));
+    }
+    let size = std::fs::metadata(files.file()).expect("file").len();
+    assert!(size < 300, "{size}");
+}

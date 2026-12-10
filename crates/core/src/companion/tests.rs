@@ -83,6 +83,10 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         assert!(allows(&request(value.clone())), "{value} should be allowed");
     }
     let refused = [
+        // The computer's crash reports stay on the computer.
+        json!({"method": "info.crash"}),
+        json!({"method": "info.dismiss_crash"}),
+        json!({"method": "info.window_error", "params": {"text": "x"}}),
         // Only the person at the computer switches its sandbox.
         json!({"method": "setup.sandbox", "params": {"on": false}}),
         // The computer's folders stay on the computer.

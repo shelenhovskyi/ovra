@@ -29,8 +29,8 @@ pub(crate) struct State {
     /// The person closed the line in this run.
     dismissed: AtomicBool,
     window_errors: AtomicUsize,
-    /// Projects whose tabs a safe start already left out once.
-    tabs_left_out: Mutex<BTreeSet<ProjectId>>,
+    /// Projects whose tabs the window wrote in this run.
+    tabs_written: Mutex<BTreeSet<ProjectId>>,
 }
 
 impl State {
@@ -73,16 +73,17 @@ pub(crate) fn handle(core: &Core, request: InfoRequest) -> Result<Response, Prot
 }
 
 /// `state` as `projects.get_state` answers it: on a safe start the
-/// project's first answer leaves its editor tabs out (the tree's open
-/// folders stay), so the window opens without what may have crashed it.
+/// editor tabs are left out (the tree's open folders stay) until the
+/// window writes the project's tabs itself, so it opens without what may
+/// have crashed it, whichever panel asks first.
 pub(crate) fn tabs_on_start(core: &Core, id: &ProjectId, state: ProjectState) -> ProjectState {
     let crash = core.crash();
     if !crash.safe_start()
-        || !crash
-            .tabs_left_out
+        || crash
+            .tabs_written
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(id.clone())
+            .contains(id)
     {
         return state;
     }
@@ -90,6 +91,16 @@ pub(crate) fn tabs_on_start(core: &Core, id: &ProjectId, state: ProjectState) ->
         expanded_dirs: state.expanded_dirs,
         ..ProjectState::default()
     }
+}
+
+/// The window wrote `id`'s tabs (`projects.set_state` with `open_files`):
+/// from now on they are what it chose in this run.
+pub(crate) fn tabs_written(core: &Core, id: &ProjectId) {
+    core.crash()
+        .tabs_written
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id.clone());
 }
 
 /// One panic as a crash report keeps it, without secrets.
@@ -127,7 +138,7 @@ pub fn report_head(version: &str, started: SystemTime) -> String {
 }
 
 /// An error the window's page did not catch, without secrets.
-fn window_entry(at: SystemTime, text: &str) -> String {
+pub(crate) fn window_entry(at: SystemTime, text: &str) -> String {
     let mut text = text.trim_end();
     if text.len() > MAX_WINDOW_ERROR {
         let mut end = MAX_WINDOW_ERROR;

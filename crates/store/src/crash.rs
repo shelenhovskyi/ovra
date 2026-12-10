@@ -7,6 +7,7 @@
 //! so before they [settled](CrashFiles::settled) make the next a safe
 //! start. Nothing leaves the computer.
 
+use std::cell::Cell;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -28,6 +29,12 @@ pub const SETTLE: Duration = Duration::from_secs(30);
 /// Runs in a row that ended while opening before the next is a safe start.
 const SAFE_AFTER: u32 = 2;
 
+thread_local! {
+    /// This thread is writing a report: a panic now must not write again
+    /// (it would wait for the lock it holds).
+    static WRITING: Cell<bool> = const { Cell::new(false) };
+}
+
 /// `running.json`: the run that is on.
 #[derive(Debug, Serialize, Deserialize)]
 struct Running {
@@ -48,7 +55,11 @@ pub struct CrashFiles {
     last: Option<CrashReport>,
     /// The home folder as it is written in paths, shown as `~`.
     home: Option<String>,
-    writing: Mutex<()>,
+    /// Held while a report or `running.json` is written; `true` once the
+    /// person quit, after which `running.json` is never written again.
+    writing: Mutex<bool>,
+    /// The most a report file grows to.
+    max_file: u64,
 }
 
 impl CrashFiles {
@@ -78,7 +89,8 @@ impl CrashFiles {
             early,
             last,
             home: home.filter(|h| h.len() > 1),
-            writing: Mutex::new(()),
+            writing: Mutex::new(false),
+            max_file: MAX_FILE,
         };
         files.mark(false)?;
         prune(&files.dir);
@@ -91,6 +103,10 @@ impl CrashFiles {
         let files = Arc::clone(self);
         let before = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
+            if WRITING.get() {
+                before(info);
+                return;
+            }
             let payload = info.payload();
             let message = payload
                 .downcast_ref::<&str>()
@@ -121,10 +137,16 @@ impl CrashFiles {
 
     /// The person quit: the next run finds nothing to report.
     pub fn quit(&self) {
+        let mut quit = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        *quit = true;
         let _ = fs::remove_file(self.dir.join(RUNNING));
     }
 
     fn mark(&self, settled: bool) -> std::io::Result<()> {
+        let quit = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        if *quit {
+            return Ok(());
+        }
         let running = Running {
             run: self.run,
             early: if settled { 0 } else { self.early },
@@ -146,9 +168,15 @@ impl CrashFiles {
     /// inside the panic hook.
     fn append(&self, entry: &str) {
         let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        WRITING.set(true);
+        self.write_entry(entry);
+        WRITING.set(false);
+    }
+
+    fn write_entry(&self, entry: &str) {
         let path = self.file();
         let size = fs::metadata(&path).map_or(0, |m| m.len());
-        if size >= MAX_FILE {
+        if size >= self.max_file {
             return;
         }
         let mut text = String::new();
@@ -160,7 +188,7 @@ impl CrashFiles {
         }
         text.push_str(entry);
         if let Some(home) = &self.home {
-            text = text.replace(home.as_str(), "~");
+            text = without_home(&text, home);
         }
         let written = fs::OpenOptions::new()
             .create(true)
@@ -185,6 +213,26 @@ impl ovra_core::services::CrashReports for CrashFiles {
     fn add(&self, entry: &str) {
         self.append(entry);
     }
+}
+
+/// `text` with each path under `home` (the folder itself, or followed by
+/// a path separator) starting with `~`; `/home/dana` stays when home is
+/// `/home/dan`.
+fn without_home(text: &str, home: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(home) {
+        let after = &rest[at + home.len()..];
+        let ends = after
+            .chars()
+            .next()
+            .is_none_or(|c| matches!(c, '/' | '\\' | '"' | '\'' | ':' | ')') || c.is_whitespace());
+        out.push_str(&rest[..at]);
+        out.push_str(if ends { "~" } else { home });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 fn read_report(dir: &Path, run: u64) -> Option<CrashReport> {

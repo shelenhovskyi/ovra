@@ -78,7 +78,7 @@ async fn window_errors_are_kept_without_secrets_and_only_the_first_twenty() {
 }
 
 #[tokio::test]
-async fn a_safe_start_leaves_each_projects_tabs_out_once() {
+async fn a_safe_start_leaves_tabs_out_until_the_window_writes_them() {
     let reports = Arc::new(FakeCrashReports {
         safe_start: true,
         ..FakeCrashReports::default()
@@ -93,25 +93,55 @@ async fn a_safe_start_leaves_each_projects_tabs_out_once() {
     else {
         panic!("not added");
     };
+    let set = |state: serde_json::Value| json!({"method": "projects.set_state", "params": {"id": project.id.0, "state": state}});
     call(
         &core,
-        json!({"method": "projects.set_state", "params": {"id": project.id.0,
-            "state": {"open_files": ["a.rs"], "active_file": "a.rs", "expanded_dirs": ["src"]}}}),
+        set(json!({"open_files": ["a.rs"], "active_file": "a.rs", "expanded_dirs": ["src"]})),
     )
     .await;
+    // Stored before this run: the store is written directly in a real start.
+    core.crash().tabs_written.lock().expect("lock").clear();
     let get = json!({"method": "projects.get_state", "params": {"id": project.id.0}});
     let state = |response| match response {
         Response::Projects(ProjectsResponse::State(state)) => state,
         other => panic!("unexpected {other:?}"),
     };
-    assert_eq!(
-        state(call(&core, get.clone()).await),
-        ProjectState {
-            expanded_dirs: vec!["src".into()],
-            ..ProjectState::default()
-        }
-    );
-    assert_eq!(state(call(&core, get).await).open_files, ["a.rs"]);
+    let without_tabs = ProjectState {
+        expanded_dirs: vec!["src".into()],
+        ..ProjectState::default()
+    };
+    // The tree asks first, then the editor: neither gets the tabs.
+    assert_eq!(state(call(&core, get.clone()).await), without_tabs);
+    assert_eq!(state(call(&core, get.clone()).await), without_tabs);
+    // Folders alone do not count as the window's tabs.
+    call(&core, set(json!({"expanded_dirs": ["src", "lib"]}))).await;
+    assert!(state(call(&core, get.clone()).await).open_files.is_empty());
+    call(&core, set(json!({"open_files": ["b.rs"]}))).await;
+    assert_eq!(state(call(&core, get).await).open_files, ["b.rs"]);
+}
+
+#[test]
+fn a_long_window_error_is_cut_at_a_character() {
+    let text = "é".repeat(5_000);
+    let entry = super::window_entry(SystemTime::UNIX_EPOCH, &text);
+    assert!(entry.len() < 4 * 1024 + 100, "{}", entry.len());
+    assert!(entry.contains("éé"));
+}
+
+#[test]
+fn odd_text_never_breaks_an_entry() {
+    for text in [
+        "",
+        "Cookie:",
+        "\"Authorization\": \"",
+        "日本語=",
+        "\u{0}\u{fffd}",
+        "Bearer ",
+        "a\r\n\t",
+    ] {
+        let _ = super::window_entry(SystemTime::UNIX_EPOCH, text);
+        let _ = super::panic_entry(SystemTime::UNIX_EPOCH, None, text, Some(text), text);
+    }
 }
 
 #[test]

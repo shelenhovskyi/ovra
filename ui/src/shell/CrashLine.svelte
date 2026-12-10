@@ -28,8 +28,12 @@ $effect(() => {
 const shown = $derived(crash !== null && (crash.report !== undefined || crash.safe_start));
 
 async function copy(text: string): Promise<void> {
-  await navigator.clipboard.writeText(text);
-  copied = true;
+  try {
+    await navigator.clipboard.writeText(text);
+    copied = true;
+  } catch {
+    // No clipboard (no focus or permission): the button stays as it was.
+  }
 }
 
 function close(): void {
