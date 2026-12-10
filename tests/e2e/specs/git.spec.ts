@@ -97,8 +97,8 @@ test("stage a file and one hunk, commit, and switch to a new branch", async ({ p
   const hunks = diff.locator("[data-hunk-action]");
   await expect(hunks).toHaveCount(2);
   await expectAccessible(page, "with the git panel and a diff open");
-  // The diff bar keeps one action; Stage hunk shows on hover and on focus.
-  await expect(diff.locator("header").getByRole("button")).toHaveText(["Open file"]);
+  // The diff bar keeps one action and, where the pane has room, the side-by-side switch; Stage hunk shows on hover and on focus.
+  await expect(diff.locator("header").getByRole("button")).toHaveText(["Side by side", "Open file"]);
   await expect(hunks.first()).toHaveCSS("opacity", "0");
   await hunks.first().focus();
   await expect(hunks.first()).toHaveCSS("opacity", "1");
