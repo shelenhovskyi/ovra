@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/computer.rs: how much of the computer
+// Mirrors crates/protocol/src/computer.rs: how much of the computer
 // agents may use, for the whole app (docs/specs/computer-limits.md).
 
 import type { AgentLimit, SessionId } from "./agents";

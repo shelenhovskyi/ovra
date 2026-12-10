@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/ssh.rs: remote machines over the
+// Mirrors crates/protocol/src/ssh.rs: remote machines over the
 // person's own SSH (ADR 0016). Only the laptop's core answers these.
 
 /** A remote machine the person added. */

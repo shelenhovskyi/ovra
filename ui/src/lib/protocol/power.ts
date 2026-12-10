@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/power.rs.
+// Mirrors crates/protocol/src/power.rs.
 
 /**
  * When Ovra keeps the computer from sleeping while idle. The display may

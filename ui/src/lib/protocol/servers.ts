@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/servers.rs: dev servers in sandbox pods.
+// Mirrors crates/protocol/src/servers.rs: dev servers in sandbox pods.
 
 import type { SessionId } from "./agents";
 import type { ProjectId } from "./projects";

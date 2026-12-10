@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/tunnels.rs: public links to the
+// Mirrors crates/protocol/src/tunnels.rs: public links to the
 // project's dev servers, shown with Stop in the Preview tab
 // (docs/specs/tunnels.md).
 

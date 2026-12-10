@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/lsp.rs. Language servers for trusted
+// Mirrors crates/protocol/src/lsp.rs. Language servers for trusted
 // projects (ADR 0007, docs/specs/lsp.md).
 
 import type { ProjectId } from "./projects";

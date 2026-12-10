@@ -47,7 +47,7 @@ to trust.
 
 | Piece             | Where                                                           | Owns                                                                                                |
 | ----------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Protocol `lsp.*`  | `crates/core/src/protocol/lsp.rs`, `ui/src/lib/protocol/lsp.ts` | the messages below                                                                                  |
+| Protocol `lsp.*`  | `crates/protocol/src/lsp.rs`, `ui/src/lib/protocol/lsp.ts` | the messages below                                                                                  |
 | Filter            | `crates/core/src/lsp/`                                          | trust, one server per project and language, URI rewriting, answering server requests, limits        |
 | `LanguageServers` | trait in `crates/core/src/services.rs`, fake in `fakes.rs`      | the seam                                                                                            |
 | `ovra-lsp`        | `crates/lsp`                                                    | known servers and finding them, spawning through `Sandbox::wrap_server`, framing, process lifecycle |

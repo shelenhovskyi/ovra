@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/logs.rs.
+// Mirrors crates/protocol/src/logs.rs.
 
 import type { SessionId } from "./agents";
 import type { ProjectId } from "./projects";

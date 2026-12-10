@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/ext.rs (ADR 0031, docs/specs/extensions.md).
+// Mirrors crates/protocol/src/ext.rs (ADR 0031, docs/specs/extensions.md).
 
 import type { ProjectId } from "./projects";
 import type { TerminalId, TermSize } from "./terminals";

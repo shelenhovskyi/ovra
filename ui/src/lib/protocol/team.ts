@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/team.rs: how a project's Coordinator
+// Mirrors crates/protocol/src/team.rs: how a project's Coordinator
 // works (ADR 0033, docs/specs/coordinator-setup.md).
 
 import type { AgentKind, AgentModel } from "./agents";

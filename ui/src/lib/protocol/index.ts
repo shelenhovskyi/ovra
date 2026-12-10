@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/. One file per domain, like the Rust side.
+// Mirrors crates/protocol/src/. One file per domain, like the Rust side.
 
 import type {
   AgentsEvent,

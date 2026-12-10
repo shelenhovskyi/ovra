@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/netproxy.rs.
+// Mirrors crates/protocol/src/netproxy.rs.
 
 import type { SessionId } from "./agents";
 import type { ProjectId } from "./projects";

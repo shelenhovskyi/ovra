@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/pr.rs: pull requests of reviewed workers
+// Mirrors crates/protocol/src/pr.rs: pull requests of reviewed workers
 // through the person's own `gh` (docs/specs/pr-flow.md, ADR 0010).
 
 import type { ProjectId } from "./projects";

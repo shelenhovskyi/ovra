@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/coordinator.rs (docs/specs/redesign-list.md).
+// Mirrors crates/protocol/src/coordinator.rs (docs/specs/redesign-list.md).
 
 import type { Activity, AgentKind, AgentModel, NotResumed, Reaction, SessionId } from "./agents";
 import type { ContextItem } from "./context";

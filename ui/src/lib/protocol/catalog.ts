@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/catalog.rs.
+// Mirrors crates/protocol/src/catalog.rs.
 
 import type { AgentKind } from "./agents";
 import type { FileContent } from "./fs";

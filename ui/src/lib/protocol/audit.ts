@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/audit.rs: the audit log's schema and `audit.*`.
+// Mirrors crates/protocol/src/audit.rs: the audit log's schema and `audit.*`.
 
 import type { Agreed, SandboxReport, SessionId, SessionMode } from "./agents";
 import type { Author, EntryId } from "./board";

@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/simulator.rs.
+// Mirrors crates/protocol/src/simulator.rs.
 
 /** A simulator's UDID. */
 export type DeviceId = string;

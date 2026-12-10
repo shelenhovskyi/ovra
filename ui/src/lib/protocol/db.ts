@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/db.rs: the work dir's databases in the
+// Mirrors crates/protocol/src/db.rs: the work dir's databases in the
 // Data tab (docs/specs/databases.md).
 
 import type { SessionId } from "./agents";

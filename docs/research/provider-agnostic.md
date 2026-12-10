@@ -55,7 +55,7 @@ implementation exists; **leak** = Claude assumptions in shared code.
 | `orchestration/policy.rs` `IDE_TOOL_PREFIX`  | `mcp__ovra__` ("how Claude Code names the tools")                                                                                    | leak; naming differs per agent                                                                    |
 | Coordinator role                             | `--tools Read,Grep,Glob` makes it read-only                                                                                          | leak; ACP has no tool restriction, other agents need a mode, policy denies or a read-only sandbox |
 
-### 1.2 Protocol (`crates/core/src/protocol/agents.rs`, `ui/src/lib/protocol/agents.ts`)
+### 1.2 Protocol (`crates/protocol/src/agents.rs`, `ui/src/lib/protocol/agents.ts`)
 
 - `AgentKind` has one variant, `Claude`; the UI type is `"claude"`. It is
   hard-coded at every start (`orchestration/tasks.rs` twice,

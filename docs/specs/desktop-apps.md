@@ -80,7 +80,7 @@ each one there.
 
 ## Protocol and service
 
-`desktop.*` (`crates/core/src/protocol/desktop.rs`): `desktop.list
+`desktop.*` (`crates/protocol/src/desktop.rs`): `desktop.list
 {project}`, `desktop.close {project, id}`, event `desktop.changed`.
 `DesktopApps` in `services.rs` (launch, snapshot, act, screenshot,
 close), a fake, and `crates/desktop` (`ovra-desktop`, allowed to use

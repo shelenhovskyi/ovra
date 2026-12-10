@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/grammars.rs.
+// Mirrors crates/protocol/src/grammars.rs.
 
 export type GrammarsRequest =
   /** A grammar named in `languages/downloads.json`: kept, or fetched now and checked against its pinned hash. */

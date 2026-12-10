@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/browser.rs: the agent browser.
+// Mirrors crates/protocol/src/browser.rs: the agent browser.
 
 import type { SessionId } from "./agents";
 import type { AllowedHost } from "./netproxy";

@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/net.rs: a task's network requests
+// Mirrors crates/protocol/src/net.rs: a task's network requests
 // (docs/specs/network-tab.md). Hosts and paths are what project code sent.
 
 import type { SessionId } from "./agents";

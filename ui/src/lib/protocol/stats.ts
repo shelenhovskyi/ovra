@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/stats.rs (docs/specs/week-overview.md).
+// Mirrors crates/protocol/src/stats.rs (docs/specs/week-overview.md).
 
 import type { SessionId } from "./agents";
 import type { TaskId } from "./orchestration";

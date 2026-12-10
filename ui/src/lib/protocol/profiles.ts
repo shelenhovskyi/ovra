@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/profiles.rs.
+// Mirrors crates/protocol/src/profiles.rs.
 
 import type { SessionId } from "./agents";
 

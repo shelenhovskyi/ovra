@@ -60,7 +60,7 @@ without unsafe code; Windows kills only the program itself).
 
 ## Protocol
 
-`tunnels.*` (`crates/core/src/protocol/tunnels.rs`): `tunnels.list
+`tunnels.*` (`crates/protocol/src/tunnels.rs`): `tunnels.list
 {project}` answers the open links; `tunnels.close {project, id}`; event
 `tunnels.changed {project}`.
 

@@ -301,7 +301,7 @@ same keys for a task's lead through `request_settings_change`.
 
 ## Protocol
 
-New domain `team` (`crates/core/src/protocol/team.rs`,
+New domain `team` (`crates/protocol/src/team.rs`,
 `ui/src/lib/protocol/team.ts`):
 
 - `team.get {project}` -> `team.setup {templates, steps, pace, computer}`;

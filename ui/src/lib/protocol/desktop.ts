@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/desktop.rs: desktop apps an agent
+// Mirrors crates/protocol/src/desktop.rs: desktop apps an agent
 // launched and drives (docs/specs/desktop-apps.md).
 
 import type { SessionId } from "./agents";

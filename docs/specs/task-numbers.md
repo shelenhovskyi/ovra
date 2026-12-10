@@ -8,7 +8,7 @@ went; a script turns them, and Ovra's history, into a baseline.
 
 ## What each task keeps
 
-`stats.tasks` (`TaskNumbers`, `crates/core/src/protocol/stats.rs`), counted
+`stats.tasks` (`TaskNumbers`, `crates/protocol/src/stats.rs`), counted
 afresh each time the task's lead ends a turn or stops, and kept after Ovra
 forgets the task's sessions (it keeps the last 50 ended sessions per
 project), up to 2,000 tasks:

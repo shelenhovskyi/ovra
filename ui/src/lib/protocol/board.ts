@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/board.rs: a task's board, where its agents,
+// Mirrors crates/protocol/src/board.rs: a task's board, where its agents,
 // Ovra and the person leave claims, questions, answers and notes.
 
 import type { AgentModel, AgreedTool } from "./agents";

@@ -31,7 +31,7 @@ changes.
 
 ## How it works
 
-- `ondevice.*` (`crates/core/src/protocol/ondevice.rs`): `get`,
+- `ondevice.*` (`crates/protocol/src/ondevice.rs`): `get`,
   `set_names`, `listen`, `stop`; events `heard` (everything heard so far)
   and `stopped`. The phone may not use it: its own keyboard dictates.
 - `OnDevice` in `services.rs`; `ovra-ondevice` implements it with one

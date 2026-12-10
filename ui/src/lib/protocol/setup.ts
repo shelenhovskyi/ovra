@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/setup.rs.
+// Mirrors crates/protocol/src/setup.rs.
 
 import type { AgentKind, AgentSetup } from "./agents";
 import type { GhStatus } from "./pr";

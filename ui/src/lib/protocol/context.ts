@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/context.rs: what the person adds to a
+// Mirrors crates/protocol/src/context.rs: what the person adds to a
 // task or reply with `@` (docs/specs/task-context.md).
 
 import type { SessionId } from "./agents";

@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/remote.rs: phone access over the LAN
+// Mirrors crates/protocol/src/remote.rs: phone access over the LAN
 // (ADR 0014), from the desktop. A phone itself never uses these.
 
 export type RemoteStatus = {

@@ -55,11 +55,12 @@ suite locally only when CI is red on your change or the owner asks.
 
 ## Layout and boundaries
 
-- `crates/core` - protocol (`src/protocol/`, one module per domain), request
-  handling, agent sessions and permission requests (`src/agents/`),
-  orchestration and review state (`src/orchestration/`), path
-  validation (`src/path.rs`) and the service traits (`src/services.rs`) with
-  in-memory fakes (`src/fakes.rs`, `fakes` feature).
+- `crates/protocol` - requests, responses and events, one module per
+  domain; `ovra-core` re-exports it as `ovra_core::protocol`.
+- `crates/core` - request handling, agent sessions and permission requests
+  (`src/agents/`), orchestration and review state (`src/orchestration/`),
+  path validation (`src/path.rs`) and the service traits (`src/services/`,
+  one file per domain) with in-memory fakes (`src/fakes/`, `fakes` feature).
   No UI, no OS APIs, no Tauri, no axum.
 - `crates/fs-index` - `FsService`: listings, `.gitignore`, git status, watching.
 - `crates/store` - `ProjectStore` and `SessionStore`: the project list and
@@ -117,8 +118,8 @@ suite locally only when CI is red on your change or the owner asks.
   rendered as pages, speed gate results from CI. `just site` builds it;
   `.github/workflows/pages.yml` deploys it. Not part of `just test`.
 
-A new OS-facing feature is a trait in `crates/core/src/services.rs`, a fake in
-`fakes.rs`, and a real implementation in its own crate wired in by `daemon`
+A new OS-facing feature is a trait in its domain's file under
+`crates/core/src/services/`, a fake under `fakes/`, and a real implementation in its own crate wired in by `daemon`
 and `app`. The core never calls the OS itself.
 
 Allowed crate dependencies are listed in `scripts/crate-graph.json`; CI
@@ -135,12 +136,13 @@ owns one area (a crate, or one folder under `ui/src/`). To avoid conflicts:
   editing the other area.
 - Shared hot spots change only in their own small task that lands first:
   root `Cargo.toml` (workspace deps and members), `scripts/crate-graph.json`,
-  the protocol (`crates/core/src/protocol/`, `ui/src/lib/protocol/`), the
-  service traits (`crates/core/src/services.rs`), the workspace state
+  the protocol (`crates/protocol/src/`, `ui/src/lib/protocol/`), the
+  service traits (`crates/core/src/services/`), the workspace state
   (`ui/src/shell/workspace.svelte.ts`), the command types
   (`ui/src/keys/commands.ts`), CI workflows.
-- The protocol grows by domain: one module per domain (for example
-  `protocol/fs.rs`, `protocol/agents.rs`) so parallel tasks touch different files.
+- The protocol and the service traits grow by domain: one module per domain
+  (for example `protocol/src/fs.rs`, `core/src/services/agents.rs`) so
+  parallel tasks touch different files.
 - A new crate starts as a stub (Cargo.toml, `lib.rs` with the trait, a fake,
   one test) landed on `dev` before its implementation work starts.
 - A dependency used by one crate goes in that crate's `Cargo.toml` (or the
@@ -194,7 +196,7 @@ Ask the owner only before:
 
 ## Rules
 
-- Keep `ui/src/lib/protocol/` in sync with `crates/core/src/protocol/`;
+- Keep `ui/src/lib/protocol/` in sync with `crates/protocol/src/`;
   method and event names are namespaced `<domain>.<name>`.
 - Every behaviour change comes with a test; use fake agents and fake sandboxes,
   never real ones, in tests. Use `insta` snapshots for structured output.

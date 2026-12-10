@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/levels.rs: a Claude session's model, effort and context, who
+// Mirrors crates/protocol/src/levels.rs: a Claude session's model, effort and context, who
 // picked them and why (`docs/specs/model-effort.md`).
 
 import type { AgentModel } from "./agents";

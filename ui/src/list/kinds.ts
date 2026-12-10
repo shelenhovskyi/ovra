@@ -1,5 +1,5 @@
 // Each kind of task's icon and name, for the task list (`TaskKind`,
-// crates/core/src/protocol/agents.rs `TASK_KINDS`). Like shell/icons.ts: the
+// crates/protocol/src/agents.rs `TASK_KINDS`). Like shell/icons.ts: the
 // inner SVG of Lucide icons (https://lucide.dev, ISC licence, see NOTICE) on a
 // 24 x 24 view box; the comment names the Lucide icon.
 

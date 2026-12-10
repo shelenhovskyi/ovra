@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/secrets.rs.
+// Mirrors crates/protocol/src/secrets.rs.
 
 import type { ProjectId } from "./projects";
 

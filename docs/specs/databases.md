@@ -181,7 +181,7 @@ round 12, 7A). Snapshot lines show there with Undo.
 
 ## Protocol
 
-`db.*` (`crates/core/src/protocol/db.rs`): `db.list {project, session?}`,
+`db.*` (`crates/protocol/src/db.rs`): `db.list {project, session?}`,
 `db.history {project, session?}`, `db.run {project, session?, db, sql}`,
 `db.restore {project, session?, snapshot}`; event `db.changed
 {project, session?}` when the history or snapshots change.

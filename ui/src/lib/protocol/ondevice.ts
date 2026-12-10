@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/ondevice.rs.
+// Mirrors crates/protocol/src/ondevice.rs.
 
 /** What the computer can do by itself, without an agent or the network. */
 export type OnDeviceState = {

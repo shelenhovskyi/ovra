@@ -1,4 +1,4 @@
-// Mirrors crates/core/src/protocol/git.rs. Paths are relative to the project
+// Mirrors crates/protocol/src/git.rs. Paths are relative to the project
 // root. The panel refreshes on `fs.git_changed`; there are no git events.
 
 import type { SessionId } from "./agents";

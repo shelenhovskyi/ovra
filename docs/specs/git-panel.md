@@ -39,7 +39,7 @@ stash, remote branches, publishing a branch that has no upstream, submodules.
 
 ## Protocol
 
-Domain `git.*` (`crates/core/src/protocol/git.rs`,
+Domain `git.*` (`crates/protocol/src/git.rs`,
 `ui/src/lib/protocol/git.ts`). Requests name the project and paths relative
 to its root. There are no `git.*` events: the panel and the editor refresh
 on `fs.git_changed` (which also fires when the index or HEAD is written),
