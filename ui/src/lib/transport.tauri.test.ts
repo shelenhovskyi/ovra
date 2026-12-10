@@ -91,6 +91,20 @@ describe("the Tauri transport", () => {
     expect(heard).toEqual([first, second]);
   });
 
+  it("hands ovra:// links over in order, keeping the ones that came before a listener", async () => {
+    tauri.state.channel = null;
+    const transport = connectTauri();
+    await vi.waitFor(() => expect(tauri.state.channel).not.toBeNull());
+    send({ link: { kind: "task", id: "s1" } });
+    const heard: unknown[] = [];
+    transport.onOpenLink?.((link) => heard.push(link));
+    send({ link: { kind: "clone", url: "https://github.com/a/b" } });
+    expect(heard).toEqual([
+      { kind: "task", id: "s1" },
+      { kind: "clone", url: "https://github.com/a/b" },
+    ]);
+  });
+
   it("takes a part of the screen only where the app says it can, and nothing when cancelled", async () => {
     expect(connectTauri().captureScreen).toBeUndefined();
     (window as { __OVRA_CAPTURE__?: boolean }).__OVRA_CAPTURE__ = true;

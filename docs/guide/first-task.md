@@ -28,6 +28,13 @@ with other editors: `ovra ~/code/app` in a terminal (Settings > General >
 **Command line** installs the `ovra` command), or on a Mac a folder
 dropped on the Dock icon. A file opens its project and then the file.
 
+Links open Ovra too, from Slack, a browser or a pull request:
+`ovra://task/<id>` (a task's More > **Copy link**) opens that task,
+`ovra://project/<id>` a project Ovra knows, and
+`ovra://clone?url=https://github.com/owner/repo` fills in the clone form,
+where you press **Clone**. A link only opens and shows: it never starts an
+agent or answers one. Links name tasks on the computer they were copied on.
+
 A project can bring its own agent settings (its `.claude/` folder,
 templates in `.ovra/agents/`). Until you trust them, agents run without
 them. For a folder you did not write yourself, leave it untrusted.

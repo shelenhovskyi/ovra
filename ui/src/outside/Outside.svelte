@@ -4,7 +4,8 @@
 // shortcut, opens the folders and files Ovra was opened with
 // (`./launch.ts`), opens what the person picks in the icon's menu or panel
 // and sends the answers picked there (Allow or Deny, a question's option) and
-// what the panel's box tells a Coordinator. Nothing on the page.
+// what the panel's box tells a Coordinator, and opens `ovra://` links
+// (`./links.ts`). On the page only what a link needs the person for.
 import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
@@ -19,7 +20,9 @@ import { showNeed } from "../needs/walk.svelte";
 import { useOvra } from "../shell/context";
 import { openProjects } from "../shell/open-projects.svelte";
 import { attentionOf, workingKey } from "./attention";
+import LinkDialog from "./LinkDialog.svelte";
 import { openFromOutside } from "./launch";
+import { type LinkAsk, openLink } from "./links";
 import { outsidePrefs } from "./prefs.svelte";
 
 const { transport, workspace } = useOvra();
@@ -129,6 +132,16 @@ $effect(() =>
 // Folders and files Ovra was opened with from outside (`ovra ~/code/app`, the Dock).
 $effect(() => transport.onOpenPaths?.((targets) => void openFromOutside(transport, workspace, targets)));
 
+/** What the last `ovra://` link needs the person for; a new link takes its place. */
+let linkAsk = $state<LinkAsk | null>(null);
+$effect(() =>
+  transport.onOpenLink?.((link) => {
+    void openLink(transport, workspace, link).then((ask) => {
+      if (ask) linkAsk = ask;
+    });
+  }),
+);
+
 // Allow or Deny from the icon's menu answers as the row's buttons in Needs
 // you do, and only a task's one approval: the menu offers no more than that.
 // A failed answer says nothing here on purpose: the row stays in the menu and
@@ -163,3 +176,9 @@ $effect(() =>
   }),
 );
 </script>
+
+{#if linkAsk}
+  {#key linkAsk}
+    <LinkDialog {transport} {workspace} ask={linkAsk} onclose={() => (linkAsk = null)} />
+  {/key}
+{/if}

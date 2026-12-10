@@ -31,6 +31,7 @@ import { scrollEnd } from "../kit/scroll-end";
 import type { AgentMessage, SessionInfo } from "../lib/protocol";
 import type { ReviewItem } from "../lib/protocol/review";
 import { type MenuEntry, openContextMenu } from "../menu/context-menu.svelte";
+import { taskLink } from "../outside/links";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { TaskTab } from "../shell/workspace.svelte";
@@ -90,11 +91,11 @@ $effect(() => () => clearTimeout(doneTimer));
 /** The conversation as Markdown, made when asked. */
 const markdown = () => markdownOf(session.title, `Task with ${agent}`, taskBlocks(messages, agent), new Date());
 
-async function copy(): Promise<void> {
+async function copy(text: string, done: string): Promise<void> {
   error = null;
   try {
-    await navigator.clipboard.writeText(markdown());
-    said("Copied as Markdown");
+    await navigator.clipboard.writeText(text);
+    said(done);
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
   }
@@ -231,7 +232,9 @@ function menu(): void {
       },
     "separator",
     findHere.current && { label: "Find in conversation", keys: "Mod+F", run: () => void findHere.current?.show() },
-    { label: "Copy as Markdown", run: () => void copy() },
+    { label: "Copy as Markdown", run: () => void copy(markdown(), "Copied as Markdown") },
+    // Only the app opens `ovra://` links.
+    transport.onOpenLink && { label: "Copy link", run: () => void copy(taskLink(session.id), "Copied the link") },
     { label: "Save as Markdown…", run: opens("save") },
     "separator",
     archivable && {

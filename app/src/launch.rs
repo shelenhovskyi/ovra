@@ -3,7 +3,8 @@
 //! single-instance plugin hands over its arguments), and on macOS a folder
 //! dropped on the Dock icon or opened with Ovra in the Finder. Each becomes a
 //! target the main window opens through `projects.add`, like a typed path
-//! (`ui/src/outside/launch.ts`). Targets wait here until the window listens.
+//! (`ui/src/outside/launch.ts`). An `ovra://` link among them goes to the
+//! window as a link (`links.rs`). Both wait here until the window listens.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -12,6 +13,7 @@ use serde_json::json;
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
+use crate::links::{Link, is_link, link};
 use crate::mailbox::Mailboxes;
 
 /// What one path opens: a project folder and, for a file, the file's path
@@ -23,12 +25,15 @@ pub(crate) struct Target {
 }
 
 /// What the paths `args` (the program's name left out) open; relative ones
-/// are read from `cwd`. Flags are not paths; paths that do not exist come
-/// back apart, for the person to hear about.
+/// are read from `cwd`. Flags and links are not paths; paths that do not
+/// exist come back apart, for the person to hear about.
 pub(crate) fn targets(args: &[String], cwd: &Path) -> (Vec<Target>, Vec<String>) {
     let mut found = Vec::new();
     let mut missing = Vec::new();
-    for arg in args.iter().filter(|a| !a.is_empty() && !a.starts_with('-')) {
+    let paths = args
+        .iter()
+        .filter(|a| !a.is_empty() && !a.starts_with('-') && !is_link(a));
+    for arg in paths {
         match target(&normalize(&cwd.join(arg))) {
             Some(target) => found.push(target),
             None => missing.push(arg.clone()),
@@ -79,9 +84,19 @@ fn normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// Targets that came before the main window listened.
+/// The links among `args`: Windows and Linux hand a clicked link to a new
+/// launch as its argument.
+pub(crate) fn links(args: &[String]) -> Vec<Link> {
+    args.iter()
+        .filter(|a| is_link(a))
+        .map(|a| link(a))
+        .collect()
+}
+
+/// What came for the main window before it listened: `{ "open": targets }`
+/// and `{ "link": link }` messages, in order.
 #[derive(Default)]
-pub(crate) struct Waiting(Mutex<Option<Vec<Target>>>);
+pub(crate) struct Waiting(Mutex<Option<Vec<serde_json::Value>>>);
 
 impl Waiting {
     /// The window listens now: what waited goes to it, and from now on
@@ -93,8 +108,8 @@ impl Waiting {
             .unwrap_or_else(PoisonError::into_inner)
             .take()
             .unwrap_or_default();
-        if !waited.is_empty() {
-            mailboxes.send("main", json!({ "open": waited }));
+        for message in waited {
+            mailboxes.send("main", message);
         }
     }
 }
@@ -102,6 +117,9 @@ impl Waiting {
 /// Opens what `args` name, read from `cwd`, in the main window, and brings
 /// it up; says which paths were not found.
 pub(crate) fn open_args<R: tauri::Runtime>(app: &tauri::AppHandle<R>, args: &[String], cwd: &Path) {
+    for link in links(args) {
+        open_link(app, link);
+    }
     let (found, missing) = targets(args, cwd);
     if !missing.is_empty() {
         app.dialog()
@@ -115,9 +133,28 @@ pub(crate) fn open_args<R: tauri::Runtime>(app: &tauri::AppHandle<R>, args: &[St
 
 /// Hands `found` to the main window, or keeps it until the window listens.
 pub(crate) fn open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, found: Vec<Target>) {
-    if found.is_empty() {
+    if !found.is_empty() {
+        deliver(app, json!({ "open": found }));
+    }
+}
+
+/// Hands `link` to the main window, or keeps it until the window listens;
+/// says when it is not a link Ovra opens.
+pub(crate) fn open_link<R: tauri::Runtime>(app: &tauri::AppHandle<R>, link: Link) {
+    if link == Link::Unknown {
+        app.dialog()
+            .message("Ovra cannot open this link.")
+            .title("Unknown link")
+            .kind(tauri_plugin_dialog::MessageDialogKind::Warning)
+            .show(|_| {});
         return;
     }
+    deliver(app, json!({ "link": link }));
+}
+
+/// Brings the main window up and hands it `message`, or keeps it until the
+/// window listens. Only the main window: never another machine's.
+fn deliver<R: tauri::Runtime>(app: &tauri::AppHandle<R>, message: serde_json::Value) {
     crate::outside::bring_up(app);
     let Some(waiting) = app.try_state::<Waiting>() else {
         return;
@@ -126,15 +163,19 @@ pub(crate) fn open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, found: Vec<Targ
     let listening = mailboxes.as_deref().filter(|m| m.has("main"));
     let mut held = waiting.0.lock().unwrap_or_else(PoisonError::into_inner);
     match (held.as_mut(), listening) {
-        (Some(list), _) => list.extend(found),
-        (None, Some(mailboxes)) => mailboxes.send("main", json!({ "open": found })),
-        (None, None) => *held = Some(found),
+        (Some(list), _) => list.push(message),
+        (None, Some(mailboxes)) => mailboxes.send("main", message),
+        (None, None) => *held = Some(vec![message]),
     }
 }
 
-/// Folders opened with Ovra from the Finder or the Dock (`RunEvent::Opened`).
+/// Folders opened with Ovra from the Finder or the Dock, and `ovra://`
+/// links clicked anywhere (`RunEvent::Opened`).
 #[cfg(target_os = "macos")]
 pub(crate) fn opened<R: tauri::Runtime>(app: &tauri::AppHandle<R>, urls: &[tauri::Url]) {
+    for url in urls.iter().filter(|url| url.scheme() == "ovra") {
+        open_link(app, link(url.as_str()));
+    }
     let found = urls
         .iter()
         .filter_map(|url| url.to_file_path().ok())
@@ -202,6 +243,23 @@ mod tests {
                 folder: text(&notes),
                 file: Some("todo.md".to_owned())
             }]
+        );
+    }
+
+    #[test]
+    fn links_are_not_paths() {
+        let home = tempfile::tempdir().expect("temp dir");
+        let given = args(&["ovra://task/s4", "ovra://nope"]);
+        let (found, missing) = targets(&given, home.path());
+        assert!(found.is_empty() && missing.is_empty());
+        assert_eq!(
+            links(&given),
+            vec![
+                Link::Task {
+                    id: "s4".to_owned()
+                },
+                Link::Unknown
+            ]
         );
     }
 

@@ -18,6 +18,7 @@ mod files_out;
 mod frame_rate;
 mod glyph;
 mod launch;
+mod links;
 mod mailbox;
 mod menu;
 mod notices;

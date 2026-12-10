@@ -81,7 +81,7 @@ does small work itself and starts tasks.
 - More: **Details**, **What it did without asking**, **Rename…**,
   **Terminal**, **Preview**, **Continue in terminal**, **Push and open a
   pull request…**, **Next task on top of this…**, **Start again**, Find,
-  Copy or Save as Markdown, **Archive**.
+  Copy or Save as Markdown, **Copy link** (desktop app), **Archive**.
 
 ## Side panel
 

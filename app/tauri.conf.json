@@ -28,6 +28,11 @@
       "freezePrototype": true
     }
   },
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["ovra"] }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

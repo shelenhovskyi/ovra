@@ -9,6 +9,7 @@ import type {
   Response,
   ResponseFor,
   ServerFrame,
+  SessionId,
   TaskKind,
 } from "./protocol";
 
@@ -78,6 +79,12 @@ export interface Transport {
    * waits for the first one. Laptop's app window only.
    */
   onOpenPaths?(listener: (targets: OpenTarget[]) => void): () => void;
+  /**
+   * `ovra://` links the person clicked anywhere (`app/src/links.rs`): each
+   * only opens and shows. What came before a listener waits for the first
+   * one. Laptop's app window only.
+   */
+  onOpenLink?(listener: (link: OvraLink) => void): () => void;
   /**
    * The `ovra` command for a terminal (`app/src/cli.rs`): `status` resolves
    * to null where the app offers none. Rejects with the app's words.
@@ -319,6 +326,12 @@ interface ShellCommand {
 /** A folder to open as a project and, for a file, its path in it (with `/`). */
 export type OpenTarget = { folder: string; file: string | null };
 
+/** What an `ovra://` link opens (`app/src/links.rs`); the app itself answers a link it does not know. */
+export type OvraLink =
+  | { kind: "task"; id: SessionId }
+  | { kind: "project"; id: ProjectId }
+  | { kind: "clone"; url: string };
+
 /** A point in the page, in CSS pixels. */
 export type Point = { x: number; y: number };
 
@@ -424,6 +437,7 @@ type AppMessage =
   | { notice: NoticePressed }
   | { drop: WindowDrop }
   | { open: OpenTarget[] }
+  | { link: OvraLink }
   | { dragOver: Point | null }
   | { dragOutStart: true }
   | { dragOutFailed: string }
@@ -504,6 +518,8 @@ export function connectTauri(): Transport {
   const screenListeners = new Set<(message: ScreenMessage) => void>();
   const openListeners = new Set<(targets: OpenTarget[]) => void>();
   const openWaiting: OpenTarget[][] = [];
+  const outsideLinkListeners = new Set<(link: OvraLink) => void>();
+  const linksWaiting: OvraLink[] = [];
   // Everything the app tells this window comes on the window's own channel:
   // app events would reach every window, a remote machine's too.
   const ready = import("@tauri-apps/api/core").then(async (core) => {
@@ -519,7 +535,10 @@ export function connectTauri(): Transport {
       else if ("tell" in message && !machine)
         for (const listener of tellListeners) listener(message.tell.project, String(message.tell.text));
       else if ("notice" in message && !machine) for (const listener of noticeListeners) listener(message.notice);
-      else if ("open" in message && !machine) {
+      else if ("link" in message && !machine) {
+        if (outsideLinkListeners.size === 0) linksWaiting.push(message.link);
+        for (const listener of outsideLinkListeners) listener(message.link);
+      } else if ("open" in message && !machine) {
         if (openListeners.size === 0) openWaiting.push(message.open);
         for (const listener of openListeners) listener(message.open);
       } else if ("drop" in message) for (const listener of dropListeners) listener(message.drop);
@@ -647,6 +666,11 @@ export function connectTauri(): Transport {
       openListeners.add(listener);
       for (const targets of openWaiting.splice(0)) listener(targets);
       return () => openListeners.delete(listener);
+    },
+    onOpenLink: (listener: (link: OvraLink) => void) => {
+      outsideLinkListeners.add(listener);
+      for (const link of linksWaiting.splice(0)) listener(link);
+      return () => outsideLinkListeners.delete(listener);
     },
     onOpenNeed: (listener: (key: string) => void) => {
       needListeners.add(listener);

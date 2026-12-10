@@ -307,7 +307,7 @@ export class AgentSessions {
   }
 
   /** The lead of `id`'s task: its coordinator for a part, else itself. */
-  private leadOf(id: SessionId): SessionId {
+  leadOf(id: SessionId): SessionId {
     const role = this.roles.get(id);
     return role?.kind === "worker" && role.coordinator ? role.coordinator : id;
   }
