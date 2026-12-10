@@ -33,40 +33,28 @@ export function pairLink(text: string, origin: string): Pasted {
 }
 
 /**
- * Safari on an iPhone hands the secret to the Home Screen app: iOS copies
- * the site's cookies into the app when it is added. `__Host-`: only this
- * HTTPS origin can set it, so plain HTTP on the way cannot plant one. Gone
- * after 5 minutes, like the code, and taken once.
+ * Safari on an iPhone leaves the secret on the computer for this phone's
+ * address: the Home Screen app keeps its own storage and cannot read
+ * Safari's. Best effort; the person can still pair in Safari.
  */
-const HAND_OFF = "__Host-ovra_pair";
-
-export interface CookieJar {
-  get(): string;
-  set(cookie: string): void;
+export async function leaveForHomeScreen(origin: string, secret: string, post: typeof fetch = fetch): Promise<void> {
+  await post(`${origin}/api/handoff`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ secret }),
+  }).catch(() => {});
 }
 
-export const documentJar: CookieJar = {
-  get: () => document.cookie,
-  set: (cookie) => {
-    // biome-ignore lint/suspicious/noDocumentCookie: Safari has no Cookie Store API before iOS 18.4, and iOS copies cookies, not storage
-    document.cookie = cookie;
-  },
-};
-
-export function handOff(secret: string, jar: CookieJar = documentJar): void {
-  jar.set(`${HAND_OFF}=${secret}; Max-Age=300; Path=/; Secure; SameSite=Strict`);
-}
-
-/** The secret Safari handed off, once: it is cleared as it is read. */
-export function takeHandOff(jar: CookieJar = documentJar): string | null {
-  const found = jar
-    .get()
-    .split(";")
-    .map((c) => c.trim())
-    .find((c) => c.startsWith(`${HAND_OFF}=`));
-  if (!found) return null;
-  jar.set(`${HAND_OFF}=; Max-Age=0; Path=/; Secure; SameSite=Strict`);
-  return pairSecret(`#pair=${found.slice(HAND_OFF.length + 1)}`);
+/** The secret Safari on this phone left on the computer, once; null if none. */
+export async function takeFromSafari(origin: string, get: typeof fetch = fetch): Promise<string | null> {
+  try {
+    const response = await get(`${origin}/api/handoff`, { cache: "no-store" });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { secret?: unknown };
+    return typeof body.secret === "string" ? pairSecret(`#pair=${body.secret}`) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** `waiting`: the key is made and `code` is what the computer should show. */

@@ -130,6 +130,9 @@ pub(crate) struct Window {
     /// A phone reached HTTPS from the certificate page: said once per
     /// window, so a client asking in a loop cannot flood the core's events.
     pub(crate) certificate_trusted: bool,
+    /// The address of a phone whose Safari holds this code and hands it to
+    /// the same phone's Home Screen app, which keeps its own storage.
+    pub(crate) handed: Option<IpAddr>,
 }
 
 pub(crate) struct Waiting {
@@ -421,6 +424,7 @@ impl RemoteAccess for RemoteServer {
             until: Instant::now() + Duration::from_secs(PAIRING_SECONDS),
             waiting: None,
             certificate_trusted: false,
+            handed: None,
         });
         Ok(Pairing {
             url,
@@ -532,6 +536,7 @@ impl Shared {
             }
             // Spent on first use, whatever the person answers.
             window.secret = auth::random_token();
+            window.handed = None;
             window.waiting = Some(Waiting {
                 id: id.clone(),
                 answer: Some(tx),

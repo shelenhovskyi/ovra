@@ -11,7 +11,7 @@ import Home from "./Home.svelte";
 import type { Identity, IdentityStore } from "./identity";
 import { arrive } from "./nav";
 import Pair from "./Pair.svelte";
-import { type CookieJar, documentJar, handOff, pairLink, pairSecret, takeHandOff } from "./pair";
+import { leaveForHomeScreen, pairLink, pairSecret, takeFromSafari } from "./pair";
 import { Phone } from "./phone.svelte";
 import { homeScreen as browserHomeScreen } from "./push";
 import Review from "./Review.svelte";
@@ -28,14 +28,12 @@ let {
   openSocket = (url: string) => new WebSocket(url),
   post = fetch,
   homeScreen = browserHomeScreen(),
-  jar = documentJar,
 }: {
   store: IdentityStore;
   origin: string;
   openSocket?: (url: string) => RawSocket;
   post?: typeof fetch;
   homeScreen?: { standalone: boolean; appleMobile: boolean };
-  jar?: CookieJar;
 } = $props();
 
 let pasted = $state("");
@@ -66,28 +64,30 @@ onDestroy(() => window.removeEventListener("hashchange", onHash));
 let identity = $state<Identity | null | "loading" | "gone">("loading");
 let phone = $state<Phone | null>(null);
 // Read once: the secret leaves the address bar before anything else runs,
-// and is dropped once used. The Home Screen app on an iPhone takes the one
-// Safari handed off as it was added; Safari hands it off for that.
+// and is dropped once used. Safari on an iPhone leaves it on the computer,
+// and the Home Screen app on the same phone takes it from there.
 // svelte-ignore state_referenced_locally
 const iphoneSafari = homeScreen.appleMobile && !homeScreen.standalone;
 const found = pairSecret(location.hash);
-// svelte-ignore state_referenced_locally
-const handed = homeScreen.standalone ? takeHandOff(jar) : null;
-let secret = $state(found ?? handed);
+let secret = $state(found);
 if (found) history.replaceState(null, "", `${location.pathname}#/`);
 // svelte-ignore state_referenced_locally
-if (found && iphoneSafari) handOff(found, jar);
+if (found && iphoneSafari) void leaveForHomeScreen(origin, found, post);
 depth = arrive(history, depth);
 
 // The store does not change while the app runs.
 // svelte-ignore state_referenced_locally
-store.load().then(
-  (kept) => {
+store
+  .load()
+  .then(
+    (kept) => (kept && kept.origin === origin ? kept : null),
+    () => null,
+  )
+  .then(async (kept) => {
     // A key signs for the origin it was paired with only.
-    identity = kept && kept.origin === origin ? kept : null;
-  },
-  () => (identity = null),
-);
+    if (!kept && !secret && homeScreen.standalone) secret = await takeFromSafari(origin, post);
+    identity = kept;
+  });
 
 $effect(() => {
   if (typeof identity !== "object" || identity === null || phone) return;
@@ -108,8 +108,6 @@ async function forgotten(): Promise<void> {
 }
 
 async function paired(next: Identity): Promise<void> {
-  // A code pairs one phone: the Home Screen app must not try it again.
-  if (iphoneSafari) takeHandOff(jar);
   await store.save(next);
   secret = null;
   identity = next;

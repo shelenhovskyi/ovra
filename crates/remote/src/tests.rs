@@ -634,3 +634,31 @@ async fn a_phone_forgets_itself_and_its_session_closes() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn safari_hands_the_code_to_the_same_address_once() {
+    let s = setup();
+    let secret = secret_of(&s.server.start_pairing().expect("pairing").url);
+    let take = format!("GET /api/handoff HTTP/1.1\r\nHost: {}", s.host);
+    let leave = format!(
+        "POST /api/handoff HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json",
+        s.host
+    );
+    let (status, _, _) = http(tls(&s).await, &take, "", "x").await;
+    assert_eq!(status, 404, "nothing left yet");
+    let wrong = json!({"secret": "AbCdEfGhIjKlMnOpQrStUv"}).to_string();
+    let (status, _, _) = http(tls(&s).await, &leave, &wrong, "x").await;
+    assert_eq!(status, 403);
+    let (status, _, _) = http(tls(&s).await, &take, "", "x").await;
+    assert_eq!(status, 404);
+
+    let body = json!({"secret": secret}).to_string();
+    let (status, _, _) = http(tls(&s).await, &leave, &body, "x").await;
+    assert_eq!(status, 204);
+    let (status, _, got) = http(tls(&s).await, &take, "", "x").await;
+    assert_eq!(status, 200);
+    let got: Value = serde_json::from_slice(&got).expect("json");
+    assert_eq!(got["secret"], secret.as_str());
+    let (status, _, _) = http(tls(&s).await, &take, "", "x").await;
+    assert_eq!(status, 404, "taken once");
+}

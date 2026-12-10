@@ -12,7 +12,7 @@ import {
   publicKey,
   sign,
 } from "./identity";
-import { handOff, pair, pairLink, pairSecret, takeHandOff } from "./pair";
+import { leaveForHomeScreen, pair, pairLink, pairSecret, takeFromSafari } from "./pair";
 
 it("makes a key whose private half cannot leave the browser and signs the server's text", async () => {
   const key = await makeKey();
@@ -67,25 +67,28 @@ it("takes a pasted pairing link only for this computer", () => {
   expect(problem("AbCdEfGhIjKlMnOpQrStUv")).toContain("not a link");
 });
 
-it("hands the code from Safari to the Home Screen app once", () => {
-  let cookies: string[] = [];
-  const jar = {
-    get: () => cookies.join("; "),
-    set: (cookie: string) => {
-      const pair = cookie.split(";")[0] ?? "";
-      const name = pair.split("=")[0] ?? "";
-      cookies = cookies.filter((c) => !c.startsWith(`${name}=`));
-      if (!cookie.includes("Max-Age=0")) cookies.push(pair);
-    },
-  };
-  expect(takeHandOff(jar)).toBeNull();
-  cookies.push("other=1");
-  handOff("AbCdEfGhIjKlMnOpQrStUv", jar);
-  expect(takeHandOff(jar)).toBe("AbCdEfGhIjKlMnOpQrStUv");
-  expect(takeHandOff(jar)).toBeNull();
-  expect(cookies).toEqual(["other=1"]);
-  cookies.push("__Host-ovra_pair=x;y");
-  expect(takeHandOff(jar)).toBeNull();
+it("Safari leaves the code on the computer and the Home Screen app takes it", async () => {
+  const origin = "https://192.168.1.20:52044";
+  const sent: { url: string; init?: RequestInit }[] = [];
+  let left: string | null = null;
+  const fetcher = ((url: string, init?: RequestInit) => {
+    sent.push({ url, init });
+    if (init?.method === "POST") {
+      left = (JSON.parse(String(init.body)) as { secret: string }).secret;
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    const body = left ? JSON.stringify({ secret: left }) : "";
+    left = null;
+    return Promise.resolve(new Response(body || null, { status: body ? 200 : 404 }));
+  }) as unknown as typeof fetch;
+  expect(await takeFromSafari(origin, fetcher)).toBeNull();
+  await leaveForHomeScreen(origin, "AbCdEfGhIjKlMnOpQrStUv", fetcher);
+  expect(sent[1]?.url).toBe(`${origin}/api/handoff`);
+  expect(await takeFromSafari(origin, fetcher)).toBe("AbCdEfGhIjKlMnOpQrStUv");
+  expect(await takeFromSafari(origin, fetcher)).toBeNull();
+  const down = (() => Promise.reject(new TypeError("offline"))) as unknown as typeof fetch;
+  await leaveForHomeScreen(origin, "AbCdEfGhIjKlMnOpQrStUv", down);
+  expect(await takeFromSafari(origin, down)).toBeNull();
 });
 
 it("pairs: shows the code, sends the public key and keeps what the computer answers", async () => {

@@ -199,16 +199,15 @@ was opened since or is open now.
 
 Home Screen: on an iPhone, push works only in the Home Screen app, and
 that app keeps its own storage, apart from Safari's, so a pairing made in
-Safari does not carry over. iOS (17.2 and later) copies the site's
-cookies into the app as it is added, so the Pair page in Safari on an
-iPhone hands the secret over in a cookie (`__Host-ovra_pair`, Secure,
-SameSite=Strict, 5 minutes; cookies ignore the port, so other HTTPS
-services on the computer's address may see it in that time, and the
-four-digit compare plus Allow on the computer stay the guard) and says to add Ovra to the Home
-Screen; the app takes the cookie once, clears it, and pairs with the same
-single-use secret and the same Allow on the computer. Pairing in Safari
-clears it too. A fallback: the app takes a pasted link of the code, and
-says why one is refused (not a link, another address, no code). Android shares one storage between Chrome and the
+Safari does not carry over, and iOS does not reliably copy cookies
+into it either (the owner's iPhone did not, 2026-12-10). So Safari on an
+iPhone leaves the secret on the computer (`POST /api/handoff`, only the
+current secret of an open window) for its own address, and says to add
+Ovra to the Home Screen; the app, when it has no key, asks
+`GET /api/handoff` once and gets the secret only from that same address,
+once. Then the normal pairing runs: same single-use secret, same four
+digits and Allow on the computer. Pairing spends the hand-off. A fallback:
+the app takes a pasted link of the code, and says why one is refused (not a link, another address, no code). Android shares one storage between Chrome and the
 installed app.
 
 More from the phone (2026-12-07, owner): the protections above (LAN

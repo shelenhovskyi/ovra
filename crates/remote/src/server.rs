@@ -364,6 +364,7 @@ fn router(shared: Arc<Shared>) -> Router {
         .route("/ws", get(ws))
         .route("/api/pair", post(pair))
         .route("/api/trusted", get(trusted))
+        .route("/api/handoff", post(hand_off).get(take_hand_off))
         .fallback(get(asset))
         .layer(middleware::from_fn_with_state(shared.clone(), guard))
         .with_state(shared)
@@ -520,6 +521,59 @@ async fn trusted(State(shared): State<Arc<Shared>>) -> StatusCode {
         core.emit(RemoteEvent::CertificateTrusted);
     }
     StatusCode::NO_CONTENT
+}
+
+#[derive(Debug, Deserialize)]
+struct HandOffBody {
+    secret: String,
+}
+
+/// Safari on an iPhone holds the code; the Home Screen app, with its own
+/// storage, cannot read it. Safari leaves it here for its own address, and
+/// the app on the same phone takes it once ([`take_hand_off`]). The code
+/// stays single use, with the same four digits and Allow on the computer.
+async fn hand_off(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<Peer>,
+    axum::Json(body): axum::Json<HandOffBody>,
+) -> StatusCode {
+    let mut state = shared.lock();
+    if !state.limits.take(peer.addr.ip(), true) {
+        return StatusCode::TOO_MANY_REQUESTS;
+    }
+    match state.pairing.as_mut() {
+        Some(w)
+            if w.until > Instant::now()
+                && w.waiting.is_none()
+                && auth::same(&w.secret, &body.secret) =>
+        {
+            w.handed = Some(peer.addr.ip());
+            StatusCode::NO_CONTENT
+        }
+        _ => StatusCode::FORBIDDEN,
+    }
+}
+
+/// The code Safari left for this address, once; 404 for anyone else.
+async fn take_hand_off(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<Peer>,
+) -> Response {
+    let mut state = shared.lock();
+    if !state.limits.take(peer.addr.ip(), true) {
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    }
+    match state.pairing.as_mut() {
+        Some(w)
+            if w.until > Instant::now()
+                && w.waiting.is_none()
+                && w.handed == Some(peer.addr.ip()) =>
+        {
+            w.handed = None;
+            axum::Json(serde_json::json!({"secret": w.secret})).into_response()
+        }
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 #[derive(Debug, Deserialize)]
