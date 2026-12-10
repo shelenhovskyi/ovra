@@ -11,12 +11,15 @@ import { liveNeeds } from "../../needs/live.svelte";
 import { waitingTasks } from "../../needs/queue";
 import { useOvra } from "../../shell/context";
 import { memoryPage } from "./notes.svelte";
-import { DRAFT_PLAN } from "./plan.svelte";
+import { coordinatorPlans, DRAFT_PLAN } from "./plan.svelte";
 
 const { project, plan }: { project: Project; plan: Plan } = $props();
 const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
 const needs = liveNeeds(transport);
+const plans = coordinatorPlans(transport);
+/** Asked to write the plan: being written until it answers; an answer without one is in the conversation. */
+const drafting = $derived(plan.goal ? null : plans.drafting(project.id));
 
 /** Where the plan is kept (the core's `plan::FILE`). */
 const FILE = ".ovra/plan.md";
@@ -70,7 +73,14 @@ function draft(): void {
       <button type="button" class="btn sm" onclick={back}>Show</button>
     </p>
   {/if}
-  {#if stops.length === 0}
+  {#if stops.length === 0 && (drafting === "asked" || drafting === "answering")}
+    <p class="empty" data-testid="plan-empty" role="status">Writing the plan…</p>
+  {:else if stops.length === 0 && drafting === "answered"}
+    <p class="empty" data-testid="plan-empty">
+      It answered in the conversation.
+      <button type="button" class="btn sm" onclick={back}>Show</button>
+    </p>
+  {:else if stops.length === 0}
     <p class="empty" data-testid="plan-empty">
       {plan.goal ? "No stops yet." : "No plan yet."}
       <button type="button" class="btn sm" onclick={draft}>Plan it together</button>

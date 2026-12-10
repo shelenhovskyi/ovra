@@ -9,6 +9,7 @@ import { Workspace } from "../shell/workspace.svelte";
 import { handleOpenTerminalIn, type OpenIn } from "../terminal/open-in";
 import { awayWatch } from "./away.svelte";
 import { memoryPage } from "./memory/notes.svelte";
+import { KEEP_PLAN } from "./memory/plan.svelte";
 import { quickBox } from "./quick.svelte";
 import { setupPage } from "./setup/team.svelte";
 import TestHost from "./TestHost.svelte";
@@ -1389,6 +1390,9 @@ it("offers to keep a plan once, from the second task it starts, and shows Plan i
   expect(memoryPage.open).toBe(true);
   memoryPage.open = false;
   await settle();
+  // Keep a plan asks the Coordinator to write it, after it is on: on alone left the page empty.
+  expect(core.sent("coordinator.send").map((r) => r.params.text)).toEqual([KEEP_PLAN]);
+  await settle();
   expect(offer()).toBeNull();
   expect(ring()?.textContent?.trim()).toBe("Plan");
   // With stops it stays the word: the stop it is at shows in its tooltip, no count.
@@ -1411,6 +1415,58 @@ it("offers to keep a plan once, from the second task it starts, and shows Plan i
   await core.call({ method: "coordinator.set_plan", params: { project: "p1", on: false } });
   await settle();
   expect(offer()).toBeNull();
+});
+
+it("Keep a plan opens Plan, which shows it being written and then the plan the Coordinator wrote", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.answers = "hold";
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  core.say("p1", { kind: "started", reply_to: 1, task: "t1", session: "s1" });
+  core.say("p1", { kind: "started", reply_to: 2, task: "t2", session: "s2" });
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const keep = [...target.querySelectorAll("[data-testid=plan-offer] button")].find(
+    (b) => b.textContent === "Keep a plan",
+  );
+  (keep as HTMLButtonElement | undefined)?.click();
+  await settle();
+  const empty = () => target.querySelector("[data-testid=plan-empty]")?.textContent?.trim();
+  expect(empty()).toBe("Writing the plan…");
+  const asked = core.coordinator.get("p1")?.entries.at(-1)?.id ?? 0;
+  core.plans.set("p1", { on: true, goal: "Ship the beta", stops: [{ title: "Sign in", state: "now" }] });
+  await core.call({ method: "coordinator.set_plan", params: { project: "p1", on: true } });
+  core.say("p1", { kind: "reply", reply_to: asked, text: "Plan written." });
+  await settle();
+  expect(target.querySelector("[data-testid=plan-view]")?.textContent).toContain("Ship the beta");
+  expect(empty()).toBeUndefined();
+  memoryPage.open = false;
+});
+
+it("Keep a plan, answered without a plan, sends the person back to the conversation", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.answers = "hold";
+  const workspace = new Workspace();
+  workspace.project = { id: "p2", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  core.say("p2", { kind: "started", reply_to: 1, task: "t1", session: "s1" });
+  core.say("p2", { kind: "started", reply_to: 2, task: "t2", session: "s2" });
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const keep = [...target.querySelectorAll("[data-testid=plan-offer] button")].find(
+    (b) => b.textContent === "Keep a plan",
+  );
+  (keep as HTMLButtonElement | undefined)?.click();
+  await settle();
+  const asked = core.coordinator.get("p2")?.entries.at(-1)?.id ?? 0;
+  core.say("p2", { kind: "reply", reply_to: asked, text: "What is the goal?" });
+  await settle();
+  const empty = target.querySelector("[data-testid=plan-empty]");
+  expect(empty?.textContent).toContain("It answered in the conversation.");
+  [...(empty?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Show")?.click();
+  await settle();
+  expect(memoryPage.open).toBe(false);
 });
 
 it("an answer that comes while the window is behind another app waits under a New line until the person is back", async () => {
