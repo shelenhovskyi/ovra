@@ -35,6 +35,7 @@ mod queue;
 pub(crate) mod reactions;
 pub(crate) mod relaunch;
 mod requests;
+mod rewind;
 mod screen;
 pub(crate) mod sleep;
 mod state;
@@ -465,7 +466,10 @@ impl Sessions {
             };
             // What a go-back restored is kept with the checkpoints, if it
             // still can be undone.
-            session.info.can_undo_go_back = direct.can_undo_go_back(&session.info.id);
+            // So is a go-back that set the conversation back and waits for
+            // the next run (`docs/specs/rewind.md`).
+            session.info.can_undo_go_back = direct.can_undo_go_back(&session.info.id)
+                || rewind::pending(&session.transcript.messages()).is_some();
             session.info.stuck = None;
             // Waiting for the plan's limit needs a running Ovra: such a
             // session is offered to continue like one cut off.
@@ -1317,18 +1321,21 @@ impl SessionView<'_> {
         }
         if !self.session.transcript.turns_known() {
             // Restored from its end: once, the turns before it are counted.
-            let all = self.store.messages(&self.session.info.id, 0, usize::MAX);
-            let all = all.unwrap_or_default();
-            let t = &mut self.session.transcript;
-            if all.len() as u64 >= t.seq() {
-                t.count_turns(&all);
-            } else {
-                // The store lost some: what memory has must do.
-                let end = t.messages();
-                t.count_turns(&end);
-            }
+            let all = self.whole_transcript();
+            self.session.transcript.count_turns(&all);
         }
         self.session.transcript.turns()
+    }
+    /// The whole transcript from its first message, as turns count it: the
+    /// store's, or what memory has when the store lost some.
+    fn whole_transcript(&self) -> Vec<AgentMessage> {
+        let all = self.store.messages(&self.session.info.id, 0, usize::MAX);
+        let all = all.unwrap_or_default();
+        if all.len() as u64 >= self.session.transcript.seq() {
+            all
+        } else {
+            self.session.transcript.messages()
+        }
     }
     /// Files were set back to before turn `undone_from` (`None`: put back).
     fn went_back(&mut self, undone_from: Option<u32>, can_undo: bool) {

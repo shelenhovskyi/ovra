@@ -108,6 +108,10 @@ pub(super) struct Entry {
     /// came before it: the last step compares from it (`super::step`).
     #[serde(default)]
     pub(super) step: Option<String>,
+    /// A worker's copy as each turn started, to go back to
+    /// (`super::copy_turns`).
+    #[serde(default)]
+    pub(super) turns: super::copy_turns::Turns,
     /// `ReviewItem::ready_ms`.
     #[serde(default)]
     ready_ms: Option<u64>,
@@ -209,6 +213,13 @@ pub(super) fn undecided(core: &Core, session: &SessionId, project: &ProjectId) -
 /// Open, or published and so still the worker's live work.
 pub(super) fn live(state: ReviewState) -> bool {
     matches!(state, ReviewState::Open | ReviewState::Published)
+}
+
+impl Entry {
+    /// Some of its files were taken into the person's folder.
+    pub(super) fn has_take(&self) -> bool {
+        self.taken.is_some()
+    }
 }
 
 /// A decided item's files and the diffs kept of them.
@@ -340,6 +351,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         kept: None,
         kept_from: None,
         step: None,
+        turns: Default::default(),
         ready_ms: None,
         ready_tick: 0,
         auto_kept: false,
@@ -2855,6 +2867,8 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         held: None,
         combining: Vec::new(),
         unreject: None,
+        // Its copy goes back no further than the decision.
+        turns: super::copy_turns::Turns::after_decision(),
         ..decided.clone()
     };
     // New work ends the undo of the decided item's last replace, of its
@@ -2961,10 +2975,16 @@ async fn prune(core: &Core, project: &ProjectId) {
             let from = e
                 .kept_from
                 .filter(|_| !super::tasks::cleaned(core, &e.session));
-            // A live item's last step.
+            // A live item's last step and turns.
+            let turns: Vec<String> = if live(e.state) {
+                e.turns.snapshots().collect()
+            } else {
+                Vec::new()
+            };
             let step = e.step.filter(|_| live(e.state));
             std::iter::once(e.workspace.base)
                 .chain(step)
+                .chain(turns)
                 .chain(from)
                 .chain(taken)
                 .chain(discarded)

@@ -196,6 +196,14 @@ impl Direct {
         true
     }
 
+    /// The agent's conversation went back with the files: the note about
+    /// the undone turns is not to be sent.
+    pub(crate) fn forget_note(&self, session: &SessionId) {
+        if let Some((_, writer)) = self.find(session) {
+            lock(&writer.turns).note = None;
+        }
+    }
+
     /// What the agent's next message starts with, after a go-back.
     pub(crate) fn note(&self, session: &SessionId) -> Option<String> {
         let (_, writer) = self.find(session)?;

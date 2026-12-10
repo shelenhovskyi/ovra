@@ -1527,10 +1527,20 @@ mod through_the_core {
         let f = fixture(&[("a.rs", "a\n")]).await;
         let host = f.start().await;
         bash(&host, "t1", async {
+            f.trees.put(DIR, "one.rs", "agent\n");
+        })
+        .await;
+        host.status(AgentStatus::Idle);
+        // A second turn, which this agent never ends: where its
+        // conversation stood is not known, so only the files go back
+        // (`docs/specs/rewind.md`).
+        let two = json!({"method": "agents.send", "params": {"session": "s1", "text": "two"}});
+        assert!(call(&f.core, two).await.is_ok());
+        bash(&host, "t2", async {
             f.trees.put(DIR, "gen.rs", "agent\n");
         })
         .await;
-        let back = json!({"method": "agents.go_back", "params": {"session": "s1", "turn": 1}});
+        let back = json!({"method": "agents.go_back", "params": {"session": "s1", "turn": 2}});
         let refused = call(&f.core, back.clone()).await;
         assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Conflict));
         host.status(AgentStatus::Idle);
@@ -1540,7 +1550,7 @@ mod through_the_core {
             panic!("no checkpoints");
         };
         let list: Vec<_> = list.iter().map(|c| (c.turn, c.message.as_str())).collect();
-        assert_eq!(list, [(1, "go")]);
+        assert_eq!(list, [(2, "two"), (1, "go")]);
 
         let went = call(&f.core, back).await;
         let Ok(Response::Agents(AgentsResponse::WentBack {
@@ -1561,7 +1571,7 @@ mod through_the_core {
             }
         };
         let fields = |i: SessionInfo| (i.undone_from, i.can_undo_go_back);
-        assert_eq!(fields(info().await), (Some(1), true));
+        assert_eq!(fields(info().await), (Some(2), true));
 
         let send = json!({"method": "agents.send", "params": {"session": "s1", "text": "again"}});
         assert!(call(&f.core, send).await.is_ok());
@@ -1579,18 +1589,19 @@ mod through_the_core {
                 _ => None,
             })
             .collect();
-        let note = "The files were set back to how they were before your turn 1; \
-                    changes from turn 1 are undone.";
+        let note = "The files were set back to how they were before your turn 2; \
+                    changes from turn 2 are undone.";
         assert_eq!(
             sent,
             [
                 ("go", MessageFrom::Person),
+                ("two", MessageFrom::Person),
                 (note, MessageFrom::Ovra),
                 ("again", MessageFrom::Person)
             ]
         );
         // The next turn started: the go-back stays, its undo is gone.
-        assert_eq!(fields(info().await), (Some(1), false));
+        assert_eq!(fields(info().await), (Some(2), false));
         let undo = json!({"method": "agents.undo_go_back", "params": {"session": "s1"}});
         let refused = call(&f.core, undo).await;
         assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Conflict));

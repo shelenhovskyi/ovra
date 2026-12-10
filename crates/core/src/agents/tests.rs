@@ -2463,6 +2463,7 @@ mod plan_queue;
 mod plan_wait;
 mod reactions;
 mod rename;
+mod rewind;
 mod sign_in;
 mod term_tools;
 mod times;

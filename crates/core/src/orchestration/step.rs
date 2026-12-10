@@ -2,7 +2,8 @@
 //! step"): what the session's latest turn changed, for a person who asked
 //! for changes and wants to see only the answer. A direct session's turns
 //! already have their before snapshots (checkpoints); a worker's latest
-//! turn gets one when it starts, if an earlier turn came before it.
+//! turn gets one when it starts, if an earlier turn came before it, which
+//! its copy can also go back to (`super::copy_turns`).
 
 use std::collections::BTreeMap;
 
@@ -41,6 +42,7 @@ pub(crate) fn turn_started(core: &Core, session: &SessionId, turn: u32) {
             if let Ok(snapshot) = core.worktrees().snapshot(dir).await {
                 let _ = review::update(&core, &id, |e| {
                     if live(e.state) {
+                        e.turns.started(turn, snapshot.clone());
                         e.step = Some(snapshot);
                     }
                 });

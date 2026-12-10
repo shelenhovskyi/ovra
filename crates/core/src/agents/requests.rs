@@ -592,17 +592,12 @@ pub(crate) async fn agents(
             Ok(Response::Agents(AgentsResponse::ResearchLimit(limit)))
         }
         AgentsRequest::Checkpoints { session } => {
-            writes_main(ctx, &session)?;
-            let list = sessions.direct.checkpoints(&session).await?;
+            let list = super::rewind::checkpoints(ctx, &session).await?;
             Ok(Response::Agents(AgentsResponse::Checkpoints(list)))
         }
         AgentsRequest::GoBack { session, turn } => {
-            writes_main(ctx, &session)?;
-            let (restored, conflicts) = sessions.direct.go_back(&session, turn).await?;
-            let can_undo = !restored.is_empty();
-            if can_undo {
-                sessions.find(&session, |s| s.went_back(Some(turn), true))?;
-            }
+            let (restored, conflicts, can_undo) =
+                super::rewind::go_back(ctx, &session, turn).await?;
             Ok(Response::Agents(AgentsResponse::WentBack {
                 restored,
                 conflicts,
@@ -610,32 +605,13 @@ pub(crate) async fn agents(
             }))
         }
         AgentsRequest::UndoGoBack { session } => {
-            writes_main(ctx, &session)?;
-            let (restored, conflicts) = sessions.direct.undo_go_back(&session).await?;
-            sessions.find(&session, |s| s.went_back(None, false))?;
+            let (restored, conflicts) = super::rewind::undo(ctx, &session).await?;
             Ok(Response::Agents(AgentsResponse::UndidGoBack {
                 restored,
                 conflicts,
             }))
         }
     }
-}
-
-/// Checkpoints are kept for direct sessions that change the main checkout
-/// (`docs/specs/checkpoints.md`).
-fn writes_main(ctx: &Ctx<'_>, session: &SessionId) -> Result<()> {
-    let (mode, launch) = ctx
-        .sessions
-        .find(session, |s| (s.info().mode, s.launch()))?;
-    let refused = match (mode, launch.and_then(|l| l.tools)) {
-        (SessionMode::Isolated, _) => {
-            "going back to an earlier turn is for direct sessions; a worker's changes wait \
-             for review in its own worktree"
-        }
-        (_, Some(ToolRole::Coordinator)) => "a task's lead keeps no earlier turns to go back to",
-        _ => return Ok(()),
-    };
-    Err(ProtocolError::new(ErrorCode::BadRequest, refused))
 }
 
 /// `parts` after the note a go-back left for the agent and the one about
@@ -656,7 +632,7 @@ fn with_note(ctx: &Ctx<'_>, session: &SessionId, parts: Parts) -> Parts {
 
 /// The coordinator of the task whose part `session` is; `None` for a lead
 /// and for a session outside a task.
-fn leading_part(ctx: &Ctx<'_>, session: &SessionId) -> Option<SessionId> {
+pub(super) fn leading_part(ctx: &Ctx<'_>, session: &SessionId) -> Option<SessionId> {
     let core = ctx.sessions.core()?;
     crate::orchestration::with_task_sessions(&core, session, |ids| {
         ids.first().filter(|lead| *lead != session).cloned()
@@ -1806,6 +1782,15 @@ async fn run(
     parts: Parts,
     resume: Option<String>,
 ) -> Result<SessionInfo> {
+    // After a go-back, the conversation goes on from where it went.
+    let (resume, resume_at) = match ctx
+        .sessions
+        .find(id, |s| super::rewind::pending(&s.transcript()))?
+    {
+        None => (resume, None),
+        Some(None) => (None, None),
+        Some(Some(point)) => (Some(point.conversation), Some(point.message)),
+    };
     let parts = with_note(ctx, id, parts);
     let (parts, board) = with_board(ctx, id, parts);
     let mut prompt = joined(&parts)?;
@@ -2050,7 +2035,7 @@ async fn run(
         config_dir,
         trusted: target.trusted,
         resume,
-        resume_at: None,
+        resume_at,
         sandbox,
         // An agent whose policy Ovra cannot enforce is in the folder only
         // by the project's switch (`check_can`), as the person.

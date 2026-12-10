@@ -59,7 +59,7 @@ pub use worktrees::MemoryWorktrees;
 use crate::path::RelPath;
 use crate::protocol::agents::{
     AgentMessage, AgentSettings, AgentStatus, ContextBreakdown, PlanWindow, ProjectAgentConfig,
-    SandboxReport, SessionId, TurnUsage,
+    ResumePoint, SandboxReport, SessionId, TurnUsage,
 };
 use crate::protocol::audit::{AuditEntry, AuditEvent, AuditOrder, AuditRange};
 use crate::protocol::catalog::{Plugin, ServerPins};
@@ -1586,6 +1586,10 @@ pub struct ScriptedAgent {
     hooks: bool,
     /// Every spec it was started with.
     pub started: Mutex<Vec<AgentSpec>>,
+    /// Set, each turn's end says where the conversation stands
+    /// (`<own id>#<n>`, the process's n-th turn), and a branch at a reply
+    /// (`resume_at`) reports `<resumed>@<reply>` as its own id.
+    pub points: AtomicBool,
     /// Every side question's spec, in order; each is answered
     /// `Aside: <question>`...
     pub asides: Mutex<Vec<AgentSpec>>,
@@ -1857,10 +1861,12 @@ impl AgentRuntime for ScriptedAgent {
     }
 
     fn start(&self, spec: AgentSpec, host: AgentHost) -> Result<Box<dyn RunningAgent>> {
-        let own = spec
-            .resume
-            .clone()
-            .unwrap_or_else(|| format!("scripted-{}", spec.session.0));
+        let own = match (&spec.resume, &spec.resume_at) {
+            (Some(from), Some(at)) => format!("{from}@{at}"),
+            (Some(id), None) => id.clone(),
+            (None, _) => format!("scripted-{}", spec.session.0),
+        };
+        let points = self.points.load(Ordering::SeqCst).then(|| own.clone());
         host.agent_session(own);
         // Like the real runtime, which reports after each spawn.
         host.sandboxed(lock(&self.sandbox).clone());
@@ -1900,6 +1906,7 @@ impl AgentRuntime for ScriptedAgent {
         tokio::spawn(async move {
             let mut turns = turns.into_iter();
             let mut next = turns.next();
+            let mut ended = 0;
             loop {
                 if let Some(steps) = next.take() {
                     host.status(AgentStatus::Working);
@@ -1912,9 +1919,13 @@ impl AgentRuntime for ScriptedAgent {
                 if interrupted.flag.load(Ordering::SeqCst) {
                     host.message(AgentMessage::Interrupted);
                 }
+                ended += 1;
                 host.message(AgentMessage::TurnEnd {
                     usage: TurnUsage::default(),
-                    point: None,
+                    point: points.as_ref().map(|own| ResumePoint {
+                        conversation: own.clone(),
+                        message: format!("{own}#{ended}"),
+                    }),
                 });
                 host.status(AgentStatus::Idle);
                 match rx.recv().await {

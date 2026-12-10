@@ -22,11 +22,18 @@ pub(crate) const NOTE: &str = "Ovra started you again so that your new access ap
      before, try it again now. Commands and terminals you left running in the background \
      were stopped. If you had finished, say so in one line.";
 
+/// What the agent reads as a go-back's new run starts without the
+/// person's words (`docs/specs/rewind.md`).
+const AGAIN: &str = "Ovra started you again.";
+
 /// A session's launch for a new access level.
 #[derive(Debug, Default)]
 pub(crate) struct Relaunch {
     /// Waits for the next message.
     waits: bool,
+    /// A go-back set the conversation back (`docs/specs/rewind.md`): the
+    /// next message starts the agent again, which continues from there.
+    rewind: bool,
     /// Stopped to start again with these words: the stop starts it.
     with: Option<Parts>,
     /// Stopped, and starting again.
@@ -63,6 +70,11 @@ impl Relaunch {
     /// The new run started: what comes now is its own.
     pub(super) fn started(&mut self) {
         self.resuming = false;
+        self.rewind = false;
+    }
+    /// After a go-back that set the conversation back (true), or its undo.
+    pub(super) fn set_rewind(&mut self, rewind: bool) {
+        self.rewind = rewind;
     }
 }
 
@@ -177,10 +189,21 @@ pub(super) fn take(
     // `Some(kept)`: taken, with the queued id of a message with images.
     let taken = ctx.sessions.find(session, |s| {
         let idle = *s.status() == AgentStatus::Idle && !s.stopping();
-        if !(idle && s.relaunch().waits) {
+        let relaunch = s.relaunch();
+        if !(idle && (relaunch.waits || relaunch.rewind)) {
             return None;
         }
-        let mut with = vec![(NOTE.to_owned(), MessageFrom::Ovra)];
+        // A go-back alone needs no word of Ovra's, but a run starts only
+        // with words.
+        let note = if relaunch.waits {
+            Some(NOTE)
+        } else {
+            (parts.is_empty() || !images.is_empty()).then_some(AGAIN)
+        };
+        let mut with: Parts = note
+            .map(|n| (n.to_owned(), MessageFrom::Ovra))
+            .into_iter()
+            .collect();
         let mut kept = None;
         if images.is_empty() {
             with.extend(parts.iter().cloned());
@@ -188,11 +211,13 @@ pub(super) fn take(
             kept = Some(s.keep(parts.clone(), images.to_vec(), written, true).ok()?);
         }
         let relaunch = s.relaunch();
+        let was = (relaunch.waits, relaunch.rewind);
         relaunch.waits = false;
+        relaunch.rewind = false;
         relaunch.with = Some(with);
-        Some(kept)
+        Some((kept, was))
     });
-    let Ok(Some(kept)) = taken else {
+    let Ok(Some((kept, (waits, rewind)))) = taken else {
         return false;
     };
     if super::requests::stop(ctx, session.clone()).is_ok() {
@@ -209,7 +234,8 @@ pub(super) fn take(
         }
         let relaunch = s.relaunch();
         relaunch.with = None;
-        relaunch.waits = true;
+        relaunch.waits = waits;
+        relaunch.rewind = rewind;
     });
     false
 }
@@ -221,6 +247,7 @@ pub(super) fn on_status(host: &AgentHost) -> bool {
         let stopped = *s.status() == AgentStatus::Stopped;
         let relaunch = s.relaunch();
         relaunch.waits = false;
+        relaunch.rewind = false;
         relaunch.woken = false;
         let with = relaunch.with.take()?;
         if stopped {
@@ -246,10 +273,13 @@ pub(super) fn on_status(host: &AgentHost) -> bool {
     }
 }
 
-/// Puts the words of `with` (all but [`NOTE`]) first in the queue; true
-/// if any were.
+/// Puts the words of `with` (all but Ovra's notes) first in the queue;
+/// true if any were.
 fn keep_words(s: &mut super::SessionView<'_>, with: Parts) -> bool {
-    let words: Parts = with.into_iter().skip(1).collect();
+    let words: Parts = with
+        .into_iter()
+        .filter(|(text, _)| text != NOTE && text != AGAIN)
+        .collect();
     !words.is_empty() && s.keep(words, Vec::new(), Written::now(false), true).is_ok()
 }
 
