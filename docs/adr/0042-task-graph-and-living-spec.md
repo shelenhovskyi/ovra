@@ -1,7 +1,7 @@
 # 0042. One task graph, run by a scheduler, and a living spec per task
 
-- Status: proposed (owner's direction 2026-12-10, items 2 and 3 of the
-  architecture round; ADR first, code after the model holds on paper)
+- Status: accepted (owner, 2026-12-10, with the four decisions of the
+  spec's section 9 as recommended)
 - Date: 2026-12-10
 - Spec: `docs/specs/task-graph.md` (model, scenarios on paper, stages)
 - Amends: ADR 0012 and 0027 (board questions become question objects),

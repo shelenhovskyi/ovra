@@ -53,4 +53,4 @@ layout of `docs/specs/redesign-board.md`):
 - [0041](0041-mcp-apps.md) Ovra hosts MCP Apps and holds the project's
   stdio servers (accepted).
 - [0042](0042-task-graph-and-living-spec.md) One task graph, run by a
-  scheduler, and a living spec per task (proposed).
+  scheduler, and a living spec per task (accepted).

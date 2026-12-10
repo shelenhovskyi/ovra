@@ -1,10 +1,8 @@
 # Task graph, scheduler and living spec
 
-Status: proposed with ADR 0042 (owner's direction 2026-12-10). No code
-before the owner accepts the model; the scenarios in section 7 are the
-paper test the owner asked for, taken from the person's own transcripts.
-Measurements (thread "measure every task", not on dev yet) land first and
-collect a baseline before stage 1.
+Status: accepted with ADR 0042 (owner, 2026-12-10, all four decisions of
+section 9 as recommended). Code starts with stage 1 once the measurements
+(thread "measure every task") have collected their baseline.
 
 ## 1. What it replaces
 
