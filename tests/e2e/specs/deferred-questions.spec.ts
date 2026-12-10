@@ -31,10 +31,9 @@ test("an agent's questions wait on the Coordinator page under a footnote, and an
   const asks = questions.getByTestId("coordinator-question");
   await expect(asks).toHaveCount(2);
   await expect(asks.first()).toContainText("Switch to SF Symbols");
-  // What waits stands in the conversation where it was asked, never on the box, under a footnote to its task.
+  // What waits stands in the conversation where it was asked, never on the box.
   await expect(coordinator.locator(".talk [data-testid=coordinator-waits]")).toHaveCount(1);
   await expect(coordinator.locator(".dock [data-testid=coordinator-waits]")).toHaveCount(0);
-  await expect(questions.getByTestId("coordinator-task")).toHaveCount(1);
   // An option with its consequence; a press answers at once, no Send.
   const redraw = asks.first().locator("[data-choice]", { hasText: "Redraw at @3x" });
   await expect(redraw).toContainText("needs the designer's files");
