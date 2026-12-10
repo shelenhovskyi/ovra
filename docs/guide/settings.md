@@ -53,8 +53,10 @@ up**. **Copies left behind** lists leftovers.
 
 Under General. How much of this computer agents may use, all projects
 together: a **Level** or **Custom** numbers, **Wait when memory is short**,
-and the simulators agents start or reuse (turn off idle ones, clean grown
-ones).
+**Fewer agents on battery** (off; when on, at most 2 agents at once on
+battery and **Builds wait on battery**: new work waits for mains power,
+running work goes on), and the simulators agents start or reuse (turn off
+idle ones, clean grown ones).
 
 ## Keyboard
 

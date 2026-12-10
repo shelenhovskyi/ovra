@@ -107,6 +107,21 @@ another place. A person's own command (`!`, Terminal) never waits.
 agents, builds and boots wait even when a place is free, as queued workers
 do today. Running work is never stopped.
 
+## On battery
+
+Owner, 2026-12-09 (idea 23), opt-in: **Fewer agents on battery** in
+Settings > Computer, off by default. On, it shows "Agents at once on
+battery" (2 at first, 1 to 8) and **Builds wait on battery** (on). While
+the computer runs on battery, the agents' cap is the lower of the two
+numbers and, with builds waiting, a build is turned back at `PreToolUse`
+saying it waits for mains power. Running agents and builds go on. Back on
+mains power, queued workers start and waiting builds are told, as when a
+place frees. The core reads a `PowerSource` (`ovra-power`: `pmset -g
+batt` on macOS, `/sys/class/power_supply` on Linux, none yet on Windows)
+once a minute, and only while the setting is on. `Limits.battery_agents`
+(absent while off), `Limits.battery_builds_wait`; `SetLimits` takes
+`battery_agents` (`0` turns it off) and `battery_builds_wait`.
+
 ## Simulators
 
 - A simulator an agent booted is shut down after the level's idle time

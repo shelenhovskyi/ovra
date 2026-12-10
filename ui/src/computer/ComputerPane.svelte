@@ -2,7 +2,8 @@
 // Settings > General > Computer (docs/specs/computer-limits.md): how much of
 // this computer agents may use, all projects together. A level sets every
 // number; a number of the person's own shows the level as Custom. Below,
-// the simulators agents keep to reuse, with Clean.
+// the simulators agents keep to reuse, with Clean. On battery, fewer
+// agents may start and builds may wait (opt-in).
 import { bytes } from "../agents/resources";
 import { announce } from "../kit/announce.svelte";
 import type { AgentLimit, Computer, SetLimits } from "../lib/protocol";
@@ -21,6 +22,8 @@ const LEVELS: [Computer, string][] = [
   ["most", "Most"],
 ];
 const IDLE = [0, 2, 5, 15, 30, 60];
+/** Agents at once on battery when the person turns the limit on. */
+const BATTERY_DEFAULT = 2;
 
 async function change(set: SetLimits): Promise<void> {
   error = null;
@@ -31,7 +34,11 @@ async function change(set: SetLimits): Promise<void> {
   }
 }
 
-function number(input: HTMLInputElement, limit: AgentLimit, key: "agents" | "builds" | "devices"): void {
+function number(
+  input: HTMLInputElement,
+  limit: AgentLimit,
+  key: "agents" | "builds" | "devices" | "battery_agents",
+): void {
   const value = Number(input.value);
   if (!Number.isInteger(value) || value < limit.min || value > limit.max) {
     error = `Choose a whole number from ${limit.min} to ${limit.max}.`;
@@ -94,6 +101,37 @@ function idleLabel(min: number): string {
         >
         <input type="checkbox" checked={limits.memory_guard} onchange={(e) => void change({ memory_guard: e.currentTarget.checked })} />
       </label>
+      <label class="xrow">
+        <span class="text"><span>Fewer agents on battery</span></span>
+        <input
+          type="checkbox"
+          data-testid="computer-battery"
+          checked={limits.battery_agents !== undefined}
+          onchange={(e) => void change({ battery_agents: e.currentTarget.checked ? BATTERY_DEFAULT : 0 })}
+        />
+      </label>
+      {#if limits.battery_agents !== undefined}
+        <div class="xrow">
+          <span class="text"><label for="computer-battery-agents">Agents at once on battery</label></span>
+          <input
+            id="computer-battery-agents"
+            type="number"
+            min={limits.agents.min}
+            max={limits.agents.max}
+            step="1"
+            value={limits.battery_agents}
+            onchange={(e) => number(e.currentTarget, { ...limits.agents, limit: limits.battery_agents ?? BATTERY_DEFAULT }, "battery_agents")}
+          />
+        </div>
+        <label class="xrow">
+          <span class="text"><span>Builds wait on battery</span></span>
+          <input
+            type="checkbox"
+            checked={limits.battery_builds_wait}
+            onchange={(e) => void change({ battery_builds_wait: e.currentTarget.checked })}
+          />
+        </label>
+      {/if}
       <div class="xrow">
         <span class="text"><label for="computer-idle">Turn off idle simulators agents started</label></span>
         <select id="computer-idle" value={limits.idle_off_min} onchange={(e) => void change({ idle_off_min: Number(e.currentTarget.value) })}>
