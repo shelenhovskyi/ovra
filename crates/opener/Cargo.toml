@@ -8,10 +8,10 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-ovra-core.workspace = true
+ovra-services.workspace = true
 
 [dev-dependencies]
-ovra-core = { workspace = true, features = ["fakes"] }
+ovra-services = { workspace = true, features = ["fakes"] }
 tempfile = "=3.27.0"
 
 [lints]

@@ -4,7 +4,7 @@
 //! default handler, which is the system browser. A file the default handler
 //! would run (see [`launcher`]) is only ever given to an editor. Files and
 //! folders can also be shown in the system file manager ([`reveal`]).
-//! Contract: `ovra_core::services::Opener`.
+//! Contract: `ovra_services::Opener`.
 
 mod editor;
 mod launcher;
@@ -14,9 +14,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{Opener, Result};
+use ovra_services::path::RelPath;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{Opener, Result};
 
 use editor::{Invocation, Platform, candidates, editor_name, system_handler};
 
@@ -311,7 +311,7 @@ fn launch_first(
 /// Starts the program without waiting for it; a background thread reaps it.
 fn spawn_detached(invocation: &Invocation) -> io::Result<()> {
     let mut command = Command::new(&invocation.program);
-    if let Some(path) = ovra_core::child_path::login() {
+    if let Some(path) = ovra_services::child_path::login() {
         command.env("PATH", path);
     }
     let mut child = command

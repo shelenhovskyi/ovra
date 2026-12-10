@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{Pinned, PinnedFiles, Result};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{Pinned, PinnedFiles, Result};
 use sha2::{Digest, Sha256};
 
 type Fetch = dyn Fn(&str, u64) -> std::result::Result<Vec<u8>, String> + Send + Sync;

@@ -4,9 +4,9 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
-use ovra_core::protocol::ErrorCode;
-use ovra_core::protocol::projects::CloneStage;
-use ovra_core::services::CloneCancel;
+use ovra_services::CloneCancel;
+use ovra_services::protocol::ErrorCode;
+use ovra_services::protocol::projects::CloneStage;
 
 use crate::clone::{batch_ssh, clone_repo, ssh_command};
 use crate::parse::clone_url;

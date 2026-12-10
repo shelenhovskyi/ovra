@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use ovra_core::services::AgentState;
+use ovra_services::AgentState;
 
 /// The Claude runtime's own lists, compiled here so the plans below are
 /// those of `claude`'s real state. Read as source: this crate cannot depend
@@ -139,7 +139,7 @@ fn a_direct_session_behind_a_proxy() {
     root.dir("sys/bin");
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         project: None,
         work_env: None,
@@ -172,7 +172,7 @@ fn a_tasks_other_repositories_are_refused_until_they_can_be_protected() {
     let setup = root.setup(&["sys/bin"]);
     let profile = SandboxProfile {
         more_work_dirs: vec![root.dir("projects/api")],
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         project: None,
         work_env: None,
@@ -204,7 +204,7 @@ fn a_worker_reads_its_git_folder() {
     let setup = root.setup(&["sys/bin"]);
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         project: None,
         work_env: None,
@@ -233,7 +233,7 @@ fn a_read_only_session_has_its_own_sid_and_writes_nothing_in_its_folder() {
     let setup = root.setup(&["sys/bin"]);
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         work_dir: work.clone(),
         work_dir_read_only: true,
@@ -266,7 +266,7 @@ fn folders_holding_the_home_folder_or_ovras_data_are_refused() {
     for work in [root.0.clone(), root.dir("home"), root.dir("home/.claude/x")] {
         let profile = SandboxProfile {
             more_work_dirs: Vec::new(),
-            kind: ovra_core::services::ProfileKind::Agent,
+            kind: ovra_services::ProfileKind::Agent,
             agent_state: claude_state(None),
             project: None,
             work_env: None,
@@ -299,7 +299,7 @@ fn a_protected_path_that_is_a_link_refuses_the_session() {
     let setup = root.setup(&["sys/bin"]);
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         project: None,
         work_env: None,
@@ -325,7 +325,7 @@ fn variable_names_match_without_case() {
     let setup = root.setup(&["sys/bin"]);
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         project: None,
         work_env: None,
@@ -391,7 +391,7 @@ fn a_helper_installed_in_the_home_folder_can_be_started() {
     setup.helper = root.file("home/AppData/Local/Programs/Ovra/ovra.exe");
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         project: None,
         work_env: None,
@@ -419,7 +419,7 @@ fn secret_folders_stay_hidden_whatever_the_case_of_their_name() {
     let setup = root.setup(&["home/.SSH/bin", "sys/bin"]);
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         project: None,
         work_env: None,
@@ -438,7 +438,7 @@ fn secret_folders_stay_hidden_whatever_the_case_of_their_name() {
     let home_claude = root.dir("home/.Claude/x");
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         project: None,
         work_env: None,
@@ -463,7 +463,7 @@ fn server_pods_are_refused_and_forwards_left_out() {
     let setup = root.setup(&["sys/bin"]);
     let mut profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         project: None,
         work_env: None,
@@ -491,7 +491,7 @@ fn an_account_with_its_own_folder_is_refused() {
     let setup = root.setup(&["sys/bin"]);
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(Some(root.dir("home/.claude-work"))),
         project: None,
         work_env: None,
@@ -519,7 +519,7 @@ fn a_profile_without_agent_state_gets_none_of_claudes() {
     let setup = root.setup(&["sys/bin"]);
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: None,
         project: None,
         work_env: None,
@@ -557,7 +557,7 @@ fn a_worker_writes_its_extension_drafts_but_no_protected_name_in_them() {
     setup.protected = &[".ovra", "**/CLAUDE.md"];
     let mut profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude_state(None),
         project: None,
         work_env: None,

@@ -1,6 +1,6 @@
 //! Profiles as CDP commands.
 
-use ovra_core::services::{Browser, Profiling};
+use ovra_services::{Browser, Profiling};
 
 use super::setup;
 
@@ -23,7 +23,7 @@ async fn a_profile_samples_for_its_seconds_and_turns_the_profiler_off() {
         .await
         .expect("heap");
     assert_eq!((cpu.took_ms >= 2000, heap.heap), (true, Some((1000, 4000))));
-    let top = |p: &ovra_core::services::Profile| {
+    let top = |p: &ovra_services::Profile| {
         p.top
             .iter()
             .map(|l| format!("{} {} {}", l.function, l.own, l.total))

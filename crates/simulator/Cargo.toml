@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 base64 = "=0.22.1"
-ovra-core.workspace = true
+ovra-services.workspace = true
 quick-xml = "=0.42.0"
 serde_json.workspace = true
 tempfile = "=3.27.0"

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use ovra_core::protocol::simulator::DeviceId;
+use ovra_services::protocol::simulator::DeviceId;
 use tokio::sync::watch;
 
 use super::{Grab, Latest, half_rgb, jpeg};

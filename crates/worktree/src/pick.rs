@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use ovra_core::services::{CommitAuthor, Merged, Picked, Result};
+use ovra_services::{CommitAuthor, Merged, Picked, Result};
 
 use crate::git::{self, Ended, Git, internal};
 
@@ -30,18 +30,18 @@ impl Drop for StopOnDrop {
 
 /// Why merge-tree printed no tree. `--merge-base` came with git 2.40: an
 /// older one answers with a usage error (exit 129, "unknown option").
-fn merge_failed(code: Option<i32>, stderr: &[u8]) -> ovra_core::protocol::ProtocolError {
+fn merge_failed(code: Option<i32>, stderr: &[u8]) -> ovra_services::protocol::ProtocolError {
     let stderr = String::from_utf8_lossy(stderr);
     if code == Some(129) || stderr.contains("unknown option") {
-        return ovra_core::protocol::ProtocolError::new(
-            ovra_core::protocol::ErrorCode::Unavailable,
+        return ovra_services::protocol::ProtocolError::new(
+            ovra_services::protocol::ErrorCode::Unavailable,
             "Pull requests and updates from the project need git 2.40 or later",
         );
     }
     internal(format!("git merge-tree: {}", stderr.trim()))
 }
 
-fn stopped(what: &str) -> ovra_core::protocol::ProtocolError {
+fn stopped(what: &str) -> ovra_services::protocol::ProtocolError {
     internal(format!("git {what} was stopped"))
 }
 
@@ -207,10 +207,10 @@ pub(crate) fn commit_tree(
 
 #[cfg(test)]
 mod tests {
-    use ovra_core::services::{CommitAuthor, Picked, Worktrees};
+    use ovra_services::{CommitAuthor, Picked, Worktrees};
 
     use crate::GitWorktrees;
-    use ovra_core::path::RelPath;
+    use ovra_services::path::RelPath;
 
     use crate::tests::{Repo, git, put, read};
 
@@ -491,7 +491,7 @@ mod tests {
 
     /// Polls `future` once without waiting.
     #[cfg(target_os = "linux")]
-    fn futures_poll<T>(future: &mut ovra_core::services::BoxFuture<'_, T>) -> Option<T> {
+    fn futures_poll<T>(future: &mut ovra_services::BoxFuture<'_, T>) -> Option<T> {
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         match future.as_mut().poll(&mut cx) {
             std::task::Poll::Ready(v) => Some(v),

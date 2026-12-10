@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ovra_core::protocol::git::RepoStatus;
-use ovra_core::services::{BoxFuture, Result};
+use ovra_services::protocol::git::RepoStatus;
+use ovra_services::{BoxFuture, Result};
 
 type Answer = Result<Option<RepoStatus>>;
 

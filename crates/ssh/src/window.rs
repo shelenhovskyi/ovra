@@ -5,7 +5,7 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-use ovra_core::ssh::HostId;
+use ovra_services::ssh::HostId;
 
 const LABEL_PREFIX: &str = "ssh-";
 

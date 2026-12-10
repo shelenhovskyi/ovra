@@ -2,9 +2,9 @@
 //! them. Read in Ovra's isolated world, never the page's own.
 
 use base64::Engine as _;
-use ovra_core::protocol::browser::Pick;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{ElementRef, Result};
+use ovra_services::protocol::browser::Pick;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{ElementRef, Result};
 use serde_json::{Value, json};
 
 use super::{PICKS_KEPT, Page, error, lock};

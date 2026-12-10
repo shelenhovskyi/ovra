@@ -26,7 +26,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use ovra_core::services::BROWSER_PROXY_TOKEN;
+use ovra_services::BROWSER_PROXY_TOKEN;
 
 use crate::sbpl::{PORT_MARK, browser_proxy_arg};
 use crate::{HELPER_FLAG, SANDBOX_EXEC};

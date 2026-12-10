@@ -4,9 +4,9 @@
 
 use std::time::Duration;
 
-use ovra_core::protocol::ErrorCode;
-use ovra_core::protocol::browser::{InputEvent, MouseButton};
-use ovra_core::services::{Result, Viewport};
+use ovra_services::protocol::ErrorCode;
+use ovra_services::protocol::browser::{InputEvent, MouseButton};
+use ovra_services::{Result, Viewport};
 use serde_json::{Value, json};
 
 use super::element::stale;

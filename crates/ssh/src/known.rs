@@ -1,8 +1,8 @@
 //! The host keys the person's own `known_hosts` already trusts. Ovra never
 //! accepts a key itself; it copies these, after the person saw them.
 
-use ovra_core::protocol::ssh::HostKey;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
+use ovra_services::protocol::ssh::HostKey;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 use crate::tools::Tools;
 

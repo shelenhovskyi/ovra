@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use base64::Engine as _;
-use ovra_core::protocol::simulator::{DeviceId, SimFrame, SimImage};
+use ovra_services::protocol::simulator::{DeviceId, SimFrame, SimImage};
 use tokio::io::AsyncReadExt as _;
 use tokio::process::{Child, ChildStdout, Command};
 use tokio::sync::watch;
@@ -241,7 +241,7 @@ fn shown(frame: &Frame) -> SimFrame {
 /// Starts `axe stream-video` for `device` and the tasks that read it and
 /// stop it once no frame is asked for.
 fn start(axe: &Path, device: &DeviceId, silent: Duration) -> Option<Arc<Stream>> {
-    let path: OsString = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+    let path: OsString = ovra_services::child_path::absolute(std::env::var_os("PATH"));
     let mut child = Command::new(axe)
         .args(args(device))
         .env("PATH", path)

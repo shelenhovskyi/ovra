@@ -1,4 +1,4 @@
-use ovra_core::services::ServerProfile;
+use ovra_services::ServerProfile;
 
 use super::*;
 

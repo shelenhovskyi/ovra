@@ -13,7 +13,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 
-use ovra_core::path::RelPath;
+use ovra_services::path::RelPath;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {

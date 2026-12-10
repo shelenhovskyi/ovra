@@ -5,9 +5,9 @@ use std::fs::{self, Metadata};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use ovra_core::protocol::orchestration::DiskUsage;
 #[cfg(unix)]
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::protocol::orchestration::DiskUsage;
 
 /// Adds up what the files under `dir` take on disk, never following a
 /// link, for at most `budget`. Where the volume says what each file shares

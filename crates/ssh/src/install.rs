@@ -7,8 +7,8 @@
 use std::process::Stdio;
 use std::time::Duration;
 
-use ovra_core::protocol::ssh::RemoteHost;
-use ovra_core::ssh::{DaemonPath, HostId};
+use ovra_services::protocol::ssh::RemoteHost;
+use ovra_services::ssh::{DaemonPath, HostId};
 use sha2::{Digest, Sha256 as Hasher};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use ovra_core::ssh::{DaemonPath, Destination, HostId};
+use ovra_services::ssh::{DaemonPath, Destination, HostId};
 
 use super::{Remote, arguments, options};
 
@@ -78,9 +78,9 @@ fn the_pin_path_cannot_break_out_of_its_option() {
 mod hosts {
     use std::path::Path;
 
-    use ovra_core::protocol::ErrorCode;
-    use ovra_core::services::RemoteHosts;
-    use ovra_core::ssh::{DaemonPath, Destination, HostId, MachineName};
+    use ovra_services::RemoteHosts;
+    use ovra_services::protocol::ErrorCode;
+    use ovra_services::ssh::{DaemonPath, Destination, HostId, MachineName};
 
     use crate::OpenSsh;
 

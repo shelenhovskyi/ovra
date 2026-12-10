@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 use serde_json::Value;
 
 /// Names are cut to this many characters.

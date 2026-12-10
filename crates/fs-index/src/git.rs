@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::fs::GitStatus;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::fs::GitStatus;
 
 /// The repository a project folder belongs to.
 #[derive(Debug)]
@@ -48,7 +48,7 @@ const INHERITED: &[&str] = &[
 fn program() -> &'static Path {
     static PROGRAM: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     PROGRAM.get_or_init(|| {
-        let path = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+        let path = ovra_services::child_path::absolute(std::env::var_os("PATH"));
         let name = if cfg!(windows) { "git.exe" } else { "git" };
         let mut dirs = std::env::split_paths(&path);
         let found = dirs.find_map(|dir| Some(dir.join(name)).filter(|git| git.is_file()));
@@ -62,7 +62,7 @@ fn command(dir: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(program());
     command.env(
         "PATH",
-        ovra_core::child_path::absolute(std::env::var_os("PATH")),
+        ovra_services::child_path::absolute(std::env::var_os("PATH")),
     );
     command
         .args(["--no-optional-locks", "-c", "core.fsmonitor=false"])
@@ -125,9 +125,9 @@ impl Repo {
 }
 
 /// Whether `name` at the top of the project `root` is one of the sandbox's
-/// empty placeholders (`ovra_core::protected::PLACEHOLDERS`).
+/// empty placeholders (`ovra_services::protected::PLACEHOLDERS`).
 pub(crate) fn is_placeholder(root: &Path, name: &str) -> bool {
-    ovra_core::protected::PLACEHOLDERS.contains(&name)
+    ovra_services::protected::PLACEHOLDERS.contains(&name)
         && std::fs::symlink_metadata(root.join(name)).is_ok_and(|m| m.is_file() && m.len() == 0)
 }
 
@@ -207,7 +207,7 @@ impl Statuses {
     }
 
     /// Leaves out the sandbox's untracked, empty placeholders at the top of
-    /// the project `root` (`ovra_core::protected::PLACEHOLDERS`): they go
+    /// the project `root` (`ovra_services::protected::PLACEHOLDERS`): they go
     /// with the session and are no change of the person's.
     fn drop_placeholders(&mut self, root: &Path) {
         self.paths.retain(|path, (status, _)| {
@@ -292,7 +292,7 @@ u UU N... 100644 100644 100644 100644 e1 e2 e3 merge.txt\0\
         let abs = std::env::temp_dir();
         let login = std::env::join_paths([abs.as_path(), Path::new("."), Path::new("")])
             .unwrap_or_else(|e| panic!("{e}"));
-        ovra_core::child_path::set_login(login);
+        ovra_services::child_path::set_login(login);
         let command = command(Path::new("."), &["status"]);
         let envs: HashMap<_, _> = command.get_envs().collect();
         let path = envs.get(std::ffi::OsStr::new("PATH")).copied().flatten();

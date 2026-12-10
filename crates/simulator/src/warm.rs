@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use ovra_core::protocol::simulator::DeviceId;
+use ovra_services::protocol::simulator::DeviceId;
 
 use crate::SERVE_TIMEOUT;
 use crate::serve::{Failed, Lane, Serves};

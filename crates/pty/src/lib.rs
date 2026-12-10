@@ -1,7 +1,7 @@
 //! Shells in pseudo-terminals, one per terminal tab, and agents' long runs
 //! (`long_runs`).
-//! Contract: `ovra_core::services::TerminalService`; fake:
-//! `ovra_core::fakes::EchoTerminals`.
+//! Contract: `ovra_services::TerminalService`; fake:
+//! `ovra_services::fakes::EchoTerminals`.
 //!
 //! Each terminal runs the user's login shell (`$SHELL` on Unix, `%ComSpec%`
 //! on Windows) through `portable-pty`, which uses ConPTY on Windows. Three
@@ -23,9 +23,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use ovra_core::protocol::terminals::{CommandNow, TermSize, TerminalCommand, TerminalId};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{CommandLine, EventSink, Result, TermScreen, TerminalService};
+use ovra_services::protocol::terminals::{CommandNow, TermSize, TerminalCommand, TerminalId};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{CommandLine, EventSink, Result, TermScreen, TerminalService};
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 pub use crate::long_runs::LongRunner;
@@ -121,7 +121,7 @@ impl Pty {
             return cmd;
         }
         let mut cmd = CommandBuilder::new_default_prog();
-        if let Some(path) = ovra_core::child_path::login() {
+        if let Some(path) = ovra_services::child_path::login() {
             cmd.env("PATH", path);
         }
         cmd
@@ -298,7 +298,7 @@ impl TerminalService for Pty {
         size: TermSize,
         sink: EventSink,
     ) -> Result<TerminalId> {
-        let path = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+        let path = ovra_services::child_path::absolute(std::env::var_os("PATH"));
         let program = if cfg!(windows) {
             program::on_windows(
                 &command.program,

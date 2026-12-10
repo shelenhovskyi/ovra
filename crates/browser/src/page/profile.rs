@@ -4,11 +4,11 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use ovra_core::services::{Profile, ProfileLine, Profiling, Result};
+use ovra_services::{Profile, ProfileLine, Profiling, Result};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 use super::{Page, lock};
 

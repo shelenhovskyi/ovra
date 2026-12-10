@@ -15,7 +15,7 @@ path = "src/bin/pod.rs"
 test = false
 
 [dependencies]
-ovra-core.workspace = true
+ovra-services.workspace = true
 rand.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "process", "rt", "sync", "time"] }
 

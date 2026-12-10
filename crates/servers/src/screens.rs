@@ -10,8 +10,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{AppPages, BoxFuture, Result, ScreenPage};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{AppPages, BoxFuture, Result, ScreenPage};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::AbortHandle;

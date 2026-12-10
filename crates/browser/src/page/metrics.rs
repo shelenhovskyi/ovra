@@ -4,8 +4,8 @@
 //! browser alone makes (a page's own marks share the timeline), and only
 //! numbers come back.
 
-use ovra_core::protocol::ErrorCode;
-use ovra_core::services::{PageMetrics, Result};
+use ovra_services::protocol::ErrorCode;
+use ovra_services::{PageMetrics, Result};
 use serde_json::json;
 
 use super::{Page, error};

@@ -1,6 +1,6 @@
 //! Reading what `simctl` and AXe print.
 
-use ovra_core::protocol::simulator::{DeviceId, SimDevice};
+use ovra_services::protocol::simulator::{DeviceId, SimDevice};
 use serde_json::Value;
 
 /// iPhone and iPad simulators from `simctl list devices available --json`:

@@ -10,9 +10,9 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use ovra_core::protocol::tunnels::TunnelId;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, Result, Tunnels};
+use ovra_services::protocol::tunnels::TunnelId;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{BoxFuture, Result, Tunnels};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, oneshot};
@@ -95,7 +95,7 @@ fn plain(host: &str) -> bool {
 /// `name` on the absolute directories of the login `PATH`, then the usual
 /// ones. On Windows only `<name>.exe`.
 fn find(name: &str) -> Option<PathBuf> {
-    let path = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+    let path = ovra_services::child_path::absolute(std::env::var_os("PATH"));
     let mut dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
     let file = if cfg!(windows) {
         format!("{name}.exe")
@@ -228,7 +228,7 @@ async fn run(
         .args(args)
         .env(
             "PATH",
-            ovra_core::child_path::absolute(std::env::var_os("PATH")),
+            ovra_services::child_path::absolute(std::env::var_os("PATH")),
         )
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

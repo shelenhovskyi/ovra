@@ -1,5 +1,5 @@
 //! Agents' long runs (`docs/specs/long-runs.md`). Contract:
-//! `ovra_core::services::LongRuns`; fake: `ovra_core::fakes::FakeLongRuns`.
+//! `ovra_services::LongRuns`; fake: `ovra_services::fakes::FakeLongRuns`.
 //!
 //! Each run gets a pseudo-terminal of its own, so tools write their output
 //! line by line. It leads a process group of its own (the terminal's
@@ -16,8 +16,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{CommandLine, LongRunEnded, LongRuns, Result};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{CommandLine, LongRunEnded, LongRuns, Result};
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 use crate::lock;
@@ -60,9 +60,9 @@ fn internal(message: String) -> ProtocolError {
 /// agent tool) is looked up as `open_command` does, and a batch file
 /// found is refused: `cmd.exe` would read its arguments again.
 pub(crate) fn command(line: &CommandLine) -> Result<CommandBuilder> {
-    let path = match ovra_core::child_path::login() {
+    let path = match ovra_services::child_path::login() {
         Some(path) => path.to_owned(),
-        None => ovra_core::child_path::absolute(std::env::var_os("PATH")),
+        None => ovra_services::child_path::absolute(std::env::var_os("PATH")),
     };
     let program = if cfg!(windows) {
         crate::program::on_windows(&line.program, &path, std::env::var_os("PATHEXT").as_deref())?
@@ -73,7 +73,7 @@ pub(crate) fn command(line: &CommandLine) -> Result<CommandBuilder> {
     cmd.args(&line.args);
     cmd.cwd(&line.cwd);
     cmd.env_clear();
-    for name in ovra_core::child_path::KEPT_ENV {
+    for name in ovra_services::child_path::KEPT_ENV {
         if let Some(value) = std::env::var_os(name) {
             cmd.env(name, value);
         }

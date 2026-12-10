@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::review::ChangeKind;
-use ovra_core::services::{Delta, Result};
+use ovra_services::path::RelPath;
+use ovra_services::protocol::review::ChangeKind;
+use ovra_services::{Delta, Result};
 
 use crate::git::{self, Git, TempIndex, internal};
 

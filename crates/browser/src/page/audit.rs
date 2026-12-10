@@ -2,8 +2,8 @@
 //! isolated world: the page's scripts cannot change the functions it
 //! calls. Where and what each element says come from the page.
 
-use ovra_core::protocol::ErrorCode;
-use ovra_core::services::{AuditFinding, Result};
+use ovra_services::protocol::ErrorCode;
+use ovra_services::{AuditFinding, Result};
 use serde_json::json;
 
 use super::{Page, error};

@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use ovra_core::protocol::simulator::{DeviceId, SCREEN_SPAN, SimInput, TouchPhase};
+use ovra_services::protocol::simulator::{DeviceId, SCREEN_SPAN, SimInput, TouchPhase};
 use tokio::time::Instant;
 
 use crate::touch::IDLE;
@@ -250,7 +250,7 @@ mod platform {
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex, PoisonError};
 
-    use ovra_core::protocol::simulator::DeviceId;
+    use ovra_services::protocol::simulator::DeviceId;
 
     use super::{Step, Touched};
 
@@ -287,7 +287,7 @@ mod platform {
 
 #[cfg(all(not(test), not(target_os = "macos")))]
 mod platform {
-    use ovra_core::protocol::simulator::DeviceId;
+    use ovra_services::protocol::simulator::DeviceId;
 
     use super::{Step, Touched};
 
@@ -316,7 +316,7 @@ mod platform;
 mod tests {
     use std::time::Duration;
 
-    use ovra_core::protocol::simulator::DeviceId;
+    use ovra_services::protocol::simulator::DeviceId;
 
     use super::{Hid, IDLE, QUIET, RETRY, Sent, Step, Touched};
 

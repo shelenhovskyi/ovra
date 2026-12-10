@@ -5,8 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BranchMerge, MergeOutcome, Resolve, Result};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{BranchMerge, MergeOutcome, Resolve, Result};
 
 use crate::git::{self, Git, TempIndex};
 use crate::pick;

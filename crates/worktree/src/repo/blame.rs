@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::agents::SessionId;
-use ovra_core::protocol::git::{Blame, BlameRange, CommitInfo, MAX_GIT_FILE, TASK_TRAILER};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::agents::SessionId;
+use ovra_services::protocol::git::{Blame, BlameRange, CommitInfo, MAX_GIT_FILE, TASK_TRAILER};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 use super::{bad, printed};
 use crate::files::{self, OnDisk};

@@ -19,6 +19,7 @@ test = false
 
 [dependencies]
 ovra-core.workspace = true
+ovra-services.workspace = true
 portable-pty = "=0.9.0"
 serde.workspace = true
 serde_json.workspace = true

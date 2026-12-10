@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use keyring_core::mock;
-use ovra_core::protocol::ErrorCode;
-use ovra_core::protocol::projects::ProjectId;
-use ovra_core::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
-use ovra_core::services::Secrets;
+use ovra_services::Secrets;
+use ovra_services::protocol::ErrorCode;
+use ovra_services::protocol::projects::ProjectId;
+use ovra_services::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
 
 use super::{FILE, KeychainSecrets};
 

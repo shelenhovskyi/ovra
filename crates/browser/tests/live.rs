@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ovra_browser::ChromiumBrowser;
-use ovra_core::protocol::agents::SessionId;
-use ovra_core::protocol::browser::{FrameMetadata, MouseButton, PageId, PageInfo};
-use ovra_core::services::{
+use ovra_services::protocol::agents::SessionId;
+use ovra_services::protocol::browser::{FrameMetadata, MouseButton, PageId, PageInfo};
+use ovra_services::{
     BoxFuture, Browser, BrowserSink, CommandLine, ElementRef, PageAction, ProfileNetwork,
     Profiling, Result, Sandbox, SandboxProfile, SandboxStatus,
 };
@@ -122,7 +122,7 @@ async fn the_real_chromium_over_the_pipe() {
     let work = std::env::temp_dir();
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Browser,
+        kind: ovra_services::ProfileKind::Browser,
         agent_state: None,
         project: None,
         work_env: None,
@@ -339,7 +339,7 @@ async fn the_real_chromium_hovers_taps_chooses_points_and_sizes() {
     let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Browser,
+        kind: ovra_services::ProfileKind::Browser,
         agent_state: None,
         project: None,
         work_env: None,
@@ -367,7 +367,7 @@ async fn the_real_chromium_hovers_taps_chooses_points_and_sizes() {
         text_gone: None,
         timeout: Duration::from_secs(5),
     };
-    let phone = ovra_core::services::Viewport::named("phone").expect("phone");
+    let phone = ovra_services::Viewport::named("phone").expect("phone");
     browser
         .act(&page, PageAction::Emulate(phone))
         .await
@@ -426,7 +426,7 @@ async fn the_real_chromium_hovers_taps_chooses_points_and_sizes() {
     };
     browser.act(&page, size).await.expect("size");
     browser.act(&page, shows("w390 t5")).await.expect("a phone");
-    let route = ovra_core::services::Route {
+    let route = ovra_services::Route {
         url: "*/api/*".into(),
         status: 500,
         content_type: "text/plain".into(),
@@ -513,12 +513,12 @@ const SAYS: &str = "JSON.stringify([matchMedia('(prefers-color-scheme: dark)').m
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "runs the real Chromium: just browser-live"]
 async fn the_real_chromium_answers_requests_conditions_and_storage() {
-    use ovra_core::services::{ColorScheme, Conditions, StorageKind, StorageOp, Throttle};
+    use ovra_services::{ColorScheme, Conditions, StorageKind, StorageOp, Throttle};
     let chromium = std::env::var_os("OVRA_BROWSER_LIVE").filter(|p| !p.is_empty());
     let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Browser,
+        kind: ovra_services::ProfileKind::Browser,
         agent_state: None,
         project: None,
         work_env: None,
@@ -698,7 +698,7 @@ async fn the_real_chromium_maps_an_errors_stack_to_the_source() {
     let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Browser,
+        kind: ovra_services::ProfileKind::Browser,
         agent_state: None,
         project: None,
         work_env: None,
@@ -771,7 +771,7 @@ async fn the_real_chromium_profiles_where_time_and_memory_go() {
     let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Browser,
+        kind: ovra_services::ProfileKind::Browser,
         agent_state: None,
         project: None,
         work_env: None,
@@ -852,7 +852,7 @@ async fn the_real_chromium_reads_react_vue_and_svelte_components() {
     let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Browser,
+        kind: ovra_services::ProfileKind::Browser,
         agent_state: None,
         project: None,
         work_env: None,
@@ -937,7 +937,7 @@ async fn the_real_chromium_component_reader_holds_against_a_hostile_page() {
     let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
     let profile = SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Browser,
+        kind: ovra_services::ProfileKind::Browser,
         agent_state: None,
         project: None,
         work_env: None,

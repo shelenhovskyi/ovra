@@ -7,11 +7,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::ErrorCode;
-use ovra_core::protocol::git::Hunk;
-use ovra_core::protocol::review::ChangeKind;
-use ovra_core::services::{GitFiles, Worktrees};
+use ovra_services::path::RelPath;
+use ovra_services::protocol::ErrorCode;
+use ovra_services::protocol::git::Hunk;
+use ovra_services::protocol::review::ChangeKind;
+use ovra_services::{GitFiles, Worktrees};
 use tempfile::TempDir;
 
 use super::GitWorktrees;
@@ -473,7 +473,7 @@ async fn a_review_sees_a_submodule_bump_whatever_gitmodules_says() {
     commit_all(&sub, "bump");
 
     let w = GitWorktrees::new();
-    let paths = |deltas: Vec<ovra_core::services::Delta>| -> Vec<String> {
+    let paths = |deltas: Vec<ovra_services::Delta>| -> Vec<String> {
         deltas.into_iter().map(|d| d.path).collect()
     };
     let changes = w.changes(root.clone(), base.clone()).await;
@@ -1130,7 +1130,7 @@ async fn create_refuses_taken_names_and_unknown_bases() {
     let repo = Repo::new(&[("a.txt", "a\n")]);
     let w = GitWorktrees::new();
     let dir = repo.worktree_dir();
-    let code = |r: Result<_, ovra_core::protocol::ProtocolError>| r.err().map(|e| e.code);
+    let code = |r: Result<_, ovra_services::protocol::ProtocolError>| r.err().map(|e| e.code);
 
     let taken = w.create(repo.root.clone(), dir.clone(), "main".into(), "HEAD".into());
     assert_eq!(code(taken.await), Some(ErrorCode::Conflict));
@@ -1420,7 +1420,7 @@ async fn a_version_changes_with_the_mode_and_a_links_target() {
     let root = &repo.root;
     std::os::unix::fs::symlink("x", root.join("link")).unwrap_or_else(|e| panic!("{e}"));
     let w = GitWorktrees::new();
-    let versions = |deltas: Vec<ovra_core::services::Delta>| {
+    let versions = |deltas: Vec<ovra_services::Delta>| {
         let map: std::collections::BTreeMap<String, String> =
             deltas.into_iter().map(|d| (d.path, d.version)).collect();
         map

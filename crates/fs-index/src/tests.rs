@@ -4,8 +4,8 @@ use std::process::Command;
 use std::time::Duration;
 
 use ovra_core::Core;
-use ovra_core::protocol::Event;
-use ovra_core::protocol::fs::{FileBody, FsEvent};
+use ovra_services::protocol::Event;
+use ovra_services::protocol::fs::{FileBody, FsEvent};
 use tempfile::TempDir;
 use tokio::sync::broadcast;
 
@@ -119,7 +119,10 @@ async fn a_changed_submodule_has_no_status() {
         [
             (".git", None),
             ("sub", None),
-            ("a.txt", Some(ovra_core::protocol::fs::GitStatus::Modified))
+            (
+                "a.txt",
+                Some(ovra_services::protocol::fs::GitStatus::Modified)
+            )
         ]
     );
 }
@@ -138,7 +141,7 @@ async fn placeholders_stay_unmarked_in_a_project_folder_git_does_not_track() {
         .iter()
         .map(|e| (e.name.as_str(), e.git))
         .collect();
-    let untracked = Some(ovra_core::protocol::fs::GitStatus::Untracked);
+    let untracked = Some(ovra_services::protocol::fs::GitStatus::Untracked);
     assert_eq!(git, [("a.txt", untracked), ("CLAUDE.md", None)]);
 }
 
@@ -186,7 +189,7 @@ async fn gitignore_applies_outside_git_and_project_may_be_a_repo_subfolder() {
     assert_eq!(sub.entries[0].name, "app");
     assert_eq!(
         sub.entries[0].git,
-        Some(ovra_core::protocol::fs::GitStatus::Untracked)
+        Some(ovra_services::protocol::fs::GitStatus::Untracked)
     );
 }
 
@@ -264,7 +267,7 @@ async fn git_status_runs_no_file_monitor() {
     let a = listing.entries.iter().find(|e| e.name == "a.txt");
     assert_eq!(
         a.and_then(|e| e.git),
-        Some(ovra_core::protocol::fs::GitStatus::Untracked)
+        Some(ovra_services::protocol::fs::GitStatus::Untracked)
     );
     assert!(!marker.exists(), "the file monitor ran");
 }
@@ -304,7 +307,7 @@ async fn symlinks_do_not_leave_the_root() {
         .map(|e| e.kind);
     assert_eq!(
         alias_kind,
-        Some(ovra_core::protocol::fs::EntryKind::Symlink)
+        Some(ovra_services::protocol::fs::EntryKind::Symlink)
     );
 
     let (a, b) = r("alias");
@@ -546,7 +549,10 @@ async fn watcher_reports_git_changes_and_stops_on_unwatch() {
         .iter()
         .find(|e| e.name == "a.txt")
         .expect("a.txt");
-    assert_eq!(a.git, Some(ovra_core::protocol::fs::GitStatus::Modified));
+    assert_eq!(
+        a.git,
+        Some(ovra_services::protocol::fs::GitStatus::Modified)
+    );
 
     // After unwatch, only the other project's change arrives.
     fs.unwatch(&p1);
@@ -599,7 +605,7 @@ fn a_listing_does_not_wait_for_the_first_git_status() {
     let a = listed.entries.iter().find(|e| e.name == "a.txt");
     assert_eq!(
         a.and_then(|e| e.git),
-        Some(ovra_core::protocol::fs::GitStatus::Untracked)
+        Some(ovra_services::protocol::fs::GitStatus::Untracked)
     );
 
     // Nobody listed early: no event for the first run.
@@ -658,7 +664,10 @@ async fn watcher_finds_a_repository_set_up_after_it_started() {
         .iter()
         .find(|e| e.name == "a.txt")
         .expect("a.txt");
-    assert_eq!(a.git, Some(ovra_core::protocol::fs::GitStatus::Untracked));
+    assert_eq!(
+        a.git,
+        Some(ovra_services::protocol::fs::GitStatus::Untracked)
+    );
 
     // Its status then stays fresh, as in a repository found at the start.
     put(root, "b.txt", "two");
@@ -670,7 +679,7 @@ async fn watcher_finds_a_repository_set_up_after_it_started() {
         .iter()
         .find(|e| e.name == "b.txt")
         .expect("b.txt");
-    assert_eq!(b.git, Some(ovra_core::protocol::fs::GitStatus::Added));
+    assert_eq!(b.git, Some(ovra_services::protocol::fs::GitStatus::Added));
 }
 
 /// `git status` reads the tree: a batch of reads alone must not ask for the

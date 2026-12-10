@@ -80,7 +80,7 @@ async fn an_adapters_own_request_is_refused_and_stopping_ends_it() {
         .map(|(name, _)| name)
         .find(|n| {
             n != "PATH"
-                && !ovra_core::child_path::KEPT_ENV.contains(&n.as_str())
+                && !ovra_services::child_path::KEPT_ENV.contains(&n.as_str())
                 && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         })
         .unwrap_or_else(|| "CARGO".to_owned());

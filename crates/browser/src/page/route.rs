@@ -3,7 +3,7 @@
 //! leaving the browser. Documents stay held for the sink as before.
 
 use base64::Engine as _;
-use ovra_core::services::{Result, Route};
+use ovra_services::{Result, Route};
 use serde_json::{Value, json};
 
 use super::{Page, hold_documents, lock};

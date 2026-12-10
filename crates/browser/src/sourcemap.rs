@@ -3,8 +3,8 @@
 //! Index maps (`sections`) are not read.
 
 use base64::Engine as _;
-use ovra_core::path::RelPath;
-use ovra_core::protocol::browser::SourcePlace;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::browser::SourcePlace;
 
 /// The largest source map read.
 #[cfg(not(test))]

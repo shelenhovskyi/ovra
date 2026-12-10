@@ -2,7 +2,7 @@
 
 use std::ffi::OsStr;
 
-use ovra_core::services::{AgentState, WorkEnv};
+use ovra_services::{AgentState, WorkEnv};
 
 use super::*;
 
@@ -693,8 +693,8 @@ fn the_browser_profile_drops_the_agents_preference_rule() {
     assert!(crate::sbpl::base_for_tests().contains("(allow user-preference-read)\n"));
 }
 
-fn grant(path: &Path, write: bool) -> ovra_core::protocol::agents::BoundaryGrant {
-    ovra_core::protocol::agents::BoundaryGrant {
+fn grant(path: &Path, write: bool) -> ovra_services::protocol::agents::BoundaryGrant {
+    ovra_services::protocol::agents::BoundaryGrant {
         path: path.display().to_string(),
         write,
     }

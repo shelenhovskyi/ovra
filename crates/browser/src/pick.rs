@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use ovra_core::protocol::browser::{Pick, Rect, SourceGuess};
+use ovra_services::protocol::browser::{Pick, Rect, SourceGuess};
 use serde_json::Value;
 
 /// The element itself (a text node's parent), or its ancestor `up` levels

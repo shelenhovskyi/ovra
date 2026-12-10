@@ -4,9 +4,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use ovra_core::protocol::ErrorCode;
-use ovra_core::protocol::git::{GitChange, GitOperation, GitRev, Hunk};
-use ovra_core::services::{GitService, Result};
+use ovra_services::protocol::ErrorCode;
+use ovra_services::protocol::git::{GitChange, GitOperation, GitRev, Hunk};
+use ovra_services::{GitService, Result};
 
 use super::GitRepo;
 use crate::tests::{Repo, git, put, read, rel, rels};
@@ -735,7 +735,7 @@ async fn pulled_in_a_project_folder_lists_only_its_commits_and_paths() {
 
 #[tokio::test]
 async fn the_upstream_is_read_from_config_recorded_and_only_fast_forwarded() {
-    use ovra_core::services::{Ancestry, Recorded, RemoteBranch};
+    use ovra_services::{Ancestry, Recorded, RemoteBranch};
     let repo = Repo::new(&[("a.txt", "a\n")]);
     let root = &repo.root;
     let g = GitRepo::new();

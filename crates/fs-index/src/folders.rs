@@ -4,9 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use ovra_core::protocol::projects::{Folder, FolderListing};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{RealPath, Result};
+use ovra_services::protocol::projects::{Folder, FolderListing};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{RealPath, Result};
 
 use crate::resolve::io_error;
 

@@ -482,7 +482,7 @@ pub(crate) fn plain(text: &str, max: usize) -> String {
         if out.len() + c.len_utf8() > max {
             break;
         }
-        if c == '\n' || c == '\t' || !ovra_core::ssh::hidden(c) {
+        if c == '\n' || c == '\t' || !ovra_services::ssh::hidden(c) {
             out.push(c);
         }
     }

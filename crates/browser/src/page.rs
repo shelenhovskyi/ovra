@@ -4,10 +4,10 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use ovra_core::protocol::agents::SessionId;
-use ovra_core::protocol::browser::{FrameMetadata, InputEvent, PageId, PageInfo};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BrowserSink, Located, PageAction, Result};
+use ovra_services::protocol::agents::SessionId;
+use ovra_services::protocol::browser::{FrameMetadata, InputEvent, PageId, PageInfo};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{BrowserSink, Located, PageAction, Result};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -93,7 +93,7 @@ struct State {
     world: Option<i64>,
     /// Made-up answers for the page's fetch and XHR requests, and the
     /// origin they were set on: they end when the page leaves it.
-    routes: Vec<ovra_core::services::Route>,
+    routes: Vec<ovra_services::Route>,
     routes_origin: Option<String>,
     /// What the agent made the page believe, as the person's marks.
     conditions: Vec<String>,
@@ -397,19 +397,11 @@ impl Page {
         Ok(())
     }
 
-    pub(crate) fn console(
-        &self,
-        since: u64,
-        limit: usize,
-    ) -> Vec<ovra_core::services::ConsoleEntry> {
+    pub(crate) fn console(&self, since: u64, limit: usize) -> Vec<ovra_services::ConsoleEntry> {
         lock(&self.state).logs.console(since, limit)
     }
 
-    pub(crate) fn network(
-        &self,
-        since: u64,
-        limit: usize,
-    ) -> Vec<ovra_core::services::NetworkEntry> {
+    pub(crate) fn network(&self, since: u64, limit: usize) -> Vec<ovra_services::NetworkEntry> {
         lock(&self.state).logs.network(since, limit)
     }
 

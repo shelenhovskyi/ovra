@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
 
@@ -56,7 +56,7 @@ impl Programs {
 
 /// The login shell's `PATH`, else Ovra's own.
 fn search_path() -> Option<OsString> {
-    ovra_core::child_path::or_inherited(std::env::var_os("PATH"))
+    ovra_services::child_path::or_inherited(std::env::var_os("PATH"))
 }
 
 /// The absolute directories of `path`, in order.
@@ -194,7 +194,7 @@ async fn run_with(
     command
         .env(
             "PATH",
-            ovra_core::child_path::absolute(std::env::var_os("PATH")),
+            ovra_services::child_path::absolute(std::env::var_os("PATH")),
         )
         .args(args)
         .envs(QUIET)

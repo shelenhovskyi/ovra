@@ -5,9 +5,9 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use base64::Engine as _;
-use ovra_core::fakes::FakeSandbox;
-use ovra_core::protocol::browser::{FrameMetadata, MouseButton};
-use ovra_core::services::ProfileNetwork;
+use ovra_services::ProfileNetwork;
+use ovra_services::fakes::FakeSandbox;
+use ovra_services::protocol::browser::{FrameMetadata, MouseButton};
 use serde_json::{Value, json};
 
 use super::*;
@@ -286,7 +286,7 @@ fn attached(target: &str, kind: &str) -> Value {
 fn profile() -> SandboxProfile {
     SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Browser,
+        kind: ovra_services::ProfileKind::Browser,
         agent_state: None,
         project: None,
         work_env: None,
@@ -812,7 +812,7 @@ async fn routes_answer_the_main_frames_fetch_and_xhr_on_their_origin_only() {
         .expect("open")
         .id;
     s.sink.take();
-    let route = ovra_core::services::Route {
+    let route = ovra_services::Route {
         url: "*/api/*".into(),
         status: 500,
         content_type: "text/plain".into(),
@@ -880,8 +880,8 @@ impl Sandbox for Switched {
     fn wrap(
         &self,
         _: &SandboxProfile,
-        line: ovra_core::services::CommandLine,
-    ) -> Result<ovra_core::services::CommandLine> {
+        line: ovra_services::CommandLine,
+    ) -> Result<ovra_services::CommandLine> {
         Ok(line)
     }
 }

@@ -4,9 +4,9 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 /// Converts an I/O error about `what` into a protocol error.
 pub(crate) fn io_error(what: impl std::fmt::Display, err: &io::Error) -> ProtocolError {

@@ -16,10 +16,10 @@ pub mod window;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use ovra_core::protocol::ssh::{PreparedHost, RemoteHost};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, RemoteHosts, Result as ServiceResult};
-use ovra_core::ssh::{DaemonPath, Destination, HostId, MachineName, fingerprints_ok};
+use ovra_services::protocol::ssh::{PreparedHost, RemoteHost};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::ssh::{DaemonPath, Destination, HostId, MachineName, fingerprints_ok};
+use ovra_services::{BoxFuture, RemoteHosts, Result as ServiceResult};
 use rand::Rng;
 
 #[cfg(feature = "fake")]

@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use ovra_core::protocol::terminals::{TerminalId, TerminalsEvent};
-use ovra_core::services::EventSink;
+use ovra_services::EventSink;
+use ovra_services::protocol::terminals::{TerminalId, TerminalsEvent};
 
 use crate::lock;
 use crate::scrollback::Scrollback;
@@ -120,7 +120,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use ovra_core::Core;
-    use ovra_core::protocol::Event;
+    use ovra_services::protocol::Event;
 
     use super::*;
 

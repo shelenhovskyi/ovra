@@ -8,8 +8,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use ovra_core::protected::{AGENT_STATE_IN_HOME, KEYS_IN_HOME};
-use ovra_core::services::{ExtProfile, ProfileNetwork, Result};
+use ovra_services::protected::{AGENT_STATE_IN_HOME, KEYS_IN_HOME};
+use ovra_services::{ExtProfile, ProfileNetwork, Result};
 
 use super::server::NEVER_READ;
 use super::{Kind, Mount, NEVER_BOUND, Plan, real};

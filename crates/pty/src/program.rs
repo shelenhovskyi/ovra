@@ -7,8 +7,8 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 /// `program` as Windows would start it: a bare name is looked up on
 /// `path` as itself, then with each extension of `pathext`, as

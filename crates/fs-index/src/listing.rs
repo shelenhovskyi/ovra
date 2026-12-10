@@ -6,10 +6,10 @@ use std::fs;
 use std::path::Path;
 
 use ignore::WalkBuilder;
-use ovra_core::path::RelPath;
-use ovra_core::protocol::fs::{DirEntry, DirListing, EntryKind, GitStatus};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::fs::{DirEntry, DirListing, EntryKind, GitStatus};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 use crate::git::{Child, Statuses, is_placeholder};
 use crate::resolve::{self, io_error};
@@ -97,7 +97,7 @@ fn on_disk(
         };
         // The task copies are never shown, whatever "show ignored files"
         // says (`docs/specs/copies-in-project.md`).
-        if path.is_root() && name == ovra_core::protected::COPIES_DIR {
+        if path.is_root() && name == ovra_services::protected::COPIES_DIR {
             continue;
         }
         let ignored = name == ".git"

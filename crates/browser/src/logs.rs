@@ -4,8 +4,8 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use ovra_core::protocol::browser::{SourcePlace, StackFrame};
-use ovra_core::services::{Body, ConsoleEntry, NetworkEntry, RequestDetail};
+use ovra_services::protocol::browser::{SourcePlace, StackFrame};
+use ovra_services::{Body, ConsoleEntry, NetworkEntry, RequestDetail};
 use serde_json::Value;
 
 /// Entries kept of each kind; older ones drop out.

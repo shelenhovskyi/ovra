@@ -2,11 +2,11 @@
 //! before they become arguments, and URLs lose their user part before they
 //! are shown. No process is started here.
 
-use ovra_core::protocol::pr::{
+use ovra_services::protocol::pr::{
     CheckState, Issue, IssueSummary, PrCheck, PrInfo, PrState, PrStatus,
 };
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{MyPull, Result};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{MyPull, Result};
 use serde_json::Value;
 
 /// `gh run view --log-failed` keeps this many lines from the end...

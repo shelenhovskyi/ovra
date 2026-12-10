@@ -13,7 +13,7 @@ use std::io::{self, Read as _, Seek as _};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
-use ovra_core::services::{Included, Result, SkippedInclude};
+use ovra_services::{Included, Result, SkippedInclude};
 #[cfg(unix)]
 use rustix::fs::Mode;
 use sha2::{Digest as _, Sha256};
@@ -291,7 +291,7 @@ pub(crate) mod unix {
     use std::os::fd::OwnedFd;
     use std::path::Path;
 
-    use ovra_core::services::{Included, IncludedFile};
+    use ovra_services::{Included, IncludedFile};
     use rustix::fs::{
         AtFlags, Dir, FileType, Mode, OFlags, fstat, mkdirat, openat, readlinkat, symlinkat,
         unlinkat,
@@ -596,7 +596,7 @@ mod tests {
     use std::os::fd::OwnedFd;
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 
-    use ovra_core::services::{Included, Worktrees as _};
+    use ovra_services::{Included, Worktrees as _};
     use rustix::fs::Mode;
 
     use super::{NO_CLONE, SYMLINK, copy_in};

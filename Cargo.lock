@@ -4137,6 +4137,7 @@ dependencies = [
  "insta",
  "libc",
  "ovra-core",
+ "ovra-services",
  "portable-pty",
  "rustix",
  "serde",
@@ -4211,7 +4212,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "insta",
- "ovra-core",
+ "ovra-services",
  "rand 0.9.5",
  "serde_json",
  "tokio",
@@ -4305,7 +4306,7 @@ dependencies = [
 name = "ovra-db"
 version = "0.1.0"
 dependencies = [
- "ovra-core",
+ "ovra-services",
  "percent-encoding",
  "rusqlite",
  "tempfile",
@@ -4317,7 +4318,7 @@ dependencies = [
 name = "ovra-debugger"
 version = "0.1.0"
 dependencies = [
- "ovra-core",
+ "ovra-services",
  "serde_json",
  "tokio",
 ]
@@ -4327,6 +4328,7 @@ name = "ovra-ext-host"
 version = "0.1.0"
 dependencies = [
  "ovra-core",
+ "ovra-services",
  "rustix",
  "rustls",
  "serde_json",
@@ -4341,7 +4343,7 @@ name = "ovra-forge"
 version = "0.1.0"
 dependencies = [
  "insta",
- "ovra-core",
+ "ovra-services",
  "rustix",
  "serde_json",
  "tempfile",
@@ -4360,6 +4362,7 @@ dependencies = [
  "insta",
  "notify",
  "ovra-core",
+ "ovra-services",
  "rand 0.9.5",
  "rustix",
  "tempfile",
@@ -4413,6 +4416,7 @@ name = "ovra-ondevice"
 version = "0.1.0"
 dependencies = [
  "ovra-core",
+ "ovra-services",
  "serde_json",
  "tempfile",
  "tokio",
@@ -4423,7 +4427,7 @@ dependencies = [
 name = "ovra-opener"
 version = "0.1.0"
 dependencies = [
- "ovra-core",
+ "ovra-services",
  "tempfile",
 ]
 
@@ -4432,7 +4436,7 @@ name = "ovra-power"
 version = "0.1.0"
 dependencies = [
  "keepawake",
- "ovra-core",
+ "ovra-services",
  "tempfile",
 ]
 
@@ -4453,6 +4457,7 @@ name = "ovra-pty"
 version = "0.1.0"
 dependencies = [
  "ovra-core",
+ "ovra-services",
  "portable-pty",
  "serde_json",
  "tokio",
@@ -4492,7 +4497,7 @@ dependencies = [
 name = "ovra-resources"
 version = "0.1.0"
 dependencies = [
- "ovra-core",
+ "ovra-services",
  "sysinfo",
 ]
 
@@ -4500,10 +4505,10 @@ dependencies = [
 name = "ovra-sandbox"
 version = "0.1.0"
 dependencies = [
- "ovra-core",
  "ovra-sandbox-linux",
  "ovra-sandbox-macos",
  "ovra-sandbox-windows",
+ "ovra-services",
  "tempfile",
 ]
 
@@ -4514,7 +4519,7 @@ dependencies = [
  "insta",
  "landlock",
  "libc",
- "ovra-core",
+ "ovra-services",
  "rustix",
  "seccompiler",
  "sha2 0.10.9",
@@ -4525,7 +4530,7 @@ name = "ovra-sandbox-macos"
 version = "0.1.0"
 dependencies = [
  "insta",
- "ovra-core",
+ "ovra-services",
  "rustix",
  "sha2 0.10.9",
  "tempfile",
@@ -4537,7 +4542,7 @@ name = "ovra-sandbox-windows"
 version = "0.1.0"
 dependencies = [
  "insta",
- "ovra-core",
+ "ovra-services",
  "sha2 0.10.9",
  "windows-sys 0.61.2",
 ]
@@ -4548,7 +4553,7 @@ version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "keyring-core",
- "ovra-core",
+ "ovra-services",
  "rand 0.9.5",
  "serde",
  "serde_json",
@@ -4569,6 +4574,7 @@ dependencies = [
  "ovra-sandbox",
  "ovra-sandbox-linux",
  "ovra-sandbox-macos",
+ "ovra-services",
  "tokio",
 ]
 
@@ -4578,7 +4584,7 @@ version = "0.1.0"
 dependencies = [
  "insta",
  "landlock",
- "ovra-core",
+ "ovra-services",
  "rand 0.9.5",
  "rustix",
  "serde",
@@ -4607,7 +4613,7 @@ dependencies = [
  "block2",
  "jpeg-encoder",
  "libc",
- "ovra-core",
+ "ovra-services",
  "quick-xml",
  "serde_json",
  "tempfile",
@@ -4619,7 +4625,7 @@ name = "ovra-ssh"
 version = "0.1.0"
 dependencies = [
  "insta",
- "ovra-core",
+ "ovra-services",
  "ovra-transport",
  "rand 0.9.5",
  "rustix",
@@ -4665,7 +4671,7 @@ dependencies = [
 name = "ovra-tunnel"
 version = "0.1.0"
 dependencies = [
- "ovra-core",
+ "ovra-services",
  "rustix",
  "serde_json",
  "tempfile",
@@ -4678,6 +4684,7 @@ version = "0.1.0"
 dependencies = [
  "insta",
  "ovra-core",
+ "ovra-services",
  "rustix",
  "serde_json",
  "sha2 0.10.9",

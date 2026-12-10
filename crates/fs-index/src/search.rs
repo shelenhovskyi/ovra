@@ -13,11 +13,11 @@ use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
-use ovra_core::protocol::search::{
+use ovra_services::protocol::search::{
     FileMatches, LineMatch, MAX_SEARCH_LINES, SearchEvent, SearchId, SearchQuery,
 };
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{EventSink, Result, SearchCancel};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{EventSink, Result, SearchCancel};
 
 /// Lines longer than this (in bytes) are cut to a window around the first
 /// match.

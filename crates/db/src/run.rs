@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use ovra_core::protocol::db::DbKind;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::protocol::db::DbKind;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
@@ -46,7 +46,7 @@ pub(crate) fn client(kind: DbKind) -> &'static str {
 /// `name` on the absolute directories of the login `PATH`, then the usual
 /// ones. On Windows only `<name>.exe`.
 pub(crate) fn program(name: &str) -> Option<PathBuf> {
-    let path = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+    let path = ovra_services::child_path::absolute(std::env::var_os("PATH"));
     let mut dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
     let file = if cfg!(windows) {
         format!("{name}.exe")
@@ -115,7 +115,7 @@ impl Run<'_> {
             .args(&self.args)
             .env(
                 "PATH",
-                ovra_core::child_path::absolute(std::env::var_os("PATH")),
+                ovra_services::child_path::absolute(std::env::var_os("PATH")),
             )
             // A client must never stop to ask for a password.
             .env("PGCONNECT_TIMEOUT", "10")

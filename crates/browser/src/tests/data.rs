@@ -1,6 +1,6 @@
 //! Requests in full, conditions and storage, as CDP commands.
 
-use ovra_core::services::{Browser, ColorScheme, Conditions, StorageKind, StorageOp, Throttle};
+use ovra_services::{Browser, ColorScheme, Conditions, StorageKind, StorageOp, Throttle};
 use serde_json::json;
 
 use super::setup;

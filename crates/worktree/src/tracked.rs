@@ -13,7 +13,7 @@ use std::io::Write as _;
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
-use ovra_core::services::Result;
+use ovra_services::Result;
 use rustix::fs::{FileType, Mode, OFlags, fstat, open, openat};
 
 use crate::git::{self, Git};

@@ -1,6 +1,6 @@
 //! The agent sandbox on macOS (`docs/specs/sandbox-macos.md`, task 4.B):
 //! Seatbelt, applied by `/usr/bin/sandbox-exec` with a profile written for
-//! each session. Contract: `ovra_core::services::Sandbox`; `ovra-sandbox`
+//! each session. Contract: `ovra_services::Sandbox`; `ovra-sandbox`
 //! picks it.
 //!
 //! [`plan`] decides what a session may read and write from paths alone,
@@ -19,8 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{
     AgentState, CommandLine, ProfileKind, ProfileNetwork, Result, Sandbox, SandboxProfile,
     SandboxStatus, ServerProfile,
 };

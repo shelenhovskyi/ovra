@@ -17,7 +17,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use ovra_core::services::Result;
+use ovra_services::Result;
 
 use crate::invalid;
 use crate::plan::{Net, Pattern, Plan};

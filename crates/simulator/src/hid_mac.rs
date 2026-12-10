@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use block2::RcBlock;
-use ovra_core::protocol::simulator::DeviceId;
+use ovra_services::protocol::simulator::DeviceId;
 use tokio::sync::oneshot;
 
 use super::{Step, Touched};

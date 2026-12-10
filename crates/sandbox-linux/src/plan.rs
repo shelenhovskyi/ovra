@@ -8,10 +8,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use ovra_core::protected::AGENT_STATE_IN_HOME;
-use ovra_core::protocol::projects::ProjectId;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{
+use ovra_services::protected::AGENT_STATE_IN_HOME;
+use ovra_services::protocol::projects::ProjectId;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{
     AgentState, CommandLine, ProfileKind, ProfileNetwork, ProviderLists, Result, SandboxProfile,
     WorkEnv,
 };
@@ -1216,7 +1216,7 @@ fn agent_state(lists: &ProviderLists, home: &Path, own: Option<&Path>) -> (PathB
 /// the home folder (as named or where a link there leads), or, written,
 /// holds or is in what runs as the person or is in a git repository.
 fn granted(setup: &Setup, home: &Path, profile: &SandboxProfile) -> Result<Vec<(PathBuf, bool)>> {
-    use ovra_core::protected::{KEYS_IN_HOME, RUNS_AS_PERSON_IN_HOME};
+    use ovra_services::protected::{KEYS_IN_HOME, RUNS_AS_PERSON_IN_HOME};
     let data = real(&setup.data_dir).unwrap_or_else(|_| setup.data_dir.clone());
     let meets = |path: &Path, other: &Path| path.starts_with(other) || other.starts_with(path);
     // A dotfile manager links `~/.zshrc` into a folder of its own.
@@ -1317,7 +1317,7 @@ fn link_made_in(given: &Path, made: impl Fn(&Path) -> bool) -> Option<PathBuf> {
 /// the person.
 fn granted_protected(setup: &Setup, dir: &Path, hidden: &[PathBuf]) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
-    let mut deep = vec![".git", ovra_core::protected::COPIES_DIR];
+    let mut deep = vec![".git", ovra_services::protected::COPIES_DIR];
     for pattern in setup.protected.work_dir {
         match pattern.strip_prefix("**/") {
             Some(name) => deep.push(name),
@@ -1483,7 +1483,7 @@ fn protected_found(
 /// Whether a protected path of the work dir (`found`, none dropped yet)
 /// other than `.ovra` itself is the drafts folder or holds it.
 fn holds_drafts(work_dir: &Path, found: &[PathBuf]) -> bool {
-    let drafts = work_dir.join(ovra_core::protected::DRAFTS_IN_WORK_DIR);
+    let drafts = work_dir.join(ovra_services::protected::DRAFTS_IN_WORK_DIR);
     let ovra = work_dir.join(".ovra");
     let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     found
@@ -1517,14 +1517,14 @@ fn protected_inside(
     kept_protected(inside)
 }
 
-/// The drafts folder ([`ovra_core::protected::DRAFTS_IN_WORK_DIR`]) of
+/// The drafts folder ([`ovra_services::protected::DRAFTS_IN_WORK_DIR`]) of
 /// `work_dir`, made when missing; `None` when a folder on the way is a
 /// link or not a folder, so nothing outside the copy becomes writable.
 /// With the folders it made, outermost first.
 fn drafts_folder(work_dir: &Path) -> Result<Option<(PathBuf, Vec<PathBuf>)>> {
     let mut at = work_dir.to_path_buf();
     let mut made = Vec::new();
-    for part in ovra_core::protected::DRAFTS_IN_WORK_DIR.split('/') {
+    for part in ovra_services::protected::DRAFTS_IN_WORK_DIR.split('/') {
         at.push(part);
         match fs::symlink_metadata(&at) {
             Ok(meta) if meta.is_dir() => {}
@@ -1809,7 +1809,7 @@ fn made_inside(work_dir: &Path, path: &Path, folder: bool) -> Result<Option<Path
 fn walk(dir: &Path, names: &[&str], hidden: &[PathBuf], found: &mut Vec<PathBuf>) -> Result<()> {
     // The task copies are read-only as a whole: nothing in them needs
     // finding, and their builds would pass the limit.
-    let copies = dir.join(ovra_core::protected::COPIES_DIR);
+    let copies = dir.join(ovra_services::protected::COPIES_DIR);
     let mut stack = vec![dir.to_path_buf()];
     let mut seen = 0;
     while let Some(dir) = stack.pop() {

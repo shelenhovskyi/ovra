@@ -7,7 +7,7 @@
 //! [`Setup::helper`] names, started with [`HELPER_FLAG`]) applies Landlock
 //! and a seccomp filter, bridges the netproxy socket to a local port (and
 //! the profile's `forward` ports to it with `OVRA-LOCAL <port>`), and then
-//! runs `claude`, or a server pod's supervisor. Contract: `ovra_core::services::Sandbox`;
+//! runs `claude`, or a server pod's supervisor. Contract: `ovra_services::Sandbox`;
 //! `ovra-sandbox` picks it.
 //!
 //! [`Bubblewrap::wrap_server`](Sandbox::wrap_server) does the same for a
@@ -31,8 +31,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{
     AgentState, CommandLine, ExtProfile, ProviderLists, Result, Sandbox, SandboxProfile,
     SandboxStatus, ServerProfile,
 };
@@ -93,7 +93,7 @@ pub struct Setup {
     /// `PATH` as Ovra sees it; the sandbox gets it without entries that
     /// would expose the home folder.
     pub path: OsString,
-    /// The login shell's `PATH` (`ovra_core::child_path::login`), for an app
+    /// The login shell's `PATH` (`ovra_services::child_path::login`), for an app
     /// started from a launcher, whose own `PATH` lacks what the shell's rc
     /// files add (nvm, volta, bun). Of its entries not in [`Self::path`],
     /// the sandbox keeps only those outside the home folder and the `bin`
@@ -131,7 +131,7 @@ impl Setup {
             helper: std::env::current_exe().ok()?,
             caches: data_dir.join("sandbox-caches"),
             path: std::env::var_os("PATH").unwrap_or_default(),
-            login_path: ovra_core::child_path::login().map(std::ffi::OsStr::to_owned),
+            login_path: ovra_services::child_path::login().map(std::ffi::OsStr::to_owned),
             toolchains: vec![
                 var("CARGO_HOME", ".cargo"),
                 var("RUSTUP_HOME", ".rustup"),
@@ -244,7 +244,7 @@ impl Bubblewrap {
         };
         let profile = SandboxProfile {
             more_work_dirs: Vec::new(),
-            kind: ovra_core::services::ProfileKind::Agent,
+            kind: ovra_services::ProfileKind::Agent,
             agent_state: Some(AgentState {
                 lists: &PROBE_AGENT,
                 config_dir: None,
@@ -259,7 +259,7 @@ impl Bubblewrap {
             write: Vec::new(),
             expose: Vec::new(),
             forward: Vec::new(),
-            network: ovra_core::services::ProfileNetwork::Blocked,
+            network: ovra_services::ProfileNetwork::Blocked,
         };
         let line = CommandLine {
             program: "/bin/true".into(),
@@ -388,7 +388,7 @@ fn os(s: impl AsRef<OsStr>) -> OsString {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use ovra_core::services::ProfileNetwork;
+    use ovra_services::ProfileNetwork;
 
     use super::*;
 
@@ -442,7 +442,7 @@ mod tests {
         };
         let agent = SandboxProfile {
             more_work_dirs: Vec::new(),
-            kind: ovra_core::services::ProfileKind::Agent,
+            kind: ovra_services::ProfileKind::Agent,
             agent_state: None,
             project: None,
             work_env: None,

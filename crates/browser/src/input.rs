@@ -1,6 +1,6 @@
 //! The person's and the agent's input as CDP `Input.*` commands.
 
-use ovra_core::protocol::browser::{InputEvent, MouseButton};
+use ovra_services::protocol::browser::{InputEvent, MouseButton};
 use serde_json::{Value, json};
 
 fn button(button: MouseButton) -> &'static str {

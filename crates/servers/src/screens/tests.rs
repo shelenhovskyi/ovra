@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use ovra_core::services::{AppPages, ScreenPage};
+use ovra_services::{AppPages, ScreenPage};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 

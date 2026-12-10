@@ -1,4 +1,4 @@
-use ovra_core::services::ExtProfile;
+use ovra_services::ExtProfile;
 
 use super::*;
 

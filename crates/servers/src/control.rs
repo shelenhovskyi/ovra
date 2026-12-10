@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use ovra_core::services::CommandLine;
+use ovra_services::CommandLine;
 
 /// The control socket's file name in the pod's folder.
 pub(crate) const CONTROL: &str = "control.sock";

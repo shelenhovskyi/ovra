@@ -1,6 +1,6 @@
 //! Dev servers in sandbox pods, one pod per work dir
 //! (`docs/specs/servers-and-browser.md`, ADR 0008).
-//! Contract: `ovra_core::services::DevServers`.
+//! Contract: `ovra_services::DevServers`.
 //!
 //! A pod is this program itself in pod mode ([`pod_init_if_asked`]),
 //! started through the `Sandbox` with the pod's profile. Ovra drives it
@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use ovra_core::protocol::servers::ServerId;
-use ovra_core::services::{
+use ovra_services::protocol::servers::ServerId;
+use ovra_services::{
     BoxFuture, DevServerSpec, DevServers, PodConn, PodSpec, Result, Sandbox, SandboxStatus,
     ServerSink, SetupEnd, SetupSink, SetupStep,
 };

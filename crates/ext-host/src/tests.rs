@@ -1,12 +1,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ovra_core::ext::{Accepted, AcceptedExt};
-use ovra_core::path::RelPath;
-use ovra_core::protocol::ErrorCode;
+use ovra_services::ext::{Accepted, AcceptedExt};
+use ovra_services::path::RelPath;
+use ovra_services::protocol::ErrorCode;
 #[cfg(unix)]
-use ovra_core::protocol::fs::EntryKind;
-use ovra_core::services::{ExtFolder, Extensions};
+use ovra_services::protocol::fs::EntryKind;
+use ovra_services::{ExtFolder, Extensions};
 
 use super::ExtHost;
 use crate::tree::{MAX_BYTES, MAX_FILES};
@@ -456,7 +456,7 @@ fn a_screens_file_is_served_only_as_a_plain_file_of_its_folder() {
     use std::os::unix::fs::symlink;
     let t = Test::new();
     t.add(&t.csv("csv", "1.0.0"));
-    let rel = |p: &str| ovra_core::path::RelPath::parse(p).unwrap_or_else(|e| panic!("{e:?}"));
+    let rel = |p: &str| ovra_services::path::RelPath::parse(p).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(
         ok(t.host.read_file(ID, &rel("view/index.html"))),
         b"<p>table</p>"

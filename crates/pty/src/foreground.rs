@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ovra_core::protocol::terminals::{CommandNow, TerminalId, TerminalsEvent};
-use ovra_core::services::EventSink;
+use ovra_services::EventSink;
+use ovra_services::protocol::terminals::{CommandNow, TerminalId, TerminalsEvent};
 
 use crate::{Terminal, lock};
 

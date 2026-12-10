@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use ovra_core::protocol::db::{DbId, DbInfo, DbKind};
-use ovra_core::services::FoundDb;
+use ovra_services::FoundDb;
+use ovra_services::protocol::db::{DbId, DbInfo, DbKind};
 use url::Url;
 
 const ENV_FILES: [&str; 3] = [".env", ".env.local", ".env.development"];

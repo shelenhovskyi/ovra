@@ -2,7 +2,7 @@
 //! power supplies in `/sys/class/power_supply` on Linux. Elsewhere (for
 //! now Windows) it never says battery, so the battery limit never applies.
 
-use ovra_core::services::PowerSource;
+use ovra_services::PowerSource;
 
 /// The real [`PowerSource`]. Each reading asks the system afresh; the
 /// core reads it about once a minute.

@@ -2,8 +2,8 @@
 //! git status, reading, writing, creating, renaming, copying and trashing
 //! files, and watching for changes.
 //!
-//! Contract: `ovra_core::services::FsService`; the in-memory reference
-//! behaviour is `ovra_core::fakes::MemoryFs`. Paths arrive validated, and
+//! Contract: `ovra_services::FsService`; the in-memory reference
+//! behaviour is `ovra_services::fakes::MemoryFs`. Paths arrive validated, and
 //! symlinks are not followed outside the root. Blocking work runs on tokio's
 //! blocking pool.
 
@@ -23,12 +23,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::fs::{DirListing, FileContent, FileList};
-use ovra_core::protocol::projects::{FolderListing, ProjectId};
-use ovra_core::protocol::search::{SearchId, SearchQuery};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, EventSink, FsService, RealPath, Result, SearchCancel};
+use ovra_services::path::RelPath;
+use ovra_services::protocol::fs::{DirListing, FileContent, FileList};
+use ovra_services::protocol::projects::{FolderListing, ProjectId};
+use ovra_services::protocol::search::{SearchId, SearchQuery};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{BoxFuture, EventSink, FsService, RealPath, Result, SearchCancel};
 
 use crate::watch::{SharedFiles, Timing, Watch};
 

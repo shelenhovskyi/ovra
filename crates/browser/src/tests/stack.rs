@@ -1,8 +1,8 @@
 //! Errors' stacks mapped through the page's source maps.
 
 use base64::Engine as _;
-use ovra_core::protocol::browser::PageId;
-use ovra_core::services::Browser;
+use ovra_services::Browser;
+use ovra_services::protocol::browser::PageId;
 use serde_json::{Value, json};
 
 use super::{Setup, setup};

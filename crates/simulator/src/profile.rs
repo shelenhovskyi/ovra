@@ -7,7 +7,7 @@ use std::io::BufRead;
 use std::path::Path;
 use std::time::Instant;
 
-use ovra_core::protocol::simulator::{DeviceId, SimHotFunction, SimProfileKind, SimTable};
+use ovra_services::protocol::simulator::{DeviceId, SimHotFunction, SimProfileKind, SimTable};
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
 

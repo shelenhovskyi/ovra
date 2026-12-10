@@ -12,8 +12,8 @@ use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use ovra_core::services::{CommandLine, ProfileNetwork, Sandbox, SandboxProfile, SandboxStatus};
 use ovra_sandbox_linux::{Bubblewrap, HELPER_FLAG, Protected, Setup};
+use ovra_services::{CommandLine, ProfileNetwork, Sandbox, SandboxProfile, SandboxStatus};
 
 /// The Claude runtime's own lists, compiled here so the sandbox gives back
 /// `claude`'s real state. Read as source: this crate cannot depend on the
@@ -127,8 +127,8 @@ fn sandbox_on(
 fn profile(work_dir: &Path, network: ProfileNetwork) -> SandboxProfile {
     SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
-        agent_state: Some(ovra_core::services::AgentState {
+        kind: ovra_services::ProfileKind::Agent,
+        agent_state: Some(ovra_services::AgentState {
             lists: &claude_lists::CLAUDE_LISTS,
             config_dir: None,
         }),
@@ -523,7 +523,7 @@ fn a_server_pod_cannot_reach_the_hosts_loopback() {
     let mut pod_profile = profile(&work, ProfileNetwork::Blocked);
     pod_profile.write.push(pod.clone());
     pod_profile.expose = vec![port];
-    pod_profile.kind = ovra_core::services::ProfileKind::Pod;
+    pod_profile.kind = ovra_services::ProfileKind::Pod;
     let login = root.file("home/.claude/.credentials.json", "secret");
     let state = root.file("home/.claude.json", "{}");
     let checks = format!(
@@ -1137,7 +1137,7 @@ fn a_background_run_writes_only_its_data_and_reaches_only_its_proxy() {
         env: vec![("HOME".into(), Some(own.clone().into()))],
         cwd: own.clone(),
     };
-    let profile = ovra_core::services::ExtProfile {
+    let profile = ovra_services::ExtProfile {
         folder: folder.clone(),
         read: installed
             .iter()

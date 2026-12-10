@@ -6,10 +6,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::fs::{FileBody, FileContent};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::fs::{FileBody, FileContent};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 use crate::resolve::{self, io_error};
 

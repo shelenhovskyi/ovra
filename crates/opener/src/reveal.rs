@@ -9,8 +9,8 @@ use std::ffi::OsString;
 use std::io;
 use std::path::Path;
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 use crate::editor::{Invocation, Platform};
 

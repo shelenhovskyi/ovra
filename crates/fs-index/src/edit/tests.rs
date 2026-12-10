@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use ovra_core::services::FsService;
+use ovra_services::FsService;
 use tempfile::TempDir;
 
 use super::*;

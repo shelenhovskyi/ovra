@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ovra_core::protocol::simulator::{DeviceId, SCREEN_SPAN, SimInput, SimKey};
+use ovra_services::protocol::simulator::{DeviceId, SCREEN_SPAN, SimInput, SimKey};
 
 fn strings(args: &[&str]) -> Vec<String> {
     args.iter().map(|&a| a.to_owned()).collect()

@@ -5,9 +5,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ovra_core::protocol::ErrorCode;
-use ovra_core::protocol::pr::{CheckState, PrDraft};
-use ovra_core::services::Forge;
+use ovra_services::Forge;
+use ovra_services::protocol::ErrorCode;
+use ovra_services::protocol::pr::{CheckState, PrDraft};
 
 use crate::GhForge;
 use crate::run::Programs;

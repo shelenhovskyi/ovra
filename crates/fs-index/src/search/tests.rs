@@ -2,11 +2,11 @@ use std::fs;
 use std::path::Path;
 
 use ovra_core::Core;
-use ovra_core::protocol::search::{
+use ovra_services::protocol::search::{
     FileMatches, LineMatch, MAX_SEARCH_LINES, SearchEvent, SearchId, SearchQuery,
 };
-use ovra_core::protocol::{ErrorCode, Event};
-use ovra_core::services::{FsService, SearchCancel};
+use ovra_services::protocol::{ErrorCode, Event};
+use ovra_services::{FsService, SearchCancel};
 
 use super::line_match;
 #[cfg(unix)]

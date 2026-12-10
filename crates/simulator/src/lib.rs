@@ -27,14 +27,14 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
-use ovra_core::protocol::secrets::SecretValue;
-use ovra_core::protocol::simulator::{
+use ovra_services::protocol::secrets::SecretValue;
+use ovra_services::protocol::simulator::{
     DeviceId, SavedAppData, SimCrash, SimFound, SimFrame, SimInput, SimLogLine, SimLogQuery,
     SimLogs, SimProfile, SimProfileKind, SimProfileQuery, SimScreen, SimSetting, SimTree,
     TouchPhase,
 };
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, Result, Simulators};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{BoxFuture, Result, Simulators};
 use serve::Lane;
 use tokio::io::AsyncWriteExt as _;
 use tokio::process::Command;
@@ -805,7 +805,7 @@ impl XcodeSimulators {
         device: &DeviceId,
         send: tokio::sync::mpsc::Sender<SimLogLine>,
     ) -> Result<tokio::task::JoinHandle<()>> {
-        let path: OsString = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+        let path: OsString = ovra_services::child_path::absolute(std::env::var_os("PATH"));
         let mut command = Command::new(XCRUN);
         command
             .args(look::log_stream(device))
@@ -934,8 +934,8 @@ impl XcodeSimulators {
 /// What one export of a recording holds.
 #[derive(Debug)]
 enum Read {
-    Hot(Vec<ovra_core::protocol::simulator::SimHotFunction>, f64),
-    Table(ovra_core::protocol::simulator::SimTable),
+    Hot(Vec<ovra_services::protocol::simulator::SimHotFunction>, f64),
+    Table(ovra_services::protocol::simulator::SimTable),
 }
 
 /// Reads the export at `path`, refusing one over `most` bytes and giving
@@ -1016,7 +1016,7 @@ const AXE_FORMULA: &str = "cameroncooke/axe/axe";
 
 /// Every `axe` on the login shell's `PATH`, then where Homebrew puts it.
 fn axe_candidates() -> Vec<PathBuf> {
-    let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
+    let path = ovra_services::child_path::or_inherited(std::env::var_os("PATH"));
     let mut dirs: Vec<PathBuf> = path
         .map(|p| {
             std::env::split_paths(&p)
@@ -1152,7 +1152,7 @@ async fn run_lines(
     timeout: Duration,
     keep: usize,
 ) -> Result<(std::collections::VecDeque<Vec<u8>>, usize)> {
-    let path: OsString = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+    let path: OsString = ovra_services::child_path::absolute(std::env::var_os("PATH"));
     let mut command = Command::new(program);
     command
         .args(&args)
@@ -1269,7 +1269,7 @@ async fn run_with(
     timeout: Duration,
     input: Option<&[u8]>,
 ) -> Result<Vec<u8>> {
-    let path: OsString = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+    let path: OsString = ovra_services::child_path::absolute(std::env::var_os("PATH"));
     let mut command = Command::new(program);
     command
         .args(&args)

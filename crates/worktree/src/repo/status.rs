@@ -3,10 +3,12 @@
 
 use std::path::Path;
 
-use ovra_core::protected::PLACEHOLDERS;
-use ovra_core::protocol::ErrorCode;
-use ovra_core::protocol::git::{GitChange, GitOperation, MAX_STATUS_FILES, RepoStatus, StatusFile};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::protected::PLACEHOLDERS;
+use ovra_services::protocol::ErrorCode;
+use ovra_services::protocol::git::{
+    GitChange, GitOperation, MAX_STATUS_FILES, RepoStatus, StatusFile,
+};
 
 use crate::git::{self, Dirs, Git};
 
@@ -35,7 +37,7 @@ pub(super) fn status(root: &Path) -> Result<Option<RepoStatus>> {
 }
 
 /// Whether `file` is only the sandbox's untracked, empty placeholder at the
-/// top of the project (`ovra_core::protected::PLACEHOLDERS`): not a change
+/// top of the project (`ovra_services::protected::PLACEHOLDERS`): not a change
 /// of the person's, and "Commit all" must not commit it.
 fn placeholder(root: &Path, file: &StatusFile) -> bool {
     file.staged.is_none()

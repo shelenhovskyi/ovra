@@ -20,6 +20,8 @@ tokio = { workspace = true, features = ["rt", "sync", "time", "io-util"] }
 sha2 = { version = "=0.10.9", optional = true }
 
 [dev-dependencies]
+base64 = "=0.22.1"
+sha2 = "=0.10.9"
 tokio = { workspace = true, features = ["io-util", "macros", "rt", "test-util"] }
 
 [lints]

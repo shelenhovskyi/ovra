@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use ovra_core::Core;
-use ovra_core::protocol::terminals::{TermSize, TerminalId, TerminalsEvent};
-use ovra_core::protocol::{ErrorCode, Event};
-use ovra_core::services::TerminalService;
+use ovra_services::TerminalService;
+use ovra_services::protocol::terminals::{TermSize, TerminalId, TerminalsEvent};
+use ovra_services::protocol::{ErrorCode, Event};
 use tokio::sync::broadcast::Receiver;
 
 use super::Pty;
@@ -211,10 +211,10 @@ fn refuses_a_missing_folder_and_unknown_ids() {
 async fn opens_through_the_core_in_the_project_root() {
     use std::sync::Arc;
 
-    use ovra_core::protocol::{Request, Response};
+    use ovra_services::protocol::{Request, Response};
 
     let core = Core::builder("test")
-        .projects(Arc::new(ovra_core::fakes::MemoryProjects::default()))
+        .projects(Arc::new(ovra_services::fakes::MemoryProjects::default()))
         .terminals(Arc::new(shell()))
         .build();
     let mut rx = core.subscribe();
@@ -326,7 +326,7 @@ async fn runs_a_command_without_a_shell_with_its_own_variables() {
     let pty = Pty::default();
     let core = Core::new("test");
     let mut rx = core.subscribe();
-    let command = ovra_core::services::CommandLine {
+    let command = ovra_services::CommandLine {
         program: PathBuf::from("/bin/sh"),
         args: vec![
             "-c".into(),
@@ -373,7 +373,7 @@ async fn an_agents_terminal_shows_its_screen_as_text_without_ovras_variables() {
     let core = Core::new("test");
     let mut rx = core.subscribe();
     // A full-screen program draws on its own screen; `cat` then echoes keys.
-    let command = ovra_core::services::CommandLine {
+    let command = ovra_services::CommandLine {
         program: PathBuf::from("/bin/sh"),
         args: vec![
             "-c".into(),
@@ -412,7 +412,7 @@ async fn an_agents_terminal_gives_rows_that_scrolled_off() {
     let pty = Pty::default();
     let core = Core::new("test");
     let mut rx = core.subscribe();
-    let line = ovra_core::services::CommandLine {
+    let line = ovra_services::CommandLine {
         program: PathBuf::from("/bin/sh"),
         args: vec!["-c".into(), "seq 1 30; echo done".into()],
         env: Vec::new(),

@@ -1,7 +1,7 @@
 //! Secrets in the OS keychain (`docs/specs/secrets.md`): values only in
 //! the keychain, names and bindings in `secrets.json` in Ovra's data
-//! folder. Contract: `ovra_core::services::Secrets`; fake:
-//! `ovra_core::fakes::MemorySecrets`.
+//! folder. Contract: `ovra_services::Secrets`; fake:
+//! `ovra_services::fakes::MemorySecrets`.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use keyring_core::{CredentialStore, Entry};
-use ovra_core::protocol::projects::ProjectId;
-use ovra_core::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{Result, Secrets};
+use ovra_services::protocol::projects::ProjectId;
+use ovra_services::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{Result, Secrets};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 

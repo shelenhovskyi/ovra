@@ -13,9 +13,9 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use ovra_core::protocol::projects::CloneStage;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{CloneCancel, Result};
+use ovra_services::protocol::projects::CloneStage;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{CloneCancel, Result};
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 
@@ -84,7 +84,7 @@ pub(crate) async fn clone_repo(
         .arg(dest)
         .env(
             "PATH",
-            ovra_core::child_path::absolute(std::env::var_os("PATH")),
+            ovra_services::child_path::absolute(std::env::var_os("PATH")),
         )
         .envs(QUIET)
         // Wins over the person's environment and config alike.

@@ -1,7 +1,7 @@
 //! The agent sandbox on Windows (`docs/specs/sandbox-windows.md`, task
 //! 5.A): `claude` runs as the local sandbox user with a write-restricted
 //! token, behind a firewall rule that leaves it only the netproxy.
-//! Contract: `ovra_core::services::Sandbox`; `ovra-sandbox` picks it.
+//! Contract: `ovra_services::Sandbox`; `ovra-sandbox` picks it.
 //!
 //! What to grant, deny and keep ([`plan`]) is planned from paths alone, so
 //! it is built and tested on every OS; only applying it needs Windows.
@@ -9,8 +9,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{CommandLine, Result, Sandbox, SandboxProfile, SandboxStatus};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{CommandLine, Result, Sandbox, SandboxProfile, SandboxStatus};
 
 #[cfg(windows)]
 mod helper;
@@ -131,7 +131,7 @@ fn invalid(what: impl std::fmt::Display) -> ProtocolError {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use ovra_core::services::ProfileNetwork;
+    use ovra_services::ProfileNetwork;
 
     use super::*;
 
@@ -159,7 +159,7 @@ mod tests {
         };
         let profile = SandboxProfile {
             more_work_dirs: Vec::new(),
-            kind: ovra_core::services::ProfileKind::Agent,
+            kind: ovra_services::ProfileKind::Agent,
             agent_state: None,
             project: None,
             work_env: None,

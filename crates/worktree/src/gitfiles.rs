@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ovra_core::services::{GitFiles, Result};
+use ovra_services::{GitFiles, Result};
 use sha2::{Digest, Sha256};
 
 use crate::git::{self, Dirs, Git};

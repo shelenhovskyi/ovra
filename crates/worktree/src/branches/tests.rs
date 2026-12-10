@@ -1,6 +1,6 @@
-use ovra_core::path::RelPath;
-use ovra_core::protocol::ErrorCode;
-use ovra_core::services::{MergeOutcome, Resolve, Worktrees};
+use ovra_services::path::RelPath;
+use ovra_services::protocol::ErrorCode;
+use ovra_services::{MergeOutcome, Resolve, Worktrees};
 
 use crate::GitWorktrees;
 use crate::tests::{BRANCH, Repo, git, put, read};

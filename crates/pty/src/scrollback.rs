@@ -2,8 +2,8 @@
 
 use std::num::NonZeroU16;
 
-use ovra_core::protocol::terminals::{TermSize, TerminalId, TerminalsEvent};
-use ovra_core::services::{EventSink, TermScreen};
+use ovra_services::protocol::terminals::{TermSize, TerminalId, TerminalsEvent};
+use ovra_services::{EventSink, TermScreen};
 
 /// How much output a terminal keeps for `terminals.scrollback`.
 pub(crate) const KEEP_BYTES: usize = 1024 * 1024;
@@ -153,9 +153,9 @@ mod tests {
 
         let seqs: Vec<u64> = std::iter::from_fn(|| rx.try_recv().ok())
             .filter_map(|e| match e {
-                ovra_core::protocol::Event::Terminals(TerminalsEvent::Output { seq, .. }) => {
-                    Some(seq)
-                }
+                ovra_services::protocol::Event::Terminals(TerminalsEvent::Output {
+                    seq, ..
+                }) => Some(seq),
                 _ => None,
             })
             .collect();

@@ -14,9 +14,9 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use ovra_core::protocol::servers::{ServerId, ServerStatus};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{
+use ovra_services::protocol::servers::{ServerId, ServerStatus};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{
     CommandLine, DevServerSpec, PodConn, PodSpec, Result, ServerSink, SetupEnd, SetupSink,
     SetupStep,
 };
@@ -395,7 +395,9 @@ fn output<F: Fn(String) + Send + Sync + 'static>(
 fn spawn(line: &CommandLine) -> std::io::Result<Child> {
     let mut env = vec![(
         OsString::from("PATH"),
-        Some(ovra_core::child_path::absolute(std::env::var_os("PATH"))),
+        Some(ovra_services::child_path::absolute(std::env::var_os(
+            "PATH",
+        ))),
     )];
     if cfg!(windows) {
         // cmd.exe (every `pnpm.cmd`) would look in the work dir first.
@@ -613,11 +615,11 @@ mod windows_tests {
 
     fn pod(dir: &Path) -> PodSpec {
         PodSpec {
-            project: ovra_core::protocol::projects::ProjectId("p".into()),
+            project: ovra_services::protocol::projects::ProjectId("p".into()),
             work_dir: dir.to_owned(),
-            profile: ovra_core::services::SandboxProfile {
+            profile: ovra_services::SandboxProfile {
                 more_work_dirs: Vec::new(),
-                kind: ovra_core::services::ProfileKind::Pod,
+                kind: ovra_services::ProfileKind::Pod,
                 agent_state: None,
                 project: None,
                 work_env: None,
@@ -629,7 +631,7 @@ mod windows_tests {
                 write: Vec::new(),
                 expose: Vec::new(),
                 forward: Vec::new(),
-                network: ovra_core::services::ProfileNetwork::Blocked,
+                network: ovra_services::ProfileNetwork::Blocked,
             },
             unsandboxed: true,
         }
@@ -759,8 +761,8 @@ mod windows_tests {
 mod tests {
     use std::time::Instant;
 
-    use ovra_core::protocol::projects::ProjectId;
-    use ovra_core::services::{ProfileKind, ProfileNetwork, SandboxProfile};
+    use ovra_services::protocol::projects::ProjectId;
+    use ovra_services::{ProfileKind, ProfileNetwork, SandboxProfile};
 
     use super::*;
 

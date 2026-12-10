@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use ovra_core::ssh::HostId;
+use ovra_services::ssh::HostId;
 
 use super::Reason;
 use crate::OpenSsh;

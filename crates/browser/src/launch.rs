@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{
     BROWSER_PROXY, BROWSER_PROXY_TOKEN, CommandLine, ProfileNetwork, Result, Sandbox,
     SandboxProfile,
 };
@@ -217,7 +217,7 @@ impl Launch for Chromium {
             .stderr(Stdio::piped())
             .kill_on_drop(true);
         // The login shell's `PATH`, then the line's: a sandbox's own wins.
-        for (name, value) in ovra_core::child_path::env(&line.env) {
+        for (name, value) in ovra_services::child_path::env(&line.env) {
             match value {
                 Some(value) => command.env(name, value),
                 None => command.env_remove(name),
@@ -267,7 +267,7 @@ async fn last_lines(stderr: tokio::process::ChildStderr) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ovra_core::fakes::FakeSandbox;
+    use ovra_services::fakes::FakeSandbox;
 
     #[cfg(unix)]
     fn program(dir: &Path, name: &str, mode: u32) -> PathBuf {
@@ -310,7 +310,7 @@ mod tests {
         };
         let mut profile = SandboxProfile {
             more_work_dirs: Vec::new(),
-            kind: ovra_core::services::ProfileKind::Browser,
+            kind: ovra_services::ProfileKind::Browser,
             agent_state: None,
             project: None,
             work_env: None,

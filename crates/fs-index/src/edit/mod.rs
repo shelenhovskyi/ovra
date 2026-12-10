@@ -20,9 +20,9 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 use crate::resolve;
 

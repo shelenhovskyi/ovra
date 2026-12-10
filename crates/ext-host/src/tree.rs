@@ -7,10 +7,10 @@ use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::Path;
 
-use ovra_core::ext::{MANIFEST_FILE, MAX_MANIFEST_BYTES, Manifest, folder_path_ok};
-use ovra_core::protocol::fs::EntryKind;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{ExtFolder, Result};
+use ovra_services::ext::{MANIFEST_FILE, MAX_MANIFEST_BYTES, Manifest, folder_path_ok};
+use ovra_services::protocol::fs::EntryKind;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{ExtFolder, Result};
 use sha2::{Digest, Sha256};
 
 /// Files and folders in one extension.

@@ -3,10 +3,10 @@
 
 use std::path::Path;
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::ProtocolError;
-use ovra_core::protocol::git::{FileDiff, Hunk, MAX_DIFF_LINES};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::ProtocolError;
+use ovra_services::protocol::git::{FileDiff, Hunk, MAX_DIFF_LINES};
 
 use super::{conflict, printed};
 use crate::files::{self, OnDisk};

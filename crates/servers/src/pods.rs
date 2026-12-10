@@ -8,9 +8,9 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use ovra_core::protocol::servers::{ServerId, ServerStatus};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{
+use ovra_services::protocol::servers::{ServerId, ServerStatus};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{
     CommandLine, DevServerSpec, PodConn, PodSpec, Result, Sandbox, SandboxStatus, ServerSink,
     SetupEnd, SetupSink, SetupStep,
 };
@@ -413,7 +413,7 @@ impl Pods {
             .stdout(Stdio::piped())
             .kill_on_drop(true);
         // The login shell's `PATH`, then the line's: a sandbox's own wins.
-        for (name, value) in ovra_core::child_path::env(&line.env) {
+        for (name, value) in ovra_services::child_path::env(&line.env) {
             match value {
                 Some(value) => command.env(name, value),
                 None => command.env_remove(name),
@@ -851,7 +851,7 @@ fn answered(status: &[u8; 12]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ovra_core::services::SandboxProfile;
+    use ovra_services::SandboxProfile;
 
     #[derive(Debug)]
     struct Ignore;
@@ -921,11 +921,11 @@ mod tests {
     fn a_pod_runs_without_the_sandbox_only_where_none_is_and_that_is_allowed() {
         let pods = Pods::new(Arc::new(NoSandbox), PathBuf::from("/pods"));
         let spec = |unsandboxed| PodSpec {
-            project: ovra_core::protocol::projects::ProjectId("p1".into()),
+            project: ovra_services::protocol::projects::ProjectId("p1".into()),
             work_dir: "/w".into(),
             profile: SandboxProfile {
                 more_work_dirs: Vec::new(),
-                kind: ovra_core::services::ProfileKind::Pod,
+                kind: ovra_services::ProfileKind::Pod,
                 agent_state: None,
                 project: None,
                 work_env: None,
@@ -937,7 +937,7 @@ mod tests {
                 write: Vec::new(),
                 expose: Vec::new(),
                 forward: Vec::new(),
-                network: ovra_core::services::ProfileNetwork::Blocked,
+                network: ovra_services::ProfileNetwork::Blocked,
             },
             unsandboxed,
         };

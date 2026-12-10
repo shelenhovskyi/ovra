@@ -7,8 +7,8 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ovra_core::protected::AGENT_STATE_IN_HOME;
-use ovra_core::services::{CommandLine, ProfileNetwork, ProviderLists, Result, SandboxProfile};
+use ovra_services::protected::AGENT_STATE_IN_HOME;
+use ovra_services::{CommandLine, ProfileNetwork, ProviderLists, Result, SandboxProfile};
 
 use crate::{HELPER_FLAG, Setup, invalid};
 

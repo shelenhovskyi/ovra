@@ -9,9 +9,9 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path};
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{Result, TreeFile};
+use ovra_services::path::RelPath;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{Result, TreeFile};
 
 use crate::git::{self, Git, TempIndex, internal};
 
@@ -77,7 +77,7 @@ pub(crate) fn entries(
 }
 
 /// The regular file at `path` in `tree`, from git's objects
-/// ([`ovra_core::services::Worktrees::read`]): a symlink, a submodule or a
+/// ([`ovra_services::Worktrees::read`]): a symlink, a submodule or a
 /// folder there is `None`, never followed.
 pub(crate) fn read(dir: &Path, tree: &str, path: &RelPath, max: u64) -> Result<Option<TreeFile>> {
     let Some((mode, id)) = entries(dir, tree, std::slice::from_ref(path))?.remove(path.as_str())

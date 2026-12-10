@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 use std::path::{Component, Path};
 
 use ignore::WalkBuilder;
-use ovra_core::protected::COPIES_DIR;
-use ovra_core::protocol::fs::FileList;
+use ovra_services::protected::COPIES_DIR;
+use ovra_services::protocol::fs::FileList;
 
 /// A walk of `dir` that honours ignore files and skips `.git` and the
 /// project's task copies.

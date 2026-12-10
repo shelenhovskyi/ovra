@@ -1,13 +1,13 @@
 //! Memory and CPU of process trees and of the computer, through `sysinfo`
 //! (`docs/specs/agent-resources.md`). Implements
-//! [`ResourceMonitor`](ovra_core::services::ResourceMonitor).
+//! [`ResourceMonitor`](ovra_services::ResourceMonitor).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
-use ovra_core::no_prompts::PROMPT_PROGRAMS;
-use ovra_core::protocol::resources::{MemoryLevel, SystemLoad, Usage};
-use ovra_core::services::{Machine, Prompting, ResourceMonitor, ResourceSample};
+use ovra_services::no_prompts::PROMPT_PROGRAMS;
+use ovra_services::protocol::resources::{MemoryLevel, SystemLoad, Usage};
+use ovra_services::{Machine, Prompting, ResourceMonitor, ResourceSample};
 use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 /// Samples with one `System` kept between calls: CPU use is measured

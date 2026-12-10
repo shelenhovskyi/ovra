@@ -30,9 +30,9 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 use unicode_normalization::UnicodeNormalization;
 
 use self::drops::Drops;

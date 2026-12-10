@@ -1,6 +1,6 @@
 //! The git panel's operations on a project's main checkout
-//! (`docs/specs/git-panel.md`). Contract: `ovra_core::services::GitService`;
-//! fake: `ovra_core::fakes::MemoryGit`.
+//! (`docs/specs/git-panel.md`). Contract: `ovra_services::GitService`;
+//! fake: `ovra_services::fakes::MemoryGit`.
 //!
 //! Paths come in relative to the project, which may be a folder inside the
 //! repository: git runs in the project folder, so pathspecs mean the same
@@ -22,13 +22,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::git::{
+use ovra_services::path::RelPath;
+use ovra_services::protocol::git::{
     Blame, BranchInfo, CommitDetail, CommitFile, CommitInfo, Committed, FileDiff, GitFileText,
     GitRev, Hunk, MAX_GIT_FILE, MAX_PULLED, MAX_PULLED_BODY, MAX_PULLED_FILES, Pulled, RepoStatus,
 };
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{
     Ancestry, BoxFuture, CommitStat, Compared, GitActivity, GitService, MAX_ACTIVITY_COMMITS,
     MAX_ACTIVITY_FILES, MAX_COMPARED_COMMITS, MAX_COMPARED_FILES, Recorded, RemoteBranch, Result,
 };
@@ -567,7 +567,7 @@ fn ancestry_of(root: &Path, commit: &str) -> Result<Ancestry> {
     })
 }
 
-/// See [`RepoStatus::publish_to`](ovra_core::protocol::git::RepoStatus).
+/// See [`RepoStatus::publish_to`](ovra_services::protocol::git::RepoStatus).
 pub(super) fn publish_remote(root: &Path) -> Result<Option<String>> {
     git::dirs(root)?;
     let listed = Git::new(root, "remote").text()?;

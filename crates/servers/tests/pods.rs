@@ -6,14 +6,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use ovra_core::protocol::ErrorCode;
-use ovra_core::protocol::projects::ProjectId;
-use ovra_core::protocol::servers::{ServerId, ServerReady, ServerStatus};
-use ovra_core::services::{
+use ovra_servers::PodServers;
+use ovra_services::protocol::ErrorCode;
+use ovra_services::protocol::projects::ProjectId;
+use ovra_services::protocol::servers::{ServerId, ServerReady, ServerStatus};
+use ovra_services::{
     CommandLine, DevServerSpec, DevServers as _, PodSpec, ProfileNetwork, Result, Sandbox,
     SandboxProfile, SandboxStatus, ServerSink, SetupEnd, SetupSink, SetupStep,
 };
-use ovra_servers::PodServers;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -102,7 +102,7 @@ impl Setup {
             work_dir: self.work.path().into(),
             profile: SandboxProfile {
                 more_work_dirs: Vec::new(),
-                kind: ovra_core::services::ProfileKind::Pod,
+                kind: ovra_services::ProfileKind::Pod,
                 agent_state: None,
                 project: None,
                 work_env: None,

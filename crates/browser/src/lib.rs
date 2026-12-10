@@ -1,7 +1,7 @@
 //! The agent browser: the user's own Chromium per agent session, started
 //! through the `Sandbox` and driven over `--remote-debugging-pipe`
 //! (`docs/specs/servers-and-browser.md`, ADR 0009).
-//! Contract: `ovra_core::services::Browser`.
+//! Contract: `ovra_services::Browser`.
 //!
 //! The CDP client is Ovra's own ([`cdp`]): a few hundred lines over the
 //! pipe with tokio and serde_json, where `chromiumoxide` speaks CDP only
@@ -11,10 +11,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use ovra_core::protocol::agents::SessionId;
-use ovra_core::protocol::browser::{BrowserRefusal, InputEvent, PageId, PageInfo, Pick};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{
+use ovra_services::protocol::agents::SessionId;
+use ovra_services::protocol::browser::{BrowserRefusal, InputEvent, PageId, PageInfo, Pick};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{
     AuditFinding, BoxFuture, Browser, BrowserSink, Conditions, ConsoleEntry, ElementRef, Inspected,
     Located, NetworkEntry, PageAction, PageMetrics, Profile, Profiling, RequestDetail, Result,
     Route, Sandbox, SandboxProfile, SandboxStatus, StorageOp,
@@ -65,7 +65,7 @@ impl ChromiumBrowser {
     /// `PATH`, else on a Mac Google Chrome or Chromium in `Applications`,
     /// run in `sandbox`. Never downloads one.
     pub fn new(sandbox: Arc<dyn Sandbox>, chromium: Option<PathBuf>) -> Self {
-        let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
+        let path = ovra_services::child_path::or_inherited(std::env::var_os("PATH"));
         let found = launch::find(chromium.as_deref(), path.as_deref(), &launch::apps());
         let live = Live {
             sandbox: sandbox.clone(),
@@ -142,7 +142,7 @@ impl ChromiumBrowser {
         // The core passes a placeholder: the browser's folder is its work dir.
         profile.work_dir.clone_from(&dir);
         // Whatever the caller said: a browser gets none of the person's state.
-        profile.kind = ovra_core::services::ProfileKind::Browser;
+        profile.kind = ovra_services::ProfileKind::Browser;
         let launched = match launcher.launch(&profile, &dir) {
             Ok(launched) => launched,
             Err(e) => {

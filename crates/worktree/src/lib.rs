@@ -1,7 +1,7 @@
 //! Git worktrees for isolated sessions, working-tree snapshots for direct
 //! mode (ADR 0005) and the diffs the review inbox shows.
-//! Contract: `ovra_core::services::Worktrees`; fake:
-//! `ovra_core::fakes::MemoryWorktrees`.
+//! Contract: `ovra_services::Worktrees`; fake:
+//! `ovra_services::fakes::MemoryWorktrees`.
 //!
 //! Everything goes through the `git` command line. Reading the working tree
 //! (snapshots, diffs) and restoring files use a temporary index, so HEAD,
@@ -32,11 +32,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::git::Hunk;
-use ovra_core::protocol::orchestration::DiskUsage;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{
+use ovra_services::path::RelPath;
+use ovra_services::protocol::git::Hunk;
+use ovra_services::protocol::orchestration::DiskUsage;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{
     BoxFuture, BranchMerge, CommitAuthor, Delta, GitFiles, Included, IncludedFile, Merged, Picked,
     Resolve, Result, Taken, TreeFile, WorktreeInfo, Worktrees,
 };

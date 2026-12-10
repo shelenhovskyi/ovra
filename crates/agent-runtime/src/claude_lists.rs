@@ -3,9 +3,9 @@
 //! the environment allowlists keep its variables. Data only: the sandbox
 //! crates' tests compile this file as their own module, so their plan
 //! snapshots are of these lists. Those tests include it with `#[path]`:
-//! it must name nothing through `crate::` or `super::`, only `ovra_core`.
+//! it must name nothing through `crate::` or `super::`, only `ovra_services`.
 
-use ovra_core::services::ProviderLists;
+use ovra_services::ProviderLists;
 
 pub(crate) const CLAUDE_LISTS: ProviderLists = ProviderLists {
     name: "Claude",

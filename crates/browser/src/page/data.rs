@@ -3,8 +3,8 @@
 //! (`browser_storage`), all through CDP and never in the page's world.
 
 use base64::Engine as _;
-use ovra_core::protocol::ErrorCode;
-use ovra_core::services::{
+use ovra_services::protocol::ErrorCode;
+use ovra_services::{
     Body, ColorScheme, Conditions, RequestDetail, Result, StorageKind, StorageOp, Throttle,
 };
 use serde_json::{Map, Value, json};

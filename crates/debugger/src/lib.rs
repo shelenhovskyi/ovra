@@ -11,8 +11,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, CommandLine, DebugSink, Debuggers, Result};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{BoxFuture, CommandLine, DebugSink, Debuggers, Result};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -72,7 +72,7 @@ impl Debuggers for Adapters {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .env_clear();
-        for name in ovra_core::child_path::KEPT_ENV {
+        for name in ovra_services::child_path::KEPT_ENV {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
             }
@@ -80,7 +80,7 @@ impl Debuggers for Adapters {
         // Absolute directories only: never a program from the folder.
         command.env(
             "PATH",
-            ovra_core::child_path::absolute(std::env::var_os("PATH")),
+            ovra_services::child_path::absolute(std::env::var_os("PATH")),
         );
         for (name, value) in &line.env {
             match value {

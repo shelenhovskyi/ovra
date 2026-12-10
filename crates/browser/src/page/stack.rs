@@ -6,7 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use base64::Engine as _;
-use ovra_core::protocol::browser::SourcePlace;
+use ovra_services::protocol::browser::SourcePlace;
 use serde_json::{Value, json};
 
 use super::{Page, lock};

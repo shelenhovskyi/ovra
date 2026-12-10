@@ -1,6 +1,6 @@
 //! The agent's actions past a click, as CDP commands.
 
-use ovra_core::services::{Browser, PageAction, Viewport};
+use ovra_services::{Browser, PageAction, Viewport};
 
 use super::setup;
 

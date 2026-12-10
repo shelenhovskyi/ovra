@@ -13,9 +13,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use ovra_core::protocol::simulator::{DeviceId, TouchPhase};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::protocol::simulator::{DeviceId, TouchPhase};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 use serde_json::Value;
 
 use crate::serve::{Failed, Lane, Serves};

@@ -15,9 +15,9 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use ovra_core::protected::AGENT_STATE_IN_HOME;
-use ovra_core::protocol::projects::ProjectId;
-use ovra_core::services::{
+use ovra_services::protected::AGENT_STATE_IN_HOME;
+use ovra_services::protocol::projects::ProjectId;
+use ovra_services::{
     AgentState, BROWSER_PROXY, CommandLine, ProfileKind, ProfileNetwork, ProviderLists, Result,
     SandboxProfile, ServerProfile,
 };
@@ -466,7 +466,7 @@ impl Plan {
             // holds the drafts (a hooks path, a submodule, a protected
             // name's link to them).
             let ovra = work_dir.join(".ovra");
-            let target = work_dir.join(ovra_core::protected::DRAFTS_IN_WORK_DIR);
+            let target = work_dir.join(ovra_services::protected::DRAFTS_IN_WORK_DIR);
             let held = plan.protected.iter().any(|p| {
                 matches!(p, Pattern::Under(above) if *above != ovra && target.starts_with(above))
             });
@@ -680,10 +680,10 @@ impl Plan {
                 std::iter::once(place).chain(target)
             })
         };
-        for place in places(&ovra_core::protected::KEYS_IN_HOME) {
+        for place in places(&ovra_services::protected::KEYS_IN_HOME) {
             self.never.push(Pattern::Under(place));
         }
-        for place in places(&ovra_core::protected::RUNS_AS_PERSON_IN_HOME) {
+        for place in places(&ovra_services::protected::RUNS_AS_PERSON_IN_HOME) {
             self.protected.push(Pattern::Under(place));
         }
         for grant in &profile.grants {
@@ -714,7 +714,7 @@ impl Plan {
                 .protected
                 .iter()
                 .map(|p| p.strip_prefix("**/").unwrap_or(p))
-                .chain([".git", ovra_core::protected::COPIES_DIR]);
+                .chain([".git", ovra_services::protected::COPIES_DIR]);
             for name in names {
                 self.protected.push(Pattern::Named {
                     root: path.clone(),
@@ -1192,7 +1192,7 @@ fn cache_key(project: Option<&ProjectId>, work_dir: &Path) -> String {
 /// What it makes stays: empty folders in the copy, which git does not see.
 fn drafts_folder(work_dir: &Path) -> Result<Option<PathBuf>> {
     let mut at = work_dir.to_path_buf();
-    for part in ovra_core::protected::DRAFTS_IN_WORK_DIR.split('/') {
+    for part in ovra_services::protected::DRAFTS_IN_WORK_DIR.split('/') {
         at.push(part);
         match fs::symlink_metadata(&at) {
             Ok(meta) if meta.is_dir() => {}

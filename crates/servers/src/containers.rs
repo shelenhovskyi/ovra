@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{ContainerInfo, ContainerSink, Containers, Result};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{ContainerInfo, ContainerSink, Containers, Result};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
 use tokio::task::JoinHandle;

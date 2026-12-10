@@ -21,7 +21,7 @@ const TIMEOUT: Duration = Duration::from_secs(3);
 const MARK: &str = "_OVRA_LOGIN_PATH_";
 
 /// Reads the login shell's `PATH` and sets it for every program Ovra
-/// starts (`ovra_core::child_path`). Call once in the app's `main`, after
+/// starts (`ovra_services::child_path`). Call once in the app's `main`, after
 /// the sandbox helper and pod checks. Does nothing when the shell fails or
 /// takes too long.
 pub fn use_login_path() {
@@ -30,7 +30,7 @@ pub fn use_login_path() {
     };
     let inherited = std::env::var_os("PATH").unwrap_or_default();
     if let Some(path) = login_path(&shell, &inherited, TIMEOUT) {
-        ovra_core::child_path::set_login(path);
+        ovra_services::child_path::set_login(path);
     }
 }
 

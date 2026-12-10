@@ -2,13 +2,13 @@
 //! paths an agent never writes, and [`for_this_os`], the sandbox the daemon
 //! and the app hand to the agent runtime. The platform crates
 //! (`sandbox-linux`, `sandbox-windows`, `sandbox-macos`) implement the wrapping itself.
-//! Contract: `ovra_core::services::Sandbox`; fake:
-//! `ovra_core::fakes::FakeSandbox`.
+//! Contract: `ovra_services::Sandbox`; fake:
+//! `ovra_services::fakes::FakeSandbox`.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use ovra_core::services::{
+use ovra_services::{
     AgentState, CommandLine, ExtProfile, ProfileKind, ProfileNetwork, Result, Sandbox,
     SandboxProfile, SandboxStatus, ServerProfile,
 };
@@ -25,7 +25,7 @@ pub fn use_login_path() {}
 
 /// Paths under a session's `work_dir` that stay read-only. The list lives in
 /// the core, which the review marks changes to them with.
-pub use ovra_core::protected::PROTECTED_IN_WORK_DIR;
+pub use ovra_services::protected::PROTECTED_IN_WORK_DIR;
 
 /// Paths under the repository's git folder that stay read-only. The folder
 /// `core.hooksPath` names is protected too; the platform reads it.
@@ -107,9 +107,9 @@ impl Required {
         Self(inner)
     }
 
-    fn refused(reason: &str) -> ovra_core::protocol::ProtocolError {
-        ovra_core::protocol::ProtocolError::new(
-            ovra_core::protocol::ErrorCode::Unavailable,
+    fn refused(reason: &str) -> ovra_services::protocol::ProtocolError {
+        ovra_services::protocol::ProtocolError::new(
+            ovra_services::protocol::ErrorCode::Unavailable,
             format!(
                 "this machine has no working sandbox ({reason}), so nothing runs for agents here"
             ),
@@ -171,8 +171,8 @@ impl Sandbox for Required {
         _network: ProfileNetwork,
         _line: CommandLine,
     ) -> Result<CommandLine> {
-        Err(ovra_core::protocol::ProtocolError::new(
-            ovra_core::protocol::ErrorCode::Unavailable,
+        Err(ovra_services::protocol::ProtocolError::new(
+            ovra_services::protocol::ErrorCode::Unavailable,
             "signing in for the sandbox opens a browser, so it works only on the computer in front of you",
         ))
     }
@@ -193,8 +193,8 @@ impl Sandbox for Unsandboxed {
     /// outside a sandbox (ADR 0009).
     fn wrap(&self, profile: &SandboxProfile, line: CommandLine) -> Result<CommandLine> {
         if profile.kind == ProfileKind::Browser {
-            return Err(ovra_core::protocol::ProtocolError::new(
-                ovra_core::protocol::ErrorCode::Unavailable,
+            return Err(ovra_services::protocol::ProtocolError::new(
+                ovra_services::protocol::ErrorCode::Unavailable,
                 "the agent browser runs only in a sandbox, and this system has none",
             ));
         }
@@ -205,8 +205,8 @@ impl Sandbox for Unsandboxed {
     /// project's secrets: only a sandbox can hide them.
     fn wrap_server(&self, profile: &ServerProfile, line: CommandLine) -> Result<CommandLine> {
         if !profile.hide.is_empty() {
-            return Err(ovra_core::protocol::ProtocolError::new(
-                ovra_core::protocol::ErrorCode::Unavailable,
+            return Err(ovra_services::protocol::ProtocolError::new(
+                ovra_services::protocol::ErrorCode::Unavailable,
                 "only a sandbox can hide the project's secret files, and this system has none",
             ));
         }
@@ -216,7 +216,7 @@ impl Sandbox for Unsandboxed {
 
 #[cfg(test)]
 mod tests {
-    use ovra_core::services::ProfileNetwork;
+    use ovra_services::ProfileNetwork;
 
     use super::*;
 
@@ -235,7 +235,7 @@ mod tests {
         };
         let profile = SandboxProfile {
             more_work_dirs: Vec::new(),
-            kind: ovra_core::services::ProfileKind::Agent,
+            kind: ovra_services::ProfileKind::Agent,
             agent_state: None,
             project: None,
             work_env: None,
@@ -270,7 +270,7 @@ mod tests {
         assert!(sandbox.wrap_server(&hiding, line.clone()).is_err());
         // Never the agent browser.
         let browser = SandboxProfile {
-            kind: ovra_core::services::ProfileKind::Browser,
+            kind: ovra_services::ProfileKind::Browser,
             ..profile
         };
         assert!(sandbox.wrap(&browser, line).is_err());
@@ -292,7 +292,7 @@ mod tests {
         };
         let profile = SandboxProfile {
             more_work_dirs: Vec::new(),
-            kind: ovra_core::services::ProfileKind::Agent,
+            kind: ovra_services::ProfileKind::Agent,
             agent_state: None,
             project: None,
             work_env: None,
@@ -317,7 +317,7 @@ mod tests {
         };
         assert!(required.wrap_server(&server, line.clone()).is_err());
 
-        let fake = Arc::new(ovra_core::fakes::FakeSandbox::available());
+        let fake = Arc::new(ovra_services::fakes::FakeSandbox::available());
         let real = Required::new(fake.clone());
         assert_eq!(real.status(), fake.status());
         assert_eq!(
@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn required_says_where_logins_are_kept_but_never_signs_in() {
-        static LISTS: ovra_core::services::ProviderLists = ovra_core::services::ProviderLists {
+        static LISTS: ovra_services::ProviderLists = ovra_services::ProviderLists {
             name: "Claude",
             home_dir: ".claude",
             state_file: ".claude.json",
@@ -409,7 +409,7 @@ mod tests {
         let refused = required.wrap_sign_in(state, ProfileNetwork::Open, line);
         assert!(matches!(
             refused,
-            Err(e) if e.code == ovra_core::protocol::ErrorCode::Unavailable
+            Err(e) if e.code == ovra_services::protocol::ErrorCode::Unavailable
         ));
     }
 }

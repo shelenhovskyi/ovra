@@ -11,8 +11,8 @@ mod battery;
 use std::fmt;
 use std::sync::{Mutex, PoisonError};
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{KeepAwake, Result};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{KeepAwake, Result};
 
 pub use battery::SystemPowerSource;
 

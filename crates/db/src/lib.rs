@@ -2,7 +2,7 @@
 //! `mysql`, and `pg_dump`/`pg_restore`, `mysqldump` for snapshots
 //! (`docs/specs/databases.md`). Ovra installs none of them. SQLite files
 //! are read by Ovra's own SQLite library (`lite`).
-//! Contract: `ovra_core::services::Databases`.
+//! Contract: `ovra_services::Databases`.
 //!
 //! The core checks every agent statement before it gets here; this crate
 //! makes a reading run read-only by the connection itself, runs each
@@ -17,8 +17,8 @@ mod run;
 
 use std::path::Path;
 
-use ovra_core::protocol::db::{DbRows, DbSchema};
-use ovra_core::services::{BoxFuture, Databases, FoundDb, Result};
+use ovra_services::protocol::db::{DbRows, DbSchema};
+use ovra_services::{BoxFuture, Databases, FoundDb, Result};
 
 /// The person's database clients.
 #[derive(Debug, Default)]

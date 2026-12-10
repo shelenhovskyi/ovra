@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicBool;
 
 #[cfg(any(test, target_os = "macos"))]
 use jpeg_encoder::{ColorType, Encoder};
-use ovra_core::protocol::simulator::DeviceId;
+use ovra_services::protocol::simulator::DeviceId;
 use tokio::sync::watch;
 
 #[cfg(any(test, target_os = "macos"))]
@@ -117,7 +117,7 @@ pub(crate) mod fake {
     use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, Mutex, PoisonError};
 
-    use ovra_core::protocol::simulator::DeviceId;
+    use ovra_services::protocol::simulator::DeviceId;
     use tokio::sync::watch;
 
     use super::{Grab, Latest};

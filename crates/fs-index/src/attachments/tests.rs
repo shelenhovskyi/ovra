@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::Path;
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::ErrorCode;
-use ovra_core::protocol::projects::ProjectId;
-use ovra_core::services::Attachments;
+use ovra_services::Attachments;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::ErrorCode;
+use ovra_services::protocol::projects::ProjectId;
 
 use super::AttachmentFolders;
 

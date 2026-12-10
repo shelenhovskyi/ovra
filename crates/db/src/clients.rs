@@ -5,9 +5,9 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use ovra_core::protocol::db::{DbColumn, DbKind, DbRows, DbSchema, DbTable};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{FoundDb, Result};
+use ovra_services::protocol::db::{DbColumn, DbKind, DbRows, DbSchema, DbTable};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{FoundDb, Result};
 use url::Url;
 
 use crate::csv;
@@ -639,7 +639,7 @@ pub(crate) async fn restore(db: &FoundDb, from: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ovra_core::protocol::db::{DbId, DbInfo};
+    use ovra_services::protocol::db::{DbId, DbInfo};
 
     fn found(kind: DbKind, conn: &str) -> FoundDb {
         FoundDb {

@@ -1,7 +1,7 @@
 //! When a server counts as ready: its checks, as a small state machine
 //! fed by what the pod reports.
 
-use ovra_core::protocol::servers::ServerReady;
+use ovra_services::protocol::servers::ServerReady;
 
 /// What to do after a report.
 #[derive(Debug, Clone, PartialEq, Eq)]

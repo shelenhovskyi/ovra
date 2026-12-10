@@ -18,10 +18,10 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
-use ovra_core::protocol::fs::FsEvent;
-use ovra_core::protocol::projects::ProjectId;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{EventSink, Result};
+use ovra_services::protocol::fs::FsEvent;
+use ovra_services::protocol::projects::ProjectId;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{EventSink, Result};
 
 use crate::file_list;
 use crate::files::TMP_SUFFIX;
@@ -731,7 +731,7 @@ impl Worker {
     fn relative(&self, path: &Path) -> Option<String> {
         let rel = file_list::relative(&self.root, path)?;
         let hidden = rel.split('/').any(|p| p == ".git")
-            || rel.split('/').next() == Some(ovra_core::protected::COPIES_DIR)
+            || rel.split('/').next() == Some(ovra_services::protected::COPIES_DIR)
             || rel.ends_with(TMP_SUFFIX);
         (!hidden).then_some(rel)
     }

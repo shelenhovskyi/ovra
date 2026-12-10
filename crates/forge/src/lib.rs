@@ -7,8 +7,8 @@
 //! before they reach an error. It also clones repositories into new
 //! projects (`clone.rs`), with the same care for credentials. Security
 //! code: changes need an independent reviewer agent's verdict.
-//! Contract: `ovra_core::services::Forge`; fake:
-//! `ovra_core::fakes::MemoryForge`.
+//! Contract: `ovra_services::Forge`; fake:
+//! `ovra_services::fakes::MemoryForge`.
 
 mod clone;
 #[cfg(all(test, unix))]
@@ -21,10 +21,10 @@ mod tests;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use ovra_core::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrStatus};
-use ovra_core::protocol::projects::{CloneId, ProjectsEvent};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, CloneCancel, EventSink, Forge, MyPull, Result};
+use ovra_services::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrStatus};
+use ovra_services::protocol::projects::{CloneId, ProjectsEvent};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{BoxFuture, CloneCancel, EventSink, Forge, MyPull, Result};
 
 use run::{GH_TIMEOUT, Programs, failed, run, run_remote};
 

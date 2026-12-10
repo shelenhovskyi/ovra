@@ -6,10 +6,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use ovra_core::protocol::agents::SessionId;
-use ovra_core::protocol::browser::{PageId, PageInfo};
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BrowserSink, Result};
+use ovra_services::protocol::agents::SessionId;
+use ovra_services::protocol::browser::{PageId, PageInfo};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{BrowserSink, Result};
 use serde_json::{Value, json};
 use tokio::process::Child;
 use tokio::sync::{mpsc, watch};

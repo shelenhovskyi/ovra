@@ -133,7 +133,7 @@ impl Drop for Root {
 fn profile(work_dir: &Path) -> SandboxProfile {
     SandboxProfile {
         more_work_dirs: Vec::new(),
-        kind: ovra_core::services::ProfileKind::Agent,
+        kind: ovra_services::ProfileKind::Agent,
         agent_state: claude(None),
         project: Some(ProjectId("p1".into())),
         work_env: None,
@@ -524,7 +524,7 @@ fn an_accounts_own_folder_comes_back_instead_of_the_default_one() {
 
     // A pod gets no account at all.
     let mut pod = profile.clone();
-    pod.kind = ovra_core::services::ProfileKind::Pod;
+    pod.kind = ovra_services::ProfileKind::Pod;
     let pod = Plan::new(&setup, &pod).unwrap();
     assert!(!pod.mounts.contains(&Mount::Ro(work.clone())));
     assert_eq!(pod.agent_state, None);
@@ -874,7 +874,7 @@ fn a_research_session_sees_the_project_read_only_and_makes_nothing_in_it() {
 fn every_folder_made_is_on_the_protected_list() {
     for name in super::FOLDERS_MADE {
         assert!(
-            ovra_core::protected::PROTECTED_IN_WORK_DIR.contains(&name),
+            ovra_services::protected::PROTECTED_IN_WORK_DIR.contains(&name),
             "{name} is made only when it is protected"
         );
     }
@@ -884,7 +884,7 @@ fn every_folder_made_is_on_the_protected_list() {
 fn git_status_leaves_out_exactly_the_files_made() {
     // The git panel hides these while they are empty; one made but not
     // listed would show up for "Commit all".
-    assert_eq!(super::FILES_MADE, ovra_core::protected::PLACEHOLDERS);
+    assert_eq!(super::FILES_MADE, ovra_services::protected::PLACEHOLDERS);
 }
 
 fn config_sock(root: &Root) -> PathBuf {
@@ -1016,7 +1016,7 @@ fn more_work_dirs_that_overlap_or_are_not_an_agents_are_refused() {
     research.more_work_dirs.push(other.clone());
     assert!(Plan::new(&setup, &research).is_err());
     let mut pod = profile(&main);
-    pod.kind = ovra_core::services::ProfileKind::Pod;
+    pod.kind = ovra_services::ProfileKind::Pod;
     pod.agent_state = None;
     pod.more_work_dirs.push(other.clone());
     assert!(Plan::new(&setup, &pod).is_err());
@@ -1168,8 +1168,8 @@ fn the_task_copies_are_read_only_in_the_project_and_a_copy_is_its_workers_own() 
     );
 }
 
-fn grant(path: &Path, write: bool) -> ovra_core::protocol::agents::BoundaryGrant {
-    ovra_core::protocol::agents::BoundaryGrant {
+fn grant(path: &Path, write: bool) -> ovra_services::protocol::agents::BoundaryGrant {
+    ovra_services::protocol::agents::BoundaryGrant {
         path: path.display().to_string(),
         write,
     }

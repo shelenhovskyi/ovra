@@ -2,7 +2,7 @@
 
 use super::*;
 use ovra_core::Core;
-use ovra_core::protocol::Event;
+use ovra_services::protocol::Event;
 
 const SCRIPT: &str = r#"#!/bin/sh
 case "$1" in

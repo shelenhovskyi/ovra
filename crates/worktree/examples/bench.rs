@@ -10,8 +10,8 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
 
-use ovra_core::path::RelPath;
-use ovra_core::services::{GitService, Result, Worktrees};
+use ovra_services::path::RelPath;
+use ovra_services::{GitService, Result, Worktrees};
 use ovra_worktree::{GitRepo, GitWorktrees};
 
 const TRACKED: usize = 2_000;
@@ -25,8 +25,11 @@ fn main() -> Result<()> {
     runtime.block_on(run())
 }
 
-fn fail(e: &dyn std::fmt::Display) -> ovra_core::protocol::ProtocolError {
-    ovra_core::protocol::ProtocolError::new(ovra_core::protocol::ErrorCode::Internal, e.to_string())
+fn fail(e: &dyn std::fmt::Display) -> ovra_services::protocol::ProtocolError {
+    ovra_services::protocol::ProtocolError::new(
+        ovra_services::protocol::ErrorCode::Internal,
+        e.to_string(),
+    )
 }
 
 fn write(root: &Path, path: &str, text: &str) -> Result<()> {

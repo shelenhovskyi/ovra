@@ -10,11 +10,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use ovra_core::ext::Accepted;
-use ovra_core::path::RelPath;
-use ovra_core::protocol::fs::EntryKind;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{ExtFolder, ExtListed, Extensions, Result};
+use ovra_services::ext::Accepted;
+use ovra_services::path::RelPath;
+use ovra_services::protocol::fs::EntryKind;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{ExtFolder, ExtListed, Extensions, Result};
 
 mod pinned;
 mod tree;

@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use ovra_core::protocol::simulator::{
+use ovra_services::protocol::simulator::{
     DeviceId, SimCrash, SimElement, SimLogLevel, SimLogLine, SimLogQuery, SimPrivacyAction,
     SimPrivacyService, SimSetting, SimTextSize, SimTree,
 };

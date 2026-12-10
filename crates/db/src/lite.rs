@@ -10,9 +10,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use ovra_core::protocol::db::DbRows;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{FoundDb, Result};
+use ovra_services::protocol::db::DbRows;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{FoundDb, Result};
 use rusqlite::config::DbConfig;
 use rusqlite::hooks::{AuthAction, Authorization};
 use rusqlite::limits::Limit;

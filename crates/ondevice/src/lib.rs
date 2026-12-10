@@ -12,11 +12,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use ovra_core::protocol::ondevice::OnDeviceEvent;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{
-    BoxFuture, EventSink, NameAsk, NamedTask, OnDevice, OnDeviceCan, Result,
-};
+use ovra_services::protocol::ondevice::OnDeviceEvent;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{BoxFuture, EventSink, NameAsk, NamedTask, OnDevice, OnDeviceCan, Result};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, Command};
 

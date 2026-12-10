@@ -9,13 +9,13 @@ publish = false
 
 [dependencies]
 base64 = "=0.22.1"
-ovra-core.workspace = true
+ovra-services.workspace = true
 rand.workspace = true
 serde_json = { workspace = true, features = ["unbounded_depth"] }
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "sync", "time"] }
 
 [dev-dependencies]
-ovra-core = { workspace = true, features = ["fakes"] }
+ovra-services = { workspace = true, features = ["fakes"] }
 insta.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

@@ -1,5 +1,5 @@
-use ovra_core::protocol::simulator::{DeviceId, SimInput, SimKey};
-use ovra_core::services::Simulators as _;
+use ovra_services::Simulators as _;
+use ovra_services::protocol::simulator::{DeviceId, SimInput, SimKey};
 
 use super::{XcodeSimulators, args, parse};
 
@@ -284,7 +284,7 @@ fn installs_only_a_folder_inside_the_work_dir_with_no_link_on_the_way() {
         let tried = super::inside(&work, std::path::Path::new(refused));
         assert_eq!(
             tried.map_err(|e| e.code),
-            Err(ovra_core::protocol::ErrorCode::Forbidden),
+            Err(ovra_services::protocol::ErrorCode::Forbidden),
             "{refused}"
         );
     }
@@ -493,7 +493,7 @@ async fn a_serve_that_does_not_start_waits_before_the_next_try() {
 }
 
 mod look {
-    use ovra_core::protocol::simulator::{
+    use ovra_services::protocol::simulator::{
         SimLogLevel, SimLogQuery, SimPrivacyAction, SimPrivacyService, SimSetting, SimTextSize,
     };
 
@@ -776,8 +776,8 @@ mod look {
 async fn a_held_finger_moves_with_its_token_and_is_always_lifted() {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use ovra_core::protocol::ErrorCode;
-    use ovra_core::protocol::simulator::TouchPhase;
+    use ovra_services::protocol::ErrorCode;
+    use ovra_services::protocol::simulator::TouchPhase;
 
     use super::serve::Serves;
     use super::touch::Touches;
@@ -852,8 +852,8 @@ async fn a_held_finger_moves_with_its_token_and_is_always_lifted() {
 async fn a_touch_stopped_after_a_boot_goes_again_once() {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use ovra_core::protocol::ErrorCode;
-    use ovra_core::protocol::simulator::TouchPhase;
+    use ovra_services::protocol::ErrorCode;
+    use ovra_services::protocol::simulator::TouchPhase;
 
     use super::serve::Serves;
     use super::touch::Touches;
@@ -910,7 +910,7 @@ done
     let touches = Touches::with_idle(std::time::Duration::from_secs(60));
     let size = (400.0, 800.0);
     let step = |phase, y| touches.touch(&serves, &axe, &phone, phase, (5_000, y), size);
-    let code = |r: ovra_core::services::Result<()>| r.map_err(|e| e.code);
+    let code = |r: ovra_services::Result<()>| r.map_err(|e| e.code);
     // A down stopped once goes again; a move stopped once goes on as a new
     // finger, whose token the next move carries; an up stopped is done.
     stop(1);
@@ -983,7 +983,7 @@ mod profile {
     use std::path::Path;
     use std::time::{Duration, Instant};
 
-    use ovra_core::protocol::simulator::SimProfileKind;
+    use ovra_services::protocol::simulator::SimProfileKind;
 
     use super::id;
     use crate::profile;
@@ -1281,7 +1281,7 @@ fn reads_a_jpegs_size_past_other_segments() {
 async fn a_stream_answers_the_frame_after_the_one_shown() {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use ovra_core::protocol::simulator::SimImage;
+    use ovra_services::protocol::simulator::SimImage;
     let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
     let axe = dir.path().join("axe");
     let args = dir.path().join("args");
@@ -1397,7 +1397,7 @@ async fn a_shown_device_gets_a_warming_key_until_the_tab_stops_asking() {
 fn touches_become_steps_of_one_finger() {
     use std::time::Duration;
 
-    use ovra_core::protocol::simulator::TouchPhase;
+    use ovra_services::protocol::simulator::TouchPhase;
 
     use super::hid::{Step, steps};
     let step = |up, x, y, ms| Step {

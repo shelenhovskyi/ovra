@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 /// `ssh -G` output: lowercase keys, each with every value it printed.
 #[derive(Debug, Default)]

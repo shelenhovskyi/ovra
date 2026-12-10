@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::Path;
 
-use ovra_core::services::{IncludedFile, Result};
+use ovra_services::{IncludedFile, Result};
 
 use crate::git::{self, Git};
 
@@ -93,7 +93,7 @@ fn real_folders(dir: &Path, path: &str) -> bool {
 mod tests {
     use super::drop_built;
     use crate::tests::{Repo, put};
-    use ovra_core::services::IncludedFile;
+    use ovra_services::IncludedFile;
 
     #[test]
     fn build_output_goes_and_dependencies_sources_and_links_stay() {

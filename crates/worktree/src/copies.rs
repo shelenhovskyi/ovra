@@ -7,8 +7,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
-use ovra_core::protected::COPIES_DIR;
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::protected::COPIES_DIR;
 
 use crate::git::internal;
 
@@ -125,7 +125,7 @@ fn marks(dir: &Path) {
 #[cfg(not(target_os = "macos"))]
 fn marks(_dir: &Path) {}
 
-fn failed(path: &Path, e: &std::io::Error) -> ovra_core::protocol::ProtocolError {
+fn failed(path: &Path, e: &std::io::Error) -> ovra_services::protocol::ProtocolError {
     internal(format!("cannot ready {}: {e}", path.display()))
 }
 
@@ -178,7 +178,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_copy_is_never_made_behind_a_link() {
-        use ovra_core::services::Worktrees as _;
+        use ovra_services::Worktrees as _;
         let repo = Repo::new(&[("a.txt", "a\n")]);
         let w = crate::GitWorktrees::new();
         let dir = copies_dir(&repo.root).ok().flatten();

@@ -8,10 +8,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ovra_core::path::RelPath;
-use ovra_core::protocol::projects::ProjectId;
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{AttachmentFile, Attachments, Result};
+use ovra_services::path::RelPath;
+use ovra_services::protocol::projects::ProjectId;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
+use ovra_services::{AttachmentFile, Attachments, Result};
 
 use crate::resolve::io_error;
 

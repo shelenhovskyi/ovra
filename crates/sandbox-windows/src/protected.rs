@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use ovra_core::services::Result;
+use ovra_services::Result;
 
 use crate::Setup;
 use crate::invalid;
@@ -72,7 +72,7 @@ pub(crate) fn kept(mut protected: Vec<PathBuf>) -> Vec<PathBuf> {
 }
 
 /// A worker's extension drafts folder in `work_dir`
-/// ([`ovra_core::protected::DRAFTS_IN_WORK_DIR`]), made when missing, and
+/// ([`ovra_services::protected::DRAFTS_IN_WORK_DIR`]), made when missing, and
 /// the protected paths in it: the names at any depth and those of the
 /// work dir's (`found`). `None` when a folder on the way is a link, a
 /// junction or not a folder, or when anything of `found` but `.ovra`
@@ -84,7 +84,7 @@ pub(crate) fn drafts(
     found: &[PathBuf],
 ) -> Result<Option<(PathBuf, Vec<PathBuf>)>> {
     let ovra = real(&work_dir.join(".ovra")).unwrap_or_else(|_| work_dir.join(".ovra"));
-    let target = work_dir.join(ovra_core::protected::DRAFTS_IN_WORK_DIR);
+    let target = work_dir.join(ovra_services::protected::DRAFTS_IN_WORK_DIR);
     let target_real = real(&target).unwrap_or_else(|_| target.clone());
     if found
         .iter()
@@ -93,7 +93,7 @@ pub(crate) fn drafts(
         return Ok(None);
     }
     let mut at = work_dir.to_path_buf();
-    for part in ovra_core::protected::DRAFTS_IN_WORK_DIR.split('/') {
+    for part in ovra_services::protected::DRAFTS_IN_WORK_DIR.split('/') {
         at.push(part);
         match fs::symlink_metadata(&at) {
             Ok(meta) if meta.is_dir() && !is_link(&meta) => {}

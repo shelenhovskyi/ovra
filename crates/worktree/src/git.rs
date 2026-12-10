@@ -16,8 +16,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_services::Result;
+use ovra_services::protocol::{ErrorCode, ProtocolError};
 
 /// Variables that would point git at another repository, index or tree.
 const INHERITED: &[&str] = &[
@@ -55,7 +55,7 @@ pub(crate) fn program() -> &'static OsStr {
             } else if let Some(real) = cfg!(target_os = "macos").then(real_git).flatten() {
                 real
             } else {
-                let path = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+                let path = ovra_services::child_path::absolute(std::env::var_os("PATH"));
                 let dirs = std::env::split_paths(&path);
                 dirs.map(|dir| dir.join("git"))
                     .find(|git| git.is_file())
@@ -73,7 +73,7 @@ pub(crate) fn installed_version() -> Result<Option<String>> {
         .arg("--version")
         .env(
             "PATH",
-            ovra_core::child_path::absolute(std::env::var_os("PATH")),
+            ovra_services::child_path::absolute(std::env::var_os("PATH")),
         )
         .stdin(Stdio::null())
         .output();
@@ -183,7 +183,7 @@ impl Git {
         let mut command = Command::new(program());
         command.env(
             "PATH",
-            ovra_core::child_path::absolute(std::env::var_os("PATH")),
+            ovra_services::child_path::absolute(std::env::var_os("PATH")),
         );
         if ours {
             command.args(["--literal-pathspecs", "-c", "core.quotepath=off"]);
@@ -948,7 +948,7 @@ mod tests {
         let abs = std::env::temp_dir();
         let login = std::env::join_paths([abs.as_path(), Path::new(""), Path::new(".")])
             .unwrap_or_else(|e| panic!("{e}"));
-        ovra_core::child_path::set_login(login);
+        ovra_services::child_path::set_login(login);
         let git = Git::new(Path::new("."), "status");
         let path = git
             .command

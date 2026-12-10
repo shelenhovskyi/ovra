@@ -15,7 +15,7 @@ path = "src/bin/probe.rs"
 test = false
 
 [dependencies]
-ovra-core.workspace = true
+ovra-services.workspace = true
 sha2 = "=0.10.9"
 
 [target.'cfg(windows)'.dependencies]

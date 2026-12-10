@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use ovra_core::protocol::simulator::DeviceId;
+use ovra_services::protocol::simulator::DeviceId;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
@@ -120,7 +120,7 @@ impl Serves {
 }
 
 async fn start(axe: &Path, device: &DeviceId) -> Option<Process> {
-    let path: OsString = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+    let path: OsString = ovra_services::child_path::absolute(std::env::var_os("PATH"));
     let mut child = Command::new(axe)
         .args(["serve", "--udid", device.as_str()])
         .env("PATH", path)
