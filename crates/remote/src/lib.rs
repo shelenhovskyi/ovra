@@ -486,6 +486,35 @@ impl Shared {
         }
     }
 
+    /// Safari at `ip` leaves the open window's code for the Home Screen app
+    /// on the same phone; false for any other code, or while one waits.
+    pub(crate) fn hand_off(&self, ip: IpAddr, secret: &str) -> bool {
+        let mut state = self.lock();
+        match state.pairing.as_mut() {
+            Some(w)
+                if w.until > Instant::now()
+                    && w.waiting.is_none()
+                    && auth::same(&w.secret, secret) =>
+            {
+                w.handed = Some(ip);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The code Safari left for `ip`, once; nothing for another address,
+    /// after the code was used, or once the window closed.
+    pub(crate) fn take_hand_off(&self, ip: IpAddr) -> Option<String> {
+        let mut state = self.lock();
+        let w = state.pairing.as_mut()?;
+        if w.until <= Instant::now() || w.waiting.is_some() || w.handed != Some(ip) {
+            return None;
+        }
+        w.handed = None;
+        Some(w.secret.clone())
+    }
+
     pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         lock(&self.state)
     }

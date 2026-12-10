@@ -206,7 +206,13 @@ current secret of an open window) for its own address, and says to add
 Ovra to the Home Screen; the app, when it has no key, asks
 `GET /api/handoff` once and gets the secret only from that same address,
 once. Then the normal pairing runs: same single-use secret, same four
-digits and Allow on the computer. Pairing spends the hand-off. A fallback:
+digits and Allow on the computer. Pairing spends the hand-off; a GET
+another site sends (`Sec-Fetch-Site` not `same-origin`) is refused, so it
+cannot use it up. What is left: anyone who reaches the computer from the
+phone's address in those minutes can take the secret (another device
+behind the same NAT, a host spoofing the address on the LAN, a native app
+on the phone with Local Network access); the four-digit compare and Allow
+on the computer remain the guard. A fallback:
 the app takes a pasted link of the code, and says why one is refused (not a link, another address, no code). Android shares one storage between Chrome and the
 installed app.
 

@@ -1,6 +1,7 @@
 //! The listener end to end on loopback: TLS against Ovra's CA, pairing
 //! confirmed on the computer, signed sessions, and what is refused.
 
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -661,4 +662,51 @@ async fn safari_hands_the_code_to_the_same_address_once() {
     assert_eq!(got["secret"], secret.as_str());
     let (status, _, _) = http(tls(&s).await, &take, "", "x").await;
     assert_eq!(status, 404, "taken once");
+
+    // Another site open on the phone cannot use it up.
+    let (status, _, _) = http(tls(&s).await, &leave, &body, "x").await;
+    assert_eq!(status, 204);
+    let cross = format!("{take}\r\nSec-Fetch-Site: cross-site");
+    let (status, _, _) = http(tls(&s).await, &cross, "", "x").await;
+    assert_eq!(status, 403);
+    let same = format!("{take}\r\nSec-Fetch-Site: same-origin");
+    let (status, _, _) = http(tls(&s).await, &same, "", "x").await;
+    assert_eq!(status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_hand_off_goes_only_to_its_address_and_never_outlives_its_code() {
+    let s = setup();
+    let shared = &s.server.shared;
+    let (phone, other): (IpAddr, IpAddr) = (
+        "192.168.1.5".parse().expect("ip"),
+        "192.168.1.6".parse().expect("ip"),
+    );
+    let secret = secret_of(&s.server.start_pairing().expect("pairing").url);
+    assert!(!shared.hand_off(phone, "AbCdEfGhIjKlMnOpQrStUv"));
+    assert!(shared.hand_off(phone, &secret));
+    assert_eq!(shared.take_hand_off(other), None);
+    assert_eq!(shared.take_hand_off(phone), Some(secret.clone()));
+    assert_eq!(shared.take_hand_off(phone), None);
+
+    // A new code drops the old hand-off.
+    assert!(shared.hand_off(phone, &secret));
+    let fresh = secret_of(&s.server.start_pairing().expect("pairing").url);
+    assert_eq!(shared.take_hand_off(phone), None);
+    assert!(!shared.hand_off(phone, &secret), "the old code is gone");
+
+    // Pairing spends it, and the rotated secret never goes out.
+    assert!(shared.hand_off(phone, &fresh));
+    let mut events = s.core.subscribe();
+    let key = TestKey::new();
+    let pairing = {
+        let shared = shared.clone();
+        let (fresh, public) = (fresh.clone(), key.public());
+        tokio::spawn(async move { shared.pair(&fresh, &public, "iPhone").await })
+    };
+    let request = pairing_request(&mut events).await;
+    assert_eq!(shared.take_hand_off(phone), None);
+    s.server.answer_pairing(&request.id, false).expect("deny");
+    assert!(matches!(pairing.await.expect("join"), Some(None)));
+    assert_eq!(shared.take_hand_off(phone), None);
 }

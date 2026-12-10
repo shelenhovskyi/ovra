@@ -537,42 +537,34 @@ async fn hand_off(
     ConnectInfo(peer): ConnectInfo<Peer>,
     axum::Json(body): axum::Json<HandOffBody>,
 ) -> StatusCode {
-    let mut state = shared.lock();
-    if !state.limits.take(peer.addr.ip(), true) {
+    if !shared.lock().limits.take(peer.addr.ip(), true) {
         return StatusCode::TOO_MANY_REQUESTS;
     }
-    match state.pairing.as_mut() {
-        Some(w)
-            if w.until > Instant::now()
-                && w.waiting.is_none()
-                && auth::same(&w.secret, &body.secret) =>
-        {
-            w.handed = Some(peer.addr.ip());
-            StatusCode::NO_CONTENT
-        }
-        _ => StatusCode::FORBIDDEN,
+    if shared.hand_off(peer.addr.ip(), &body.secret) {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::FORBIDDEN
     }
 }
 
-/// The code Safari left for this address, once; 404 for anyone else.
+/// The code Safari left for this address, once; 404 for anyone else. Only
+/// the app's own page may ask: another site open on the phone could not
+/// read the answer, but could use up the hand-off.
 async fn take_hand_off(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(peer): ConnectInfo<Peer>,
+    headers: HeaderMap,
 ) -> Response {
-    let mut state = shared.lock();
-    if !state.limits.take(peer.addr.ip(), true) {
+    let site = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok());
+    if site.is_some_and(|s| s != "same-origin") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !shared.lock().limits.take(peer.addr.ip(), true) {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     }
-    match state.pairing.as_mut() {
-        Some(w)
-            if w.until > Instant::now()
-                && w.waiting.is_none()
-                && w.handed == Some(peer.addr.ip()) =>
-        {
-            w.handed = None;
-            axum::Json(serde_json::json!({"secret": w.secret})).into_response()
-        }
-        _ => StatusCode::NOT_FOUND.into_response(),
+    match shared.take_hand_off(peer.addr.ip()) {
+        Some(secret) => axum::Json(serde_json::json!({"secret": secret})).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
