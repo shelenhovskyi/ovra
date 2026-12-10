@@ -5,6 +5,7 @@
 // serve them. Places are read when the conversation or its box changes
 // size, never while it scrolls. `fixed`: the conversation scrolls in a box
 // this cannot sit in (the Coordinator's centre), so it lies over that box.
+import { scrolledFromTop, scrollFromTop } from "./end-box";
 import { isMarkKind, type Mark, marksOf, sameMarks } from "./scroll-marks";
 
 let {
@@ -37,7 +38,7 @@ function measure(box: HTMLElement, rows: HTMLElement): void {
       const at = { top: rect.top, left: rect.right, height: view };
       if (place?.top !== at.top || place.left !== at.left || place.height !== at.height) place = at;
     }
-    const base = rect.top - box.scrollTop;
+    const base = rect.top - scrolledFromTop(box);
     const found = [...rows.querySelectorAll<HTMLElement>("[data-mark]")].flatMap((el) => {
       const kind = el.dataset.mark;
       const box = el.getBoundingClientRect();
@@ -66,7 +67,7 @@ $effect(() => {
 function jump(mark: Mark): void {
   if (!scroller) return;
   onjump?.();
-  scroller.scrollTop = Math.max(0, mark.top - ROOM_PX);
+  scrollFromTop(scroller, mark.top - ROOM_PX);
 }
 </script>
 

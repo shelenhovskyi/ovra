@@ -35,25 +35,25 @@ it("stops following once scrolled up, offers Jump to latest, and Retry on a turn
   flushSync();
   const log = document.querySelector<HTMLElement>("[role=log]");
   expect(log?.getAttribute("aria-label")).toBe("Transcript");
-  // jsdom lays nothing out: give the log a height. A scroll down keeps following; one up leaves.
+  // jsdom lays nothing out: give the log a height. It scrolls from its end (kit/end-box.ts): 0 there,
+  // negative above. Near the end it follows; further up it leaves.
   if (!log) throw new Error("no log");
   Object.defineProperty(log, "scrollHeight", { value: 1000 });
   Object.defineProperty(log, "clientHeight", { value: 200 });
-  log.scrollTop = 760;
+  log.scrollTop = -10;
   log.dispatchEvent(new Event("scroll"));
   flushSync();
   const jump = () => document.querySelector<HTMLButtonElement>("[data-testid=jump-to-latest]");
   expect(jump()).toBeNull();
   // Scrolled: its top line fades out instead of being cut through its letters (a band over the log's frame).
   expect(log.parentElement?.classList.contains("faded")).toBe(true);
-  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -160 }));
-  log.scrollTop = 600;
+  log.scrollTop = -200;
   log.dispatchEvent(new Event("scroll"));
   flushSync();
   expect(jump()?.getAttribute("aria-label")).toBe("Jump to latest");
   jump()?.click();
   flushSync();
-  expect(log.scrollTop).toBe(1000);
+  expect(log.scrollTop).toBe(0);
   expect(jump()).toBeNull();
   // The button went away: focus is on the log it scrolled, not on the page.
   expect(document.activeElement).toBe(log);
@@ -71,18 +71,17 @@ it("counts new messages in words while scrolled up, and follows again once the p
   if (!log) throw new Error("no log");
   Object.defineProperty(log, "scrollHeight", { value: 1000 });
   Object.defineProperty(log, "clientHeight", { value: 200 });
-  log.scrollTop = 100;
-  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+  log.scrollTop = -700;
   log.dispatchEvent(new Event("scroll"));
   flushSync();
   props.messages = [...props.messages, { kind: "assistant_text", text: "Done." }];
   flushSync();
   const jump = () => document.querySelector<HTMLButtonElement>("[data-testid=jump-to-latest]");
   expect(jump()?.textContent).toBe("1 new");
-  expect(log.scrollTop).toBe(100);
+  expect(log.scrollTop).toBe(-700);
   props.messages = [...props.messages, { kind: "user_text", text: "Thanks, now the tests", from: "person" }];
   flushSync();
-  expect(log.scrollTop).toBe(1000);
+  expect(log.scrollTop).toBe(0);
   expect(jump()).toBeNull();
 });
 
@@ -451,8 +450,7 @@ it("never drops drawn entries while the person reads up", () => {
   if (!log) throw new Error("no log");
   Object.defineProperty(log, "scrollHeight", { value: 1000 });
   Object.defineProperty(log, "clientHeight", { value: 100 });
-  log.scrollTop = 500;
-  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+  log.scrollTop = -400;
   log.dispatchEvent(new Event("scroll"));
   // Past the 120 that would drop the oldest while following.
   props.messages = [...props.messages, ...said(61)];
@@ -472,13 +470,14 @@ it("follows the end on a new state, not on each new status object of the same st
   if (!log) throw new Error("no log");
   Object.defineProperty(log, "scrollHeight", { value: 1000 });
   // Each step of the agent brings a new status object: reading the log's height each time costs a layout.
-  log.scrollTop = 990;
+  // Still near the end (it scrolls from there, kit/end-box.ts), so it follows.
+  log.scrollTop = -10;
   props.status = { state: "working" };
   flushSync();
-  expect(log.scrollTop).toBe(990);
+  expect(log.scrollTop).toBe(-10);
   props.status = { state: "idle" };
   flushSync();
-  expect(log.scrollTop).toBe(1000);
+  expect(log.scrollTop).toBe(0);
 });
 
 it("marks where a new conversation started, and the agent forgot what came before", () => {
@@ -802,19 +801,18 @@ it("brings a burst's line back into view when it is folded from far down its ste
     burst.dispatchEvent(new Event("toggle"));
     flushSync();
   };
-  // Following the end, a fold (the turn ended) leaves the end in view.
-  log.scrollTop = 2600;
+  // Following the end (the log scrolls from there, kit/end-box.ts), a fold (the turn ended) leaves it in view.
+  log.scrollTop = 0;
   log.dispatchEvent(new Event("scroll"));
   fold();
-  expect(log.scrollTop).toBe(2600);
+  expect(log.scrollTop).toBe(0);
   // The person reads up, far down the steps: the folded line comes back to the top of the log.
   burst.open = true;
-  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
-  log.scrollTop = 1200;
+  log.scrollTop = -1400;
   log.dispatchEvent(new Event("scroll"));
   flushSync();
   fold();
-  expect(log.scrollTop).toBe(600);
+  expect(log.scrollTop).toBe(-2000);
 });
 
 it("keeps what the agent looked at in sight on a folded burst's line, and opens a picture over the conversation", async () => {
@@ -1162,12 +1160,11 @@ it("leaves the person reading up while the answer to their message streams in", 
   if (!log) throw new Error("no log");
   Object.defineProperty(log, "scrollHeight", { value: 1000 });
   Object.defineProperty(log, "clientHeight", { value: 200 });
-  log.scrollTop = 780;
-  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+  log.scrollTop = -20;
   log.dispatchEvent(new Event("scroll"));
   props.partial = "Reading the code first";
   flushSync();
-  expect(log.scrollTop).toBe(780);
+  expect(log.scrollTop).toBe(-20);
 });
 
 it("leaves the person reading up when the same messages come again", () => {
@@ -1180,12 +1177,11 @@ it("leaves the person reading up when the same messages come again", () => {
   if (!log) throw new Error("no log");
   Object.defineProperty(log, "scrollHeight", { value: 1000 });
   Object.defineProperty(log, "clientHeight", { value: 200 });
-  log.scrollTop = 500;
-  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+  log.scrollTop = -300;
   log.dispatchEvent(new Event("scroll"));
   props.messages = [...props.messages];
   flushSync();
-  expect(log.scrollTop).toBe(500);
+  expect(log.scrollTop).toBe(-300);
 });
 
 it("shows reactions as chips under both sides, picks one from React and takes the person's back on a press", () => {

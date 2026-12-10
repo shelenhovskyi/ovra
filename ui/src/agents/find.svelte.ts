@@ -6,7 +6,7 @@
 // the current match is inside them.
 
 import { matchesShortcut, parseShortcut } from "../keys/shortcut";
-import { readHere } from "../kit/follow-end";
+import { readHere } from "../kit/end-box";
 
 /** Elements whose text is not part of the conversation: controls, words for screen readers only. */
 const SKIP = "[data-find-skip], .visually-hidden, script, style, input, textarea";

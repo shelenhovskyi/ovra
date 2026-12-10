@@ -9,8 +9,8 @@ import { type Snippet, tick, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { describeTool } from "../approvals/describe";
 import { SKIPPED } from "../board/boards.svelte";
+import { type EndBox, endBox } from "../kit/end-box";
 import { flashPassage } from "../kit/flash";
-import { type FollowEnd, followEnd } from "../kit/follow-end";
 import { afterEachFrame } from "../kit/frames";
 import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
@@ -498,15 +498,12 @@ export async function showMessage(index: number): Promise<boolean> {
   return true;
 }
 
-/** Draws more entries above, and keeps what the person reads where it was. */
+/**
+ * Draws more entries above. What the person reads stays where it was by itself: the log's scroll
+ * position counts from its end (kit/end-box.ts), and nothing below it changed.
+ */
 function drawAbove(draw: () => void): void {
-  const before = box ? { top: box.scrollTop, height: box.scrollHeight } : null;
   draw();
-  void tick().then(() => {
-    if (!box || !before) return;
-    // Chromium keeps the reading in place on its own (scroll anchoring); WebKit does not.
-    if (Math.abs(box.scrollTop - before.top) < 1) box.scrollTop = before.top + box.scrollHeight - before.height;
-  });
 }
 
 /** Draws `MORE` older entries above. */
@@ -647,19 +644,24 @@ const NEW_ROOM_PX = 16;
 const EARLIER_PX = 400;
 
 function onscroll(): void {
-  if (!box) return;
-  if (from > 0 && box.scrollTop < EARLIER_PX) showEarlier();
-  faded = box.scrollTop > 0;
+  if (!box || !follower) return;
+  const fromTop = follower.fromTop;
+  if (from > 0 && fromTop < EARLIER_PX) showEarlier();
+  faded = fromTop > 0;
 }
 
-/** Follows the end until the person moves up, by any means; again once they are back at the end. */
-let follower: FollowEnd | null = null;
+/** Keeps the end in view while the person is there; away from it, what they read stays put. */
+let follower: EndBox | null = null;
 $effect(() => {
   if (!box) return;
-  const f = followEnd(box, (following) => {
-    if (!following) seen = untrack(() => shown.length);
-    detached = !following;
-  });
+  const f = endBox(
+    box,
+    (following) => {
+      if (!following) seen = untrack(() => shown.length);
+      detached = !following;
+    },
+    () => entriesEl?.children ?? [],
+  );
   follower = f;
   return () => {
     f.destroy();
@@ -744,13 +746,8 @@ $effect(() => {
     if (at < from) older = { head: conversation, count: shown.length };
   });
   void tick().then(() => {
-    const log = box;
-    const line = log?.querySelector<HTMLElement>("[data-testid=new-divider]");
-    if (!log || !line) return;
-    const top = line.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop - NEW_ROOM_PX;
-    if (top + log.clientHeight >= log.scrollHeight - 1) return;
-    follower?.stop();
-    log.scrollTop = Math.max(0, top);
+    const line = box?.querySelector<HTMLElement>("[data-testid=new-divider]");
+    if (line) follower?.showAtTop(line, NEW_ROOM_PX);
   });
 });
 
@@ -1438,9 +1435,13 @@ const LITERAL: ReadonlySet<string> = new Set([
     /* The panel keeps the reply box in sight: the transcript gives way. */
     min-height: 0;
   }
-  /* The list lays out as the log's own children. */
+  /* The log's one child (kit/end-box.ts lays the log out from its end). */
   .entries {
-    display: contents;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin: 0;
+    padding: 0;
     list-style: none;
   }
   .earlier {

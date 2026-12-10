@@ -268,8 +268,8 @@ test("scrolling up while text streams in stays where the person put it, and foll
   // The fake agent writes a new line every 100 ms for prompts that start with "Follow".
   await startInFolder(page, "Follow the stream");
   const log = page.getByRole("main", { name: "Task" }).getByTestId("transcript");
-  const measure = () =>
-    log.evaluate((b) => ({ gap: b.scrollHeight - b.scrollTop - b.clientHeight, height: b.scrollHeight }));
+  // The log scrolls from its end (kit/end-box.ts): 0 there, negative above it.
+  const measure = () => log.evaluate((b) => ({ gap: -b.scrollTop, height: b.scrollHeight }));
   await expect
     .poll(async () => (await measure()).height - (await log.evaluate((b) => b.clientHeight)))
     .toBeGreaterThan(400);
@@ -300,7 +300,8 @@ test("a conversation keeps its end in view through folds, answers that replace t
   const task = page.getByRole("main", { name: "Task" });
   const log = task.getByTestId("transcript");
   const jump = page.getByTestId("jump-to-latest");
-  const gap = () => log.evaluate((b) => b.scrollHeight - b.scrollTop - b.clientHeight);
+  // The log scrolls from its end (kit/end-box.ts): 0 there, negative above it.
+  const gap = () => log.evaluate((b) => -b.scrollTop);
   for (const file of ["README.md", "NOTES.md"])
     await clickWhenArmed(
       page,
@@ -344,10 +345,19 @@ test("a conversation keeps its end in view through folds, answers that replace t
   await log.hover();
   await page.mouse.wheel(0, -30);
   await expect(jump).toBeVisible();
-  const top = await log.evaluate((b) => b.scrollTop);
+  const read = () =>
+    log.evaluate((b) => {
+      const line = [...b.querySelectorAll<HTMLElement>(".entries > li")].find(
+        (l) => l.getBoundingClientRect().bottom > b.getBoundingClientRect().top + 20,
+      );
+      return Math.round((line?.getBoundingClientRect().top ?? 0) - b.getBoundingClientRect().top);
+    });
+  const before = await read();
+  // Past the wheel's own moment (kit/end-box.ts leaves the place alone while the person scrolls).
+  await page.waitForTimeout(250);
   await grow();
-  expect(await gap()).toBeGreaterThan(300);
-  expect(await log.evaluate((b) => b.scrollTop)).toBe(top);
+  await expect.poll(gap).toBeGreaterThan(300);
+  expect(await read()).toBe(before);
 
   // Away in the Coordinator while the answer to a reply comes, then back: the task opens at its New
   // line, near the top, with what came after it under it.

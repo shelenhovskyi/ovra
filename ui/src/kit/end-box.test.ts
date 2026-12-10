@@ -118,3 +118,19 @@ it("a script about to bring a line into view stops following", () => {
   readHere(lines[0] as Element);
   expect(keeper.following).toBe(false);
 });
+
+it("a wheel down past the end, or End, goes to the end at once", () => {
+  const { box, scrollTo } = scroller([100, 100, 100, 100, 100]);
+  const keeper = endBox(box);
+  scrollTo(-300);
+  // A small step that stops short reads on.
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: 40 }));
+  expect(keeper.following).toBe(false);
+  // Far enough to pass the end: text streaming in meanwhile cannot leave the view short of it.
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: 290 }));
+  expect(box.scrollTop).toBe(0);
+  expect(keeper.following).toBe(true);
+  scrollTo(-300);
+  box.dispatchEvent(new KeyboardEvent("keydown", { key: "End" }));
+  expect(box.scrollTop).toBe(0);
+});

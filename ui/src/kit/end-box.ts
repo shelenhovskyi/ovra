@@ -19,12 +19,32 @@
 
 /** This close to the end the view follows it. */
 const NEAR_PX = 16;
+/**
+ * For this long after the person's own wheel, finger or key in the box, the line read is not held:
+ * setting the scroll position then would cut their scroll short (WebKit scrolls off the main
+ * thread and drops the rest of a wheel's scroll when a script sets the position).
+ */
+const HANDS_MS = 200;
 /** The event a script sends from where it is about to scroll the log to (find): the place stays. */
 const READ_HERE = "ovra-read-here";
 
 /** Says to the log around `el` that a script is about to bring `el` into view: it stops following. */
 export function readHere(el: Element): void {
   el.dispatchEvent(new Event(READ_HERE, { bubbles: true }));
+}
+
+/** Whether `box` scrolls from its end (an end box): its scroll position is then 0 at the end, negative above. */
+const fromEnd = (box: HTMLElement) => box.style.flexDirection === "column-reverse";
+
+/** How far `box` is scrolled from its content's top, whichever end it scrolls from. */
+export function scrolledFromTop(box: HTMLElement): number {
+  return fromEnd(box) ? box.scrollHeight - box.clientHeight + box.scrollTop : box.scrollTop;
+}
+
+/** Scrolls `box` to `top` px from its content's top, whichever end it scrolls from. */
+export function scrollFromTop(box: HTMLElement, top: number): void {
+  const to = Math.max(0, top);
+  box.scrollTop = fromEnd(box) ? to - (box.scrollHeight - box.clientHeight) : to;
 }
 
 export interface EndBox {
@@ -70,6 +90,7 @@ export function endBox(
   const gap = () => Math.max(0, -box.scrollTop);
   let following = true;
   let anchor: Anchor | null = null;
+  let handsAt = Number.NEGATIVE_INFINITY;
 
   const set = (next: boolean) => {
     if (next === following) return;
@@ -96,28 +117,48 @@ export function endBox(
     if (!following) pick();
   };
   const onreadhere = () => set(false);
+  const onhands = () => {
+    handsAt = performance.now();
+  };
+  // A wheel down past the end, or End, asks for the end: WebKit animates a wheel's scroll toward
+  // a place counted from the top, which text streaming in moves away from the end it aimed at.
+  const onwheel = (event: WheelEvent) => {
+    const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? box.clientHeight : 1;
+    if (!event.ctrlKey && event.deltaY > 0 && event.deltaY * scale >= gap() - NEAR_PX) toEnd();
+  };
+  const onkeydown = (event: KeyboardEvent) => {
+    if (event.key === "End" && !event.altKey && !event.ctrlKey && !event.metaKey && event.target === box) toEnd();
+  };
+  const HANDS = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
   box.addEventListener("scroll", onscroll, { passive: true });
   box.addEventListener(READ_HERE, onreadhere);
+  for (const type of HANDS) box.addEventListener(type, onhands, { passive: true });
+  box.addEventListener("wheel", onwheel, { passive: true });
+  box.addEventListener("keydown", onkeydown);
+
+  function toEnd(): void {
+    box.scrollTop = 0;
+    anchor = null;
+    set(true);
+  }
 
   return {
     get following() {
       return following;
     },
     get fromTop() {
-      return Math.max(0, box.scrollHeight - box.clientHeight - gap());
+      return Math.max(0, scrolledFromTop(box));
     },
-    toEnd() {
-      box.scrollTop = 0;
-      anchor = null;
-      set(true);
-    },
+    toEnd,
     keep() {
+      // Where the view is now decides, not the last scroll event: a scroll may land before its event.
+      set(gap() <= NEAR_PX);
       if (following) {
         if (gap() > 0) box.scrollTop = 0;
         return;
       }
       const held = anchor;
-      if (!held?.el.isConnected) return pick();
+      if (!held?.el.isConnected || performance.now() - handsAt < HANDS_MS) return pick();
       const moved = place(held.el) - held.at;
       if (Math.abs(moved) >= 1) box.scrollTop += moved;
       anchor = { el: held.el, at: place(held.el) };
@@ -138,6 +179,9 @@ export function endBox(
     destroy() {
       box.removeEventListener("scroll", onscroll);
       box.removeEventListener(READ_HERE, onreadhere);
+      for (const type of HANDS) box.removeEventListener(type, onhands);
+      box.removeEventListener("wheel", onwheel);
+      box.removeEventListener("keydown", onkeydown);
       style.display = before.display;
       style.flexDirection = before.flexDirection;
       if (content && kept) {
