@@ -26,6 +26,7 @@
     "ui/src/remote/": ["machines"],
     "ui/src/network/": ["network"],
     "ui/src/catalog/": ["catalog"],
+    "ui/src/apps/": ["extensions"],
     "ui/src/extensions/": ["extensions"],
     "ui/src/history/": ["go-back"],
     "ui/src/mobile/": ["phone", "phone-app", "phone-layout"],
