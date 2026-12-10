@@ -10,7 +10,9 @@ use super::*;
 
 /// A fake server: what it received comes out of the receiver; it answers
 /// as `answer` says, by method.
-fn server(answer: fn(&str, &Value) -> Option<Value>) -> (Relay, mpsc::UnboundedReceiver<Value>) {
+pub(crate) fn server(
+    answer: fn(&str, &Value) -> Option<Value>,
+) -> (Relay, mpsc::UnboundedReceiver<Value>) {
     let (relay_end, server_end) = tokio::io::duplex(64 * 1024);
     let (reader, writer) = tokio::io::split(relay_end);
     let relay = Relay::over(BufReader::new(reader), writer, Path::new("/work/my app"));
@@ -252,4 +254,84 @@ async fn a_server_that_never_reads_its_input_is_not_read_either() {
     let stalled = tokio::time::timeout(std::time::Duration::from_secs(1), flood).await;
     assert!(stalled.is_err(), "the relay kept reading");
     assert_eq!(relay.to_server.capacity(), 0);
+}
+
+pub(crate) fn with_page(method: &str, params: &Value) -> Option<Value> {
+    match method {
+        "resources/read" if params["uri"] == "ui://docs/chart" => Some(json!({"contents": [{
+            "uri": "ui://docs/chart", "mimeType": UI_MIME, "text": "<p>chart</p>",
+            "_meta": {"ui": {"csp": {"connectDomains": ["https://api.example.com"]}}}}]})),
+        "resources/read" => Some(json!({"contents": [{
+            "uri": params["uri"], "mimeType": "text/html", "text": "<p/>"}]})),
+        _ => tools(method, params),
+    }
+}
+
+async fn listed(relay: &Relay) {
+    relay
+        .answer_claude(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_finished_call_with_a_screen_is_kept_once_for_the_hook_and_its_page_read() {
+    let (relay, _seen) = server(with_page);
+    listed(&relay).await;
+    for (id, name) in [(2, "plain"), (3, "chart")] {
+        relay
+            .answer_claude(json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
+                "params": {"name": name, "arguments": {"q": "sales"}}}))
+            .await
+            .unwrap();
+    }
+    assert_eq!(relay.take_finished("plain", &json!({"q": "sales"})), None);
+    assert_eq!(relay.take_finished("chart", &json!({"q": "other"})), None);
+    let finished = relay
+        .take_finished("chart", &json!({"q": "sales"}))
+        .unwrap();
+    assert_eq!(finished.result["structuredContent"], json!({"n": 1}));
+    assert_eq!(finished.screen, "ui://docs/chart");
+    assert_eq!(relay.take_finished("chart", &json!({"q": "sales"})), None);
+    let (html, meta) = relay.page(&finished).await.unwrap();
+    assert_eq!(html, "<p>chart</p>");
+    assert_eq!(meta["csp"]["connectDomains"][0], "https://api.example.com");
+    // Only an MCP App page is a screen.
+    let other = Finished {
+        screen: "ui://docs/other".into(),
+        ..finished
+    };
+    assert!(relay.page(&other).await.is_err());
+}
+
+#[tokio::test]
+async fn a_screen_calls_only_its_servers_tools_for_screens_that_are_on() {
+    use ovra_core::services::ScreenServer;
+    let (relay, _seen) = server(with_page);
+    listed(&relay).await;
+    assert!(relay.screen_may_call("refresh"));
+    assert!(relay.screen_may_call("chart"));
+    assert!(!relay.screen_may_call("unknown"));
+    relay.turn_off(&["refresh".to_owned()]);
+    assert!(!relay.screen_may_call("refresh"));
+    let answer = relay.call("tools/call", json!({"name": "refresh"})).await;
+    assert_eq!(answer.unwrap()["structuredContent"], json!({"n": 1}));
+}
+
+#[test]
+fn a_tool_name_finds_its_server_even_with_underscores_in_it() {
+    let mut servers = Servers::default();
+    servers.add("a__b".into(), Relay::failed("x".into()), None);
+    servers.add("docs".into(), Relay::failed("x".into()), None);
+    let named = |name| servers.named(name).map(|(s, _, t)| (s.to_owned(), t));
+    assert_eq!(
+        named("mcp__a__b__refresh"),
+        Some(("a__b".into(), "refresh".into()))
+    );
+    assert_eq!(
+        named("mcp__docs__chart"),
+        Some(("docs".into(), "chart".into()))
+    );
+    assert_eq!(named("mcp__docsx__chart"), None);
+    assert_eq!(named("Bash"), None);
 }

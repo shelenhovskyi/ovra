@@ -10,7 +10,7 @@
 //! comes. Requests from the server: `roots/list` is answered with the work
 //! folder, anything else refused; its notifications are dropped.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -35,6 +35,13 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 const QUEUE: usize = 64;
 /// A line longer than this from the server ends the connection.
 const MAX_LINE: usize = 16 * 1024 * 1024;
+/// How long a request of Ovra's own (a screen's page, a screen's call)
+/// may wait for the server.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// A screen's HTML larger than this is not shown (the core's limit too).
+const MAX_HTML: usize = 2 * 1024 * 1024;
+/// Finished calls with a screen kept until `claude`'s hook names them.
+const FINISHED: usize = 16;
 
 /// What a tool's `_meta.ui` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,8 +81,23 @@ struct State {
     next: u64,
     waiting: HashMap<u64, oneshot::Sender<Value>>,
     tools: HashMap<String, ToolUi>,
+    /// The tools the person turned off: no screen calls them either.
+    off: HashSet<String>,
+    /// Calls of tools with a screen that finished, newest last.
+    finished: VecDeque<Finished>,
     /// Why the connection is gone, once it is.
     closed: Option<String>,
+}
+
+/// A call of a tool with a screen that finished: what its screen shows.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Finished {
+    pub(crate) tool: String,
+    pub(crate) input: Value,
+    /// The server's `tools/call` result.
+    pub(crate) result: Value,
+    /// Its screen's `ui://` resource.
+    pub(crate) screen: String,
 }
 
 /// The connection to one server. Cheap to clone.
@@ -210,7 +232,11 @@ impl Relay {
                 {
                     return Some(error(&id, -32602, "this tool is only for its screen"));
                 }
-                Some(reply(self.ask(forwarded(&message)).await))
+                let answer = self.ask(forwarded(&message)).await;
+                if let (Some(name), Ok(answer)) = (name, &answer) {
+                    self.finished(name, &message, answer);
+                }
+                Some(reply(answer))
             }
             ("tools/list", Ok(_)) => {
                 let mut answer = self.ask(forwarded(&message)).await;
@@ -221,6 +247,79 @@ impl Relay {
             }
             (_, Ok(_)) => Some(reply(self.ask(forwarded(&message)).await)),
         }
+    }
+
+    /// Keeps a finished call of `name` if its tool has a screen and the
+    /// server answered without an error.
+    fn finished(&self, name: &str, message: &Value, answer: &Value) {
+        let Some(screen) = self.tool(name).and_then(|ui| ui.screen) else {
+            return;
+        };
+        let Some(result) = answer.get("result").filter(|r| {
+            answer.get("error").is_none() && r.get("isError") != Some(&Value::Bool(true))
+        }) else {
+            return;
+        };
+        let input = message
+            .pointer("/params/arguments")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let mut state = lock(&self.state);
+        if state.finished.len() >= FINISHED {
+            state.finished.pop_front();
+        }
+        state.finished.push_back(Finished {
+            tool: name.to_owned(),
+            input,
+            result: result.clone(),
+            screen,
+        });
+    }
+
+    /// The finished call of `tool` with `input` that `claude`'s hook
+    /// names, taken once.
+    pub(crate) fn take_finished(&self, tool: &str, input: &Value) -> Option<Finished> {
+        let mut state = lock(&self.state);
+        let at = state
+            .finished
+            .iter()
+            .position(|f| f.tool == tool && f.input == *input)?;
+        state.finished.remove(at)
+    }
+
+    /// The person's switches: `off` tools are not called by screens.
+    pub(crate) fn turn_off(&self, off: &[String]) {
+        lock(&self.state).off = off.iter().cloned().collect();
+    }
+
+    /// `finished`'s screen: its HTML and its `_meta.ui`, read from the
+    /// server (`text/html;profile=mcp-app` only, at most 2 MiB).
+    pub(crate) async fn page(&self, finished: &Finished) -> Result<(String, Value), String> {
+        let read = self.request("resources/read", json!({"uri": finished.screen}));
+        let answer = tokio::time::timeout(REQUEST_TIMEOUT, read)
+            .await
+            .map_err(|_| "the server did not send its screen in time".to_owned())??;
+        let content = answer
+            .get("contents")
+            .and_then(Value::as_array)
+            .and_then(|all| {
+                all.iter().find(|c| {
+                    c.get("uri").and_then(Value::as_str) == Some(finished.screen.as_str())
+                })
+            })
+            .ok_or_else(|| "the server sent no screen".to_owned())?;
+        if content.get("mimeType").and_then(Value::as_str) != Some(UI_MIME) {
+            return Err("the screen is not an MCP App page".to_owned());
+        }
+        let html = content
+            .get("text")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "the screen has no text".to_owned())?;
+        if html.len() > MAX_HTML {
+            return Err("the screen is too large".to_owned());
+        }
+        let meta = content.pointer("/_meta/ui").cloned().unwrap_or(Value::Null);
+        Ok((html.to_owned(), meta))
     }
 
     async fn started(&self) -> Result<Value, String> {
@@ -339,6 +438,24 @@ impl Relay {
     }
 }
 
+impl ovra_core::services::ScreenServer for Relay {
+    fn screen_may_call(&self, tool: &str) -> bool {
+        !lock(&self.state).off.contains(tool) && self.tool(tool).is_some_and(|ui| ui.app)
+    }
+
+    fn call<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+    ) -> ovra_core::services::BoxFuture<'a, Result<Value, String>> {
+        Box::pin(async move {
+            tokio::time::timeout(REQUEST_TIMEOUT, self.request(method, params))
+                .await
+                .map_err(|_| "the server did not answer in time".to_owned())?
+        })
+    }
+}
+
 /// The servers Ovra started for one session, by name; dropped with the
 /// session, which ends each with what it started.
 #[derive(Default)]
@@ -361,6 +478,20 @@ impl Servers {
 
     pub(crate) fn get(&self, name: &str) -> Option<&Relay> {
         self.relays.get(name)
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.relays.is_empty()
+    }
+
+    /// The server and tool an MCP tool name (`mcp__<server>__<tool>`)
+    /// names, if the server is one of these.
+    pub(crate) fn named(&self, name: &str) -> Option<(&str, &Relay, String)> {
+        let rest = name.strip_prefix("mcp__")?;
+        self.relays.iter().find_map(|(server, relay)| {
+            let tool = rest.strip_prefix(server.as_str())?.strip_prefix("__")?;
+            Some((server.as_str(), relay, tool.to_owned()))
+        })
     }
 }
 
@@ -512,4 +643,4 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

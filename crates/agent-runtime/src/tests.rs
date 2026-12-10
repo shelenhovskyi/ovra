@@ -104,6 +104,8 @@ struct Replay {
     ide: Option<ToolRole>,
     /// Relayed servers that could not start, by name, with why.
     relayed: Vec<(&'static str, &'static str)>,
+    /// Relayed servers that run, taken by the first session.
+    live: Mutex<Option<crate::relay::Servers>>,
 }
 
 impl AgentRuntime for Replay {
@@ -127,7 +129,7 @@ impl AgentRuntime for Replay {
         *lock(&self.cli) = Some(cli);
         let ended = self.ended.clone();
         let ide = self.ide.or(spec.tools);
-        let mut servers = crate::relay::Servers::default();
+        let mut servers = lock(&self.live).take().unwrap_or_default();
         for (name, why) in &self.relayed {
             servers.add(
                 (*name).to_owned(),
@@ -1836,4 +1838,88 @@ async fn ovra_starts_only_the_projects_stdio_servers_and_without_claudes_state()
     // A research session gets none.
     spec.mode = ovra_core::protocol::agents::SessionMode::Research;
     assert_eq!(format!("{:?}", crate::relays(&sandbox, &spec, None)), "[]");
+}
+
+/// A relayed server's tool with a screen: once `claude`'s hook names the
+/// call, the core shows its screen under it, and closes it with the session.
+#[tokio::test]
+async fn a_relayed_tools_screen_is_shown_under_its_call_and_closed_with_the_session() {
+    let mcp = |id: &str, message: Value| {
+        json!({"cli": {"type": "control_request", "request_id": id,
+            "request": {"subtype": "mcp_message", "server_name": "docs", "message": message}}})
+    };
+    let answer = |id: &str, reply: Value| {
+        json!({"ovra": {"type": "control_response", "response": {
+            "subtype": "success", "request_id": id, "response": {"mcp_response": reply}}}})
+    };
+    let chart = json!({"name": "chart", "inputSchema": {},
+        "_meta": {"ui": {"resourceUri": "ui://docs/chart"}}});
+    let steps = vec![
+        json!({"ovra": wire::initialize()}),
+        json!({"cli": {"type": "control_response",
+            "response": {"subtype": "success", "request_id": "init", "response": {}}}}),
+        json!({"ovra": wire::user("go", &[])}),
+        mcp(
+            "m1",
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+        ),
+        answer(
+            "m1",
+            json!({"jsonrpc": "2.0", "id": 1, "result": {"tools": [
+                {"name": "plain", "inputSchema": {}}, chart]}}),
+        ),
+        mcp(
+            "m2",
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": "chart", "arguments": {"q": "sales"}}}),
+        ),
+        answer(
+            "m2",
+            json!({"jsonrpc": "2.0", "id": 2, "result": {
+                "content": [{"type": "text", "text": "done"}], "structuredContent": {"n": 1}}}),
+        ),
+        json!({"cli": {"type": "control_request", "request_id": "h1", "request": {
+            "subtype": "hook_callback", "callback_id": "ovra_after", "input": {
+                "hook_event_name": "PostToolUse", "tool_name": "mcp__docs__chart",
+                "tool_input": {"q": "sales"}, "tool_use_id": "toolu_9"}}}}),
+        json!({"ovra": {"type": "control_response",
+            "response": {"subtype": "success", "request_id": "h1", "response": {}}}}),
+        json!({"wait": {"type": "apps.shown", "data": {
+            "session": "s1", "server": "docs", "tool": "chart", "tool_use_id": "toolu_9"}}}),
+        json!({"core": {"method": "agents.stop", "params": {"session": "s1"}}}),
+        json!({"ovra": wire::interrupt("interrupt1")}),
+    ];
+    let (relay, _seen) = crate::relay::tests::server(crate::relay::tests::with_page);
+    let mut servers = crate::relay::Servers::default();
+    servers.add("docs".to_owned(), relay, None);
+    let runtime = Arc::new(Replay {
+        steps,
+        live: Mutex::new(Some(servers)),
+        ..Replay::default()
+    });
+    let pages = Arc::new(ovra_core::fakes::FakeAppPages::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(runtime.clone())
+        .app_pages(pages.clone())
+        .build();
+    let _ = runtime.core.set(core.clone());
+    let mut rx = core.subscribe();
+    start(&core, ROOT, "go").await;
+    let cli = lock(&runtime.cli).take();
+    match cli {
+        Some(cli) => cli
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_else(|e| panic!("{e}")),
+        None => panic!("the session did not start"),
+    }
+    assert_eq!(lock(&pages.served)[0].1.html, "<p>chart</p>");
+    // The CLI is gone: the session's servers stop, and its screens close.
+    wait_for(
+        &mut rx,
+        &json!({"type": "apps.closed", "data": {"session": "s1"}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
 }

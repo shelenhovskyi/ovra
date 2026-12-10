@@ -90,10 +90,12 @@ switches, Always allow and the activity log are unchanged.
 - **The model's view.** `tools/list` without the tools whose
   `_meta.ui.visibility` leaves out `"model"`; a `tools/call` from Claude to
   such a tool is refused.
-- **Matching a call to its row.** The `PreToolUse` hook already gives
-  `tool_use_id`, tool and input; the relayed `tools/call` of the same tool
-  and input takes the oldest such id. Ovra then reads the screen (once per
-  server, uri and content hash) and emits `apps.shown`.
+- **Matching a call to its row.** The relay keeps each finished
+  `tools/call` of a tool with a screen (its 16 newest); the `PostToolUse`
+  hook then gives `tool_use_id`, tool and input, and takes the oldest kept
+  call of the same tool and input. Ovra then reads the screen
+  (`resources/read`, 30 s at most) and emits `apps.shown`. Ovra's own
+  requests of a server (the page, a screen's calls) wait 30 s at most.
 - **HTTP servers** stay with Claude in this version and show text.
 
 ### The screen's page

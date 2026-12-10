@@ -369,6 +369,9 @@ impl Driver {
                         .and_then(Value::as_str)
                         .unwrap_or("PostToolUse");
                     self.peers.after(&input);
+                    if event == "PostToolUse" {
+                        self.screen(&input);
+                    }
                     let crossing = self.crossing(&input);
                     let note = match (self.host.after_tool(), crossing) {
                         (Some(a), Some(b)) => Some(format!("{a}\n{b}")),
@@ -474,6 +477,49 @@ impl Driver {
         tokio::spawn(async move {
             let reply = host.call_ide(role, message).await;
             let _ = out.send(wire::success(&request_id, wire::mcp_response(reply)));
+        });
+    }
+
+    /// A relayed server's tool with a screen finished (`hook` is the
+    /// `PostToolUse` input): its page is read and the core shows it under
+    /// the call, matched by the call's id (`docs/specs/mcp-apps.md`).
+    fn screen(&self, hook: &Value) {
+        let Some(name) = hook.get("tool_name").and_then(Value::as_str) else {
+            return;
+        };
+        let Some((server, relay, tool)) = self.servers.named(name) else {
+            return;
+        };
+        let input = hook
+            .get("tool_input")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({}));
+        let Some(finished) = relay.take_finished(&tool, &input) else {
+            return;
+        };
+        let tool_use_id = hook
+            .get("tool_use_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let (host, relay, server) = (self.host.clone(), relay.clone(), server.to_owned());
+        tokio::spawn(async move {
+            match relay.page(&finished).await {
+                Ok((html, meta)) => {
+                    let shown = ovra_core::services::ShownScreen {
+                        server,
+                        tool: finished.tool,
+                        tool_use_id,
+                        input: finished.input,
+                        result: finished.result,
+                        html,
+                        meta,
+                        connection: std::sync::Arc::new(relay),
+                    };
+                    host.screen_shown(shown).await;
+                }
+                Err(why) => tracing::debug!(%server, %why, "no screen for a tool call"),
+            }
         });
     }
 
@@ -606,6 +652,10 @@ pub(crate) async fn run(
     };
     for (_, task) in driver.asking.drain() {
         task.abort();
+    }
+    if !driver.servers.is_empty() {
+        // The servers stop with the session: their screens close.
+        driver.host.servers_closed();
     }
     ended
 }

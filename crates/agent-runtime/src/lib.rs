@@ -715,6 +715,7 @@ fn relays(
             },
             Err(why) => (relay::Relay::failed(why), None),
         };
+        relay.turn_off(&server.tools_off);
         servers.add(server.name.clone(), relay, process);
     }
     servers
