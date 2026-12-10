@@ -78,8 +78,6 @@ fn command(tool: Tool, file: &Path, area: Option<&str>) -> Command {
     command
 }
 
-/// Lets the person pick a part of the screen; its PNG, or empty when they
-/// cancelled.
 /// A fresh folder for one capture that only this user may enter (0700 on
 /// Unix). It must not exist yet, so no other user can have placed it or a
 /// file in it beforehand.
@@ -101,6 +99,20 @@ fn private_dir() -> std::io::Result<PathBuf> {
     Ok(dir)
 }
 
+/// macOS's Screen Recording list, where the person lets Ovra capture.
+const SCREEN_RECORDING: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
+
+/// Whether the tool's error output says the system refused it the screen
+/// (macOS Screen Recording not allowed), as opposed to a cancelled pick,
+/// which prints nothing.
+fn refused(stderr: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(stderr).to_lowercase();
+    text.contains("could not create image") || text.contains("declined tcc")
+}
+
+/// Lets the person pick a part of the screen; its PNG, or empty when they
+/// cancelled.
 fn take(tool: Tool) -> Result<Vec<u8>, String> {
     let fail = |err: std::io::Error| format!("The screenshot failed: {err}");
     let dir = private_dir().map_err(fail)?;
@@ -115,11 +127,19 @@ fn take(tool: Tool) -> Result<Vec<u8>, String> {
         None
     };
     // A cancelled pick leaves no file, whatever the tool's exit code.
-    command(tool, &file, area.as_deref())
-        .status()
+    let ran = command(tool, &file, area.as_deref())
+        .output()
         .map_err(fail)?;
     let bytes = std::fs::read(&file).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dir);
+    if bytes.is_empty() && tool == Tool::Screencapture && refused(&ran.stderr) {
+        // The press was for a screenshot: the list that allows one opens.
+        let _ = Command::new("open").arg(SCREEN_RECORDING).status();
+        return Err(
+            "Ovra may not record the screen yet. Turn Ovra on in the Screen Recording list, then reopen Ovra."
+                .into(),
+        );
+    }
     Ok(bytes)
 }
 
@@ -152,6 +172,15 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(a);
         let _ = std::fs::remove_dir_all(b);
+    }
+
+    #[test]
+    fn a_refused_screen_is_told_from_a_cancelled_pick() {
+        assert!(refused(
+            b"screencapture: Error capturing screenshot: The user declined TCCs for application, window, display capture\n"
+        ));
+        assert!(refused(b"could not create image from rect\n"));
+        assert!(!refused(b""));
     }
 
     #[cfg(target_os = "linux")]
