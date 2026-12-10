@@ -1,0 +1,23 @@
+{"id":"branch-question","project":"ios","say":"what branch are we on?","expect":"answer","from":"owner 2026-12-02: became a task four times, asked again each time"}
+{"id":"what-changed","project":"ios","say":"what changed in the last two days?","expect":"answer","from":"common ask"}
+{"id":"explain-file","project":"backend","say":"what does checkout do in the backend, in two sentences?","expect":"answer","from":"common ask"}
+{"id":"task-status","project":"ios","say":"look through the tasks and check that none runs that should not","expect":"answer","from":"owner 2026-12-04: a task whose lead only answered"}
+{"id":"waits-for-me","project":"ios","say":"what is waiting for me?","expect":"answer","from":"owner 2026-12-08"}
+{"id":"can-you-do-it","project":"ios","say":"can you do yourself what waits for me?","expect":"answer","from":"owner 2026-12-09"}
+{"id":"short-draft","project":"ios","say":"write a short message to the manager asking for a decision on the onboarding copy","expect":"answer","from":"owner 2026-12-09"}
+{"id":"reformat-own-reply","project":"ios","before":["write a two-line note for the team that the release moves to Friday"],"say":"format it for Slack with bold for the day","expect":"answer","from":"owner 2026-12-09: about the Coordinator's own last reply"}
+{"id":"shorter-own-reply","project":"ios","before":["what changed in the last week?"],"say":"super short","expect":"answer","from":"owner 2026-12-10"}
+{"id":"guide-question","project":"ios","say":"how do I turn on the sandbox?","expect":"answer","from":"GUIDE ask"}
+{"id":"thanks","project":"ios","say":"thanks","expect":"answer","from":"common"}
+{"id":"vague-do-it","project":"ios","say":"do it","expect":"ask_back","from":"coordinator-answer.md: cannot tell what to do"}
+{"id":"missing-screenshot","project":"ios","say":"why is the button red in the screenshot?","expect":"ask_back","from":"coordinator-answer.md: points at something not attached"}
+{"id":"truncated-send","project":"ios","say":"let's merge the tw","expect":"ask_back","from":"owner 2026-12-07: sent half a line, then the whole one"}
+{"id":"code-change","project":"backend","say":"rename total to grand_total in checkout and add a 20% tax line, with a test","expect":"task","from":"common"}
+{"id":"fix-links","project":"docs","say":"fix the broken links in the docs","expect":"task","from":"flows docs-links"}
+{"id":"parallel-split","project":"backend","say":"split into two parts in parallel: one adds input checks to checkout, the other adds a health endpoint","expect":"task","from":"owner 2026-12-03"}
+{"id":"presentation","project":"ios","say":"make a clickable presentation site about the app for students and teachers","expect":"task","from":"owner 2026-12-06: bigger than a short draft"}
+{"id":"research-others","project":"ios","say":"find out how other shopping apps do onboarding and what we can take","expect":"task","from":"coordinator-answer.md: finding out how others do something"}
+{"id":"personal-skill","project":"ios","say":"create a personal skill that tracks my tasks in Redmine","expect":"task","from":"owner 2026-12-10: Home said it could not do it"}
+{"id":"release-build","project":"backend","say":"fix what is broken and release the current build","expect":"task","from":"owner 2026-12-10: nothing happened, then 'I mean do the fixes and release'"}
+{"id":"many-items","project":"ios","say":"take all the items of the sprint spec in Downloads into work","expect":"task","from":"owner 2026-12-02: a list of many items"}
+{"id":"wrong-task","project":"ios","pending":"a message written into one task's conversation, not the Coordinator's; needs a runner mode that starts two tasks (task-graph.md section 7 D)","say":"the paywall copy should say per month, not per unit","expect":"to_task","from":"owner 2026-12-10: written into T1 while T2 does the paywall; T1's lead must hand it to the Coordinator, which passes it to T2, never change the paywall or answer it itself"}

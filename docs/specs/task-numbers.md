@@ -48,4 +48,4 @@ model).
 Lines that a person had to correct (asked again, repeated, reworded within
 minutes, "that's not what I meant") are the cases the role prompts are
 checked against after each change: "this should become a task, this an
-answer" (being built).
+answer" (`agents/evals/routes.jsonl`, `just routes`).

@@ -103,6 +103,12 @@ agents-live mode="check": build-headless
 flows *args: build-headless
     node tests/agents/flows/run.ts {{args}}
 
+# Typical asks against the Coordinator's role prompt: answer, task or a
+# question back (agents/evals/routes.jsonl). Run after each role prompt
+# change; needs OVRA_TEST_API_KEY or `--own-login`. Opt-in, minutes.
+routes *args: build-headless
+    node tests/agents/flows/routes.ts {{args}}
+
 # The agent browser against a real Chromium, without the sandbox (opt-in).
 # `path` is the browser; empty finds it on PATH.
 browser-live path="":
