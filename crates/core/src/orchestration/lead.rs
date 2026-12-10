@@ -924,8 +924,19 @@ pub(super) fn part_target(core: &Core, session: &SessionId) -> Option<(TaskId, S
 /// Passes the person's `text` on, unchanged and as theirs, to `lead` (a
 /// task's lead or one of its parts that has not ended): now if it is
 /// idle, after its turn if it works.
-pub(super) fn pass_on(core: &Core, lead: &SessionId, text: String) -> super::Result<()> {
-    let parts = vec![(text, MessageFrom::Person)];
+pub(super) fn pass_on(
+    core: &Core,
+    lead: &SessionId,
+    text: String,
+    note: Option<String>,
+) -> super::Result<()> {
+    // The Coordinator's note goes first, in Ovra's words; the person's own
+    // words follow unchanged.
+    let parts = note
+        .map(|note| (note, MessageFrom::Ovra))
+        .into_iter()
+        .chain([(text, MessageFrom::Person)])
+        .collect();
     crate::agents::queue_parts(&core.agents_ctx(), lead, parts)?;
     owes_reply(core, lead);
     Ok(())

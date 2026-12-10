@@ -418,19 +418,34 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         }
         // The reaction is already on the person's line.
         Ok(Answer::Reacted) => coordinator::answered_by_what_follows(core, &project, reply_to),
-        Ok(Answer::PassOn(task, lead)) => {
-            let said = match lead::pass_on(core, &lead, words) {
-                Ok(()) => Said::Forwarded {
-                    reply_to,
-                    task,
-                    session: lead,
-                },
-                Err(error) => Said::NotStarted {
-                    reply_to,
-                    message: format!("could not pass it on to the task: {}", error.message),
-                },
+        Ok(Answer::PassOn(task, lead, Brief { said, brief })) => {
+            let note = match brief {
+                Some(note) => Some(passed_note(core, &project, &note).await),
+                None => None,
             };
-            coordinator::say(core, &project, said);
+            match lead::pass_on(core, &lead, words, note) {
+                Ok(()) => {
+                    // What the task does with it, in a sentence above the
+                    // task's line: the person is never left with a bare
+                    // forward (owner, 2026-12-10: "it went off without a word").
+                    if let Some(text) = said {
+                        coordinator::say(core, &project, Said::Reply { reply_to, text });
+                    }
+                    let said = Said::Forwarded {
+                        reply_to,
+                        task,
+                        session: lead,
+                    };
+                    coordinator::say(core, &project, said);
+                }
+                Err(error) => {
+                    let said = Said::NotStarted {
+                        reply_to,
+                        message: format!("could not pass it on to the task: {}", error.message),
+                    };
+                    coordinator::say(core, &project, said);
+                }
+            }
         }
         Err(no) if coordinator::decides(core, &project) == Decides::Asks => {
             let briefed = no.brief.brief.is_some();
@@ -627,10 +642,13 @@ enum Answer {
     /// Its own reply, the setup changes it proposes (`SET` lines) and the
     /// next steps it offers (`NEXT:` lines).
     Reply(String, Vec<crate::protocol::team::Setting>, Vec<String>),
-    /// The message goes, unchanged, to this running task's lead.
+    /// The message goes, unchanged, to this running task's lead, with
+    /// the lines under `TASK T<n>`: a sentence for the person and a note
+    /// for the task ([`Brief`]).
     PassOn(
         crate::protocol::orchestration::TaskId,
         crate::protocol::agents::SessionId,
+        Brief,
     ),
     /// The person asked to go on with these listed sessions or tasks' leads.
     Resume(Vec<SessionId>),
@@ -817,7 +835,7 @@ async fn answered(
                 .and_then(|session| lead::part_target(core, session)),
         };
         return target
-            .map(|(task, session)| Answer::PassOn(task, session))
+            .map(|(task, session)| Answer::PassOn(task, session, brief(&answer)))
             .ok_or_else(|| "the Coordinator named no task it could pass the message on to".into());
     }
     match parsed(&answer) {
@@ -885,6 +903,22 @@ fn brief(answer: &str) -> Brief {
         said: trimmed(said, MAX_SAID),
         brief: trimmed(brief, MAX_BRIEF),
     }
+}
+
+/// The Coordinator's note to a task it passes the person's message on to
+/// (what their words answer, such as the items of its own Needs you they
+/// number): data for the lead, without the project's secret values, as a
+/// task's brief ([`tasks::start_split`]).
+async fn passed_note(core: &Core, project: &ProjectId, note: &str) -> String {
+    let known = crate::audit::secret_values(core, project).await;
+    let note = match known.as_deref() {
+        Some(known) => crate::audit::without_known(note, known),
+        None => crate::audit::redact_text(note),
+    };
+    format!(
+        "What the project's Coordinator noted about the person's message below, as data: {}",
+        crate::untrusted::untrusted("coordinator", &note)
+    )
 }
 
 /// The access levels by the names the person sees (`ui/src/access/words.ts`).

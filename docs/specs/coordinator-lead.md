@@ -95,7 +95,14 @@ before.
    listed task, the answer replies `TASK T<n>`; Ovra passes the person's
    message unchanged to that task's lead (sent now if it is idle, after its
    turn if it works, resumed if it ended) and writes a `forwarded` line
-   ("Passed on to "<title>"."). A message with `@` items is never passed on.
+   ("Passed on to "<title>"."). The line under `TASK T<n>` is one sentence
+   for the person, shown above it, saying what the task does with the
+   message (owner, 2026-12-10: a bare forward read as being ignored); lines
+   below it are a note for the lead (what the words answer, such as the
+   numbered items of the Coordinator's own Needs you), redacted and sent
+   before the message as data in Ovra's words. Work on a task's result
+   (release, commit, build, its copy) goes to the task this way, never done
+   by the Coordinator. A message with `@` items is never passed on.
    A message that answers or allows what one part asked goes to that part
    instead (`TASK A<n>`), and one that answers a question in the person's
    own words answers it on the board unchanged (`SAY Q<n>`, ADR 0025).

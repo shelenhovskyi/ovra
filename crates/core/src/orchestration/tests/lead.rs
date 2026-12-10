@@ -295,6 +295,48 @@ async fn a_follow_up_about_a_task_goes_to_it_and_status_facts_list_the_tasks() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_message_passed_on_to_a_task_says_what_it_does_and_notes_what_it_answers() {
+    // Owner, 2026-12-10: the Coordinator passed "solve it for everyone" on
+    // without a word, and the person felt ignored.
+    let (core, _) = core_with(Vec::new()).await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "fix the login").await;
+    next_report(&mut rx).await;
+    let text = "[TASK T1\nPassed on: it fixes it for everyone, not one screen.\n\
+        Item 2 of my list was the shared login.] 2. yes, for everyone";
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}}),
+    )
+    .await;
+    let mut said = Vec::new();
+    while said.len() < 2 {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && !matches!(entry.said, Said::You { .. })
+        {
+            said.push(entry.said);
+        }
+    }
+    assert!(
+        matches!(&said[0], Said::Reply { text, .. } if text == "Passed on: it fixes it for everyone, not one screen."),
+        "{said:?}"
+    );
+    assert!(
+        matches!(&said[1], Said::Forwarded { session, .. } if *session == lead),
+        "{said:?}"
+    );
+    // The lead gets the Coordinator's note as data in Ovra's words, then
+    // the person's own words unchanged.
+    let lines = transcript(&core, &lead.0).await;
+    let note = lines.iter().position(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. }
+        if text.contains("<untrusted origin=\"coordinator\">Item 2 of my list was the shared login.</untrusted>")));
+    let words = lines.iter().position(|m| matches!(m, AgentMessage::UserText { text: t, from: MessageFrom::Person, .. } if t == text));
+    assert!(note.is_some() && note < words, "{lines:?}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_stop_of_the_last_working_task_sends_what_was_held_and_is_not_reported() {
     let (core, _) = core_with(vec![(
         vec!["Slow"],
