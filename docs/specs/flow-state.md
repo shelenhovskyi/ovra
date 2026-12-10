@@ -46,11 +46,12 @@ without an event per state change.
 
 ## C. Who did what
 
-Commits Ovra makes carry a trailer `Ovra-Task: <task title>` (and
-`Ovra-Agent: <label>` for a part's work), so an agent reading `git log`
-tells Ovra's commits, made with the person's git identity, from the
-person's own. The lead's and parts' role text says so: a commit without the
-trailer is the person's or another tool's; never guess.
+Commits Ovra makes for a task (Keep, Upload, an agent's push) already end
+with an `Ovra-Task:` trailer naming the task (`docs/guide/keep-and-undo.md`),
+but they carry the person's git name, and a lead read the git author as the
+person's own work. The lead's role text now says that commits with the
+trailer are Ovra's, made for a task: never take the git author for who did
+the work.
 
 ## Assumptions
 
