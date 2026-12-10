@@ -272,6 +272,88 @@ async fn outside_a_sandbox_full_access_still_asks_before_the_agent_types_uncheck
     assert!(opened.is_ok(), "{opened:?}");
 }
 
+/// Says the session `s1` runs in Claude's auto mode, as its first line would.
+fn in_auto_mode(core: &Core) {
+    crate::agents::AgentHost::new(
+        crate::protocol::agents::SessionId("s1".into()),
+        crate::protocol::projects::ProjectId("p1".into()),
+        core.inner_sessions(),
+        core.sink(),
+    )
+    .auto_mode(true);
+}
+
+#[tokio::test(start_paused = true)]
+async fn at_auto_in_claudes_auto_mode_a_terminal_opens_unasked() {
+    let fx = fx_with(false, Some("auto"), vec![vec![]]).await;
+    in_auto_mode(&fx.core);
+    // The classifier judges each term_send, as each Bash call.
+    let run = "fvm flutter run --flavor development -d emulator-5554 2>&1 | tee $TMPDIR/ct-run.log";
+    let opened = fx.core.term_open(&caller("s1"), run, "Run the app").await;
+    assert!(opened.is_ok(), "{opened:?}");
+    let keys = ["r".to_owned()];
+    let typed = fx
+        .core
+        .term_send(&caller("s1"), &t1(), &keys, false, None)
+        .await;
+    assert!(typed.is_ok(), "{typed:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn at_auto_in_claudes_auto_mode_what_ovra_asks_about_still_asks() {
+    let fx = fx_with(false, Some("auto"), vec![vec![]]).await;
+    in_auto_mode(&fx.core);
+    let mut rx = fx.core.subscribe();
+    let call = {
+        let core = fx.core.clone();
+        tokio::spawn(async move {
+            let run = "source .env && flutter run";
+            core.term_open(&caller("s1"), run, "Run the app").await
+        })
+    };
+    let (id, _, _) = question(&mut rx).await;
+    let answer = json!({"method": "permissions.answer", "params": {"id": id, "decision": "deny"}});
+    ok(&fx.core, answer).await;
+    let opened = call.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(opened.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+}
+
+#[tokio::test(start_paused = true)]
+async fn below_auto_a_terminal_asks_though_claude_runs_in_auto_mode() {
+    let fx = fx_with(false, Some("ask_first"), vec![vec![]]).await;
+    in_auto_mode(&fx.core);
+    let opened = open(&fx.core, "flutter run", "allow").await;
+    assert!(opened.is_ok(), "{opened:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_terminal_opened_unasked_takes_no_keys_once_the_level_is_lowered() {
+    let fx = fx_with(false, Some("auto"), vec![vec![]]).await;
+    in_auto_mode(&fx.core);
+    let opened = fx
+        .core
+        .term_open(&caller("s1"), "flutter run", "Run the app")
+        .await;
+    assert!(opened.is_ok(), "{opened:?}");
+    let lower = json!({"method": "agents.set_access", "params": {
+        "session": "s1", "level": "ask_first", "run_waiting": []}});
+    ok(&fx.core, lower).await;
+    // Claude still runs in auto mode until it starts again.
+    let keys = ["r".to_owned()];
+    let refused = fx
+        .core
+        .term_send(&caller("s1"), &t1(), &keys, false, None)
+        .await;
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Conflict));
+}
+
+#[tokio::test(start_paused = true)]
+async fn at_auto_before_claude_says_it_runs_in_auto_mode_a_terminal_asks() {
+    let fx = fx_with(false, Some("auto"), vec![vec![]]).await;
+    let opened = open(&fx.core, "flutter run", "allow").await;
+    assert!(opened.is_ok(), "{opened:?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_sandboxed_agents_terminal_opens_in_its_sandbox() {
     let fx = fx_with(true, Some("full_access"), vec![vec![]]).await;

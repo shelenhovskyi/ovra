@@ -130,7 +130,7 @@ impl Core {
         crate::places::check_long(self, session, &caller.project, own.trim())
             .await
             .map_err(|words| unavailable(&words))?;
-        let (line, host) = self
+        let (line, host, _) = self
             .agent_command(caller, command, description, false)
             .await?;
         let data = self
@@ -266,24 +266,26 @@ impl Core {
     /// would be decided (refused, asked or allowed by the same rules) and
     /// puts it where that call would run: in the session's folder, in the
     /// sandbox when its commands run there. `interactive`: it runs in a
-    /// terminal the agent types into (`term_open`).
+    /// terminal the agent types into (`term_open`). The flag says whether
+    /// it was let run only because Claude's classifier judges what the
+    /// agent types ([`classified`]).
     pub(crate) async fn agent_command(
         &self,
         caller: &ToolCaller,
         command: &str,
         description: &str,
         interactive: bool,
-    ) -> Result<(CommandLine, AgentHost)> {
-        let (line, host, _) = self
+    ) -> Result<(CommandLine, AgentHost, bool)> {
+        let (line, host, _, classified) = self
             .agent_command_as(caller, command, description, interactive, None)
             .await?;
-        Ok((line, host))
+        Ok((line, host, classified))
     }
 
     /// [`Core::agent_command`] for `command`, but what runs is the shell
     /// line `runs`: a program that runs `command` itself, such as a debug
     /// adapter told to launch it (`docs/specs/debugger.md`). The flag says
-    /// whether it runs in the sandbox.
+    /// whether it runs in the sandbox, the second as [`Core::agent_command`]'s.
     pub(crate) async fn agent_command_as(
         &self,
         caller: &ToolCaller,
@@ -291,7 +293,7 @@ impl Core {
         description: &str,
         interactive: bool,
         runs: Option<&str>,
-    ) -> Result<(CommandLine, AgentHost, bool)> {
+    ) -> Result<(CommandLine, AgentHost, bool, bool)> {
         let (command, description) = (command.trim(), description.trim());
         if command.is_empty() || command.len() > MAX_COMMAND {
             return Err(bad("the command is empty or too long"));
@@ -357,10 +359,23 @@ impl Core {
             (true, true) => Typed::InSandbox,
             // Nothing asks at Bypass (ADR 0024), on a remote machine only
             // with its switch.
-            (true, false) => Typed::Unboxed {
-                bypass: access == Some(AccessLevel::Bypass)
-                    && self.allows_level(AccessLevel::Bypass),
-            },
+            (true, false)
+                if access == Some(AccessLevel::Bypass)
+                    && self.allows_level(AccessLevel::Bypass) =>
+            {
+                Typed::Unboxed { bypass: true }
+            }
+            // Claude runs in its auto mode (as its first line said) and
+            // decides at Auto: its classifier judges every `term_send`
+            // call, so what the agent types is checked as its Bash calls
+            // are.
+            (true, false)
+                if spec.as_ref().is_some_and(|s| s.agent == AgentKind::Claude)
+                    && classified(self, session) =>
+            {
+                Typed::Classified
+            }
+            (true, false) => Typed::Unboxed { bypass: false },
         };
         let contained = decide(&host, command, description, unwrapped, typed).await?;
         // Where the session's commands run in the sandbox, so does this:
@@ -407,8 +422,19 @@ impl Core {
         } else {
             line
         };
-        Ok((line, host, boxed))
+        Ok((line, host, boxed, typed == Typed::Classified))
     }
+}
+
+/// Whether `session`'s calls are judged by Claude's classifier now: it runs
+/// in Claude's auto mode and decides at Auto. A level lowered meanwhile
+/// holds at once, though the agent still runs in auto mode.
+pub(crate) fn classified(core: &Core, session: &SessionId) -> bool {
+    let auto_mode = core
+        .sessions()
+        .find(session, |s| s.auto_mode())
+        .unwrap_or(false);
+    auto_mode && super::decides_at(core, session) == Some(AccessLevel::Auto)
 }
 
 /// Decides the command as the session's own shell call: refused, asked or
@@ -447,7 +473,7 @@ async fn decide(
         // agent's call.
         // Claude's classifier judged the tool call, never this command as
         // one: at Auto it is decided as at Full access.
-        Typed::No => {
+        Typed::No | Typed::Classified => {
             let reason = reason.map(|text| PermissionReason { text, kind: None });
             host.ask_unseen(tool, None, reason).await
         }
@@ -488,6 +514,12 @@ enum Typed {
     /// The agent types into it outside any sandbox, unless the command
     /// turns out contained: no check sees what it types.
     Unboxed { bypass: bool },
+    /// The agent types into it outside any sandbox, in Claude's auto mode
+    /// at Auto: the classifier judges each `term_send` as it judges a Bash
+    /// call, so the command is decided as a long run's is at Auto (ADR
+    /// 0032). Ovra's own command rules read a command's text, which a
+    /// script the agent writes and runs passes as easily as a terminal.
+    Classified,
 }
 
 /// The run `id` ended with `code`: it leaves the list, and its agent hears

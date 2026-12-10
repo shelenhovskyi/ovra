@@ -5,7 +5,7 @@
 //! (`Core::agent_command`); the person sees the terminal live and can take
 //! it over, which refuses the agent's keys until they give it back.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -36,13 +36,21 @@ const MAX_HISTORY: usize = 1_000;
 /// The most bytes one send types.
 const MAX_TYPED: usize = 16_000;
 
-/// The agents' open terminals, by id.
+/// The agents' open terminals, by id, and those opened unasked only
+/// because Claude's classifier judges what the agent types.
 #[derive(Debug, Default)]
-pub(crate) struct State(Mutex<BTreeMap<TerminalId, AgentTerminal>>);
+pub(crate) struct State(
+    Mutex<BTreeMap<TerminalId, AgentTerminal>>,
+    Mutex<BTreeSet<TerminalId>>,
+);
 
 impl State {
     fn lock(&self) -> MutexGuard<'_, BTreeMap<TerminalId, AgentTerminal>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn classified(&self) -> MutexGuard<'_, BTreeSet<TerminalId>> {
+        self.1.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -59,12 +67,17 @@ impl Core {
         if self.open_terminals(&caller.session) >= MAX_PER_SESSION {
             return Err(too_many());
         }
-        let (line, _host) = self
+        let (line, _host, classified) = self
             .agent_command(caller, command, description, true)
             .await?;
         let id = self
             .terminal_service()
             .open_agent(line, SIZE, self.sink())?;
+        if classified {
+            self.term_state().classified().insert(id.clone());
+        } else {
+            self.term_state().classified().remove(&id);
+        }
         // Others opened meanwhile: it does not stay.
         let kept = {
             let mut state = self.term_state().lock();
@@ -198,9 +211,19 @@ impl Core {
             .count()
     }
 
-    /// The caller's terminal, unless the person took it over.
+    /// The caller's terminal, unless the person took it over, or it opened
+    /// unasked at Auto and the session no longer decides there.
     pub(super) fn typeable(&self, caller: &ToolCaller, id: &TerminalId) -> Result<AgentTerminal> {
         let terminal = self.own_terminal(caller, id)?;
+        if self.term_state().classified().contains(id)
+            && !super::long_runs::classified(self, &caller.session)
+        {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                "your access changed since this terminal opened; close it with term_close \
+                 and open it again with term_open",
+            ));
+        }
         if terminal.taken {
             return Err(ProtocolError::new(
                 ErrorCode::Conflict,
