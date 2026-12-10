@@ -241,6 +241,8 @@ mod tests {
                 "allow-ovra-pick-app",
                 "allow-ovra-save-export",
                 "allow-ovra-pick-import",
+                "allow-ovra-cli",
+                "allow-ovra-capture",
                 "allow-ovra-import-drop",
                 "allow-ovra-drag-out",
                 "allow-ovra-copy-files",
