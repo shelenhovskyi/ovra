@@ -83,8 +83,9 @@ webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 objc2 = "=0.6.5"
 # The window's Web Inspector in a release build, while the person's switch
 # in Settings > Extras is on (`src/devtools.rs`). macOS only: a release build
-# elsewhere has none.
-tauri = { version = "=2.12.7", features = ["devtools"] }
+# elsewhere has none. `macos-private-api` repeats the line above so that
+# `tauri build` (macOSPrivateApi in tauri.conf.json) leaves this file as is.
+tauri = { version = "=2.12.7", features = ["devtools", "macos-private-api"] }
 # System notifications with Allow once / Deny (`src/notices/mac.rs`) and the
 # file promise a dropped screenshot hands only to Ovra (`src/drop_promise.rs`),
 # files dragged or copied out to other apps (`src/files_out/mac.rs`), and
