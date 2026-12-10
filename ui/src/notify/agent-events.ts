@@ -3,16 +3,22 @@
 // for them, a failure is an error. A task's
 // sessions (its coordinator and workers) finish together: one notification
 // when none of them works any more, never one per session while others run.
+// A turn that ended while its agent's work runs in the background (a long run,
+// a test run) is not the end either: the agent goes on once that work ends.
 
 import { failedLabel } from "../agents/errors";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { describeTool } from "../approvals/describe";
 import { plainError } from "../kit/plain-error";
+import { worksInBackground } from "../kit/status";
 import type { AgentStatus, PermissionId, PermissionRequest, ProjectId, SessionId, Task, TaskId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Notifier } from "./notifier.svelte";
 import { doneSound } from "./sound";
+
+/** How long a turn that waited for background work waits for its agent to go on (the core's `SETTLE`). */
+export const SETTLE_MS = 5000;
 
 /** The key of the one toast for all waiting approvals. */
 export const APPROVALS_KEY = "permissions";
@@ -39,6 +45,19 @@ export function watchAgents(
   /** What a toast about `id` names and which row shows it. */
   const of = (id: SessionId) => ({ subject: name(id), about: [lead(id)] });
   const busy = (id: SessionId) => ["starting", "working", "waiting_for_approval"].includes(state(id) ?? "");
+  /** Its turn ended, but work it left in the background still runs: it goes on after that work. */
+  const behind = (id: SessionId) => {
+    const info = sessions.byId.get(id);
+    return state(id) === "idle" && info !== undefined && worksInBackground(info);
+  };
+  /** Sessions whose background work ended while idle, and when to look at them (the core's settle). */
+  const settling = new Map<SessionId, ReturnType<typeof setTimeout>>();
+  /** Sessions with work in the background, as their last list said. */
+  const working = new Set([...sessions.byId.values()].filter(worksInBackground).map((s) => s.id));
+  const unsettle = (id: SessionId) => {
+    clearTimeout(settling.get(id));
+    settling.delete(id);
+  };
   /** The coordinator behind each task's "to review" toast, to see when nothing waits any more. */
   const taskToasts = new Map<string, SessionId>();
   /** A task is done: the chime, when the person turned it on. */
@@ -68,13 +87,13 @@ export function watchAgents(
   async function finished(project: ProjectId, session: SessionId): Promise<void> {
     const task = await taskOf(project, session);
     if (!task) {
-      if (state(session) !== "idle") return;
+      if (state(session) !== "idle" || behind(session)) return;
       // Its title may come with the list; what it changed, with its review.
       await sessions.named(project, session);
       await sessions.loadReviews(project);
       if (!sessions.transcripts.has(session)) await sessions.loadTranscript(session).catch(() => {});
       // It may have started again, or failed, meanwhile.
-      if (state(session) !== "idle") return;
+      if (state(session) !== "idle" || behind(session)) return;
       // A turn that ended in an error is not done, though claude ends it like any other.
       const info = sessions.byId.get(session);
       const transcript = sessions.transcripts.get(session);
@@ -115,7 +134,7 @@ export function watchAgents(
     const stuck = new Set(setupFailed.map((w) => w.session));
     // A worker waiting for a free agent, or being prepared, has not started: the task is not done.
     const unfinished = (id: SessionId) =>
-      busy(id) || state(id) === "queued" || (state(id) === "preparing" && !stuck.has(id));
+      busy(id) || behind(id) || state(id) === "queued" || (state(id) === "preparing" && !stuck.has(id));
     if (members.some(unfinished)) return;
     await sessions.loadReviews(project);
     if (members.some(unfinished)) return;
@@ -232,7 +251,7 @@ export function watchAgents(
     notifier.asked = { id: request.id, text: asks(request) };
   }
 
-  return transport.onEvent((event) => {
+  const unlisten = transport.onEvent((event) => {
     switch (event.type) {
       case "permissions.requested":
         void requested(event.data);
@@ -243,8 +262,30 @@ export function watchAgents(
       case "permissions.resolved":
         if (pending.delete(event.data.id)) approvalsToast();
         break;
+      case "agents.background": {
+        const { session } = event.data;
+        const info = sessions.byId.get(session);
+        const works = worksInBackground({ background: event.data.jobs });
+        const worked = working.has(session);
+        if (works) working.add(session);
+        else working.delete(session);
+        unsettle(session);
+        // Its turn waited for this work, which is all gone: unless the agent goes on by itself (a
+        // long run's end wakes it), its turn is over after the moment the core waits too.
+        if (worked && !works && info && state(session) === "idle") {
+          settling.set(
+            session,
+            setTimeout(() => {
+              settling.delete(session);
+              if (state(session) === "idle") void finished(info.project, session);
+            }, SETTLE_MS),
+          );
+        }
+        break;
+      }
       case "agents.status": {
         const { session, project, status } = event.data;
+        unsettle(session);
         const before = last.get(session);
         last.set(session, status.state);
         const task = sessions.roles.get(session)?.task;
@@ -270,4 +311,9 @@ export function watchAgents(
       }
     }
   });
+  return () => {
+    unlisten();
+    for (const timer of settling.values()) clearTimeout(timer);
+    settling.clear();
+  };
 }

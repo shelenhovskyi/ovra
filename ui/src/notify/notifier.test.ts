@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentPrefs } from "../agents/prefs.svelte";
-import { watchAgents } from "./agent-events";
+import { SETTLE_MS, watchAgents } from "./agent-events";
 import { INFO_MS, Notifier, overlaps } from "./notifier.svelte";
 import { doneSound } from "./sound";
 import type { SystemNotifications } from "./system.svelte";
@@ -302,6 +302,49 @@ describe("watchAgents", () => {
     ]);
     core.status("s2", { state: "idle" });
     expect(await texts()).toEqual([]);
+  });
+
+  it("never calls a task done while a part's long run goes on after its turn", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Icons on the orbs", { state: "working" });
+    core.addSession("p1", "3D icons", { state: "working" });
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    core.tasks.push({
+      id: "t1",
+      project: "p1",
+      coordinator: "s1",
+      workers: [{ session: "s2", name: "icons", branch: "ovra/t1/icons", worktree: "/w/icons", kept: null }],
+      limits: { max_workers: 3, budget_micro_usd: null },
+      spent_micro_usd: 0,
+    });
+    const notifier = new Notifier(system(false, true).api);
+    const stop = watchAgents(core, notifier, vi.fn(), vi.fn());
+    const texts = async (ms = 0) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      return notifier.toasts.map((t) => t.text);
+    };
+    const check = { id: "run1", description: "make check, then the device build", kind: "command" as const };
+    for (const s of ["s1", "s2", "s3"]) core.status(s, { state: "working" });
+    // The part waits for its long run; its lead's turn ends too.
+    core.background("s2", [{ ...check, started_ms: 1 }]);
+    core.status("s2", { state: "idle" });
+    core.status("s1", { state: "idle" });
+    expect(await texts()).toEqual([]);
+    // One agent alone in the same spot.
+    core.background("s3", [{ ...check, id: "run2", started_ms: 1 }]);
+    core.status("s3", { state: "idle" });
+    expect(await texts()).toEqual([]);
+    // The run's end wakes the part, which goes on and ends its turn: now the task is done.
+    core.background("s2", []);
+    core.status("s2", { state: "working" });
+    expect(await texts(SETTLE_MS)).toEqual([]);
+    core.status("s2", { state: "idle" });
+    expect(await texts()).toEqual(["Task: Icons on the orbs is done."]);
+    // Work ended and the agent did not go on: its turn is over after the core's moment.
+    core.background("s3", []);
+    expect(await texts(SETTLE_MS - 1)).toEqual(["Task: Icons on the orbs is done."]);
+    expect(await texts(1)).toEqual(["Task: Icons on the orbs is done.", "Fix the typo is done."]);
+    stop();
   });
 
   it("never calls a task done while its workers are prepared or their setup failed", async () => {
