@@ -478,7 +478,7 @@ async fn push_picked(
                 onto,
                 start,
                 snapshot.clone(),
-                message,
+                super::push::signed(core, &entry.session, &message),
                 &against,
             );
             let commit = commit.await?;
@@ -668,7 +668,7 @@ async fn update(core: &Core, id: &ReviewId, seen: Seen) -> Result<PullRequest> {
         head.clone(),
         from,
         snapshot.clone(),
-        title,
+        super::push::signed(core, &entry.session, &title),
         &against,
     )
     .await?;

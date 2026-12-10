@@ -77,7 +77,8 @@ export function toggleBlameShown(): void {
 }
 
 const lineCommits = new WeakMap<Blame, (string | null)[]>();
-function commitsOf(blame: Blame): (string | null)[] {
+/** `commitsByLine` of `blame`, worked out once. */
+export function commitsOf(blame: Blame): (string | null)[] {
   let commits = lineCommits.get(blame);
   if (!commits) {
     commits = commitsByLine(blame);

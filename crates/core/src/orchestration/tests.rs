@@ -1025,7 +1025,7 @@ async fn approving_a_worker_applies_its_files_to_the_main_checkout() {
         [(
             PathBuf::from(ROOT),
             vec!["a.rs".to_owned()],
-            "Fix a".to_owned()
+            "Fix a\n\nOvra-Task: s1".to_owned()
         )]
     );
     // Only the snapshot the item now compares against is still needed, and

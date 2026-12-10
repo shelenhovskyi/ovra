@@ -3,7 +3,7 @@
 // edits, `toDisk` maps a buffer line to its line on disk, or null for an
 // edited line, which counts as not committed yet.
 
-import type { Blame, CommitInfo } from "../../lib/protocol";
+import type { Blame, CommitInfo, SessionId } from "../../lib/protocol";
 
 const NOT_COMMITTED = "Not committed yet";
 
@@ -64,4 +64,19 @@ export function lineBlame(blame: Blame, commits: (string | null)[], diskLine: nu
   const id = diskLine === null ? null : (commits[diskLine] ?? null);
   const commit = id === null ? undefined : blame.commits[id];
   return commit ? `${blockLabel(commit, nowMs)} · ${commit.summary}` : NOT_COMMITTED;
+}
+
+/**
+ * The task (its session) whose Keep committed line `diskLine` (0-based; null: edited in the buffer), and the
+ * commit's time in seconds; null for a line no task's commit wrote. `commits` from `commitsByLine`.
+ */
+export function lineTask(
+  blame: Blame,
+  commits: (string | null)[],
+  diskLine: number | null,
+): { session: SessionId; time: number } | null {
+  const id = diskLine === null ? null : (commits[diskLine] ?? null);
+  const session = id === null ? undefined : blame.tasks?.[id];
+  const commit = id === null ? undefined : blame.commits[id];
+  return session && commit ? { session, time: commit.time } : null;
 }

@@ -10,8 +10,9 @@ use super::{Result, conflict, forbidden, publish, review};
 use crate::Core;
 use crate::agents::{AgentHost, ToolRequest};
 use crate::policy::{self, PUSH_TOOL};
-use crate::protocol::agents::{Agreed, SessionMode, ToolCall};
+use crate::protocol::agents::{Agreed, SessionId, SessionMode, ToolCall};
 use crate::protocol::audit::{AuditEvent, DecidedBy};
+use crate::protocol::git::TASK_TRAILER;
 use crate::protocol::orchestration::{PushPlan, PushedFile};
 use crate::protocol::permissions::Decision;
 use crate::protocol::policy::{AccessLevel, PolicyAction};
@@ -33,7 +34,7 @@ const AUTO_BRANCH_RULE: &str = "Auto level";
 /// Whether `session`'s task runs at Bypass, or at Auto in Claude's auto
 /// mode, where this computer gives that level: there the agent could run the same git itself, so a
 /// protected file goes out with the rest, as in Claude Code alone.
-fn acts_as_person(core: &Core, session: &crate::protocol::agents::SessionId) -> bool {
+fn acts_as_person(core: &Core, session: &SessionId) -> bool {
     core.sessions()
         .find(session, |s| (s.info().access, s.auto_mode()))
         .ok()
@@ -146,7 +147,46 @@ pub(super) fn commit_message(message: &str) -> Result<String> {
     if claims_review {
         return bad("the commit message may not carry Reviewed-by or Signed-off-by trailers");
     }
+    // Ovra names the task that wrote a commit; an agent may not claim it.
+    if message
+        .lines()
+        .any(|line| trailer_key(line).is_some_and(is_task_key))
+    {
+        return bad("the commit message may not carry an Ovra-Task trailer; Ovra adds it");
+    }
     Ok(message.to_owned())
+}
+
+/// The key of a trailer line, as git reads it: up to the `:`, spaces
+/// before it allowed.
+fn trailer_key(line: &str) -> Option<&str> {
+    let (key, _) = line.split_once(':')?;
+    let key = key.trim();
+    (!key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).then_some(key)
+}
+
+fn is_task_key(key: &str) -> bool {
+    key.eq_ignore_ascii_case(TASK_TRAILER)
+}
+
+/// The commit message of a task's changes Ovra commits (Keep, Upload, an
+/// agent's push): `message` with the `Ovra-Task` trailer naming `task`,
+/// so the editor can say which task wrote a line. It joins a trailer
+/// block the message ends with, or starts one.
+pub(super) fn with_task_trailer(message: &str, task: &SessionId) -> String {
+    let message = message.trim_end();
+    let last = message.rsplit_once("\n\n").map(|(_, last)| last);
+    let joins = last.is_some_and(|last| last.lines().all(|l| trailer_key(l).is_some()));
+    let gap = if joins { "\n" } else { "\n\n" };
+    format!("{message}{gap}{TASK_TRAILER}: {}", task.0)
+}
+
+/// `message` naming the task of `session`: the session it goes by, its
+/// coordinator's, or its own (one agent alone, or in the person's folder).
+pub(super) fn signed(core: &Core, session: &SessionId, message: &str) -> String {
+    let task =
+        super::tasks::of_worker(core, session).map_or_else(|| session.clone(), |t| t.coordinator);
+    with_task_trailer(message, &task)
 }
 
 async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed> {
@@ -226,7 +266,7 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
         onto.clone(),
         start,
         snapshot.clone(),
-        message.clone(),
+        signed(core, &entry.session, &message),
         &against,
     )
     .await?;

@@ -274,7 +274,11 @@ async fn keeping_a_part_after_another_merges_the_files_both_changed() {
         (behind.clashes, behind.merges),
         (vec!["b.rs".to_owned()], true)
     );
-    let done = ok(&f.core, approval(&f.core, &second.id.0, json!(null)).await).await;
+    let done = ok(
+        &f.core,
+        approval(&f.core, &second.id.0, json!("Add c")).await,
+    )
+    .await;
     let Response::Review(ReviewResponse::Done {
         item, conflicts, ..
     }) = done
@@ -283,6 +287,12 @@ async fn keeping_a_part_after_another_merges_the_files_both_changed() {
     };
     assert_eq!(item.state, ReviewState::Approved);
     assert!(conflicts.is_empty(), "{conflicts:?}");
+    // The merged Keep's commit names the task, as any Keep's does.
+    let committed = f.wt.committed.lock().map(|c| c.clone()).unwrap_or_default();
+    assert_eq!(
+        committed.iter().map(|c| c.2.as_str()).collect::<Vec<_>>(),
+        ["Add c\n\nOvra-Task: s1"]
+    );
     let main = f.wt.files(ROOT);
     assert_eq!(main.get("b.rs").map(String::as_str), Some("worker b\n"));
     assert_eq!(main.get("c.rs").map(String::as_str), Some("v\n"));

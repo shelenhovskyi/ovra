@@ -49,6 +49,7 @@ import { configuredIndent, type EditorConfig, EditorConfigs, saveEdits } from ".
 import { folding, foldKeys, isMarkdown } from "./folding";
 import { gitExtension } from "./git/extension";
 import { GitFile } from "./git/file";
+import type { TaskOf } from "./git/task-of";
 import type { HighlightClient, HighlightedDoc } from "./highlight/client";
 import { treeSitterHighlighting } from "./highlight/extension";
 import type { LanguageSource } from "./highlight/protocol";
@@ -171,6 +172,8 @@ type Options = {
   editorConfigs?: EditorConfigs;
   /** Keeps the versions of files this editor sees (local-history.ts). */
   history?: LocalHistory;
+  /** Which task wrote a line, for the line numbers' hover (git/task-tip.ts). */
+  taskOf?: TaskOf;
 };
 
 export class Buffer {
@@ -614,7 +617,12 @@ export class Buffer {
       this.highlight ? treeSitterHighlighting(this.highlight, { edits: !mirror }) : [],
       // Language features live in the buffer's own view.
       mirror ? [] : [this.server.of(this.serverExtension), linted],
-      gitExtension({ file: this.git, dirty: () => this.dirty, saved: () => this.saved }),
+      gitExtension({
+        file: this.git,
+        dirty: () => this.dirty,
+        saved: () => this.saved,
+        taskOf: this.options.taskOf,
+      }),
       agentPartsExtension(),
       debugMarksExtension(),
       inlineEditExtension(this.askEdit),

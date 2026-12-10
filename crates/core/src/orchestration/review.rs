@@ -1718,6 +1718,8 @@ async fn approve(
     let entry = find(core, id)?;
     check_open(&entry)?;
     super::after::may_keep(core, &entry.session)?;
+    // The commit names the task that wrote it, for the editor's blame.
+    let commit = commit.map(|m| super::push::signed(core, &entry.session, &m));
     // A session still at work would change the worktree while the person
     // reads it: its review would go stale under them. What lands is the
     // snapshot below either way.

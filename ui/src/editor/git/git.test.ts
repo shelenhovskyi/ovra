@@ -14,6 +14,7 @@ import {
   toggleBlame,
 } from "./extension";
 import { GitFile, pickHunk } from "./file";
+import { knownTask, type TaskOf } from "./task-of";
 
 class FakeGit implements Transport {
   index: { text: string | null; exists: boolean } = { text: "a\nb\nc\n", exists: true };
@@ -119,11 +120,11 @@ describe("git extension", () => {
   /** The text of the editor's live region. */
   const announced = (target: EditorView) => target.dom.querySelector(".cm-announced")?.textContent;
 
-  function setup(doc: string, dirty = false) {
+  function setup(doc: string, dirty = false, taskOf?: TaskOf) {
     const core = new FakeGit();
     const file = new GitFile({ transport: core, project: "p1", path: "f" });
     const saved = Text.of(core.index.text?.split("\n") ?? [""]);
-    const extensions = [history(), gitExtension({ file, dirty: () => dirty, saved: () => saved })];
+    const extensions = [history(), gitExtension({ file, dirty: () => dirty, saved: () => saved, taskOf })];
     view = new EditorView({ state: EditorState.create({ doc, extensions }), parent: document.body });
     const created = view;
     const markers = () =>
@@ -277,5 +278,28 @@ describe("git extension", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(view.dom.querySelectorAll("[data-testid=git-blame]")).toHaveLength(0);
     expect(core.count("git.blame")).toBe(1);
+  });
+  test("the line number of a line a task's Keep committed says which task, with Open", async () => {
+    const opened: string[] = [];
+    const time = Date.UTC(2026, 10, 23) / 1000;
+    const sessions = new Map([["s4", { project: "p1", title: "Fix totals", started_ms: (time - 60) * 1000 }]]);
+    const { core, view } = setup(
+      "a\nb\n",
+      false,
+      knownTask(sessions, "p1", (s) => opened.push(s)),
+    );
+    core.blame = {
+      ranges: [{ start: 1, lines: 2, commit: "c1" }],
+      commits: { c1: { id: "c1", author: "Ann", time, summary: "Fix" } },
+      tasks: { c1: "s4" },
+    };
+    const number = view.dom.querySelector(".cm-lineNumbers .cm-gutterElement:not([style*='hidden'])");
+    number?.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(0);
+    const tip = view.dom.querySelector<HTMLElement>("[data-testid=task-tip]");
+    expect(tip?.textContent).toBe("Written by task: Fix totalsOpen");
+    tip?.querySelector("button")?.click();
+    expect(opened).toEqual(["s4"]);
+    expect(view.dom.querySelector("[data-testid=task-tip]")).toBeNull();
   });
 });

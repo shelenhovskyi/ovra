@@ -45,9 +45,11 @@ import {
   MAX_DIFF_LINES,
   markerLine,
 } from "./linediff";
+import type { TaskOf } from "./task-of";
+import { taskTip } from "./task-tip";
 
-/** What the extension needs from its buffer. */
-export type GitHost = { file: GitFile; dirty: () => boolean; saved: () => Text | null };
+/** What the extension needs from its buffer; `taskOf` names the task that wrote a line (task-tip.ts). */
+export type GitHost = { file: GitFile; dirty: () => boolean; saved: () => Text | null; taskOf?: TaskOf };
 
 /** Markers are recomputed this long after the last edit. */
 const DIFF_DELAY_MS = 200;
@@ -496,6 +498,7 @@ export function gitExtension(git: GitHost): Extension {
     changesField,
     popupField,
     blameExtension,
+    taskTip(git),
     controller,
     gutter({
       class: "cm-git-gutter",

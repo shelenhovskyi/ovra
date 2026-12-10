@@ -90,3 +90,8 @@ your git, without hooks:
   or nothing moves). On conflicts the agent resolves the files in its own
   copy first. At Ask first and Edit files each merge asks you; the
   activity log keeps where the branch was.
+
+Each commit Ovra makes of a task's changes (a Keep that commits, a pull
+request, an agent's push) ends with an `Ovra-Task:` line naming the task.
+In the editor, hover the line number of a line it wrote to see
+"Written by task: …" and **Open** that task.

@@ -506,6 +506,23 @@ async fn blame_groups_lines_by_commit_and_leaves_new_lines_uncommitted() {
 }
 
 #[tokio::test]
+async fn blame_names_the_task_of_a_commit_with_its_trailer() {
+    let repo = Repo::new(&[("a.txt", "1\n2\n")]);
+    let root = &repo.root;
+    put(root, "a.txt", "1\n2 two\n");
+    let message = "Two\n\nBody.\n\nOvra-Task: s-7\nCo-Authored-By: A <a@b>";
+    git(root, &["commit", "--quiet", "-am", message]);
+
+    let blame = ok(GitRepo::new().blame(root.clone(), rel("a.txt")).await);
+    let tasks: Vec<_> = blame
+        .tasks
+        .iter()
+        .map(|(id, task)| (blame.commits[id].summary.as_str(), task.0.as_str()))
+        .collect();
+    assert_eq!(tasks, [("Two", "s-7")], "the first commit has no trailer");
+}
+
+#[tokio::test]
 async fn blame_says_why_it_failed_and_shows_new_files_as_uncommitted() {
     let repo = Repo::new(&[("a.txt", "1\n")]);
     let root = &repo.root;

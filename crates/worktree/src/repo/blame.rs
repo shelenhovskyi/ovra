@@ -1,10 +1,12 @@
 //! `git.blame`: `git blame --porcelain` of the working-tree file.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 use ovra_core::path::RelPath;
-use ovra_core::protocol::git::{Blame, BlameRange, CommitInfo, MAX_GIT_FILE};
+use ovra_core::protocol::agents::SessionId;
+use ovra_core::protocol::git::{Blame, BlameRange, CommitInfo, MAX_GIT_FILE, TASK_TRAILER};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::Result;
 
@@ -34,7 +36,47 @@ pub(super) fn blame(root: &Path, path: &RelPath) -> Result<Blame> {
     if !out.status.success() {
         return Err(internal(format!("git blame {path}: {}", printed(&out))));
     }
-    Ok(parse(&String::from_utf8_lossy(&out.stdout)))
+    let mut blame = parse(&String::from_utf8_lossy(&out.stdout));
+    blame.tasks = tasks(root, blame.commits.keys())?;
+    Ok(blame)
+}
+
+/// The `Ovra-Task` trailer of each of `commits` that has one: one
+/// `git log` for all of them, the ids on stdin.
+fn tasks<'a>(
+    root: &Path,
+    commits: impl Iterator<Item = &'a String>,
+) -> Result<BTreeMap<String, SessionId>> {
+    let ids: String = commits.map(|id| format!("{id}\n")).collect();
+    if ids.is_empty() {
+        return Ok(Default::default());
+    }
+    let out = Git::new(root, "log")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .args(["--no-walk=unsorted", "--stdin"])
+        .arg(format!(
+            "--format=%H%x00%(trailers:key={TASK_TRAILER},valueonly,separator=%x00)%x00%x1e"
+        ))
+        .input(ids)
+        .run()?;
+    Ok(String::from_utf8_lossy(&out)
+        .split('\x1e')
+        .filter_map(|commit| {
+            let mut fields = commit.trim_start_matches('\n').split('\0');
+            let id = fields.next()?;
+            // The last one, if a commit has several.
+            let task = fields.map(str::trim).rfind(|t| is_task(t))?;
+            Some((id.to_owned(), SessionId(task.to_owned())))
+        })
+        .collect())
+}
+
+/// A session id as Ovra makes them: short, printable, one word.
+fn is_task(value: &str) -> bool {
+    (1..=128).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// Whether HEAD has a file at `path` (`prefix` is the project's folder in

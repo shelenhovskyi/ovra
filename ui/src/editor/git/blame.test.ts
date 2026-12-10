@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Blame } from "../../lib/protocol";
-import { blameBlocks, blockLabel, commitsByLine, lineBlame, relativeTime } from "./blame";
+import { blameBlocks, blockLabel, commitsByLine, lineBlame, lineTask, relativeTime } from "./blame";
+import { knownTask } from "./task-of";
 
 const NOW = Date.UTC(2026, 10, 25);
 const DAY = 86400;
@@ -36,6 +37,18 @@ describe("blame", () => {
     expect(lineBlame(blame, commits, null, NOW)).toBe("Not committed yet");
   });
 
+  test("names the task whose Keep committed a line, and only those lines", () => {
+    const kept: Blame = { ...blame, tasks: { c2: "s4" } };
+    const commits = commitsByLine(kept);
+    expect(lineTask(kept, commits, 3)).toEqual({ session: "s4", time: NOW / 1000 - 400 * DAY });
+    expect([lineTask(kept, commits, 0), lineTask(kept, commits, 2), lineTask(kept, commits, null)]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    expect(lineTask(blame, commitsByLine(blame), 3)).toBeNull();
+  });
+
   test("says how long ago, in the largest whole unit", () => {
     const at = (seconds: number) => relativeTime(NOW / 1000 - seconds, NOW);
     expect([at(5), at(60), at(7200), at(8 * DAY), at(45 * DAY), at(-10)]).toEqual([
@@ -46,5 +59,14 @@ describe("blame", () => {
       "1 month ago",
       "just now",
     ]);
+  });
+  test("a task counts only in its project and once started before the commit", () => {
+    const open = () => {};
+    const sessions = new Map([
+      ["s1", { project: "p1", title: "Here", started_ms: 1000_000 }],
+      ["s2", { project: "p2", title: "Elsewhere", started_ms: 0 }],
+    ]);
+    const of = knownTask(sessions, "p1", open);
+    expect([of("s1", 1000)?.title, of("s1", 999), of("s2", 1000), of("s9", 1000)]).toEqual(["Here", null, null, null]);
   });
 });

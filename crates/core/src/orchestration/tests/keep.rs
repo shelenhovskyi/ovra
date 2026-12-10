@@ -325,6 +325,13 @@ async fn a_direct_keep_is_not_undone_once_the_agent_changed_files_again() {
         !item_of(&reviews(&f.core).await, &id).can_undo_keep,
         "committed"
     );
+    let item = item_of(&reviews(&f.core).await, &id);
+    let committed = f.wt.committed.lock().map(|c| c.clone()).unwrap_or_default();
+    assert_eq!(
+        committed.last().map(|c| c.2.clone()),
+        Some(format!("Keep it\n\nOvra-Task: {}", item.session.0)),
+        "a direct session is its own task"
+    );
     f.direct_writes("a.rs", "more\n").await;
     let next = idle_direct_item(&f).await.id.0;
     ok(
@@ -356,7 +363,8 @@ async fn after_keep_commit_commits_what_a_keep_takes_in() {
     let committed = f.wt.committed.lock().map(|c| c.clone()).unwrap_or_default();
     assert_eq!(committed.len(), 1);
     assert_eq!(committed[0].1, ["b.rs"]);
-    assert_eq!(committed[0].2, "Keep the agent's changes");
+    // The commit names the task (its coordinator's session) for blame.
+    assert_eq!(committed[0].2, "Keep the agent's changes\n\nOvra-Task: s1");
     // A commit is not undone.
     assert!(!item_of(&reviews(&f.core).await, "r1").can_undo_keep);
 }

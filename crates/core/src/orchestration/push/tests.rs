@@ -459,6 +459,7 @@ async fn review_trailers_hidden_text_and_remotes_without_a_host_are_refused() {
         "Add b\n\nSigned-off-by: someone <a@b>",
         "Add b\n\nReviewed-by : someone <a@b>",
         "Add b\n\nreviewed-BY\t: someone <a@b>",
+        "Add b\n\nOvra-Task: s9",
         "Add \u{202e}b",
         "Add \u{2028}b",
         "Add \u{feff}b",
@@ -678,7 +679,8 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
             .iter()
             .map(|(_, _, m)| m.as_str())
             .collect::<Vec<_>>(),
-        ["Add b\n\nThe second file."]
+        ["Add b\n\nThe second file.\n\nOvra-Task: s1"],
+        "the agent's message, naming its task"
     );
     // The folder after the Keep's commit: main, upstream origin/main. The
     // push looks at it only once this test yields.
@@ -871,5 +873,20 @@ fn a_long_title_is_cut_at_a_word_and_kept_whole_in_the_body() {
     assert_eq!(
         super::commit_message("Add b").ok().as_deref(),
         Some("Add b")
+    );
+}
+
+#[test]
+fn the_task_trailer_joins_a_trailer_block_or_starts_one() {
+    let task = SessionId("s1".into());
+    let signed = |message: &str| super::with_task_trailer(message, &task);
+    assert_eq!(signed("Add b"), "Add b\n\nOvra-Task: s1");
+    assert_eq!(
+        signed("Add b\n\nWhy: it was missing.\nMore words here\n"),
+        "Add b\n\nWhy: it was missing.\nMore words here\n\nOvra-Task: s1"
+    );
+    assert_eq!(
+        signed("Add b\n\nCo-Authored-By: A <a@b>"),
+        "Add b\n\nCo-Authored-By: A <a@b>\nOvra-Task: s1"
     );
 }

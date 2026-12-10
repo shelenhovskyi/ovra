@@ -10,6 +10,7 @@
 // group's tabs are kept in the state's `second_group`.
 
 import { tick, untrack } from "svelte";
+import { agentSessions } from "../agents/sessions.svelte";
 import type { EditorGroup, ProjectId, ProjectState, ProjectStatePatch } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import type { GroupIndex, MainMode, Workspace } from "../shell/workspace.svelte";
@@ -17,6 +18,7 @@ import { movedPath } from "../tree/ops";
 import { autoSaver } from "./autosave";
 import type { Buffers } from "./buffers.svelte";
 import { drafts } from "./drafts.svelte";
+import { knownTask } from "./git/task-of";
 import { highlighter } from "./highlight/highlighter";
 import { type Engine, engine, loadEngine } from "./load-engine";
 import { localHistory } from "./local-history";
@@ -702,6 +704,7 @@ export function persistOpenFiles(transport: Transport, workspace: Workspace): ()
         highlighter,
         autoSave: autoSaver,
         history: localHistory,
+        taskOf: knownTask(agentSessions(transport).byId, project, (session) => workspace.openTask(session)),
       });
       const files = new OpenFiles(transport, project, buffers);
       const lsp = new LanguageClients({
