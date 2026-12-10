@@ -267,6 +267,25 @@ impl ProjectStore for MemoryProjects {
         name.clone_into(&mut project.name);
         Ok(project.clone())
     }
+
+    fn relocate(&self, id: &ProjectId, root: &Path) -> Result<Project> {
+        let mut state = lock(&self.state);
+        let root = root.to_string_lossy().into_owned();
+        if !state.0.iter().any(|p| &p.id == id) {
+            return Err(not_found(&id.0));
+        }
+        if state.0.iter().any(|p| p.root == root && &p.id != id) {
+            return Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                format!("{root} is another project's folder"),
+            ));
+        }
+        let Some(project) = state.0.iter_mut().find(|p| &p.id == id) else {
+            return Err(not_found(&id.0));
+        };
+        project.root = root;
+        Ok(project.clone())
+    }
 }
 
 /// Text files in memory, keyed by root and relative path. Directories are

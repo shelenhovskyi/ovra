@@ -1,8 +1,9 @@
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{KeepAwake, PowerSource, Result};
+use crate::services::{ImportedData, KeepAwake, PowerSource, Result};
 
 use super::lock;
 
@@ -70,12 +71,21 @@ impl PowerSource for FakePowerSource {
 }
 
 /// Backups kept in memory: each copy is made at [`FakeBackups::now`].
+/// An import answers [`FakeBackups::merged`].
 #[derive(Debug, Default)]
 pub struct FakeBackups {
     /// The time the next copy is made at (milliseconds since the epoch).
     pub now: std::sync::atomic::AtomicU64,
     /// When each copy was made, oldest first.
     pub made: Mutex<Vec<u64>>,
+    /// Each export's UI preferences, in order; the n-th is `e<n>.ovra`.
+    pub exports: Mutex<Vec<BTreeMap<String, String>>>,
+    /// Each kept import file, in order; the n-th is `i<n>.ovra`.
+    pub received: Mutex<Vec<Vec<u8>>>,
+    /// Each import's name and how many copies had been made by then.
+    pub imported: Mutex<Vec<(String, usize)>>,
+    /// What an import brings in.
+    pub merged: Mutex<ImportedData>,
 }
 
 impl crate::services::Backups for FakeBackups {
@@ -90,5 +100,23 @@ impl crate::services::Backups for FakeBackups {
         let extra = made.len().saturating_sub(7);
         made.drain(..extra);
         Ok(at)
+    }
+
+    fn export(&self, ui: &BTreeMap<String, String>, _: &str) -> Result<String> {
+        let mut exports = lock(&self.exports);
+        exports.push(ui.clone());
+        Ok(format!("e{}.ovra", exports.len()))
+    }
+
+    fn receive(&self, bytes: &[u8]) -> Result<String> {
+        let mut received = lock(&self.received);
+        received.push(bytes.to_vec());
+        Ok(format!("i{}.ovra", received.len()))
+    }
+
+    fn import(&self, name: &str) -> Result<ImportedData> {
+        let made = lock(&self.made).len();
+        lock(&self.imported).push((name.to_owned(), made));
+        Ok(lock(&self.merged).clone())
     }
 }

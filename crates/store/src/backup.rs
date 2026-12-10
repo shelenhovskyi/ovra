@@ -2,9 +2,10 @@
 //! `<data dir>/backups`, consistent while the store is in use, the newest
 //! [`KEEP`] kept. Only the user may read them, as the store itself.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use ovra_core::services::{Backups, Result};
+use ovra_core::services::{Backups, ImportedData, Result};
 
 use crate::{Store, db_error, internal, now_ms, owner_only};
 
@@ -75,6 +76,18 @@ impl Backups for Store {
 
     fn back_up(&self) -> Result<u64> {
         self.back_up_at(now_ms())
+    }
+
+    fn export(&self, _: &BTreeMap<String, String>, _: &str) -> Result<String> {
+        Err(internal("exports come next".to_owned()))
+    }
+
+    fn receive(&self, _: &[u8]) -> Result<String> {
+        Err(internal("imports come next".to_owned()))
+    }
+
+    fn import(&self, _: &str) -> Result<ImportedData> {
+        Err(internal("imports come next".to_owned()))
     }
 }
 

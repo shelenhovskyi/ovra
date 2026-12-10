@@ -237,6 +237,20 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
     assert!(!again.trusted);
     store.remove(&again.id).expect("remove a again");
 
+    // A project moved to another folder keeps its id and name.
+    let moved = store
+        .relocate(&b.id, &folders.path("a"))
+        .expect("relocate b");
+    assert_eq!((&moved.id, moved.name.as_str()), (&b.id, "b"));
+    assert_eq!(moved.root, folders.path("a").to_string_lossy());
+    assert_eq!(
+        store
+            .relocate(&c.id, &folders.path("a"))
+            .map_err(|e| e.code),
+        Err(ErrorCode::BadRequest),
+        "one folder is one project"
+    );
+
     let gone = a.id;
     for result in [
         store.get(&gone).map(drop),
@@ -245,6 +259,7 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
         store.update_state(&gone, ProjectStatePatch::default()),
         store.set_trusted(&gone, None).map(drop),
         store.trusted_config(&gone).map(drop),
+        store.relocate(&gone, &folders.path("c")).map(drop),
         store.remove(&gone),
     ] {
         assert_eq!(result.map_err(|e| e.code), Err(ErrorCode::NotFound));

@@ -147,6 +147,9 @@ pub trait ProjectStore: Send + Sync + Debug {
     /// Sets the project's display name and returns it. The name is
     /// already checked.
     fn rename(&self, id: &ProjectId, name: &str) -> Result<Project>;
+    /// Points the project at the folder `root` (as `add` resolves it) and
+    /// returns it; `bad_request` when that is another project's folder.
+    fn relocate(&self, id: &ProjectId, root: &Path) -> Result<Project>;
 }
 
 /// File access, `.gitignore` handling, git status and watching
@@ -346,6 +349,31 @@ pub trait Backups: Send + Sync + Debug {
     /// Copies the database now, consistently while it is in use, and drops
     /// all but the newest seven copies; when it was made.
     fn back_up(&self) -> Result<u64>;
+    /// Writes an export of everything (`docs/specs/export-import.md`) to
+    /// `<data dir>/exports`: the database, `ui` and a manifest naming
+    /// `version`. The file's name.
+    fn export(&self, ui: &BTreeMap<String, String>, version: &str) -> Result<String>;
+    /// Keeps `bytes`, an export file, in `<data dir>/imports`; its name.
+    fn receive(&self, bytes: &[u8]) -> Result<String>;
+    /// Adds what the kept export `name` holds and the database lacks,
+    /// changing nothing it has. Agent settings and groups are only read:
+    /// the core merges them.
+    fn import(&self, name: &str) -> Result<ImportedData>;
+}
+
+/// What [`Backups::import`] brought in.
+#[derive(Debug, Clone, Default)]
+pub struct ImportedData {
+    /// The projects added: untrusted, without policy, allowlist or servers.
+    pub added: Vec<ProjectId>,
+    /// Of them, those whose folder is not on this computer.
+    pub missing: Vec<ProjectId>,
+    /// The export's agent settings, if it kept any.
+    pub agents: Option<AgentSettings>,
+    /// The export's groups, if it kept any.
+    pub groups: Option<Groups>,
+    /// The UI's preferences from the export.
+    pub ui: BTreeMap<String, String>,
 }
 
 /// Whether the computer runs on battery now (implemented by `ovra-power`),
@@ -4099,6 +4127,9 @@ impl ProjectStore for Unavailable {
         self.err()
     }
     fn rename(&self, _: &ProjectId, _: &str) -> Result<Project> {
+        self.err()
+    }
+    fn relocate(&self, _: &ProjectId, _: &Path) -> Result<Project> {
         self.err()
     }
 }

@@ -514,6 +514,26 @@ impl ProjectStore for Store {
             .map_err(db_error)?
             .ok_or_else(|| not_found(id))
     }
+
+    fn relocate(&self, id: &ProjectId, root: &Path) -> Result<Project> {
+        let root = canonical_dir(root)?;
+        let root_text = root.to_string_lossy().into_owned();
+        self.db()
+            .query_row(
+                &format!("UPDATE projects SET root = ?2 WHERE id = ?1 RETURNING {COLUMNS}"),
+                params![id.0, root_text],
+                project_from_row,
+            )
+            .optional()
+            .map_err(|e| match e.sqlite_error_code() {
+                Some(rusqlite::ErrorCode::ConstraintViolation) => ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    format!("{root_text} is another project's folder"),
+                ),
+                _ => db_error(e),
+            })?
+            .ok_or_else(|| not_found(id))
+    }
 }
 
 /// The saved state, the default if none was saved, `not_found` without a project.
