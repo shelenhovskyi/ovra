@@ -36,6 +36,35 @@ describe("the Tauri transport", () => {
     expect(tauri.invoke).toHaveBeenCalledWith("ovra_pick_folder");
   });
 
+  it("saves an export and picks an import through the window's own commands", async () => {
+    const transport = connectTauri();
+    expect(await transport.saveExport?.("ovra-1.ovra")).toBe("/work/picked");
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_save_export", { name: "ovra-1.ovra" });
+    await transport.pickImport?.();
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_pick_import");
+  });
+
+  it("turns the app's refusal of an export or import into an error with its words", async () => {
+    const transport = connectTauri();
+    const usual = tauri.invoke.getMockImplementation();
+    if (!usual) throw new Error("no usual invoke");
+    const refusals: Record<string, string> = {
+      ovra_save_export: "That export is gone; export again.",
+      ovra_pick_import: "Not a file.",
+    };
+    tauri.invoke.mockImplementation(async (command, args) => {
+      const refusal = refusals[command];
+      if (refusal) throw refusal;
+      return usual(command, args);
+    });
+    try {
+      await expect(transport.saveExport?.("ovra-1.ovra")).rejects.toThrow("That export is gone; export again.");
+      await expect(transport.pickImport?.()).rejects.toThrow("Not a file.");
+    } finally {
+      tauri.invoke.mockImplementation(usual);
+    }
+  });
+
   it("hands the app's drops to listeners, until they unsubscribe", async () => {
     tauri.state.channel = null;
     const transport = connectTauri();

@@ -32,7 +32,7 @@ pub(crate) async fn ovra_save_export(
     name: String,
 ) -> Result<Option<String>, String> {
     main_only(&webview)?;
-    if !plain_name(&name) {
+    if !name.starts_with("ovra-") || !plain_name(&name) {
         return Err("That is not an export.".to_owned());
     }
     let from = folder(&webview, "exports")?.join(&name);

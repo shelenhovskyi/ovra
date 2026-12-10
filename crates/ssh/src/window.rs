@@ -239,6 +239,8 @@ mod tests {
                 "allow-ovra-subscribe",
                 "allow-ovra-pick-folder",
                 "allow-ovra-pick-app",
+                "allow-ovra-save-export",
+                "allow-ovra-pick-import",
                 "allow-ovra-import-drop",
                 "allow-ovra-drag-out",
                 "allow-ovra-copy-files",

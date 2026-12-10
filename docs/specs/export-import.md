@@ -1,8 +1,7 @@
 # Export all and Import
 
-Status: draft. The owner chose the route (idea 9b, option A, 2026-12-09:
-spec first, then the app's normal Save and Open dialogs); the details below
-await approval. Builds on the daily
+Status: built. The owner chose the route (idea 9b, option A, 2026-12-10:
+spec first, then the app's normal Save and Open dialogs). Builds on the daily
 backups (`crates/core/src/backup.rs`, `crates/store/src/backup.rs`).
 
 ## Problem
