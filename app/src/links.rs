@@ -84,9 +84,10 @@ fn id(path: &str) -> Option<String> {
 }
 
 /// An ASCII `https://HOST/PATH` address with no user part, space, control
-/// character or backslash (no look-alike letters or bidi marks in the form). The core checks it again before it clones
-/// (`ovra_forge` `clone_url`); this only keeps the form from showing
-/// something it would refuse.
+/// character or backslash (no look-alike letters or bidi marks in the
+/// form). The core checks it again before it clones (`ovra_forge`
+/// `clone_url`); this only keeps the form from showing something it would
+/// refuse.
 fn https_address(address: &str) -> bool {
     let Some(rest) = address.strip_prefix("https://") else {
         return false;

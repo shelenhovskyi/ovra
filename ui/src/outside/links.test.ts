@@ -72,7 +72,7 @@ it("opens a linked task in its own project, and only shows it", async () => {
   expect(workspace.project?.id).toBe("p2");
   expect(dialog()).toBeNull();
   // Nothing was started, sent or answered.
-  for (const method of ["agents.start", "agents.send", "agents.answer", "projects.clone"] as const)
+  for (const method of ["agents.start", "agents.send", "permissions.answer", "board.answer", "projects.clone"] as const)
     expect(core.sent(method)).toEqual([]);
 });
 
@@ -109,8 +109,10 @@ it("fills the clone form from a clone link and clones only on the person's press
   // Focus starts on Cancel: an Enter typed for something else clones nothing.
   expect(document.activeElement).toBe(button("Cancel"));
   // A later link does not take the form's place.
+  const listed = core.sent("projects.list").length;
   click({ kind: "task", id: "s99" });
-  await new Promise((r) => setTimeout(r, 0));
+  await vi.waitFor(() => expect(core.sent("projects.list").length).toBeGreaterThan(listed));
+  await Promise.resolve();
   flushSync();
   expect(dialog()?.querySelector("[data-testid=link-clone-url]")).not.toBeNull();
   expect(cloned).toEqual([]);
