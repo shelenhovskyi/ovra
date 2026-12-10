@@ -29,9 +29,18 @@ string name is read without its quotes.
 ## Adding a language
 
 1. Add the grammar package to `ui/package.json` (pinned version).
-2. Import its `.wasm` in `ui/src/editor/grammars.ts`.
+2. Import its `.wasm` in `ui/src/editor/grammars.ts` if it is under 1 MB;
+   otherwise pin it in `downloads.json` (below).
 3. Add `<id>/language.json` and `<id>/highlights.scm`.
 4. `just test` checks that every query compiles against its grammar.
+
+## Grammars fetched on first use
+
+The large grammars are not built into Ovra: `downloads.json` pins each by
+SHA-256, size and two HTTPS sources, and the core fetches it the first time a
+file of that language opens (`docs/specs/grammars-on-demand.md`). The tests
+read the same grammar from `ui/node_modules` or this folder and check that
+it matches its pin.
 
 ## Sources
 
@@ -49,7 +58,8 @@ grammar's npm package (all MIT licensed): `tree-sitter-javascript` 0.25.0,
 ## Grammars built here
 
 `tree-sitter-swift` and `tree-sitter-kotlin` publish no `.wasm`, so theirs
-are built from the npm package's sources and kept in the language folder,
+are built from the npm package's sources and kept in the language folder
+(fetched from this repository at a pinned commit, not built into Ovra),
 with the grammar's license beside it (`LICENSE-grammar`, MIT). To build one
 again, unpack the package and run, in its folder:
 

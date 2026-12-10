@@ -1,5 +1,6 @@
 // Languages are data packages in `languages/<id>/` (see languages/README.md).
 
+import { fetchedGrammar } from "./grammar-fetch";
 import { grammarUrls } from "./grammars";
 import type { LanguageSource } from "./highlight/protocol";
 
@@ -74,10 +75,9 @@ export function commentTokens(language: Language | null): CommentTokens | null {
   return (language && COMMENTS[language.id]) ?? null;
 }
 
-/** What the highlight worker needs: the grammar URL and the query texts. */
+/** What the highlight worker needs: the grammar (built-in URL or fetched bytes) and the query texts. */
 export async function languageSource(language: Language): Promise<LanguageSource> {
-  const grammar = grammarUrls[language.grammar];
-  if (!grammar) throw new Error(`no grammar bundled for ${language.grammar}`);
+  const grammar = grammarUrls[language.grammar] ?? (await fetchedGrammar(language.grammar));
   const texts = await Promise.all(
     language.highlights.map((path) => {
       const load = queries[ROOT + path];
