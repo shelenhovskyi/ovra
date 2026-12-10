@@ -25,7 +25,9 @@ two largest are hard to change safely: `ui/src/agents/Transcript.svelte`
 lines). Move their logic (what is shown, folded, grouped, answered) into
 `*.svelte.ts` models, test it there, and keep two or three component tests
 per file for the wiring. One task per file. Transcript: what is shown,
-drawn and placed is in `ui/src/agents/transcript-view.svelte.ts`.
+drawn and placed is in `ui/src/agents/transcript-view.svelte.ts`; the
+Coordinator page: where what waits and what was decided stand, task lines
+under its words and the drawn lines in `ui/src/coordinator/page-view.svelte.ts`.
 
 ## Done: the queue of 2026-11-25
 

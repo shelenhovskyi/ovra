@@ -16,7 +16,7 @@
 // place of the conversation.
 
 import { tick, untrack } from "svelte";
-import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { SvelteSet } from "svelte/reactivity";
 import AgentText from "../agents/AgentText.svelte";
 import { conversationCopy } from "../agents/copy-menu";
 import EditSent from "../agents/EditSent.svelte";
@@ -55,7 +55,7 @@ import Pulse from "../kit/Pulse.svelte";
 import ScrollMarks from "../kit/ScrollMarks.svelte";
 import { WORD, type Word, word, wordStatus } from "../kit/status";
 import UndoLine from "../kit/UndoLine.svelte";
-import type { CoordinatorEntry, Note, Project, ReviewItem, SessionId } from "../lib/protocol";
+import type { CoordinatorEntry, Note, Project, ReviewItem } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { waitingTasks } from "../needs/queue";
@@ -81,20 +81,10 @@ import PlanOffer from "./memory/PlanOffer.svelte";
 import { coordinatorPlans } from "./memory/plan.svelte";
 import { ofProject } from "./of-project";
 import Proposal from "./Proposal.svelte";
+import { FIRST, MORE, PageModel } from "./page-view.svelte";
 import Questions from "./Questions.svelte";
-import { type Answered as AnsweredRow, answeredByYou, type Decided as DecidedRow, decided } from "./questions";
-import {
-  awayLine,
-  awayNext,
-  footnotes,
-  itemWord,
-  namedFeet,
-  reportView,
-  shownReports,
-  sinceItems,
-  startedAbove,
-  withoutAway,
-} from "./report";
+import { answeredByYou, decided } from "./questions";
+import { awayLine, awayNext, itemWord, reportView, sinceItems } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import SetupPage from "./setup/SetupPage.svelte";
 import { setupPage } from "./setup/team.svelte";
@@ -103,7 +93,7 @@ import TaskLine from "./TaskLine.svelte";
 import { coordinatorThread, firstUnread, NOT_NOW, openProposals, sinceFresh } from "./thread.svelte";
 import { turnLine } from "./turn";
 import WaitRow from "./WaitRow.svelte";
-import { awayWords, type Said, waits } from "./waits";
+import { awayWords, waits } from "./waits";
 
 const { transport, workspace } = useOvra();
 const threads = coordinatorThread(transport);
@@ -161,7 +151,7 @@ let earlier = $state(false);
 function showEarlierConversation(): void {
   earlier = true;
   const at = all.findIndex((e) => e.id === fresh.fresh?.id);
-  drawFrom = { project: project?.id ?? null, id: all[Math.max(0, at - MORE)]?.id ?? 0 };
+  model.drawFromLine(all[Math.max(0, at - MORE)]?.id ?? 0);
 }
 /** The last line when the person started over in this window: Undo takes back the start over after it, until they write again. */
 let undoable = $state<number | null>(null);
@@ -197,113 +187,37 @@ const named = $derived(
       .map((s) => [s.title.trim(), { id: s.id, works: sessions.taskWorks(s.id) }]),
   ),
 );
-/** What answers given in the rows did, by task, until the page goes; a task that waits again drops it. */
-const answered = new SvelteMap<string, Said & { key: string; after: number }>();
-/** Rows the person opened: kept while an answer given in them goes through. */
-const opened = new SvelteSet<string>();
-$effect(() => {
-  for (const wait of waiting) {
-    const was = answered.get(wait.need.lead);
-    if (was && was.key !== wait.need.key) answered.delete(wait.need.lead);
-  }
-});
-/** Where each row first showed: a row that settles stays in its place, so nothing moves under the pointer. */
-const firstAt = new Map<string, number>();
-const rows = $derived.by(() => {
-  const by = new Map(waiting.map((w) => [w.need.lead, w]));
-  const leads = [...new Set([...by.keys(), ...answered.keys(), ...opened])];
-  for (const lead of leads) if (!firstAt.has(lead)) firstAt.set(lead, firstAt.size);
-  leads.sort((a, b) => (firstAt.get(a) ?? 0) - (firstAt.get(b) ?? 0));
-  return leads.map((lead) => ({ lead, wait: by.get(lead) ?? null }));
-});
+const model = new PageModel(() => ({
+  project: project?.id ?? null,
+  entries,
+  waiting,
+  asked,
+  decided: decidedRows,
+  answered: answeredRows,
+  newAt,
+  awayBefore,
+  asking: threads.shown,
+  away,
+  named,
+  titles: (text) => namedTitles(text, named),
+}));
+const answered = model.answered;
+const opened = model.opened;
+const anchorAt = model.anchorAt;
+$effect(() => model.dropStale());
+const rows = $derived(model.rows);
 const proposals = $derived(openProposals(entries));
-/** Rows an answer given here settled: each a quiet line after the line that was last then. */
-const isSettled = (row: { lead: string; wait: unknown }) => row.wait === null && answered.has(row.lead);
 /** The project's open board questions for the person: their own rows, under what else waits. */
 const asked = $derived(project ? needs.list.filter((n) => n.what === "question" && inProject(n.lead)) : []);
 /** Waiting, not yet answered here: what to start, each task's ask and its questions. */
 const waitingCount = $derived(proposals.length + rows.filter((row) => row.wait !== null).length + asked.length);
-/**
- * Where each task's ask first showed: the line that was last when it began to wait. A row stays there, so nothing
- * moves under the pointer and the person's later lines go under it (owner, 2026-12-09, variant A).
- */
-const anchorAt = new Map<string, number>();
-/** The line something that began to wait at `since` goes after; the last line when nobody knows. */
-function anchorOf(since: number | null): number {
-  return since === null ? (entries.at(-1)?.id ?? 0) : lineAt(since);
-}
-/** What waits, by the line it goes after: each task's ask and the questions asked then. */
-const placed = $derived.by(() => {
-  const out = new Map<number, { rows: typeof rows; asked: typeof asked }>();
-  const at = (id: number) => {
-    const here = out.get(id) ?? { rows: [], asked: [] };
-    out.set(id, here);
-    return here;
-  };
-  for (const row of rows) {
-    if (isSettled(row)) continue;
-    let anchor = anchorAt.get(row.lead);
-    if (anchor === undefined) {
-      anchor = anchorOf(row.wait?.need.since ?? null);
-      anchorAt.set(row.lead, anchor);
-    }
-    at(anchor).rows.push(row);
-  }
-  // A task's questions are one card, where its first one was asked: never split by a line that came between them.
-  const first = new Map<string, number | null>();
-  for (const need of asked) {
-    const was = first.get(need.lead);
-    first.set(
-      need.lead,
-      was === undefined ? need.since : was === null || need.since === null ? null : Math.min(was, need.since),
-    );
-  }
-  for (const need of asked) at(anchorOf(first.get(need.lead) ?? null)).asked.push(need);
-  return out;
-});
-/** The reports whose tasks hang under the Coordinator's words after them, by the reply's id (owner, 2026-12-09). */
-const feet = $derived(footnotes(entries, shownReports(entries, true)));
-const footed = $derived(new Set([...feet.values()].flat()));
-/** The tasks whose lines stand under line `id` (its Started line, its report, or the reports hung under its words). */
-function linedAt(id: number): Set<string> {
-  const out = new Set<string>();
-  const line = entries.find((e) => e.id === id);
-  if (line?.kind === "started") out.add(line.session);
-  for (const report of [id, ...(feet.get(id) ?? [])])
-    for (const item of reportRows.get(report) ?? []) out.add(item.session);
-  return out;
-}
-/** One row per task across the reports, in the latest that names it; what needs the person is in the rows of what waits. */
-const reports = $derived(shownReports(entries, footed));
-/** The report rows the away block sums up are said once, there (round 13, 3A). */
-const reportRows = $derived(withoutAway(reports, entries, project ? (awayWatch.byProject[project.id] ?? null) : null));
-/** Tasks whose Started line is right above a report: there it adds only what they did, not their title again. */
-const beside = $derived(startedAbove(entries));
-/** Tasks a reply names that no line under it shows yet: a line each, opening its latest report (owner, 2026-12-10). */
-const namedUnder = $derived(
-  namedFeet(
-    entries,
-    new Map([...named].map(([title, task]) => [title, task.id])),
-    (text) => namedTitles(text, named),
-    (reply) => {
-      const shown = new Set<string>();
-      for (const id of feet.get(reply) ?? []) {
-        for (const item of reportRows.get(id) ?? []) shown.add(item.session);
-        const under = entries.find((e) => e.id === id);
-        if (under?.kind === "report") for (const s of under.working ?? []) shown.add(s);
-      }
-      return shown;
-    },
-  ),
-);
-/** When a task's latest report was, to open its conversation there. */
-function lastReport(session: string): number | undefined {
-  for (let n = entries.length - 1; n >= 0; n--) {
-    const e = entries[n];
-    if (e?.kind === "report" && e.items.some((i) => i.session === session)) return e.at_ms;
-  }
-  return undefined;
-}
+const placed = $derived(model.placed);
+const feet = $derived(model.feet);
+const footed = $derived(model.footed);
+const reportRows = $derived(model.reportRows);
+const beside = $derived(model.beside);
+const namedUnder = $derived(model.namedUnder);
+const linedAt = (id: number) => model.linedAt(id);
 const boards = taskBoards(transport);
 const approvals = approvalQueue(transport);
 /** Each task's word now, as the task list says it: the lines under the Coordinator's own follow it. */
@@ -320,31 +234,7 @@ function wordNow(session: string, said: Word | null = null): Word | null {
   if (!info) return said;
   return word(wordStatus(info), sessions.reviews.get(session)?.state ?? null, null);
 }
-/**
- * The Started lines in a row hang under what the Coordinator said just
- * before them; a run that follows no words of its own stands apart, as a
- * line of its own. No fixed sentence leads it: the task's line says it
- * (owner, 2026-12-07: Ovra's own sentences are not in the person's language).
- */
-const apart = $derived.by(() => {
-  const out = new Set<number>();
-  let first: CoordinatorEntry | undefined;
-  let before: CoordinatorEntry | undefined;
-  const close = () => {
-    if (first && before?.kind !== "reply") out.add(first.id);
-    first = undefined;
-  };
-  for (const entry of entries) {
-    if (entry.kind === "started") {
-      first ??= entry;
-      continue;
-    }
-    close();
-    before = entry;
-  }
-  close();
-  return out;
-});
+const apart = $derived(model.apart);
 /** What Ovra decided for the person after 30 minutes (opt-in), until put away; kept for this window. */
 const seen = new SvelteSet<string>();
 const decidedRows = $derived.by(() => {
@@ -361,31 +251,7 @@ const answeredRows = $derived.by(() => {
   return answeredByYou(boards.entries, tasks, seen, Date.now());
 });
 
-/** The line shown here that was last at `ms`; 0 before them all. */
-function lineAt(ms: number): number {
-  let id = 0;
-  for (const entry of entries) {
-    if (entry.at_ms > ms) break;
-    id = entry.id;
-  }
-  return id;
-}
-/** What the person or Ovra decided, by the line it follows: said where it happened, not gathered at the end. */
-const quiet = $derived.by(() => {
-  const out = new Map<number, { settled: SessionId[]; decided: DecidedRow[]; answered: AnsweredRow[] }>();
-  const at = (id: number) => {
-    const here = out.get(id) ?? { settled: [], decided: [], answered: [] };
-    out.set(id, here);
-    return here;
-  };
-  const from = entries[0]?.at_ms ?? 0;
-  for (const row of rows)
-    if (isSettled(row)) at(answered.get(row.lead)?.after ?? 0).settled.push(row.lead as SessionId);
-  for (const row of decidedRows) if (row.at >= from) at(lineAt(row.at)).decided.push(row);
-  // An answer stands where its question was asked, never at the end, away from it (owner, 2026-12-10).
-  for (const row of answeredRows) if (row.at >= from) at(lineAt(row.question.at_ms ?? row.at)).answered.push(row);
-  return out;
-});
+const quiet = $derived(model.quiet);
 
 /** The task's items Ovra kept itself (On its own, or Keep changes: Automatically): its report says so, with Undo. */
 function keptForYou(task: string): ReviewItem[] {
@@ -440,10 +306,7 @@ $effect(() => {
     sessions.show(id).catch(() => {});
     box.project = id;
     threads.onScreen = id;
-    answered.clear();
-    opened.clear();
-    firstAt.clear();
-    anchorAt.clear();
+    model.reset();
     earlier = false;
     undoable = null;
   });
@@ -616,49 +479,11 @@ const awayBefore = $derived(away?.before ?? null);
  * earlier messages" or finds in it. Drawing every line of forty long answers took ~170 ms each
  * time the page opened (tests/e2e/ux/switch.ts).
  */
-const SOON = 15;
-const FIRST = 60;
-const MORE = 60;
 /** Closer than this to the top, older lines are drawn. */
 const EARLIER_PX = 400;
-/** The first line drawn in `project`'s conversation, by id, once its first frame is on screen: new lines join below. */
-let drawFrom = $state.raw<{ project: string | null; id: number }>({ project: null, id: 0 });
-/** The lowest line that must be drawn: the "New" line's, the break's, or one asked for. */
-const needed = $derived.by(() => {
-  let low = Number.POSITIVE_INFINITY;
-  for (const id of [newAt, awayBefore, threads.shown]) if (id !== null) low = Math.min(low, id);
-  return low;
-});
-/** Where in `entries` the drawn lines start. */
-const fromAt = $derived.by(() => {
-  const set = drawFrom.project === (project?.id ?? null) ? drawFrom.id : null;
-  let at = set === null ? Math.max(0, entries.length - SOON) : entries.findIndex((e) => e.id >= set);
-  if (at < 0) at = entries.length;
-  if (needed !== Number.POSITIVE_INFINITY) {
-    const need = entries.findIndex((e) => e.id >= needed);
-    if (need >= 0) at = Math.min(at, need);
-  }
-  return at;
-});
-const drawnEntries = $derived(fromAt > 0 ? entries.slice(fromAt) : entries);
-/** What waits after a line not drawn: first among the drawn lines, as it is above them all. */
-const waitsAbove = $derived.by(() => {
-  const first = drawnEntries[0]?.id;
-  if (fromAt === 0 || first === undefined) return [0];
-  return [...placed.keys()].filter((id) => id < first).sort((a, b) => a - b);
-});
-
-/**
- * Draws lines from `entries[at]` on. What the person reads stays where it was by itself: the body's
- * scroll position counts from its end (kit/end-box.ts), and nothing below it changed.
- */
-function drawFromAt(at: number): void {
-  drawFrom = { project: project?.id ?? null, id: entries[Math.max(0, at)]?.id ?? 0 };
-}
-
-function showEarlier(): void {
-  if (fromAt > 0) drawFromAt(fromAt - MORE);
-}
+const fromAt = $derived(model.fromAt);
+const drawnEntries = $derived(model.drawnEntries);
+const waitsAbove = $derived(model.waitsAbove);
 
 // Drawn with its last `SOON` lines, the conversation draws the rest of its first `FIRST`, `SOON`
 // more after each frame; all at once when those do not fill the page.
@@ -667,23 +492,19 @@ const any = $derived(entries.length > 0);
 $effect(() => {
   const id = project?.id ?? null;
   const body = scroller;
-  if (!body || !any || untrack(() => drawFrom.project) === id) return;
+  if (!body || !any || untrack(() => model.drawing)) return;
   if (untrack(() => fromAt) === 0 || body.scrollHeight <= body.clientHeight) {
-    untrack(() => drawFromAt(Math.min(fromAt, entries.length - FIRST)));
+    untrack(() => model.drawFromAt(Math.min(fromAt, entries.length - FIRST)));
     return;
   }
-  untrack(() => drawFromAt(fromAt));
-  return afterEachFrame(() => {
-    if (drawFrom.project !== id || fromAt === 0 || entries.length - fromAt >= FIRST) return false;
-    drawFromAt(Math.max(fromAt - SOON, entries.length - FIRST));
-    return true;
-  });
+  untrack(() => model.drawFromAt(fromAt));
+  return afterEachFrame(() => model.drawMore(id));
 });
 $effect(() => {
   const body = scroller;
   if (!body) return;
   const near = () => {
-    if (fromAt > 0 && (follower?.fromTop ?? body.scrollTop) < EARLIER_PX) showEarlier();
+    if (fromAt > 0 && (follower?.fromTop ?? body.scrollTop) < EARLIER_PX) model.showEarlier();
   };
   body.addEventListener("scroll", near, { passive: true });
   return () => body.removeEventListener("scroll", near);
@@ -754,7 +575,7 @@ async function sendNext(step: string): Promise<void> {
 function openLink(href: string): void {
   if (href.startsWith(TASK_LINK)) {
     const session = href.slice(TASK_LINK.length);
-    workspace.openTask(session, lastReport(session));
+    workspace.openTask(session, model.lastReport(session));
     return;
   }
   const link = chatLink(href, project?.root ?? null, project?.root ?? null);
@@ -816,7 +637,7 @@ function stopTask(task: string): void {
 const find = new ConversationFind(
   () => talk ?? null,
   () => {
-    if (fromAt > 0) drawFrom = { project: project?.id ?? null, id: 0 };
+    if (fromAt > 0) model.drawFromLine(0);
     return tick();
   },
 );
@@ -1104,7 +925,7 @@ export function focus(): void {
           </li>
           {#if fromAt > 0}
             <li class="earlier">
-              <button type="button" class="btn quiet sm" data-testid="coordinator-show-earlier" data-find-skip onclick={showEarlier}
+              <button type="button" class="btn quiet sm" data-testid="coordinator-show-earlier" data-find-skip onclick={() => model.showEarlier()}
                 >Show earlier messages</button
               >
             </li>
