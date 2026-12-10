@@ -289,6 +289,44 @@ class TaskNumbersTest(unittest.TestCase):
         self.assertEqual((t.subagent_tokens, t.cost_usd, t.rework), (4, 1.5, 1))
         self.assertEqual((t.kept, t.discarded), (0, 1))
 
+    def test_features_name_the_tools_no_task_called(self):
+        self.session(
+            "w",
+            [
+                {
+                    "kind": "tool_use",
+                    "id": "1",
+                    "name": "mcp__ovra__spawn_agent",
+                    "input": {},
+                },
+                {"kind": "tool_use", "id": "2", "name": "Bash", "input": {}},
+                {"kind": "tool_use", "id": "3", "name": "Bash", "input": {}},
+            ],
+            {},
+        )
+        self.decide(
+            "w",
+            BASE,
+            {"kind": "tool_decided", "tool": "Bash", "by": {"kind": "person"}},
+        )
+        self.db.commit()
+        tools = Path(self.dir.name) / "tools.json"
+        tools.write_text(
+            json.dumps(
+                [
+                    {"name": "spawn_agent", "group": "lead"},
+                    {"name": "sim_tap", "group": "simulator"},
+                ]
+            )
+        )
+        f = tn.usage_of_features(tn.open_ro(self.path), tools)
+        self.assertEqual(f["tool_calls"], {"Bash": 2, "spawn_agent": 1})
+        self.assertEqual(
+            f["ovra_tools_unused"], [{"tool": "sim_tap", "group": "simulator"}]
+        )
+        self.assertEqual(f["ovra_groups_used"], {"lead": "1/1", "simulator": "0/1"})
+        self.assertEqual(f["activity_kinds"], {"tool_decided": 1})
+
     def test_the_store_is_never_written(self):
         self.split_task()
         self.db.commit()

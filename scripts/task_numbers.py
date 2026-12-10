@@ -14,7 +14,8 @@ takes a summary of Claude's own transcripts, one JSON line per CLI
 session: {"session_id", "usage": {"main"|"subagents": {model: {input_tokens,
 output_tokens, cache_read_input_tokens, cache_creation_input_tokens}}},
 "subagent_files"}, for tokens that subagents spent. `--out`
-writes `tasks.jsonl`, `tasks.csv`, `routes.jsonl` and `summary.json`
+writes `tasks.jsonl`, `tasks.csv`, `routes.jsonl`, `summary.json` and
+`features.json` (which tools and features were used at all)
 there; without it the summary goes to stdout.
 
 Nothing here writes to the store, starts an agent or sends anything.
@@ -417,6 +418,51 @@ def routes(db: sqlite3.Connection) -> list[dict]:
     return out
 
 
+def usage_of_features(db: sqlite3.Connection, tools_file: Path | None) -> dict:
+    """How often agents called each tool, which of Ovra's own tools no task
+    ever called, and how often each kind of activity-log entry and
+    Coordinator line occurs: the candidates for Labs or an extension."""
+    calls: dict[str, int] = defaultdict(int)
+    sessions_by: dict[str, set] = defaultdict(set)
+    rows = db.execute(
+        "SELECT session_id, message FROM agent_messages WHERE message LIKE '%\"tool_use\"%'"
+    )
+    for session, raw in rows:
+        m = json.loads(raw)
+        if m.get("kind") != "tool_use":
+            continue
+        name = m.get("name", "")
+        short = name.rsplit("__", 1)[-1] if name.startswith("mcp__") else name
+        calls[short] += 1
+        sessions_by[short].add(session)
+    ovra = []
+    if tools_file and tools_file.exists():
+        ovra = [
+            (t["name"], t.get("group", "")) for t in json.loads(tools_file.read_text())
+        ]
+    unused = [{"tool": n, "group": g} for n, g in ovra if calls.get(n, 0) == 0]
+    audit_kinds: dict[str, int] = defaultdict(int)
+    for (raw,) in db.execute("SELECT event FROM audit"):
+        audit_kinds[json.loads(raw).get("kind", "?")] += 1
+    said: dict[str, int] = defaultdict(int)
+    for log in (orchestration(db).get("coordinator") or {}).values():
+        for e in log.get("entries", []):
+            said[e.get("kind", "?")] += 1
+    by_group: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    for n, g in ovra:
+        by_group[g][0] += 1
+        by_group[g][1] += calls.get(n, 0) > 0
+    return {
+        "tool_calls": dict(sorted(calls.items(), key=lambda kv: -kv[1])),
+        "tool_sessions": {k: len(v) for k, v in sessions_by.items()},
+        "ovra_tools": len(ovra),
+        "ovra_tools_unused": unused,
+        "ovra_groups_used": {g: f"{u}/{n}" for g, (n, u) in sorted(by_group.items())},
+        "activity_kinds": dict(sorted(audit_kinds.items())),
+        "coordinator_kinds": dict(sorted(said.items())),
+    }
+
+
 def summary(ts: list[Task], rs: list[dict]) -> dict:
     def med(xs):
         xs = [x for x in xs if x is not None]
@@ -467,6 +513,16 @@ def main(argv: list[str]) -> int:
         "--days", type=int, default=0, help="only tasks started in the last N days"
     )
     p.add_argument("--out", type=Path)
+    p.add_argument(
+        "--tools",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent
+        / "crates"
+        / "mcp-server"
+        / "src"
+        / "tools.json",
+        help="Ovra's tool list, to name the tools no task called",
+    )
     a = p.parse_args(argv)
     db = open_ro(a.store)
     ts = tasks(db, claude_sessions(a.claude))
@@ -494,6 +550,9 @@ def main(argv: list[str]) -> int:
         for r in rs:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     (a.out / "summary.json").write_text(json.dumps(s, indent=1) + "\n")
+    (a.out / "features.json").write_text(
+        json.dumps(usage_of_features(db, a.tools), indent=1) + "\n"
+    )
     print(json.dumps(s, indent=1))
     return 0
 
