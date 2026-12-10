@@ -294,6 +294,13 @@ impl Calls {
     }
 }
 
+impl ovra_transport::stdio::AppLines for Calls {
+    fn call(&self, call: Value) -> ovra_transport::stdio::AppAnswer {
+        let calls = self.clone();
+        Box::pin(async move { calls.answer(call).await })
+    }
+}
+
 fn to_value(value: impl Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|e| format!("no answer: {e}"))
 }

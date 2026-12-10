@@ -18,6 +18,10 @@ use crate::{dispatch, event_frame};
 
 /// The longest line either side sends.
 pub const LINE_MAX: usize = 16 * 1024 * 1024;
+/// The line cap between Ovra's window and its own core on this computer:
+/// room for the largest request a page sends (a backup to restore,
+/// `info.receive_import`, up to 60 MiB of base64).
+pub const LOCAL_LINE_MAX: usize = 64 * 1024 * 1024;
 /// How long the core waits for any line before it gives up on the client.
 pub const IDLE: Duration = Duration::from_secs(60);
 /// The line a client sends to say it is still there; it gets no answer.
@@ -164,6 +168,8 @@ pub struct Attach {
     /// Answers the client's app lines; without it they go as frames and
     /// fail as such.
     pub app: Option<std::sync::Arc<dyn AppLines>>,
+    /// The longest line read ([`LINE_MAX`] when none is given).
+    pub line_max: Option<usize>,
 }
 
 impl std::fmt::Debug for Attach {
@@ -201,6 +207,7 @@ where
         replaced,
         resync,
         app,
+        line_max,
     } = attach;
     let replaced = async move {
         match replaced {
@@ -233,7 +240,7 @@ where
     }
     let client = &client;
     let app = app.as_deref();
-    let mut input = Lines::new(input);
+    let mut input = Lines::with_limit(input, line_max.unwrap_or(LINE_MAX));
     let mut running: FuturesUnordered<
         std::pin::Pin<Box<dyn std::future::Future<Output = String> + Send + '_>>,
     > = FuturesUnordered::new();

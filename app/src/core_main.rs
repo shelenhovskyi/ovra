@@ -156,6 +156,24 @@ fn end(built: &Built) {
     let _ = std::fs::remove_dir_all(&built.servers_dir);
 }
 
+/// What the core says first on each link.
+pub(crate) fn hello() -> ovra_transport::stdio::Hello {
+    ovra_transport::stdio::Hello {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        protocol: ovra_transport::stdio::PROTOCOL,
+        os: std::env::consts::OS.to_owned(),
+        no_sandbox: None,
+        started_ms: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX)),
+        #[cfg(unix)]
+        build: build_id(),
+        #[cfg(not(unix))]
+        build: None,
+    }
+}
+
 /// This build of Ovra, as the window and its core compare it: the
 /// executable this process started from (device, inode, change time),
 /// taken once at start, so a binary replaced later (a rebuild, an update)
@@ -281,17 +299,7 @@ fn serve(data_dir: &Path, assets: Assets) -> Result<(), Box<dyn std::error::Erro
         start_work(&built, |work| {
             tokio::spawn(work);
         });
-        let hello = ovra_transport::stdio::Hello {
-            version: env!("CARGO_PKG_VERSION").to_owned(),
-            protocol: ovra_transport::stdio::PROTOCOL,
-            os: std::env::consts::OS.to_owned(),
-            no_sandbox: None,
-            started_ms: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()
-                .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX)),
-            build: build_id(),
-        };
+        let hello = hello();
         // A window already attached is still served while this ends: it
         // passed the check, and its link closes with the process.
         tokio::select! {

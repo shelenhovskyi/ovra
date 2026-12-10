@@ -37,7 +37,6 @@ mod window_state;
 
 use std::sync::Arc;
 
-use ovra_core::Client;
 use ovra_core::protocol::projects::ProjectId;
 use ovra_core::services::CrashReports as _;
 use ovra_store::CrashFiles;
@@ -52,12 +51,12 @@ use crate::caller::{Caller, main_only, main_or_remote, remote_only};
 #[tauri::command]
 async fn ovra_call(
     webview: tauri::Webview,
-    client: tauri::State<'_, Client>,
+    link: tauri::State<'_, core_link::CoreLink>,
     remotes: tauri::State<'_, remote::Remotes>,
     frame: String,
 ) -> Result<String, ()> {
     match caller::caller(webview.label()) {
-        Some(Caller::Main) => Ok(ovra_transport::dispatch(&client, &frame).await),
+        Some(Caller::Main) => Ok(link.call(&frame).await),
         Some(Caller::Remote(id)) => Ok(remotes.call(&id, frame).await),
         None => Err(()),
     }
@@ -563,7 +562,16 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         ..
     } = built;
     app.manage(Arc::clone(&tunnels));
-    let link = core_link::CoreLink::in_process(core_calls::Calls::new(core.clone(), fs, store));
+    // The window speaks to its core only over the link, as it will to a
+    // core in a process of its own (ADR 0040).
+    let (events_tx, mut events) = tokio::sync::mpsc::channel(core_link::EVENTS_HELD);
+    let calls = core_calls::Calls::new(core.clone(), fs, store);
+    let link = tauri::async_runtime::block_on(core_link::CoreLink::in_process(
+        core.clone(),
+        calls,
+        core_main::hello(),
+        events_tx,
+    ))?;
     app.manage(link.clone());
     app.manage(QuitGuard {
         link: link.clone(),
@@ -586,9 +594,6 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     command_keys::install(app.handle().clone());
     app.manage(outside::Outside::default());
     app.manage(tray_panel::Panel::default());
-    let mut events = core.subscribe();
-    // One window, one client.
-    app.manage(core.connect());
     #[cfg(feature = "security-test")]
     security_test::start(app.handle());
     let handle = app.handle().clone();
@@ -596,28 +601,18 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         // A lagging window gets `info.resync` and keeps receiving. Events
         // go at most once a frame, a burst as one message (`mailbox`).
         let mut last = None;
-        while let Some(batch) = mailbox::next_batch(&mut events, last).await {
-            let client = handle.state::<Client>();
-            let mut frames = Vec::with_capacity(batch.len());
-            for event in batch {
-                // A screen whose extension went off closes.
-                if matches!(
-                    event,
-                    ovra_core::protocol::Event::Ext(ovra_core::protocol::ext::ExtEvent::Changed)
-                ) {
-                    let app = handle.clone();
-                    tauri::async_runtime::spawn(async move {
-                        if let Some(screens) = app.try_state::<screens::Screens>() {
-                            screens.close_gone(&app).await;
-                        }
-                    });
-                }
-                if client.shows(&event) {
-                    frames.push(ovra_transport::event_frame(event));
-                }
-            }
-            if frames.is_empty() {
-                continue;
+        while let Some(frames) = mailbox::next_batch(&mut events, last).await {
+            // A screen whose extension went off closes.
+            if frames
+                .iter()
+                .any(|frame| mailbox::is_event(frame, "ext.changed"))
+            {
+                let app = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(screens) = app.try_state::<screens::Screens>() {
+                        screens.close_gone(&app).await;
+                    }
+                });
             }
             last = Some(tokio::time::Instant::now());
             // The laptop's events reach its own window only.

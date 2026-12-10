@@ -156,6 +156,14 @@ fn start_attached(resync: bool) -> Attached {
 }
 
 fn start_with(resync: bool, app: Option<std::sync::Arc<dyn super::AppLines>>) -> Attached {
+    start_limited(resync, app, None)
+}
+
+fn start_limited(
+    resync: bool,
+    app: Option<std::sync::Arc<dyn super::AppLines>>,
+    line_max: Option<usize>,
+) -> Attached {
     let (client_in, server_in) = tokio::io::duplex(1 << 16);
     let (server_out, client_out) = tokio::io::duplex(1 << 16);
     let (first_tx, first_rx) = tokio::sync::oneshot::channel();
@@ -167,6 +175,7 @@ fn start_with(resync: bool, app: Option<std::sync::Arc<dyn super::AppLines>>) ->
         replaced: Some(replace_rx),
         resync,
         app,
+        line_max,
     };
     let task = tokio::spawn(async move {
         super::serve_client(
@@ -327,4 +336,14 @@ async fn text_being_written_reaches_a_client_only_for_the_sessions_it_watches() 
     piece(&c.core, "first", true);
     let next = line(&mut c.output).await;
     assert!(next.contains("first"), "{next}");
+}
+
+#[tokio::test]
+async fn a_client_may_be_given_another_line_limit() {
+    let mut c = start_limited(false, None, Some(64));
+    assert!(line(&mut c.output).await.starts_with(r#"{"hello""#));
+    assert!(line(&mut c.output).await.contains("info.ready"));
+    let long = format!("{{\"id\":1,\"method\":\"{}\"}}\n", "x".repeat(64));
+    c.input.write_all(long.as_bytes()).await.unwrap_or_default();
+    assert_eq!(c.task.await.ok(), Some(Ended::BadLine));
 }

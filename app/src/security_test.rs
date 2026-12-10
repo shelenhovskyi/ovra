@@ -50,10 +50,9 @@ pub(crate) fn heard(app: &AppHandle, message: &Value) {
 }
 
 async fn call(app: &AppHandle, method: &str, params: Value) -> Result<Value, String> {
-    let client = app.state::<ovra_core::Client>();
+    let link = app.state::<crate::core_link::CoreLink>();
     let frame = json!({ "id": 1, "method": method, "params": params }).to_string();
-    let reply: Value = serde_json::from_str(&ovra_transport::dispatch(&client, &frame).await)
-        .map_err(|e| e.to_string())?;
+    let reply: Value = serde_json::from_str(&link.call(&frame).await).map_err(|e| e.to_string())?;
     reply
         .get("result")
         .cloned()

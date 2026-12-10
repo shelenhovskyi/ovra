@@ -244,7 +244,7 @@ pub async fn serve_core(
                 let (replace_tx, replace_rx) = oneshot::channel();
                 let (first_tx, first_rx) = oneshot::channel();
                 waiting.push((n, replace_tx));
-                let attach = Attach { first_line: Some(first_tx), replaced: Some(replace_rx), resync: n > 1, app: app.clone() };
+                let attach = Attach { first_line: Some(first_tx), replaced: Some(replace_rx), resync: n > 1, app: app.clone(), line_max: None };
                 let (core, hello, said) = (core.clone(), hello.clone(), said_tx.clone());
                 tokio::spawn(async move {
                     let (read, write) = stream.into_split();
