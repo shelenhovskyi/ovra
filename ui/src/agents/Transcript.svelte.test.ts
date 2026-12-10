@@ -87,23 +87,6 @@ it("counts new messages in words while scrolled up, and follows again once the p
 
 const retries = () => [...document.querySelectorAll("button")].filter((b) => b.textContent === "Retry");
 
-it("keeps Retry on a turn's error when only the turn's end follows it", () => {
-  const usage = { input_tokens: 40_000, output_tokens: 3_600, cost_micro_usd: null };
-  app = mount(Transcript, {
-    target: document.body,
-    props: {
-      messages: [
-        { kind: "user_text", text: "Fix it", from: "person" },
-        { kind: "error", message: "The turn stopped: it reached its turn limit." },
-        { kind: "turn_end", usage },
-      ],
-      onretry: () => {},
-    },
-  });
-  flushSync();
-  expect(retries()).toHaveLength(1);
-});
-
 it("says why a session failed when its transcript does not, in plain words, once", () => {
   const props = $state<{ messages: AgentMessage[]; status: AgentStatus }>({
     messages: [{ kind: "user_text", text: "Fix the build", from: "person" }],
@@ -280,21 +263,6 @@ it("says Not run for a refusal it only knows from the CLI's words, and not faile
   expect(step?.classList.contains("failed")).toBe(false);
 });
 
-it("offers no Retry on an error that later messages answered", () => {
-  app = mount(Transcript, {
-    target: document.body,
-    props: {
-      messages: [
-        { kind: "error", message: "Overloaded" },
-        { kind: "user_text", text: "Go on", from: "person" },
-      ],
-      onretry: () => {},
-    },
-  });
-  flushSync();
-  expect(retries()).toHaveLength(0);
-});
-
 it("shows what the agent said as Markdown, and hands clicked links to onlink", () => {
   const onlink = vi.fn();
   app = mount(Transcript, {
@@ -358,34 +326,6 @@ it("says a reply's passage goes in full when the context was compacted or starte
   ]);
 });
 
-it("opens a long conversation at its last 60 entries and draws older ones on request, in the same conversation", () => {
-  const said = (n: number): AgentMessage[] =>
-    Array.from({ length: n }, (_, i) => ({ kind: "user_text", text: `Message ${i}`, from: "person" }) as AgentMessage);
-  const props = $state<{ messages: AgentMessage[] }>({ messages: said(150) });
-  app = mount(Transcript, { target: document.body, props });
-  flushSync();
-  const texts = () => [...document.querySelectorAll("li.user_text p")].map((p) => p.textContent);
-  const earlier = () => document.querySelector<HTMLButtonElement>("[data-testid=show-earlier]");
-  expect(texts()).toHaveLength(60);
-  expect(texts()[0]).toBe("Message 90");
-  // New messages join below; the first drawn one stays.
-  props.messages = [...props.messages, { kind: "user_text", text: "Message 150", from: "person" }];
-  flushSync();
-  expect(texts()).toHaveLength(61);
-  expect(texts()[0]).toBe("Message 90");
-  earlier()?.click();
-  flushSync();
-  expect(texts()[0]).toBe("Message 30");
-  earlier()?.click();
-  flushSync();
-  expect(texts()).toHaveLength(151);
-  expect(earlier()).toBeNull();
-  // Another conversation opens at its own end again.
-  props.messages = said(100).map((m, i) => ({ ...m, text: `Other ${i}` }) as AgentMessage);
-  flushSync();
-  expect(texts()[0]).toBe("Other 40");
-});
-
 it("opens a long conversation at a screen of entries and draws the rest of its last 60 a step after each frame", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
   // jsdom lays nothing out: the log is taller than its box.
@@ -424,8 +364,8 @@ const drawnAt = () =>
     Number(li.dataset.copyMessage),
   );
 
-// Each of these two draws over 120 answers, the least that shows the cap: one test drew them all
-// twice over and went past its 1 s limit when the machine was busy.
+// The wiring of the cap (transcript-view.svelte.test.ts tests the rule): it draws over 120 answers,
+// the least that shows it.
 it("drops the oldest drawn entries while it follows the end", () => {
   const props = $state<{ messages: AgentMessage[] }>({ messages: said(100) });
   app = mount(Transcript, { target: document.body, props });
@@ -440,23 +380,6 @@ it("drops the oldest drawn entries while it follows the end", () => {
   expect(drawnAt()).toHaveLength(60);
   expect(drawnAt()[0]).toBe(101);
   expect(document.querySelector("[data-testid=show-earlier]")).not.toBeNull();
-});
-
-it("never drops drawn entries while the person reads up", () => {
-  const props = $state<{ messages: AgentMessage[] }>({ messages: said(100) });
-  app = mount(Transcript, { target: document.body, props });
-  flushSync();
-  const log = document.querySelector<HTMLElement>("[role=log]");
-  if (!log) throw new Error("no log");
-  Object.defineProperty(log, "scrollHeight", { value: 1000 });
-  Object.defineProperty(log, "clientHeight", { value: 100 });
-  log.scrollTop = -400;
-  log.dispatchEvent(new Event("scroll"));
-  // Past the 120 that would drop the oldest while following.
-  props.messages = [...props.messages, ...said(61)];
-  flushSync();
-  expect(drawnAt()).toHaveLength(121);
-  expect(drawnAt()[0]).toBe(40);
 });
 
 it("follows the end on a new state, not on each new status object of the same state", () => {
@@ -607,24 +530,6 @@ it("shows a step's command in mono, where l and I differ, and its description in
   flushSync();
   const details = [...document.querySelectorAll("[data-testid=tool-detail]")];
   expect(details.map((d) => d.querySelector("code.literal")?.textContent ?? null)).toEqual(["ls -la", null]);
-});
-
-it("keeps the end of a long output, where the error is, and leaves out the middle", () => {
-  const output = `Traceback (most recent call last):\n${"  frame\n".repeat(400)}KeyError: 'price'\n`;
-  app = mount(Transcript, {
-    target: document.body,
-    props: {
-      messages: [
-        { kind: "tool_use", id: "t1", name: "Bash", input: { command: "python clean.py" } },
-        { kind: "tool_result", tool_use_id: "t1", output, is_error: true },
-      ],
-    },
-  });
-  flushSync();
-  const shown = document.querySelector(".step pre")?.textContent ?? "";
-  expect(shown.startsWith("Traceback")).toBe(true);
-  expect(shown).toContain("characters left out");
-  expect(shown.trimEnd().endsWith("KeyError: 'price'")).toBe(true);
 });
 
 it("shows a screenshot the agent took under its step, and nothing for one the core no longer keeps", async () => {

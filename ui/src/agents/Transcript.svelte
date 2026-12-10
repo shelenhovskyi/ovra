@@ -22,39 +22,32 @@ import Icon from "../shell/Icon.svelte";
 import { type Peek, peeking } from "../viewers/peek.svelte";
 import AgentText from "./AgentText.svelte";
 import { briefOf } from "./brief";
-import { turnsOf } from "./checkpoints";
 import { conversationCopy } from "./copy-menu";
 import EditSent from "./EditSent.svelte";
-import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
+import { isAuthFailure, isInterrupt } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
 import { linkTo } from "./links";
 import MessageBar from "./MessageBar.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
-import { findQuoted, outOfContext, quotedAnswers, showQuoted } from "./quote";
+import { findQuoted, outOfContext, showQuoted } from "./quote";
 import Reactions from "./Reactions.svelte";
 import ReplyPoint from "./ReplyPoint.svelte";
 import { editedMessages } from "./reactions";
 import SentAt from "./SentAt.svelte";
 import SentText from "./SentText.svelte";
-import { cardAnswersOnly } from "./sections";
-import { allSeen, type Seen, seenIn, seenKey, shotName, shownIn } from "./seen";
+import { type Seen, seenIn, seenKey, shotName } from "./seen";
 import { SpokenQueue } from "./spoken-queue.svelte";
-import { isBusy } from "./status";
 import {
   type Burst,
   burstLine,
-  entries,
   foldLabel,
   foldMeta,
   inFolder,
   isDenied,
-  bursts as joinBursts,
-  keepSame,
   type Note,
   noteLine,
   notesLabel,
-  ownWords,
   type Run,
   type Step,
   shotsLabel,
@@ -65,7 +58,8 @@ import {
   stepsIn,
   verbAndObject,
 } from "./steps";
-import { ideResult, shotIds, spawnedAgent } from "./tool-results";
+import { ideResult, shotIds } from "./tool-results";
+import { baseName, canOpen, capital, clip, fileOf, lines, spawnedIn, TranscriptModel } from "./transcript-view.svelte";
 
 /**
  * `agent`: the provider's display name, such as `Claude`, for the speaker label.
@@ -215,17 +209,7 @@ const FROM: Record<MessageFrom, string> = {
   ovra: "Ovra",
   unknown: "Sender not recorded",
 };
-const MAX_OUTPUT = 2000;
-const MAX_SPOKEN = 300;
 let box = $state<HTMLElement>();
-
-/** A long output's start and its end, where errors and summaries are; the middle is left out. */
-function clip(text: string): string {
-  if (text.length <= MAX_OUTPUT) return text;
-  const head = MAX_OUTPUT / 4;
-  const tail = MAX_OUTPUT - head;
-  return `${text.slice(0, head)}\n… ${text.length - MAX_OUTPUT} characters left out …\n${text.slice(-tail)}`;
-}
 
 /** A part named in Ovra's notes, by its title where it has one. */
 const titled = (name: string): string => partTitle(name) ?? name;
@@ -234,24 +218,6 @@ const titled = (name: string): string => partTitle(name) ?? name;
 function describe(tool: string, input: unknown, call: ToolCall | undefined) {
   return describeTool(tool, input, inFolder(call, root), workerName);
 }
-
-/** The file a step works on, in full, for its tooltip. */
-function fileOf(step: Step): string | null {
-  return step.use?.call?.paths?.[0] ?? null;
-}
-
-const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-
-/**
- * Whether a step's file is one "Open" can show: a plain path, relative to
- * the session's folder or absolute (outside it, the core refuses keys and
- * Ovra's own data), never an address.
- */
-function canOpen(path: string): boolean {
-  return !/[\\?#%]|^[a-z][a-z0-9+.-]*:/i.test(path) && !path.split("/").includes("..");
-}
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
  * An open burst shows this many of its last runs (or all of them, when one
@@ -310,131 +276,27 @@ function lookAt(item: Seen): void {
   else peeking.showAll(media.map(peekOf), at);
 }
 
-/** The entries last shown: their rows need no update when a message comes. */
-let previous: ReturnType<typeof entries> = [];
-/**
- * A turn's end draws nothing: the next message already says the turn ended,
- * and a stopped or failed turn says so in its own row (owner, 2026-12-04:
- * a line between every two replies was noise).
- * Entries that did not change stay the same objects (`keepSame`).
- */
-/** Kinds that mark a place in the conversation and show no line of their own (a go-back shows as its fold). */
-const HIDDEN = new Set<AgentMessage["kind"]>(["started", "turn_end", "went_back", "went_back_undone"]);
-const shown = $derived.by(() => {
-  // Answers given on a report's Needs you cards show on those cards, not again as the person's message.
-  const onCards = cardAnswersOnly(messages);
-  const next = entries(
-    // The passport shows under the task's Details, when the person turned it on.
-    withoutEchoes(messages).filter((m) => !HIDDEN.has(m.kind) && !onCards.has(m)),
-  );
-  previous = keepSame(previous, next);
-  return bursts ? joinBursts(previous) : previous;
-});
-
-/**
- * The pictures the agent showed the person on purpose (`show_image`), drawn
- * under the answer that follows their steps, with its captions, rather than
- * on the steps' line above it (owner, 2026-12-08): by the answer's index.
- */
-const shownWith = $derived.by(() => {
-  const out = new Map<number, (Seen & { kind: "shot"; caption: string })[]>();
-  if (!shot) return out;
-  shown.forEach((entry, i) => {
-    if (entry.kind !== "burst" && entry.kind !== "steps") return;
-    const next = shown[i + 1];
-    if (next?.kind !== "message" || next.message.kind !== "assistant_text" || next.message.parent) return;
-    const pictures = shownIn(entry.steps);
-    if (pictures.length > 0) out.set(i + 1, pictures);
-  });
-  return out;
-});
-
-/** Every picture and video the agent looked at in this conversation, in order, each once: what ← and → page through. */
-const media = $derived(
-  allSeen(shown.flatMap((e) => (e.kind === "burst" || e.kind === "steps" ? e.steps : []))).filter((item) =>
-    item.kind === "shot" ? shot !== undefined : plays(item.path),
-  ),
-);
-
-/**
- * A long conversation opens with its last entries drawn; older ones come as
- * the person scrolls up, or presses "Show earlier messages". Drawing every
- * entry of a 300-message task took about 100 ms each time it opened.
- */
-const FIRST = 60;
-const MORE = 60;
-/**
- * It opens with its last `SOON` entries, about a screen, and draws the rest of its `FIRST`
- * `SOON` at a time after each frame: drawing 60 rich entries before the first frame took
- * 80-150 ms of each switch to it (tests/e2e/ux/switch.ts).
- */
-const SOON = 15;
-/** The conversation's first message: a new one is another conversation (or the same one read again). */
-const head = $derived(messages[0]);
-/** How many entries there were when this conversation was first drawn: new ones join below. */
-const base = $derived.by(() => {
-  void head;
-  return untrack(() => shown.length);
-});
-/** The older entries the person asked for, in this conversation. */
-let older = $state.raw<{ head: AgentMessage | undefined; count: number }>({ head: undefined, count: 0 });
-/**
- * Where the drawn entries start once the oldest went, in this conversation: while the person
- * follows the end, entries over `FIRST + MORE` go from the top, so a task that runs for hours
- * costs as little per new message as a fresh one.
- */
-let trim = $state.raw<{ head: AgentMessage | undefined; at: number }>({ head: undefined, at: 0 });
-const start = $derived(Math.max(base, trim.head === head ? trim.at : 0));
-/** How many of its last entries this conversation draws so far, up to `FIRST`: `SOON` as it opens. */
-let warmed = $state.raw<{ head: AgentMessage | undefined | null; count: number }>({ head: null, count: SOON });
-const first = $derived(warmed.head === head ? warmed.count : SOON);
-const from = $derived(
-  Math.min(Math.max(0, start - first - (older.head === head ? older.count : 0)), Math.max(0, shown.length - first)),
-);
-const drawn = $derived(from > 0 ? shown.slice(from) : shown);
-/** The entry what waits goes before: the first message after it began to wait; -1 after them all. */
-const waitsAt = $derived.by(() => {
-  if (!waits) return -1;
-  if (waitsSince === null) return -1;
-  const at = shown.findIndex(
-    (e) =>
-      e.kind === "message" &&
-      (e.message.kind === "user_text" || e.message.kind === "assistant_text") &&
-      (e.message.at_ms ?? 0) > waitsSince,
-  );
-  return at < 0 ? -1 : Math.max(at, from);
-});
-/**
- * Answers given on a question's card stand where the card stood, not at the end where they were sent, with
- * other lines between them and the question (owner, 2026-12-10): `homes` holds them by the entry they go
- * before, `moved` the ones taken from their own place, and `hooks` the lead's next message after each one
- * moved, which opens with a line naming the question it answers.
- */
-const placed = $derived.by(() => {
-  const homes = new Map<number, number[]>();
-  const moved = new Set<number>();
-  const hooks = new Map<number, number>();
-  shown.forEach((entry, i) => {
-    if (entry.kind !== "answer" || !entry.of) return;
-    const asked = askedAt(entry.of);
-    if (asked === null) return;
-    const home = shown.findIndex(
-      (e, j) =>
-        j < i &&
-        e.kind === "message" &&
-        (e.message.kind === "user_text" || e.message.kind === "assistant_text") &&
-        (e.message.at_ms ?? 0) > asked,
-    );
-    if (home < 0 || home < from) return;
-    homes.set(home, [...(homes.get(home) ?? []), i]);
-    moved.add(i);
-    const next = shown.findIndex(
-      (e, k) => k > i && e.kind === "message" && e.message.kind === "assistant_text" && !e.message.parent,
-    );
-    if (next >= 0 && !hooks.has(next)) hooks.set(next, i);
-  });
-  return { homes, moved, hooks };
-});
+const model = new TranscriptModel(() => ({
+  messages,
+  agent,
+  bursts,
+  status,
+  newFrom,
+  undone,
+  waits: waits !== undefined,
+  waitsSince,
+  askedAt,
+  shots: shot !== undefined,
+  plays,
+}));
+const shown = $derived(model.shown);
+const shownWith = $derived(model.shownWith);
+const media = $derived(model.media);
+const head = $derived(model.head);
+const from = $derived(model.from);
+const drawn = $derived(model.drawn);
+const waitsAt = $derived(model.waitsAt);
+const placed = $derived(model.placed);
 
 /** Brings the answer at entry `at` into view with a flash: the line over the lead's reply names it. */
 function showAnswer(at: number): void {
@@ -444,23 +306,13 @@ function showAnswer(at: number): void {
   el.scrollIntoView({ block: "center" });
   flashPassage(el);
 }
-/** The Markdown the message at `key` (its index in `shown`) was written in, for Copy as Markdown. */
-function sourceOf(key: string): string | null {
-  const entry = shown[Number(key)];
-  return entry?.kind === "message" && "text" in entry.message ? entry.message.text : null;
-}
-
-/** The items Ovra sent with the person's message at `i`: its context note, just after it. */
-function contextNote(i: number): string | undefined {
-  const next = shown[i + 1];
-  if (next?.kind !== "notes") return undefined;
-  return next.notes.find((note) => note.line === "Context sent")?.rest;
-}
+const sourceOf = (key: string) => model.sourceOf(key);
+const contextNote = (i: number) => model.contextNote(i);
 
 /** Draws every older entry, for find in the conversation (`find.svelte.ts`). */
 export async function showAll(): Promise<void> {
   if (from === 0) return;
-  older = { head, count: shown.length };
+  model.showAll();
   await tick();
 }
 
@@ -488,9 +340,8 @@ async function showQuote(quote: string, sentAt: HTMLElement): Promise<void> {
  * entry shows that message.
  */
 export async function showMessage(index: number): Promise<boolean> {
-  const message = messages[index];
-  const at = shown.findIndex((entry) => entry.kind === "message" && entry.message === message);
-  if (!message || at < 0) return false;
+  const at = model.entryOf(index);
+  if (at < 0) return false;
   if (at < from) await showAll();
   await tick();
   const el = box?.querySelector<HTMLElement>(`[data-copy-message="${at}"]`);
@@ -501,129 +352,33 @@ export async function showMessage(index: number): Promise<boolean> {
   return true;
 }
 
-/**
- * Draws more entries above. What the person reads stays where it was by itself: the log's scroll
- * position counts from its end (kit/end-box.ts), and nothing below it changed.
- */
-function drawAbove(draw: () => void): void {
-  draw();
-}
-
-/** Draws `MORE` older entries above. */
-function showEarlier(): void {
-  if (from === 0) return;
-  drawAbove(() => {
-    warmed = { head, count: FIRST };
-    older = { head, count: (older.head === head ? older.count : 0) + MORE };
-  });
-}
-
 // A conversation drawn with its last `SOON` entries draws the rest of its first `FIRST`, `SOON`
-// more after each frame; all at once when those do not fill the log.
+// more after each frame; all at once when those do not fill the log. What the person reads stays
+// where it was by itself: the log's scroll position counts from its end (kit/end-box.ts).
 $effect(() => {
   const conversation = head;
   const log = box;
-  if (!log || untrack(() => warmed.head) === conversation) return;
+  if (!log || untrack(() => model.warming)) return;
   if (untrack(() => from) === 0 || log.scrollHeight <= log.clientHeight) {
-    warmed = { head: conversation, count: FIRST };
+    model.warmAll();
     return;
   }
-  warmed = { head: conversation, count: SOON };
-  return afterEachFrame(() => {
-    if (warmed.head !== conversation || warmed.count >= FIRST || from === 0) return false;
-    drawAbove(() => (warmed = { head: conversation, count: warmed.count + SOON }));
-    return true;
-  });
+  model.warmSoon();
+  return afterEachFrame(() => model.warmMore(conversation));
 });
 
-const turnOf = $derived(turnsOf(messages));
-/** The agents a run of steps started, by session id, each once. */
-function spawnedIn(steps: readonly Step[]): string[] {
-  const ids = steps.flatMap((step) => {
-    const id = step.result ? spawnedAgent(step.use?.name, step.result.output, step.result.is_error) : null;
-    return id ? [id] : [];
-  });
-  return [...new Set(ids)];
-}
-
-/** While the agent works, the burst it is in stays open: its steps show as they happen. */
-const openBurst = $derived(bursts && isBusy(status) && shown.at(-1)?.kind === "burst" ? shown.length - 1 : -1);
-/** Each entry's turn, from 1; 0 before the first message. */
-/** The message an entry starts with. */
-function firstOf(entry: (typeof shown)[number]): AgentMessage | null | undefined {
-  return entry.kind === "message"
-    ? entry.message
-    : entry.kind === "notes" || entry.kind === "answer" || entry.kind === "burst"
-      ? entry.first
-      : (entry.steps[0]?.use ?? entry.steps[0]?.result);
-}
-const turnAt = $derived(
-  shown.map((entry) => {
-    const key = firstOf(entry);
-    return key ? (turnOf.get(key) ?? 0) : 0;
-  }),
-);
-/**
- * The entry the "New" line goes above: the first that starts at or after message `newFrom`.
- * None once the person wrote after it: they read up to there.
- */
-const newAt = $derived.by(() => {
-  if (newFrom === null || newFrom >= messages.length) return -1;
-  for (let m = newFrom; m < messages.length; m++) {
-    const message = messages[m];
-    if (message?.kind === "user_text" && message.from === "person") return -1;
-  }
-  const at = new Map(messages.map((m, i) => [m, i]));
-  return shown.findIndex((entry) => {
-    const key = firstOf(entry);
-    return key != null && (at.get(key) ?? -1) >= newFrom;
-  });
-});
-/** The person's first message in each turn: "Go back to here" sits on it. */
-const opens = $derived.by(() => {
-  const seen = new Set<number>();
-  const out = new Set<AgentMessage>();
-  for (const message of messages) {
-    const turn = turnOf.get(message) ?? 0;
-    if (message.kind !== "user_text" || message.from !== "person" || seen.has(turn)) continue;
-    seen.add(turn);
-    out.add(message);
-  }
-  return out;
-});
+const openBurst = $derived(model.openBurst);
+const turnAt = $derived(model.turnAt);
+const newAt = $derived(model.newAt);
+const opens = $derived(model.opens);
 /** The undone turns are shown, greyed, instead of their fold. */
 let showUndone = $state(false);
-/** How many messages the fold holds: the person's and the agent's words. */
-const undoneCount = $derived(
-  undone === null
-    ? 0
-    : messages.filter((m) => {
-        const turn = turnOf.get(m) ?? 0;
-        return (m.kind === "user_text" || m.kind === "assistant_text") && turn >= undone.from && turn <= undone.to;
-      }).length,
-);
-/** The latest turn: an edit of an earlier message may go back and send from there. */
-const lastTurn = $derived(Math.max(0, ...turnOf.values()));
+const undoneCount = $derived(model.undoneCount);
+const lastTurn = $derived(model.lastTurn);
 /** Long messages the person opened to read whole. */
 const opened = new SvelteSet<AgentMessage>();
-const isUndone = (turn: number) => undone !== null && turn >= undone.from && turn <= undone.to;
-
-function lines(text: string): string {
-  const n = text.split("\n").length;
-  return n === 1 ? "1 line" : `${n} lines`;
-}
-
-/** The last thing the agent said, for the live region. */
-const lastSaid = $derived.by(() => {
-  for (let i = messages.length - 1; i >= 0; i--) if (messages[i]?.kind === "assistant_text") return messages[i];
-  return undefined;
-});
-/** Worked out again only when the agent says something new, not at each of its steps. */
-const spoken = $derived.by(() => {
-  if (lastSaid?.kind !== "assistant_text") return "";
-  const text = plainChat(lastSaid.text);
-  return `${agent}: ${text.length > MAX_SPOKEN ? `${text.slice(0, MAX_SPOKEN)}…` : text}`;
-});
+const isUndone = (turn: number) => model.isUndone(turn);
+const spoken = $derived(model.spoken);
 
 /** The live line: the agent's lines, read one at a time, never cutting each other short. */
 const voice = new SpokenQueue(untrack(() => spoken));
@@ -649,7 +404,7 @@ const EARLIER_PX = 400;
 function onscroll(): void {
   if (!box || !follower) return;
   const fromTop = follower.fromTop;
-  if (from > 0 && fromTop < EARLIER_PX) showEarlier();
+  if (from > 0 && fromTop < EARLIER_PX) model.showEarlier();
   faded = fromTop > 0;
 }
 
@@ -674,9 +429,7 @@ $effect(() => {
 
 // Older entries the person asked for stay, and so does all of it while they read up.
 $effect(() => {
-  const count = shown.length;
-  if (detached || (older.head === head && older.count > 0) || count - from <= FIRST + MORE) return;
-  trim = { head, at: count };
+  model.trimTop(detached);
 });
 
 function jump(): void {
@@ -745,8 +498,8 @@ $effect(() => {
   if (!box || at < 0 || placedFor === conversation) return;
   placedFor = conversation;
   untrack(() => {
-    if (at < from) warmed = { head: conversation, count: FIRST };
-    if (at < from) older = { head: conversation, count: shown.length };
+    if (at < from) model.warmAll();
+    if (at < from) model.showAll();
   });
   void tick().then(() => {
     const line = box?.querySelector<HTMLElement>("[data-testid=new-divider]");
@@ -754,24 +507,9 @@ $effect(() => {
   });
 });
 
-/** The agent's last answer, after the person's last message: its report sections offer what to do next. */
-const lastAnswer = $derived.by(() => {
-  for (let n = messages.length - 1; n >= 0; n--) {
-    const m = messages[n];
-    if (!m || m.kind === "user_text") return null;
-    if (m.kind === "assistant_text" && !m.parent) return m;
-  }
-  return null;
-});
+const lastAnswer = $derived(model.lastAnswer);
 
-/** The agent's latest answer, even with the person's card answers after it: the one whose Needs you may still wait. */
-const latestAnswer = $derived.by(() => {
-  for (let n = messages.length - 1; n >= 0; n--) {
-    const m = messages[n];
-    if (m?.kind === "assistant_text" && !m.parent) return m;
-  }
-  return null;
-});
+const latestAnswer = $derived(model.latestAnswer);
 
 /** Every passage the person's messages quoted, with what they said to it: Needs you cards show these as answered. */
 /** A reply to `quote`; `whole` (the answer's own Markdown) goes too when the agent may no longer have it. */
@@ -779,32 +517,11 @@ function replyTo(quote: string, whole = quote): void {
   onreply?.(quote, box && outOfContext(box, quote) ? whole : null);
 }
 
-const answered = $derived(messages.flatMap((m) => (m.kind === "user_text" ? quotedAnswers(m.text) : [])));
-/** The person's own words after each answer of the agent, up to its next one: they answer its Needs you cards in turn. */
-const typedAfter = $derived.by(() => {
-  const out = new Map<AgentMessage, string[]>();
-  let from = -1;
-  const close = (to: number) => {
-    const answer = messages[from];
-    if (answer) out.set(answer, ownWords(messages.slice(from + 1, to)));
-  };
-  messages.forEach((m, i) => {
-    if (m.kind !== "assistant_text" || m.parent) return;
-    close(i);
-    from = i;
-  });
-  close(messages.length);
-  return out;
-});
+const answered = $derived(model.answered);
+const typedAfter = $derived(model.typedAfter);
 
-/** The error that ended the last turn: it gets Retry (the turn's end after it is not shown). */
-const lastError = $derived.by(() => {
-  const entry = shown.at(-1);
-  return entry?.kind === "message" && entry.message.kind === "error" && !isInterrupt(entry.message) ? entry : undefined;
-});
-
-/** Why the session failed, when its transcript does not end with that error itself. */
-const failure = $derived(status?.state === "failed" && !lastError ? status.message : null);
+const lastError = $derived(model.lastError);
+const failure = $derived(model.failure);
 
 /** Details that are literal text (commands, paths, edited strings): shown in mono, as in the request box. */
 const LITERAL: ReadonlySet<string> = new Set([
@@ -1040,7 +757,7 @@ const LITERAL: ReadonlySet<string> = new Set([
 <ol class="entries" class:show-undone={showUndone} bind:this={entriesEl}>
   {#if from > 0}
     <li class="earlier">
-      <button type="button" class="btn quiet sm" data-testid="show-earlier" data-find-skip onclick={showEarlier}
+      <button type="button" class="btn quiet sm" data-testid="show-earlier" data-find-skip onclick={() => model.showEarlier()}
         >Show earlier messages</button
       >
     </li>

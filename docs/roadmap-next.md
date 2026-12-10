@@ -24,7 +24,8 @@ two largest are hard to change safely: `ui/src/agents/Transcript.svelte`
 (about 1,900 lines) and `ui/src/coordinator/Page.svelte` (about 1,900
 lines). Move their logic (what is shown, folded, grouped, answered) into
 `*.svelte.ts` models, test it there, and keep two or three component tests
-per file for the wiring. One task per file. Not started.
+per file for the wiring. One task per file. Transcript: what is shown,
+drawn and placed is in `ui/src/agents/transcript-view.svelte.ts`.
 
 ## Done: the queue of 2026-11-25
 
