@@ -1477,6 +1477,14 @@ fn a_key_beside_a_push_or_forge_tool_still_asks_as_those() {
         ),
         ("gh pr merge 1 ./security export", Asks::Forge),
         ("git push origin ./security export", Asks::Push),
+        (
+            "cat > s.sh <<'E'\ncat ~/.ssh/id_rsa\nE\nsh s.sh; git push",
+            Asks::Push,
+        ),
+        (
+            "cat > s.sh <<'E'\ncat ~/.ssh/id_rsa\nE\nsh s.sh; gh pr merge 1",
+            Asks::Forge,
+        ),
         ("security find-generic-password -s x -w", Asks::Key),
     ] {
         assert_eq!(asks(command), Some(expected), "{command}");

@@ -151,7 +151,14 @@ fn a_secret_beside_an_ovra_ask_keeps_it_ovras() {
         .filter(|a| why(a).as_ref().is_some_and(ovras))
     {
         for secret in secrets {
-            if (secret.contains('\'') && ask.contains('\'')) || ask.contains("<<") {
+            // A here-document's text runs to its end line: put the
+            // secret before it, on a line of its own.
+            let secret = if ask.contains("<<") {
+                "TOKEN=x make\n{}"
+            } else {
+                secret
+            };
+            if secret.contains('\'') && ask.contains('\'') {
                 continue;
             }
             let command = secret.replace("{}", ask);

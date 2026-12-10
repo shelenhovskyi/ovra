@@ -1486,9 +1486,11 @@ fn without_env_assignments(command: &str) -> Option<String> {
 
 /// [`always_asks_command`] for the words as written. A key or password
 /// on the line asks as [`Asks::Key`] only when nothing Ovra itself asks
-/// about (a push, a forge tool, leaving the folder) is there too: Claude's
-/// auto mode decides keys alone ([`ovras_to_ask`]), so a token beside a
-/// `git push` must not turn the push's ask into its.
+/// about (a push, a forge tool, leaving the folder) is there too: the
+/// person reads the stronger reason, and where a call's reason decides
+/// who asks ([`ovras_to_ask`], Claude's auto mode, which today sends a
+/// shell command to its classifier before these checks), a token beside
+/// a `git push` must not hand the push over.
 fn always_asks_words(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Option<Asks> {
     let found = words_ask(guard, work_dir, command, true);
     if found == Some(Asks::Key) {
@@ -1539,9 +1541,14 @@ fn words_ask(guard: &Guard<'_>, work_dir: &Path, command: &str, keys: bool) -> O
         always_asks_command(guard, work_dir, text)
             .filter(|a| matches!(a, Asks::Push | Asks::Forge | Asks::CleansIgnored))
     };
+    // A push or forge tool in any file first; a key there only on the pass
+    // that checks keys, so the rest of the command is read for Ovra's own.
     if runs_a_file
-        && let Some(asks) = files.iter().find_map(|text| {
-            backstop(&shell_words(text), &[], text).or_else(|| pushes_or_forge(text))
+        && let Some(asks) = files.iter().find_map(pushes_or_forge).or_else(|| {
+            files
+                .iter()
+                .find_map(|text| backstop(&shell_words(text), &[], text))
+                .filter(|a| keys || *a != Asks::Key)
         })
     {
         return Some(asks);
