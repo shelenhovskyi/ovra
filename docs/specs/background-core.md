@@ -48,7 +48,8 @@ Nothing in Settings: no switch, no new word in the UI.
   the holder's pid written in it) makes a second core on the same data
   exit at once with `EXIT_BUSY`. Step 3 makes the window's in-process
   fallback take the same lock.
-- Started by the shell: its own session (`setsid`), stdin and stdout on
+- Started by the shell: its own process group (as the remote `--core`;
+  the core ends on SIGHUP anyway), stdin and stdout on
   `/dev/null`, stderr on `<data>/core.log` (cut to 1 MiB, as remote),
   working folder `$HOME`, the shell's environment.
 - **Ending.** On `{"quit":{}}` from the shell (sent only for the
@@ -169,7 +170,9 @@ that is asked first.
 - Another build, core idle (`quit_warning` is none): send `quit`, wait
   for the lock (as `--attach --restart`, up to 30 s), start its own core.
 - Another build, core working: this happens only with dev builds,
-  because updates install only while nothing runs. The window shows one
+  because updates install only while nothing runs. Until the line below
+  is built (with step 4), the window uses that core as it is and says so
+  in its log. The window shows one
   line, "Ovra was rebuilt while agents work", with "Restart when they
   finish" (the core gets `quit_when_idle` and ends once nothing runs; the
   shell then starts its own core and reloads) and "Stop them and
@@ -252,7 +255,8 @@ Each under about 400 changed lines, each landing on its own.
 6. **Keychain secret** once releases are signed.
 7. **Windows**: named pipe.
 
-Before step 3 lands, checked on the owner's Mac (Remote Control): a
+Step 3 switches Linux over first; macOS follows once these are
+checked on the owner's Mac (Remote Control) with the real switch: a
 `setsid` child survives the app's quit and Force Quit; the keychain
 answers the background process without a prompt; TCC still credits
 Ovra for the core's agents (files in Documents, notifications).

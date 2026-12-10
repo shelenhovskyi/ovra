@@ -237,11 +237,10 @@ pub(crate) fn run(data_dir: &Path, assets: Assets) -> ! {
     std::process::exit(code);
 }
 
-/// Holds `<data>/core.lock` for this process until it ends, with its pid
-/// in it (for "Stop the other Ovra"); exits with `EXIT_BUSY` when another
-/// core holds it.
-#[cfg(unix)]
-fn lock(data_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+/// Takes the data folder's lock (`core.lock`, with this process's id in
+/// it) until this process ends; `false` when another core holds it. Only
+/// the process holding it serves the data folder's core.
+pub(crate) fn lock(data_dir: &Path) -> Result<bool, Box<dyn std::error::Error>> {
     use std::io::Write;
     let path = data_dir.join("core.lock");
     if std::fs::symlink_metadata(&path).is_ok_and(|m| !m.is_file()) {
@@ -254,9 +253,7 @@ fn lock(data_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         .open(&path)?;
     match file.try_lock() {
         Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => {
-            std::process::exit(ovra_transport::local::EXIT_BUSY)
-        }
+        Err(std::fs::TryLockError::WouldBlock) => return Ok(false),
         Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
     }
     file.set_len(0)?;
@@ -264,7 +261,17 @@ fn lock(data_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // Released by the system when this process ends, not before: a core
     // still stopping keeps a second one off the same data.
     std::mem::forget(file);
-    Ok(())
+    Ok(true)
+}
+
+/// Whether no process holds the data folder's lock now.
+#[cfg(unix)]
+pub(crate) fn lock_free(data_dir: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(data_dir.join("core.lock")) else {
+        return true;
+    };
+    // Taken and let go at once: only a look.
+    file.try_lock().is_ok()
 }
 
 #[cfg(unix)]
@@ -274,7 +281,9 @@ fn serve(data_dir: &Path, assets: Assets) -> Result<(), Box<dyn std::error::Erro
     use tokio::signal::unix::{SignalKind, signal};
     std::fs::create_dir_all(data_dir)?;
     let data = local::Private::open(data_dir)?;
-    lock(data_dir)?;
+    if !lock(data_dir)? {
+        std::process::exit(local::EXIT_BUSY);
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -325,6 +334,18 @@ fn serve(data_dir: &Path, assets: Assets) -> Result<(), Box<dyn std::error::Erro
 
 #[cfg(all(test, unix))]
 mod tests {
+    #[test]
+    fn one_process_holds_the_data_folder() {
+        let data = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        assert!(super::lock_free(data.path()), "no lock file yet");
+        assert_eq!(super::lock(data.path()).ok(), Some(true));
+        // A lock is per open file: a second open is another holder.
+        assert_eq!(super::lock(data.path()).ok(), Some(false));
+        assert!(!super::lock_free(data.path()));
+        let pid = std::fs::read_to_string(data.path().join("core.lock")).unwrap_or_default();
+        assert_eq!(pid.trim(), std::process::id().to_string());
+    }
+
     use std::ffi::OsString;
     use std::path::PathBuf;
 

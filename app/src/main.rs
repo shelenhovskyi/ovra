@@ -523,6 +523,86 @@ fn crash_files(data_dir: &std::path::Path) -> Option<Arc<CrashFiles>> {
     }
 }
 
+/// The link to the core in a process of its own, where this Ovra keeps
+/// one there, kept while the window runs.
+fn apart(
+    app: &tauri::App,
+    data_dir: &std::path::Path,
+    events: &tokio::sync::mpsc::Sender<String>,
+) -> Option<Result<core_link::CoreLink, String>> {
+    #[cfg(unix)]
+    if core_link::apart::possible() {
+        let handle = app.handle().clone();
+        let stopped = move |why: String| core_stopped(&handle, &why);
+        return Some(tauri::async_runtime::block_on(async {
+            let link = core_link::apart::attach(data_dir, events.clone()).await?;
+            core_link::apart::keep(link.clone(), data_dir.to_owned(), events.clone(), stopped);
+            Ok(link)
+        }));
+    }
+    let _ = (app, data_dir, events);
+    None
+}
+
+/// Says that the core stopped and could not start again, and quits once
+/// the person closed the message.
+#[cfg(unix)]
+fn core_stopped(app: &tauri::AppHandle, why: &str) {
+    eprintln!("ovra: the core stopped: {why}");
+    app.dialog()
+        .message(format!(
+            "{why}\n\nOpen Ovra again to go on: agents that were working go on by themselves."
+        ))
+        .title("Ovra's core stopped")
+        .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+        .show({
+            let app = app.clone();
+            move |_| app.exit(1)
+        });
+}
+
+/// The core built in this process, its link and the SSH it uses.
+fn in_process(
+    app: &tauri::App,
+    data_dir: &std::path::Path,
+    crashes: Option<Arc<CrashFiles>>,
+    safe_start: bool,
+    events: tokio::sync::mpsc::Sender<String>,
+) -> Result<(core_link::CoreLink, Arc<ovra_ssh::OpenSsh>), Box<dyn std::error::Error>> {
+    if !core_main::lock(data_dir)? {
+        return Err("Another Ovra is using this data folder. Quit it and open Ovra again.".into());
+    }
+    let resolver = app.handle().clone();
+    let built = core_main::build(
+        data_dir,
+        Arc::new(move |path: &str| Some(resolver.asset_resolver().get(path.to_owned())?.bytes)),
+        crashes,
+        safe_start,
+    )?;
+    core_main::start_work(&built, |work| {
+        tauri::async_runtime::spawn(work);
+    });
+    let core_main::Built {
+        core,
+        fs,
+        store,
+        ssh,
+        tunnels,
+        servers_dir,
+        ..
+    } = built;
+    app.manage(tunnels);
+    app.manage(ServersDir(servers_dir));
+    let calls = core_calls::Calls::new(core.clone(), fs, store);
+    let link = tauri::async_runtime::block_on(core_link::CoreLink::in_process(
+        core,
+        calls,
+        core_main::hello(),
+        events,
+    ))?;
+    Ok((link, ssh))
+}
+
 /// Wires the services into the core and the core into the window.
 fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
@@ -542,42 +622,20 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(crashes) = &crashes {
         app.manage(crashes.clone());
     }
-    let resolver = app.handle().clone();
-    let built = core_main::build(
-        &data_dir,
-        Arc::new(move |path: &str| Some(resolver.asset_resolver().get(path.to_owned())?.bytes)),
-        crashes.clone(),
-        safe_start,
-    )?;
-    core_main::start_work(&built, |work| {
-        tauri::async_runtime::spawn(work);
-    });
-    let core_main::Built {
-        core,
-        fs,
-        store,
-        ssh,
-        tunnels,
-        servers_dir,
-        ..
-    } = built;
-    app.manage(Arc::clone(&tunnels));
-    // The window speaks to its core only over the link, as it will to a
-    // core in a process of its own (ADR 0040).
+    // The window speaks to its core only over the link: to a core in a
+    // process of its own where its executable lasts, otherwise to one in
+    // this process (ADR 0040).
     let (events_tx, mut events) = tokio::sync::mpsc::channel(core_link::EVENTS_HELD);
-    let calls = core_calls::Calls::new(core.clone(), fs, store);
-    let link = tauri::async_runtime::block_on(core_link::CoreLink::in_process(
-        core.clone(),
-        calls,
-        core_main::hello(),
-        events_tx,
-    ))?;
+    let (link, ssh) = match apart(app, &data_dir, &events_tx) {
+        // Until hosts and pins go through the core, the window's own.
+        Some(link) => (link?, Arc::new(ovra_ssh::OpenSsh::new(&data_dir))),
+        None => in_process(app, &data_dir, crashes.clone(), safe_start, events_tx)?,
+    };
     app.manage(link.clone());
     app.manage(QuitGuard {
         link: link.clone(),
         confirmed: std::sync::atomic::AtomicBool::new(false),
     });
-    app.manage(ServersDir(servers_dir));
     app.manage(screens::Screens::start(app.handle(), link, &data_dir));
     app.manage(remote::Remotes::new(ssh));
     app.manage(mailbox::Mailboxes::default());
@@ -638,12 +696,18 @@ impl QuitGuard {
         if self.confirmed.load(Ordering::SeqCst) {
             return false;
         }
-        let warning = self
-            .link
-            .ask_now::<Option<String>>(core_calls::Call::QuitWarning {});
-        // A core that does not answer has nothing to warn about.
-        let Ok(Some(warning)) = warning else {
+        // A core that is gone stops nothing.
+        if self.link.gone() {
             return false;
+        }
+        let warning = match self
+            .link
+            .ask_now::<Option<String>>(core_calls::Call::QuitWarning {})
+        {
+            Ok(None) => return false,
+            Ok(Some(warning)) => warning,
+            // A busy core may not answer in time: ask anyway.
+            Err(_) => "Agents may be working. Quitting stops them.".to_owned(),
         };
         let handle = app.clone();
         app.dialog()
@@ -859,6 +923,11 @@ fn main() {
                 launch::opened(app, urls);
             }
             if let tauri::RunEvent::Exit = event {
+                // The person's Quit ends the core too, as before it lived
+                // apart: its agents stop and go on at the next start.
+                if let Some(link) = app.try_state::<core_link::CoreLink>() {
+                    link.quit_now();
+                }
                 if let Some(tunnels) = app.try_state::<Arc<ovra_tunnel::PersonTunnels>>() {
                     tunnels.close_all();
                 }

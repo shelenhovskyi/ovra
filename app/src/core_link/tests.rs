@@ -117,7 +117,7 @@ async fn fake_core(
         .write_all(format!("{hello}\n").as_bytes())
         .await
         .unwrap_or_default();
-    let link = CoreLink::open(tokio::io::BufReader::new(read), write, events_tx, 256)
+    let (link, _) = CoreLink::open(tokio::io::BufReader::new(read), write, events_tx, 256)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     let lines = tokio::io::BufReader::new(core_read).lines();
@@ -178,4 +178,59 @@ async fn a_request_too_long_for_the_link_is_refused_and_the_link_stays() {
     let reply = link.call(r#"{"id":3,"method":"projects.list"}"#).await;
     assert_eq!(reply, r#"{"id":3,"result":null}"#);
     let _ = core.await;
+}
+
+#[tokio::test]
+async fn quit_asks_the_core_to_end_and_waits_until_it_did() {
+    let (link, mut lines, core_write, _events) = fake_core(2).await;
+    let core = tokio::spawn(async move {
+        let line = lines.next_line().await.ok().flatten();
+        // The core ends: its side of the link closes.
+        drop(core_write);
+        line
+    });
+    link.quit().await;
+    let asked = core.await.ok().flatten();
+    assert_eq!(asked.as_deref(), Some(ovra_transport::stdio::QUIT));
+    let after = link.ask::<serde_json::Value>(Call::ScreensGone {}).await;
+    assert!(after.is_err());
+}
+
+#[tokio::test]
+async fn a_link_says_when_its_core_is_gone() {
+    let (link, lines, core_write, _events) = fake_core(2).await;
+    assert!(!link.gone());
+    drop((lines, core_write));
+    link.ended().await;
+    assert!(link.gone());
+}
+
+#[tokio::test]
+async fn a_quit_while_the_core_starts_again_reaches_the_new_core() {
+    let (link, _old_lines, _old_write, _events) = fake_core(2).await;
+    // The core is being started again (`apart::keep` holds this).
+    let restarting = link.restarting.lock().await;
+    let quitting = tokio::spawn({
+        let link = link.clone();
+        async move { link.quit().await }
+    });
+    let (window_side, core_side) = tokio::io::duplex(1 << 12);
+    let (core_read, mut core_write) = tokio::io::split(core_side);
+    let (read, write) = tokio::io::split(window_side);
+    let hello = serde_json::json!({ "hello": crate::core_main::hello() });
+    core_write
+        .write_all(format!("{hello}\n").as_bytes())
+        .await
+        .unwrap_or_default();
+    let (events_tx, _new_events) = mpsc::channel(2);
+    let (shared, _) = super::connect(tokio::io::BufReader::new(read), write, events_tx, 256)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    link.replace(shared);
+    drop(restarting);
+    let mut lines = tokio::io::BufReader::new(core_read).lines();
+    let asked = lines.next_line().await.ok().flatten();
+    assert_eq!(asked.as_deref(), Some(ovra_transport::stdio::QUIT));
+    drop((lines, core_write));
+    let _ = quitting.await;
 }

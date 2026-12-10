@@ -15,7 +15,7 @@ use std::time::Duration;
 use ovra_core::Core;
 use ovra_core::protocol::info::InfoEvent;
 use ovra_transport::stdio::{
-    AppCall, AppLine, AppReply, Attach, Hello, HelloLine, LOCAL_LINE_MAX, Line, Lines, PING,
+    AppCall, AppLine, AppReply, Attach, Hello, HelloLine, LOCAL_LINE_MAX, Line, Lines, PING, QUIT,
     REPLACED,
 };
 use serde::de::DeserializeOwned;
@@ -28,6 +28,15 @@ use crate::core_calls::{Call, Calls};
 /// How long a call made while the person waits (a quit, a drag) may take.
 const NOW: Duration = Duration::from_secs(5);
 
+/// How long Quit waits for a core being started again to answer.
+const RESTART_WAIT: Duration = Duration::from_secs(45);
+
+/// How long Quit waits for the core to end.
+const QUIT_WAIT: Duration = Duration::from_secs(10);
+
+/// How long a core may take to say hello: it builds its stores first.
+const HELLO_WAIT: Duration = Duration::from_secs(30);
+
 /// How often the window pings: the core gives up on a client quiet for
 /// `ovra_transport::stdio::IDLE`.
 const PING_EVERY: Duration = Duration::from_secs(20);
@@ -39,9 +48,15 @@ pub(crate) const EVENTS_HELD: usize = 4096;
 /// The window's link to its core.
 #[derive(Clone)]
 pub(crate) struct CoreLink {
-    shared: Arc<Shared>,
+    /// The connection now; a new one replaces it when the core restarts.
+    current: Arc<Mutex<Arc<Shared>>>,
     /// What [`Self::tell`] sends, answered one after another in order.
     told: mpsc::UnboundedSender<Told>,
+    /// The window asked its core to quit: a link that ends is not restarted.
+    quitting: Arc<AtomicBool>,
+    /// Held while a new connection is made: a Quit waits for it, so it
+    /// reaches a core started meanwhile.
+    restarting: Arc<tokio::sync::Mutex<()>>,
 }
 
 struct Shared {
@@ -56,6 +71,8 @@ struct Shared {
     gone: AtomicBool,
     /// The longest line either side reads.
     line_max: usize,
+    /// Becomes true once the core's side ended.
+    ended: tokio::sync::watch::Sender<bool>,
 }
 
 enum Told {
@@ -97,13 +114,9 @@ impl CoreLink {
             eprintln!("ovra: the window's link to its core ended: {ended:?}");
         });
         let (read, write) = tokio::io::split(window_side);
-        Self::open(
-            tokio::io::BufReader::new(read),
-            write,
-            events,
-            LOCAL_LINE_MAX,
-        )
-        .await
+        let read = tokio::io::BufReader::new(read);
+        let (link, _) = Self::open(read, write, events, LOCAL_LINE_MAX).await?;
+        Ok(link)
     }
 
     /// Reads the core's hello on `read` and starts moving lines both ways,
@@ -113,57 +126,71 @@ impl CoreLink {
         write: W,
         events: mpsc::Sender<String>,
         line_max: usize,
-    ) -> Result<Self, String>
+    ) -> Result<(Self, Hello), String>
     where
         R: AsyncBufRead + Unpin + Send + 'static,
         W: AsyncWrite + Unpin + Send + 'static,
     {
-        let mut lines = Lines::with_limit(read, line_max);
-        let Line::Text(first) = lines.next().await else {
-            return Err("Ovra's core closed the link before it said hello.".to_owned());
-        };
-        serde_json::from_str::<HelloLine>(&first)
-            .map_err(|_| "Ovra's core said something other than hello.".to_owned())?;
-        let (out, to_write) = mpsc::unbounded_channel();
-        let shared = Arc::new(Shared {
-            out,
-            next: AtomicU64::new(1),
-            frames: Mutex::default(),
-            calls: Mutex::default(),
-            gone: AtomicBool::new(false),
-            line_max,
-        });
-        tokio::spawn(write_lines(write, to_write));
-        tokio::spawn(read_lines(lines, Arc::clone(&shared), events));
+        let (shared, hello) = connect(read, write, events, line_max).await?;
+        Ok((Self::new(shared), hello))
+    }
+
+    fn new(shared: Arc<Shared>) -> Self {
         let (told, queue) = mpsc::unbounded_channel();
-        let link = Self { shared, told };
+        let link = Self {
+            current: Arc::new(Mutex::new(shared)),
+            told,
+            quitting: Arc::new(AtomicBool::new(false)),
+            restarting: Arc::default(),
+        };
         tokio::spawn(answer_told(link.clone(), queue));
-        Ok(link)
+        link
+    }
+
+    fn shared(&self) -> Arc<Shared> {
+        Arc::clone(&lock(&self.current))
+    }
+
+    /// Goes on over `shared`, a new connection to a restarted core.
+    fn replace(&self, shared: Arc<Shared>) {
+        *lock(&self.current) = shared;
+    }
+
+    /// Whether the core's side of the connection now has ended.
+    pub(crate) fn gone(&self) -> bool {
+        self.shared().gone.load(Ordering::SeqCst)
+    }
+
+    /// Waits until the connection now ends.
+    async fn ended(&self) {
+        let mut ended = self.shared().ended.subscribe();
+        let _ = ended.wait_for(|ended| *ended).await;
     }
 
     /// Carries one page frame to the core and returns its reply. The
     /// frame is read as a request (`id`, `method`, `params`) and written
     /// again with the link's own id, so a page writes no line of its own.
     pub(crate) async fn call(&self, frame: &str) -> String {
+        let shared = self.shared();
         let Some((page_id, mut request)) = request(frame) else {
             let id = serde_json::from_str::<Value>(frame)
                 .ok()
                 .and_then(|v| v.get("id")?.as_u64());
             return answer_error(id, "bad_request", "not a request frame");
         };
-        let id = self.shared.next.fetch_add(1, Ordering::Relaxed);
+        let id = shared.next.fetch_add(1, Ordering::Relaxed);
         request.insert("id".to_owned(), json!(id));
         let line = Value::Object(request).to_string();
         // A longer line would end the link, every later call with it.
-        if line.len() > self.shared.line_max {
+        if line.len() > shared.line_max {
             return answer_error(Some(page_id), "bad_request", "the request is too large");
         }
         let (reply_tx, reply) = oneshot::channel();
-        lock(&self.shared.frames).insert(id, (page_id, reply_tx));
-        let sent = self.shared.out.send(line);
+        lock(&shared.frames).insert(id, (page_id, reply_tx));
+        let sent = shared.out.send(line);
         // Read after the insert: once the reader is gone, nobody answers.
-        if sent.is_err() || self.shared.gone.load(Ordering::SeqCst) {
-            lock(&self.shared.frames).remove(&id);
+        if sent.is_err() || shared.gone.load(Ordering::SeqCst) {
+            lock(&shared.frames).remove(&id);
         }
         reply.await.unwrap_or_else(|_| {
             answer_error(Some(page_id), "unavailable", "Ovra's core is not running.")
@@ -172,20 +199,21 @@ impl CoreLink {
 
     /// Asks the core `call` and reads its answer as `T`.
     pub(crate) async fn ask<T: DeserializeOwned>(&self, call: Call) -> Result<T, String> {
+        let shared = self.shared();
         let call = serde_json::to_value(&call).map_err(|e| e.to_string())?;
-        let id = self.shared.next.fetch_add(1, Ordering::Relaxed);
+        let id = shared.next.fetch_add(1, Ordering::Relaxed);
         let line = serde_json::to_string(&AppLine {
             app: AppCall { id, call },
         })
         .map_err(|e| e.to_string())?;
-        if line.len() > self.shared.line_max {
+        if line.len() > shared.line_max {
             return Err("the call is too large".to_owned());
         }
         let (answer_tx, answer) = oneshot::channel();
-        lock(&self.shared.calls).insert(id, answer_tx);
-        let sent = self.shared.out.send(line);
-        if sent.is_err() || self.shared.gone.load(Ordering::SeqCst) {
-            lock(&self.shared.calls).remove(&id);
+        lock(&shared.calls).insert(id, answer_tx);
+        let sent = shared.out.send(line);
+        if sent.is_err() || shared.gone.load(Ordering::SeqCst) {
+            lock(&shared.calls).remove(&id);
         }
         let answer = answer
             .await
@@ -209,6 +237,26 @@ impl CoreLink {
         })
     }
 
+    /// Asks the core to quit, which stops its agents (the person's Quit,
+    /// an idle core of another build), and waits up to [`QUIT_WAIT`] for
+    /// it to close the link.
+    pub(crate) async fn quit(&self) {
+        self.quitting.store(true, Ordering::SeqCst);
+        // A core being started again gets the Quit once it answers.
+        let restarting = tokio::time::timeout(RESTART_WAIT, self.restarting.lock()).await;
+        let shared = self.shared();
+        let mut ended = shared.ended.subscribe();
+        let _ = shared.out.send(QUIT.to_owned());
+        drop(restarting);
+        let _ = tokio::time::timeout(QUIT_WAIT, ended.wait_for(|ended| *ended)).await;
+    }
+
+    /// [`Self::quit`] from the app's last moment, on the main thread.
+    pub(crate) fn quit_now(&self) {
+        let link = self.clone();
+        tauri::async_runtime::block_on(async move { link.quit().await });
+    }
+
     /// Tells the core `call` without waiting for its answer; told calls
     /// reach the core in the order they were told.
     pub(crate) fn tell(&self, call: Call) {
@@ -222,6 +270,43 @@ impl CoreLink {
         let _ = self.told.send(Told::Drained(done));
         let _ = drained.await;
     }
+}
+
+/// Reads the core's hello on `read`, within [`HELLO_WAIT`], and starts
+/// moving lines both ways, none longer than `line_max`.
+async fn connect<R, W>(
+    read: R,
+    write: W,
+    events: mpsc::Sender<String>,
+    line_max: usize,
+) -> Result<(Arc<Shared>, Hello), String>
+where
+    R: AsyncBufRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+{
+    let mut lines = Lines::with_limit(read, line_max);
+    let first = tokio::time::timeout(HELLO_WAIT, lines.next())
+        .await
+        .map_err(|_| "Ovra's core did not say hello within 30 s.".to_owned())?;
+    let Line::Text(first) = first else {
+        return Err("Ovra's core closed the link before it said hello.".to_owned());
+    };
+    let hello = serde_json::from_str::<HelloLine>(&first)
+        .map_err(|_| "Ovra's core said something other than hello.".to_owned())?
+        .hello;
+    let (out, to_write) = mpsc::unbounded_channel();
+    let shared = Arc::new(Shared {
+        out,
+        next: AtomicU64::new(1),
+        frames: Mutex::default(),
+        calls: Mutex::default(),
+        gone: AtomicBool::new(false),
+        line_max,
+        ended: tokio::sync::watch::Sender::new(false),
+    });
+    tokio::spawn(write_lines(write, to_write));
+    tokio::spawn(read_lines(lines, Arc::clone(&shared), events));
+    Ok((shared, hello))
 }
 
 /// Answers told calls one after another.
@@ -336,6 +421,7 @@ async fn read_lines<R: AsyncBufRead + Unpin>(
     shared.gone.store(true, Ordering::SeqCst);
     lock(&shared.frames).clear();
     lock(&shared.calls).clear();
+    shared.ended.send_replace(true);
 }
 
 enum Read {
@@ -361,6 +447,9 @@ fn read_line(text: &str) -> Option<Read> {
     let id = object.get("id")?.as_u64()?;
     Some(Read::Reply(id, object))
 }
+
+#[cfg(unix)]
+pub(crate) mod apart;
 
 #[cfg(test)]
 #[path = "core_link/tests.rs"]
