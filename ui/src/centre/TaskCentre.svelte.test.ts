@@ -126,7 +126,7 @@ it("says Writing in the live line while the agent streams its answer", async () 
   expect(document.querySelector("[data-testid=task-live]")?.textContent).toContain("Writing");
 });
 
-it("offers Go back to here under the person's message of a task in the folder", async () => {
+it("offers Go back to here on the person's message of a task in the folder", async () => {
   const core = new FakeAgentCore();
   const info = core.addSession("p1", "Write one", { state: "idle" });
   info.mode = "direct";
@@ -143,7 +143,7 @@ it("offers Go back to here under the person's message of a task in the folder", 
   await settle();
   await settle();
   expect(core.sent("agents.checkpoints").length).toBeGreaterThan(0);
-  expect(document.body.textContent).toContain("Go back to here");
+  expect(document.querySelector("[data-testid=back-message]")?.getAttribute("aria-label")).toBe("Go back to here");
 });
 
 it("after Go back to here, shows the message put back in the composer, also under a result's decision", async () => {
@@ -168,9 +168,7 @@ it("after Go back to here, shows the message put back in the composer, also unde
   await settle();
   // The field stays under the decision (owner, 2026-12-04): the person may talk before deciding.
   expect(document.querySelector<HTMLTextAreaElement>("#task-message")?.value).toBe("");
-  [...document.querySelectorAll<HTMLButtonElement>("button")]
-    .find((b) => b.textContent?.includes("Go back to here"))
-    ?.click();
+  document.querySelector<HTMLButtonElement>("[data-testid=back-message]")?.click();
   await settle();
   await settle();
   const field = document.querySelector<HTMLTextAreaElement>("#task-message");
