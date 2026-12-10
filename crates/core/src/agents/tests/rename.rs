@@ -255,6 +255,8 @@ async fn claude_names_it_when_the_own_model_answers_off_language_or_is_turned_of
         "\u{412}\u{438}\u{43f}\u{440}\u{430}\u{432}\u{438}\u{442}\u{438} \u{432}\u{445}\u{456}\u{434}"
     );
     assert_eq!(agent.asked_once.lock().expect("lock").len(), 1);
+    let told = here.asked.lock().expect("lock")[0].instructions.clone();
+    assert!(told.ends_with("name it in Ukrainian."), "{told}");
 
     // Turned off: the computer's model is not asked at all.
     let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));

@@ -62,7 +62,7 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
         ""
     };
     let here = NameAsk {
-        instructions: format!("{ON_DEVICE}{in_english}"),
+        instructions: format!("{ON_DEVICE}{in_english}{}", in_ukrainian(&words)),
         prompt: format!("<request>\n{cut}\n</request>{about}"),
         kinds: TASK_KINDS.iter().map(|k| (*k).to_owned()).collect(),
     };
@@ -136,6 +136,20 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
             });
         }
     });
+}
+
+/// The computer's model names a Ukrainian request in English, or in
+/// Russian when asked for the request's own language; named outright, the
+/// language holds (seen on a Mac, 2026-12-10).
+fn in_ukrainian(words: &str) -> &'static str {
+    if words
+        .chars()
+        .any(|c| UKRAINIAN_ONLY.contains(&c.to_lowercase().next().unwrap_or(c)))
+    {
+        "\nThe request is in Ukrainian: name it in Ukrainian."
+    } else {
+        ""
+    }
 }
 
 /// Letters only Ukrainian writes (and Russian does not), and the reverse.
