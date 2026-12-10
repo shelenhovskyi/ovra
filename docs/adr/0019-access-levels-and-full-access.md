@@ -228,7 +228,10 @@ The owner asked (2026-12-10) that a task's lead learn the project's state
 with commands that only read at every level, not by starting a part. Below
 Auto the lead's `Bash` runs only commands `policy/reads.rs` takes as
 reads inside its folder, never a search through a whole folder's contents
-(`rg`, `grep -r`, `git grep`) nor a `rev:path`. Each goes through Ovra's
+(`rg`, `grep -r`, `git grep`), a glob the shell expands nor a
+`rev:path`. Key files committed to git stay readable through its history
+(`git log -p`, `git show`), as they are to any part: the check guards
+files on disk. Each goes through Ovra's
 own check, whatever the person's Claude settings allow, and runs unasked
 as a `Read` does, with or without a sandbox: a key file, a path the
 person's file rules hold and a link out of the folder still ask.

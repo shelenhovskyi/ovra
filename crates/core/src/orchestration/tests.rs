@@ -494,6 +494,9 @@ async fn a_lead_below_auto_runs_commands_that_only_read_unasked() {
         // Paths from the repository's root.
         "git show HEAD:.env",
         "git ls-files :/",
+        // A glob may reach `credentials.json`, seen only by name.
+        "cat *",
+        "head -n 99 config/*",
     ] {
         assert!(
             matches!(

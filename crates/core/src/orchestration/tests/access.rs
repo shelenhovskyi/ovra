@@ -619,9 +619,9 @@ async fn a_lead_at_auto_runs_short_steps_itself_and_below_auto_only_reads() {
         f.core.sink(),
     );
     // Until Claude says it runs in auto mode, the lead only reads.
-    assert!(only_reads(&lead, "git status").await);
+    assert!(only_reads(&lead, "git commit -am x").await);
     lead.auto_mode(true);
-    assert!(!only_reads(&lead, "git status").await);
+    assert!(!only_reads(&lead, "git commit -am x").await);
     // Its calls still go to the person's rules.
     let remove = crate::fakes::tool("Bash", json!({"command": "rm -rf build"}));
     assert!(matches!(
@@ -632,7 +632,7 @@ async fn a_lead_at_auto_runs_short_steps_itself_and_below_auto_only_reads() {
     let set = json!({"method": "agents.set_access", "params": {
         "session": "s1", "level": "ask_first"}});
     ok(&f.core, set).await;
-    assert!(only_reads(&lead, "git status").await);
+    assert!(only_reads(&lead, "git commit -am x").await);
 
     // A task below Auto: its lead reads and hands the work to parts.
     let start = json!({"method": "orchestration.start", "params": {
@@ -647,5 +647,5 @@ async fn a_lead_at_auto_runs_short_steps_itself_and_below_auto_only_reads() {
         f.core.sink(),
     );
     other.auto_mode(true);
-    assert!(only_reads(&other, "git status").await);
+    assert!(only_reads(&other, "git commit -am x").await);
 }

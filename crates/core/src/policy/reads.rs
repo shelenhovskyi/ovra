@@ -159,6 +159,19 @@ pub(crate) fn read_paths(work_dir: &Path, command: &str) -> Option<Vec<ReadPath>
     Some(paths)
 }
 
+/// Whether `command` reads only named files inside `work_dir`: a reading
+/// command ([`read_paths`]) that neither searches a folder's contents
+/// ([`searches_contents`]) nor names files by a glob the shell expands
+/// (`cat *` would reach `credentials.json`, which the key-file check sees
+/// only by name). What a task's lead runs below Auto.
+pub(crate) fn reads_named(work_dir: &Path, command: &str) -> bool {
+    read_paths(work_dir, command).is_some_and(|paths| {
+        !paths
+            .iter()
+            .any(|p| p.operand && p.path.contains(['*', '?', '[']))
+    }) && !searches_contents(command)
+}
+
 /// Whether `command` searches files' contents through a whole folder
 /// (`rg`, `grep -r`, `git grep`): key files in it are not named, so the
 /// person's key-file check cannot see them.

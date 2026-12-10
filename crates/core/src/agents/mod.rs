@@ -1839,7 +1839,7 @@ impl AgentHost {
             && !across
             && tool.call.kind == ToolKind::Execute
             && tool.call.command.as_deref().is_some_and(|c| {
-                !crate::policy::reads::searches_contents(c)
+                crate::policy::reads::reads_named(&cwd, c)
                     && crate::policy::quiet::reads_open(&policy, &cwd, c)
             });
         if lead_reads {
@@ -2973,20 +2973,22 @@ impl AgentHost {
             // Fails closed: a session that is gone runs nothing.
             return Some("The session has ended.".to_owned());
         };
-        // A command that only reads inside its folder, at every level.
+        // A command that only reads named files inside its folder, at every
+        // level.
         let reads = tool == COORDINATOR_SHELL
             && request.call.kind == ToolKind::Execute
             && cwd.is_some_and(|cwd| {
-                request.call.command.as_deref().is_some_and(|c| {
-                    crate::policy::reads::read_paths(&cwd, c).is_some()
-                        && !crate::policy::reads::searches_contents(c)
-                })
+                request
+                    .call
+                    .command
+                    .as_deref()
+                    .is_some_and(|c| crate::policy::reads::reads_named(&cwd, c))
             });
         (coordinator && !reads).then(|| {
             "A coordinator only reads the project (files, and commands that only read such as \
-             git status, git log or git diff; search contents with Grep) and hands the work \
-             to its parts; ask a part to do this. It runs other commands itself only where its task is at Auto and Claude \
-             runs in auto mode."
+             git status, git log or git diff, naming files without globs; search contents with \
+             Grep) and hands the work to its parts; ask a part to do this. It runs other \
+             commands itself only where its task is at Auto and Claude runs in auto mode."
                 .to_owned()
         })
     }
