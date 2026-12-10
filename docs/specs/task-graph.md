@@ -206,7 +206,8 @@ Question {
   to: Lead | Person, text, options, recommended: Option<usize>,
   must_answer: bool,           // the asker's, only ever tightens
   irreversible: bool,          // the core's; true when in doubt
-  state: open | answered | defaulted | withdrawn | moot,
+  state: open | answered | skipped | defaulted | withdrawn | moot,
+  twins: [QuestionId],         // same settings asked by several parts
   answer, answered_by: person | lead | default, asked_at, answered_at,
 }
 ```
@@ -218,6 +219,18 @@ Question {
 - Answers carry the id from the card, the task's conversation, the
   Coordinator, Needs you and the phone; the answer wakes the asker, and
   the lead gets a copy (fixes cr-tasks 5).
+- `skipped` is the person's Skip (today an answer "Skipped"): answered by
+  the person, with no choice made.
+- **Twins.** Several parts asking for the very same settings change
+  (`settings_twins` today) show as one question; one answer settles them
+  all.
+- **Words without an id.** Words the person types in the task's reply box
+  without quoting a question settle the question the person was on, as
+  today (`flow-state.md` B, `settle_from_report`); the others stay open
+  until the lead's turn that read those words ends, and the lead answers
+  them by id or leaves them open.
+- A part's report items that need someone (today its `## Needs you` sent
+  to the lead as text) become questions `to: Lead`.
 - `withdrawn` when the asker's node or the task stops, is dropped or
   archived (`flow-state.md` B); `moot` when the asker's newer question
   covers it.
