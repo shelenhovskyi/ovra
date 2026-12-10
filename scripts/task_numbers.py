@@ -11,7 +11,9 @@ person's own steps, per task, plus what each Coordinator line became.
 STORE is a copy of Ovra's `projects.sqlite3` (make it with sqlite3's
 `.backup`, which reads the WAL too); it is opened read only. `--claude`
 takes a summary of Claude's own transcripts, one JSON line per CLI
-session (`claude_session` below), for tokens that subagents spent. `--out`
+session: {"session_id", "usage": {"main"|"subagents": {model: {input_tokens,
+output_tokens, cache_read_input_tokens, cache_creation_input_tokens}}},
+"subagent_files"}, for tokens that subagents spent. `--out`
 writes `tasks.jsonl`, `tasks.csv`, `routes.jsonl` and `summary.json`
 there; without it the summary goes to stdout.
 
@@ -238,7 +240,8 @@ def claude_sessions(path: Path | None) -> dict[str, dict]:
 def subagent_tokens(summary: dict) -> tuple[int, int]:
     """Tokens subagents spent in one CLI session, and how many there were."""
     total = 0
-    for usage in (summary.get("subagents") or {}).values():
+    by_model = (summary.get("usage") or {}).get("subagents") or {}
+    for usage in by_model.values():
         total += sum(
             usage.get(k, 0)
             for k in (
