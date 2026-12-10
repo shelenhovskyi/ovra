@@ -207,6 +207,11 @@ export class ReviewInbox {
     return data.warnings;
   }
 
+  /** The key warning at `line` of `path` is fine: not shown again for that line in this task. */
+  async keyFine(id: ReviewId, path: string, line: number): Promise<void> {
+    await this.transport.call({ method: "review.key_fine", params: { id, path, line } });
+  }
+
   /** The last few screenshots the item's agent took in its browser, without images. */
   async shots(session: SessionId): Promise<ShotInfo[]> {
     const { data } = await this.transport.call({ method: "browser.shots", params: { session } });

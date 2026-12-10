@@ -68,6 +68,7 @@ const DID: Record<ReviewWarningKind, string> = {
   test_skipped: "skips a test",
   check_silenced: "turns off a lint or type check",
   check_config: "changes how the project is checked",
+  key: "looks like a key",
 };
 
 /** `site/app.js:4 skips a test`: the file, the line and the rule. */

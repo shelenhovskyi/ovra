@@ -450,6 +450,14 @@ impl Core {
             None => None,
         };
         let entry = review::request(self, &session, summary.to_owned(), wants)?;
+        // The lead hears of keys in the agent's lines with the request, so
+        // it can have them taken out before the person looks.
+        if caller.role == ToolRole::Worker
+            && let Ok(warnings) = super::warnings::of(self, &entry).await
+        {
+            let said = super::leaks::lead_note(&warnings);
+            review::update_unseen(self, &entry.id, |e| e.keys_said = said)?;
+        }
         if entry.mode == SessionMode::Isolated {
             super::check::start(self, &entry).await;
             super::checker::begin(self, &entry).await;
@@ -464,7 +472,8 @@ impl Core {
             if worker_busy(self, &session) {
                 super::lead::asked_in_turn(self, &session);
             } else {
-                tasks::tell_coordinator(self, &session, "asked for review");
+                let said = super::leaks::said(self, &session);
+                tasks::tell_coordinator(self, &session, &format!("asked for review{said}"));
             }
         }
         review::item(self, &entry).await

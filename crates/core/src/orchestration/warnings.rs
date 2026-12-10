@@ -17,14 +17,15 @@ use crate::protocol::review::{
 
 /// At most this many line warnings per file and kind: enough to see the
 /// pattern, without a wall of text for a big rewrite.
-const PER_FILE: usize = 3;
+pub(super) const PER_FILE: usize = 3;
 
 /// The longest line text shown, in characters.
 const MAX_TEXT: usize = 160;
 
 /// Whether `warnings` keep Ovra from keeping or settling the work by
 /// itself: a test deleted, skipped or with an assertion gone, a silenced
-/// check or changed check config. An edited test that lost no assertion
+/// check or changed check config, or a line that looks like a key
+/// (`leaks`): the person sees it before the work is kept. An edited test that lost no assertion
 /// (setup moved into a fixture) only shows; owner, 2026-12-05. A changed
 /// assertion line holds even when the count of assertions stays
 /// (`assert x == 5` made `assert True`).
@@ -39,11 +40,14 @@ pub(super) fn holding(warnings: &[ReviewWarning]) -> Option<&ReviewWarning> {
 pub(super) async fn of(core: &Core, entry: &Entry) -> Result<Vec<ReviewWarning>, ProtocolError> {
     if !review::live(entry.state) {
         let (files, diffs) = review::decided(entry);
-        return Ok(scan(
+        let with = || {
             files
                 .iter()
-                .map(|f| (f, diffs.get(&f.path).map(String::as_str))),
-        ));
+                .map(|f| (f, diffs.get(&f.path).map(String::as_str)))
+        };
+        let mut out = scan(with());
+        out.extend(super::leaks::warnings(with(), &entry.keys_fine));
+        return Ok(out);
     }
     let (files, _, tree) = review::listed(core, entry, None).await?;
     let paths: Vec<RelPath> = files
@@ -60,11 +64,50 @@ pub(super) async fn of(core: &Core, entry: &Entry) -> Result<Vec<ReviewWarning>,
         }
         _ => BTreeMap::new(),
     };
-    Ok(scan(
+    let with = || {
         files
             .iter()
-            .map(|f| (f, patches.get(&f.path).map(String::as_str))),
-    ))
+            .map(|f| (f, patches.get(&f.path).map(String::as_str)))
+    };
+    let mut out = scan(with());
+    out.extend(super::leaks::warnings(with(), &entry.keys_fine));
+    Ok(out)
+}
+
+/// The text of the added line `line` of `path` in `entry`'s item, when it
+/// looks like a key; `NotFound` otherwise (the diff moved on).
+pub(super) async fn key_line(
+    core: &Core,
+    entry: &Entry,
+    path: &str,
+    line: u32,
+) -> Result<String, ProtocolError> {
+    let patch = if review::live(entry.state) {
+        let (_, _, tree) = review::listed(core, entry, None).await?;
+        let rel = RelPath::parse(path)?;
+        match tree {
+            Some(tree) => {
+                let ws = &entry.workspace;
+                let mut patches = core
+                    .worktrees()
+                    .patches(ws.dir.clone(), ws.base.clone(), tree, vec![rel])
+                    .await?;
+                patches.remove(path)
+            }
+            None => None,
+        }
+    } else {
+        review::decided(entry).1.get(path).cloned()
+    };
+    patch
+        .as_deref()
+        .and_then(|p| super::leaks::line_text(p, line))
+        .ok_or_else(|| {
+            ProtocolError::new(
+                crate::protocol::ErrorCode::NotFound,
+                format!("{path}:{line} no longer looks like a key"),
+            )
+        })
 }
 
 /// The warnings for `files`, each with its unified diff (`None` when it
@@ -179,7 +222,7 @@ fn whole(kind: ReviewWarningKind, path: &str) -> ReviewWarning {
     }
 }
 
-fn at(kind: ReviewWarningKind, path: &str, line: &Line) -> ReviewWarning {
+pub(super) fn at(kind: ReviewWarningKind, path: &str, line: &Line) -> ReviewWarning {
     ReviewWarning {
         kind,
         path: clean_path(path),
@@ -212,13 +255,13 @@ fn shown(text: &str) -> String {
 
 /// An added or removed line of a diff, numbered in its own version.
 #[derive(Debug)]
-struct Line {
-    added: bool,
-    number: u32,
-    text: String,
+pub(super) struct Line {
+    pub(super) added: bool,
+    pub(super) number: u32,
+    pub(super) text: String,
 }
 
-fn diff_lines(patch: &str) -> Vec<Line> {
+pub(super) fn diff_lines(patch: &str) -> Vec<Line> {
     let mut out = Vec::new();
     let (mut old, mut new) = (0u32, 0u32);
     let mut in_hunk = false;

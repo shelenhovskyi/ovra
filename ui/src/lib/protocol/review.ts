@@ -155,7 +155,9 @@ export type ReviewWarningKind =
   | "assertion_removed"
   | "test_skipped"
   | "check_silenced"
-  | "check_config";
+  | "check_config"
+  /** An added line looks like a key or password; `text` says what it looks like ("an AWS key"), never the line. */
+  | "key";
 
 /** One thing to look at closely; `line` from 1, in the base version with `old`. `text` comes from the agent: plain text only. */
 export type ReviewWarning = {
@@ -234,6 +236,8 @@ export type ReviewRequest =
   | { method: "review.run_check"; params: { id: ReviewId; command?: string } }
   /** What the agent's changes do to the project's tests and checks. */
   | { method: "review.warnings"; params: { id: ReviewId } }
+  /** The `key` warning at `line` of `path` is fine: that line's text is not warned about again in this task. Answers `ok`. */
+  | { method: "review.key_fine"; params: { id: ReviewId; path: string; line: number } }
   /**
    * Brings the project's changes since a worker's base into its worktree, merged with the worker's.
    * Conflicting files are written (with markers) only with `conflicts`.

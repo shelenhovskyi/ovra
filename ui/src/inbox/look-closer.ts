@@ -10,6 +10,7 @@ const LABEL: Record<ReviewWarningKind, string> = {
   test_skipped: "Skipped a test",
   check_silenced: "Turned off a lint or type check",
   check_config: "Changed how the project is checked",
+  key: "Looks like a key",
 };
 
 export type CloserRow = {

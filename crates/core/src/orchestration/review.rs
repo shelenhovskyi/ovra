@@ -143,6 +143,15 @@ pub(super) struct Entry {
     /// [`UNDO_DISCARD_MS`]: its copy is kept that long.
     #[serde(default)]
     unreject: Option<Unreject>,
+    /// The `Key` warnings the person called fine (`review.key_fine`), by
+    /// `leaks::fine_key`; the next item of the same session keeps them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) keys_fine: Vec<String>,
+    /// What the task's lead hears about keys in the agent's lines when it
+    /// asks for review (`leaks::lead_note`), from `request_review` until
+    /// the turn ends.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(super) keys_said: String,
 }
 
 /// How long a worker's discarded work can be brought back (owner,
@@ -360,6 +369,8 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         held: None,
         combining: Vec::new(),
         unreject: None,
+        keys_fine: Vec::new(),
+        keys_said: String::new(),
     });
     orchestration.save(&state);
 }
@@ -767,6 +778,17 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             let warnings = super::warnings::of(core, &entry).await?;
             Ok(Response::Review(ReviewResponse::Warnings { warnings }))
         }
+        ReviewRequest::KeyFine { id, path, line } => {
+            let entry = find(core, &id)?;
+            let fine = super::warnings::key_line(core, &entry, &path, line).await?;
+            let fine = super::leaks::fine_key(&path, &fine);
+            update(core, &id, |e| {
+                if !e.keys_fine.contains(&fine) {
+                    e.keys_fine.push(fine);
+                }
+            })?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
         ReviewRequest::AutoKeep => Ok(auto_keep_answer(
             !core.project_store().agent_settings()?.review_each,
         )),
@@ -1017,23 +1039,31 @@ pub(crate) fn review_folder(
 
 /// Changes `id`'s entry and tells clients.
 pub(super) fn update(core: &Core, id: &ReviewId, f: impl FnOnce(&mut Entry)) -> Result<Entry> {
-    let entry = {
-        let orchestration = core.orchestration_state();
-        let mut state = orchestration.lock();
-        let entry = state
-            .reviews
-            .iter_mut()
-            .find(|r| &r.id == id)
-            .ok_or_else(|| not_found(format!("review {}", id.0)))?;
-        f(entry);
-        let entry = entry.clone();
-        orchestration.save(&state);
-        entry
-    };
+    let entry = update_unseen(core, id, f)?;
     core.emit(ReviewEvent::Changed {
         project: entry.project.clone(),
         id: id.clone(),
     });
+    Ok(entry)
+}
+
+/// [`update`] for what the person never sees (what the lead was told):
+/// no `review.changed`.
+pub(super) fn update_unseen(
+    core: &Core,
+    id: &ReviewId,
+    f: impl FnOnce(&mut Entry),
+) -> Result<Entry> {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let entry = state
+        .reviews
+        .iter_mut()
+        .find(|r| &r.id == id)
+        .ok_or_else(|| not_found(format!("review {}", id.0)))?;
+    f(entry);
+    let entry = entry.clone();
+    orchestration.save(&state);
     Ok(entry)
 }
 
@@ -2869,6 +2899,8 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         unreject: None,
         // Its copy goes back no further than the decision.
         turns: super::copy_turns::Turns::after_decision(),
+        // What the person called fine stays fine for the task's next work.
+        keys_said: String::new(),
         ..decided.clone()
     };
     // New work ends the undo of the decided item's last replace, of its

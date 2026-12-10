@@ -276,6 +276,9 @@ pub enum ReviewWarningKind {
     /// A file that sets up the project's checks changed: CI, lint or test
     /// runner config.
     CheckConfig,
+    /// An added line looks like a key or password. `text` says what it
+    /// looks like ("an AWS key"), never the line itself.
+    Key,
 }
 
 /// One thing in an item's diff for the person to look at closely.
@@ -438,6 +441,15 @@ pub enum ReviewRequest {
     /// checks. Answers `review.warnings`.
     #[serde(rename = "review.warnings")]
     Warnings { id: ReviewId },
+    /// The person says the `Key` warning at `line` (from 1, the agent's
+    /// version) of `path` is fine: that line's text is not warned about
+    /// again in this task. Answers `ok`; `review.changed` follows.
+    #[serde(rename = "review.key_fine")]
+    KeyFine {
+        id: ReviewId,
+        path: String,
+        line: u32,
+    },
     /// Brings the project's changes since an open worker item's base into
     /// its worktree, merged with the worker's (`docs/specs/main-moved.md`);
     /// the base becomes the project as it is now. Refused while the worker

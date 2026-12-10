@@ -28,6 +28,7 @@ mod hunks;
 mod ide;
 mod later;
 mod lead;
+mod leaks;
 pub(crate) mod lists;
 pub(crate) mod looks;
 mod merge;

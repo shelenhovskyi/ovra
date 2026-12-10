@@ -179,6 +179,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             | ReviewRequest::CheckLog { .. }
             | ReviewRequest::RunCheck { .. }
             | ReviewRequest::Warnings { .. }
+            // A key called fine is judged at the computer, by its warning.
+            | ReviewRequest::KeyFine { .. }
             | ReviewRequest::Resolve { .. }
             | ReviewRequest::Take { .. }
             | ReviewRequest::UndoTake { .. }

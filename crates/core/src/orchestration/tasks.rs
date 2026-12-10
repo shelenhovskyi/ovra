@@ -1013,7 +1013,10 @@ pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
              what you can and ask the person one gathered question only for the rest"
         )
     } else if asked {
-        "asked for review and ended its turn".to_owned()
+        format!(
+            "asked for review and ended its turn{}",
+            super::leaks::said(core, worker)
+        )
     } else if let Some(first) = waits.first() {
         // It stands still until the person answers: not at work, not done.
         format!(

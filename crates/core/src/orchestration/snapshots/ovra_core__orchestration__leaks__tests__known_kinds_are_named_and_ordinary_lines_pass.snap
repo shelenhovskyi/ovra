@@ -1,0 +1,25 @@
+---
+source: crates/core/src/orchestration/leaks.rs
+expression: "found.join(\"\\n\")"
+---
+0: an AWS key
+1: a GitHub token
+2: a GitHub token
+3: a GitLab token
+4: a Slack token
+5: a Stripe key
+6: a Google API key
+7: a private key
+8: a token (JWT)
+9: a password or secret
+10: a password or secret
+11: a password or secret
+12: -
+13: -
+14: -
+15: -
+16: -
+17: -
+18: -
+19: -
+20: -

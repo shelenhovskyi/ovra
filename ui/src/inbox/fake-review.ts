@@ -310,6 +310,15 @@ export class FakeReviewCore implements Transport {
       case "review.comment":
         this.find(request.params.id);
         return { type: "ok" };
+      case "review.key_fine": {
+        const { id, path, line } = request.params;
+        this.find(id);
+        const left = (this.warnings.get(id) ?? []).filter(
+          (w) => !(w.kind === "key" && w.path === path && w.line === line),
+        );
+        this.warnings.set(id, left);
+        return { type: "ok" };
+      }
       case "review.warnings":
         this.find(request.params.id);
         return { type: "review.warnings", data: { warnings: this.warnings.get(request.params.id) ?? [] } };
