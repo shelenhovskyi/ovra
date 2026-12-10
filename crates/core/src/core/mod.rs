@@ -26,8 +26,8 @@ use crate::protocol::{ErrorCode, Event, OkResponse, ProtocolError, Request, Resp
 use crate::search::{self, Searches};
 use crate::servers::DevServerState;
 use crate::services::{
-    AgentRuntime, AuditLog, Browser, Databases, DevServers, EventSink, Extensions, Forge,
-    FsService, GitService, IdeTools, KeepAwake, LanguageServers, LongRuns, NetProxy, Opener,
+    AgentRuntime, AuditLog, Browser, CommandLine, Databases, DevServers, EventSink, Extensions,
+    Forge, FsService, GitService, IdeTools, KeepAwake, LanguageServers, LongRuns, NetProxy, Opener,
     ProjectStore, RemoteAccess, RemoteHosts, ResourceMonitor, Sandbox, SandboxStatus, Secrets,
     SessionStore, Simulators, TerminalService, Unavailable, Worktrees,
 };
@@ -1078,6 +1078,7 @@ impl Core {
                 size,
                 cwd,
                 session,
+                run,
             } => {
                 let root = self.root(&project)?;
                 let cwd = match (session, cwd) {
@@ -1087,7 +1088,25 @@ impl Core {
                     (None, Some(cwd)) => self.folder_in(&root, RelPath::parse(&cwd)?).await?,
                     (None, None) => root,
                 };
-                let id = terminals.open(cwd, size, self.sink())?;
+                let id = match run {
+                    None => terminals.open(cwd, size, self.sink())?,
+                    Some(words) => {
+                        let mut words = words.into_iter().map(std::ffi::OsString::from);
+                        let Some(program) = words.next().filter(|p| !p.is_empty()) else {
+                            return Err(ProtocolError::new(
+                                ErrorCode::BadRequest,
+                                "a command to run needs a program",
+                            ));
+                        };
+                        let line = CommandLine {
+                            program: PathBuf::from(program),
+                            args: words.collect(),
+                            env: Vec::new(),
+                            cwd,
+                        };
+                        terminals.open_command(line, size, self.sink())?
+                    }
+                };
                 return Ok(Response::Terminals(TerminalsResponse::Opened { id }));
             }
             TerminalsRequest::Input { id, data } => terminals.input(&id, &data)?,

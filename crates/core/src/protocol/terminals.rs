@@ -24,6 +24,9 @@ pub enum TerminalsRequest {
     /// project-relative folder inside the project (not a symlink), or in
     /// the work dir of the task `session` (its copy, or the project's
     /// folder), where its `!` commands run; `session` wins over `cwd`.
+    /// With `run` (a program and its arguments, no shell) it runs that
+    /// instead of the shell, as the person's own, and ends when it does
+    /// (`docs/specs/editor-tests.md`).
     #[serde(rename = "terminals.open")]
     Open {
         project: ProjectId,
@@ -32,6 +35,8 @@ pub enum TerminalsRequest {
         cwd: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session: Option<SessionId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<Vec<String>>,
     },
     /// Types into the terminal. Answers `ok`.
     #[serde(rename = "terminals.input")]

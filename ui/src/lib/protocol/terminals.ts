@@ -8,8 +8,14 @@ export type TermSize = { cols: number; rows: number };
 
 export type TerminalsRequest =
   /** `cwd`: a project-relative folder to start in; the project root when left out. */
-  /** In the project root, the project-relative `cwd`, or the folder of the task `session` (over `cwd`). */
-  | { method: "terminals.open"; params: { project: ProjectId; size: TermSize; cwd?: string; session?: SessionId } }
+  /**
+   * In the project root, the project-relative `cwd`, or the folder of the task `session` (over `cwd`).
+   * `run`: a program and its arguments (no shell) run instead of the shell; the terminal ends when it does.
+   */
+  | {
+      method: "terminals.open";
+      params: { project: ProjectId; size: TermSize; cwd?: string; session?: SessionId; run?: string[] };
+    }
   | { method: "terminals.input"; params: { id: TerminalId; data: string } }
   | { method: "terminals.resize"; params: { id: TerminalId; size: TermSize } }
   | { method: "terminals.close"; params: { id: TerminalId } }

@@ -1125,6 +1125,34 @@ async fn a_core_runs_something_while_a_shell_is_open() {
 }
 
 #[tokio::test]
+async fn a_terminal_can_run_a_program_instead_of_the_shell() {
+    let terminals = Arc::new(crate::fakes::EchoTerminals::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(Arc::new(MemoryFs::default()))
+        .terminals(terminals.clone())
+        .build();
+    let project = add(&core, crate::test_path!("/p")).await;
+    let open = |run: serde_json::Value| {
+        req(serde_json::json!({"method": "terminals.open", "params": {
+            "project": project.id.0, "size": {"cols": 80, "rows": 24}, "run": run}}))
+    };
+    let opened = core
+        .handle(open(serde_json::json!(["cargo", "test", "a b"])))
+        .await;
+    let Ok(Response::Terminals(TerminalsResponse::Opened { id })) = opened else {
+        panic!("not opened: {opened:?}");
+    };
+    let (ran, line) = terminals.commands.lock().unwrap_or_else(|e| e.into_inner())[0].clone();
+    assert_eq!(ran, id);
+    assert_eq!(line.program, PathBuf::from("cargo"));
+    assert_eq!(line.args, ["test", "a b"]);
+    assert_eq!(line.cwd, PathBuf::from(crate::test_path!("/p")));
+    let empty = core.handle(open(serde_json::json!([]))).await;
+    assert!(matches!(empty, Err(e) if e.code == ErrorCode::BadRequest));
+}
+
+#[tokio::test]
 async fn a_link_outside_the_project_opens_anywhere_but_keys_and_ovras_data() {
     let fs = Arc::new(MemoryFs::default());
     let opener = Arc::new(RecordingOpener::default());
