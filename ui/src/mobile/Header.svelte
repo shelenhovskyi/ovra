@@ -26,14 +26,9 @@ let {
   end?: Snippet;
 } = $props();
 
+// A phone keeps trying (socket.ts): it is never refused.
 const offline = $derived(
-  status === "open"
-    ? null
-    : status === "connecting"
-      ? "Connecting…"
-      : status === "refused"
-        ? "Your computer refused. Reload to try again."
-        : "Not connected. Trying again…",
+  status === "open" ? null : status === "connecting" ? "Connecting…" : "Not connected. Trying again…",
 );
 </script>
 

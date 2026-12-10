@@ -30,6 +30,7 @@ async function identity(): Promise<Identity> {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 it("opens only after the computer accepts the signed challenge", async () => {
@@ -58,6 +59,35 @@ it("opens only after the computer accepts the signed challenge", async () => {
   await vi.waitFor(() => expect(events).toHaveLength(2));
   socket.send("frame");
   expect(raw.sent.at(-1)).toBe("frame");
+});
+
+it("keeps trying when sockets close before they open, as right after pairing", async () => {
+  vi.useFakeTimers();
+  // The computer answers plain requests the whole time.
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response(null)));
+  const id = await identity();
+  const opened: FakeRaw[] = [];
+  const statuses: string[] = [];
+  const router = connectPhone(
+    id,
+    () => {
+      const raw = new FakeRaw();
+      opened.push(raw);
+      return raw;
+    },
+    () => {},
+  );
+  router.onStatus?.((status) => statuses.push(status));
+  for (let i = 0; i < 4; i++) {
+    opened.at(-1)?.close();
+    await vi.advanceTimersByTimeAsync(10_000);
+  }
+  expect(opened).toHaveLength(5);
+  expect(statuses).not.toContain("refused");
+  opened.at(-1)?.receive({ challenge: "c1" });
+  await vi.waitFor(() => expect(opened.at(-1)?.sent).toHaveLength(1));
+  opened.at(-1)?.receive({ paired: "iPhone" });
+  await vi.waitFor(() => expect(statuses.at(-1)).toBe("open"));
 });
 
 it("tells the app when the computer forgot this phone and stops trying", async () => {

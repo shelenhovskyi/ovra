@@ -90,11 +90,12 @@ export function connectPhone(identity: Identity, open: () => RawSocket, onUnpair
     unpaired = true;
     onUnpaired();
   };
-  const serverUp = () =>
-    fetch(`${identity.origin}/`, { method: "HEAD", cache: "no-store" }).then(
-      () => true,
-      () => false,
-    );
+  // A phone has no token for the computer to refuse: a socket closed before
+  // it opened is a busy or briefly unreachable computer (right after
+  // pairing, Safari's and the app's own connections can fill this phone's
+  // share for a moment), so it keeps trying. Being forgotten is said
+  // outright (`not_paired`).
+  const serverUp = () => Promise.resolve(false);
   return connectSocket(() => (unpaired ? silent : new SignedSocket(open(), identity, lost)), serverUp);
 }
 

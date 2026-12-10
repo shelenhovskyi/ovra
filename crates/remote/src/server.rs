@@ -49,9 +49,11 @@ const PLAIN_LIFE: Duration = Duration::from_secs(10);
 const MAX_FRAME: usize = 1 << 20;
 const PAIRS_PER_MINUTE: u32 = 10;
 const HANDSHAKES_PER_MINUTE: u32 = 30;
-/// Connections open at once, in all and from one address.
+/// Connections open at once, in all and from one address. One iPhone can
+/// hold Safari's idle connections and the Home Screen app's at once, about
+/// six each, right after pairing.
 const MAX_CONNECTIONS: usize = 64;
-const MAX_PER_ADDRESS: usize = 8;
+const MAX_PER_ADDRESS: usize = 16;
 /// A connection that neither reads nor writes for this long is closed;
 /// sessions ping more often.
 const IDLE: Duration = Duration::from_secs(90);
