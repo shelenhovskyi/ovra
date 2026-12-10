@@ -584,6 +584,18 @@ export function connectTauri(): Transport {
   }
   return Object.assign(router, menu, {
     pickFolder: () => ready.then((invoke) => invoke<string | null>("ovra_pick_folder")),
+    saveExport: (name: string) =>
+      ready
+        .then((invoke) => invoke<string | null>("ovra_save_export", { name }))
+        .catch((err: unknown) => {
+          throw err instanceof Error ? err : new Error(String(err));
+        }),
+    pickImport: () =>
+      ready
+        .then((invoke) => invoke<{ name: string; file: string } | null>("ovra_pick_import"))
+        .catch((err: unknown) => {
+          throw err instanceof Error ? err : new Error(String(err));
+        }),
     onDrop: (listener: (drop: WindowDrop) => void) => {
       dropListeners.add(listener);
       return () => dropListeners.delete(listener);

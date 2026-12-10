@@ -12,6 +12,7 @@ mod devtools;
 #[cfg(target_os = "macos")]
 mod drop_promise;
 mod edit_keys;
+mod export_files;
 mod files_out;
 #[cfg(target_os = "macos")]
 mod frame_rate;
@@ -757,7 +758,7 @@ fn main() {
         // Provides window.Notification to the UI for system notifications.
         .plugin(tauri_plugin_notification::init())
         // Folder and app dialogs, opened from Rust only (`ovra_pick_folder`,
-        // `ovra_pick_app`).
+        // `ovra_pick_app`, `ovra_save_export`, `ovra_pick_import`).
         .plugin(tauri_plugin_dialog::init())
         // The shortcut that brings Ovra up, registered from Rust only
         // (`ovra_global_shortcut`).
@@ -813,6 +814,8 @@ fn main() {
             ovra_subscribe,
             ovra_pick_folder,
             ovra_pick_app,
+            export_files::ovra_save_export,
+            export_files::ovra_pick_import,
             ovra_import_drop,
             files_out::ovra_drag_out,
             files_out::ovra_copy_files,

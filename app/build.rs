@@ -6,6 +6,8 @@ fn main() {
         "ovra_subscribe",
         "ovra_pick_folder",
         "ovra_pick_app",
+        "ovra_save_export",
+        "ovra_pick_import",
         "ovra_import_drop",
         "ovra_drag_out",
         "ovra_copy_files",
