@@ -341,9 +341,15 @@ test("a conversation keeps its end in view through folds, answers that replace t
   await expect.poll(gap).toBeLessThanOrEqual(2);
   await expect(jump).toBeHidden();
 
-  // Scrolled up a little: a line that grows leaves the place the person reads.
-  await log.hover();
-  await page.mouse.wheel(0, -30);
+  // Scrolled up a little: a line that grows leaves the place the person reads. The scroll is a
+  // script's (as find's), so the box holds the place at once instead of leaving it alone for the
+  // moment a wheel's own scroll takes (kit/end-box.ts).
+  await log.evaluate(async (b) => {
+    const scrolled = new Promise((r) => b.addEventListener("scroll", r, { once: true }));
+    b.dispatchEvent(new Event("ovra-read-here"));
+    b.scrollTop -= 30;
+    await scrolled;
+  });
   await expect(jump).toBeVisible();
   const read = () =>
     log.evaluate((b) => {
@@ -353,8 +359,6 @@ test("a conversation keeps its end in view through folds, answers that replace t
       return Math.round((line?.getBoundingClientRect().top ?? 0) - b.getBoundingClientRect().top);
     });
   const before = await read();
-  // Past the wheel's own moment (kit/end-box.ts leaves the place alone while the person scrolls).
-  await page.waitForTimeout(250);
   await grow();
   await expect.poll(gap).toBeGreaterThan(300);
   expect(await read()).toBe(before);
