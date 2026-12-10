@@ -1452,3 +1452,33 @@ fn what_the_property_tests_found_is_decided() {
         assert!(asks(command).is_some(), "{command}");
     }
 }
+
+/// A key on the line does not hide what Ovra itself asks about: in
+/// Claude's auto mode the classifier decides keys, so the variant
+/// matters (review of the property-test fixes, 2026-12-10).
+#[cfg(unix)]
+#[test]
+fn a_key_beside_a_push_or_forge_tool_still_asks_as_those() {
+    use super::Asks;
+    for (command, expected) in [
+        ("bash -c 'GH_TOKEN=x gh pr merge 1'", Asks::Forge),
+        (
+            "sh -c 'PGPASSWORD=x psql; git push -f origin main'",
+            Asks::Push,
+        ),
+        ("PGPASSWORD=x git push", Asks::Push),
+        (
+            "sh -c 'deploy --password=x && git clean -fdX'",
+            Asks::CleansIgnored,
+        ),
+        (
+            "sh -c 'TOKEN=x make; cd ../.. && rm -rf x'",
+            Asks::LeavesFolder,
+        ),
+        ("gh pr merge 1 ./security export", Asks::Forge),
+        ("git push origin ./security export", Asks::Push),
+        ("security find-generic-password -s x -w", Asks::Key),
+    ] {
+        assert_eq!(asks(command), Some(expected), "{command}");
+    }
+}

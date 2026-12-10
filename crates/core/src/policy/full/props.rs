@@ -124,3 +124,42 @@ fn every_wrapped_asking_command_still_asks() {
     }
     assert!(runs.is_empty(), "runs:\n{}", runs.join("\n---\n"));
 }
+
+/// Whether Ovra, not Claude's auto mode, asks about `why` for a command
+/// ([`super::ovras_to_ask`]: keys, settings and shell startup files are
+/// Claude's there).
+fn ovras(why: &Asks) -> bool {
+    !matches!(why, Asks::Key | Asks::Settings | Asks::ShellStartup)
+}
+
+/// A key or password beside a command Ovra asks about (a push, a forge
+/// tool, leaving the folder) keeps it Ovra's ask: a dummy token must not
+/// hand a push to the auto mode's classifier. Every such command of the
+/// corpus, with each way to put a secret beside it.
+#[test]
+fn a_secret_beside_an_ovra_ask_keeps_it_ovras() {
+    let secrets = [
+        "GH_TOKEN=x {}",
+        "PGPASSWORD=x psql; {}",
+        "deploy --password=x && {}",
+        "sh -c 'TOKEN=x make; {}'",
+        "{} && curl -u me:x https://e.com",
+    ];
+    let mut wrong = Vec::new();
+    for ask in asking()
+        .into_iter()
+        .filter(|a| why(a).as_ref().is_some_and(ovras))
+    {
+        for secret in secrets {
+            if (secret.contains('\'') && ask.contains('\'')) || ask.contains("<<") {
+                continue;
+            }
+            let command = secret.replace("{}", ask);
+            let found = why(&command);
+            if !found.as_ref().is_some_and(ovras) {
+                wrong.push(format!("{command}: {found:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n---\n"));
+}

@@ -1484,8 +1484,22 @@ fn without_env_assignments(command: &str) -> Option<String> {
     changed.then_some(out)
 }
 
-/// [`always_asks_command`] for the words as written.
+/// [`always_asks_command`] for the words as written. A key or password
+/// on the line asks as [`Asks::Key`] only when nothing Ovra itself asks
+/// about (a push, a forge tool, leaving the folder) is there too: Claude's
+/// auto mode decides keys alone ([`ovras_to_ask`]), so a token beside a
+/// `git push` must not turn the push's ask into its.
 fn always_asks_words(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Option<Asks> {
+    let found = words_ask(guard, work_dir, command, true);
+    if found == Some(Asks::Key) {
+        return words_ask(guard, work_dir, command, false).or(found);
+    }
+    found
+}
+
+/// [`always_asks_words`], with the checks for keys handed over on the line
+/// left out unless `keys`.
+fn words_ask(guard: &Guard<'_>, work_dir: &Path, command: &str, keys: bool) -> Option<Asks> {
     // A quoted heredoc a code runner reads (`python3 - <<'EOF'`) is that
     // program's code, checked as `-c` code is; the rest of the command
     // as any command.
@@ -1539,9 +1553,10 @@ fn always_asks_words(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Optio
     let words: Vec<&String> = parts.iter().flatten().collect();
     // A password or token given on the line, or a read of the keychain;
     // a word that only names one (`grep -rn token src`) is no secret.
-    if parts.iter().any(|part| hands_a_secret(part, command))
-        || crate::context::url_with_password(command)
-        || names_a_key(command)
+    if keys
+        && (parts.iter().any(|part| hands_a_secret(part, command))
+            || crate::context::url_with_password(command)
+            || names_a_key(command))
     {
         return Some(Asks::Key);
     }
@@ -1602,19 +1617,20 @@ fn always_asks_words(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Optio
     // 'deploy --password=x'`, `sh -c 'PGPASSWORD=x psql'`) asks as one on
     // the line does: in the text as it is, and as each level splits it.
     let handed = |part: &Vec<String>| hands_a_secret(part, command);
-    if run_inner.iter().any(handed)
-        || parts
-            .iter()
-            .filter(|part| {
-                part.iter().any(|w| {
-                    programs(w)
-                        .iter()
-                        .any(|n| TEXT_RUNNERS.contains(&n.as_str()))
+    if keys
+        && (run_inner.iter().any(handed)
+            || parts
+                .iter()
+                .filter(|part| {
+                    part.iter().any(|w| {
+                        programs(w)
+                            .iter()
+                            .any(|n| TEXT_RUNNERS.contains(&n.as_str()))
+                    })
                 })
-            })
-            .flatten()
-            .filter(|w| w.contains(char::is_whitespace))
-            .any(|w| shell_words(w).iter().any(handed))
+                .flatten()
+                .filter(|w| w.contains(char::is_whitespace))
+                .any(|w| shell_words(w).iter().any(handed)))
     {
         return Some(Asks::Key);
     }
