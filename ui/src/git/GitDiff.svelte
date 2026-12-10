@@ -17,6 +17,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { GitDiffTarget } from "../shell/workspace.svelte";
 import { columns } from "../viewers/lines";
+import { diffLayout, SIDE_MIN_PX, type SideRow, sideRows, watchWidth } from "../viewers/side-by-side.svelte";
 import { drawnLines, type Span, WINDOW_FROM, windowSpans } from "./diff-window";
 import { focusDiffRow } from "./focus";
 import { gitModel, message, showsStaging } from "./model.svelte";
@@ -84,6 +85,10 @@ const visible = $derived.by(() => {
 });
 /** The rendered hunks' lines, numbered. */
 const hunkLines = $derived(visible.map(numbered));
+/** The pane's width: side by side needs room for two columns. */
+let width = $state(0);
+/** Side by side, each hunk's lines paired into rows (old | new); null inline. */
+const rows = $derived(diffLayout.fits(width) ? hunkLines.map(sideRows) : null);
 /** Syntax colour of `hunkLines`, all hunks highlighted as one text once the worker answers. */
 let painted = $state.raw<{ lines: Line[][]; segments: Segment[][][] } | null>(null);
 $effect(() => {
@@ -115,7 +120,8 @@ let tops = $state.raw<number[] | null>(null);
 let rowPx = $state<number | null>(null);
 /** The ends of a selection in the diff, kept drawn so the selection holds while it scrolls. */
 let pinned = $state.raw<{ hunk: number; line: number }[]>([]);
-const counts = $derived(hunkLines.map((lines) => lines.length));
+/** Rows drawn per hunk: its lines inline, its pairs side by side. */
+const counts = $derived(rows ? rows.map((pairs) => pairs.length) : hunkLines.map((lines) => lines.length));
 /** Where each hunk's lines start in the diff as a whole. */
 const starts = $derived.by(() => {
   let at = 0;
@@ -137,7 +143,9 @@ const drawn = $derived(
 );
 /** The widest line in columns: drawn lines are placed, so they do not stretch the diff themselves. */
 const widest = $derived(
-  windowed ? hunkLines.reduce((most, lines) => lines.reduce((m, line) => Math.max(m, columns(line.text)), most), 0) : 0,
+  windowed || rows
+    ? hunkLines.reduce((most, lines) => lines.reduce((m, line) => Math.max(m, columns(line.text)), most), 0)
+    : 0,
 );
 
 /** A span of `cls` holding `text` (set as text, never as HTML). */
@@ -163,6 +171,25 @@ function drawLine(line: Line, segments: readonly Segment[] | null | undefined) {
     node.replaceChildren(
       span("num", String(line.old ?? "")),
       span("num", String(line.new ?? "")),
+      ...(line.said ? [span("visually-hidden said", line.said, false)] : []),
+      span("sign", line.sign),
+      code,
+    );
+  };
+}
+
+/** Fills one side of a side-by-side row: the line's number on that side, its sign and code; nothing for a gap. */
+function drawHalf(line: Line | null, side: "old" | "new", segments: readonly Segment[] | null | undefined) {
+  return (node: HTMLElement): void => {
+    if (!line) {
+      node.replaceChildren();
+      return;
+    }
+    const code = span("text", "", false);
+    if (segments) code.replaceChildren(...segments.map(({ text, cls }) => (cls ? span(cls, text, false) : text)));
+    else code.textContent = line.text;
+    node.replaceChildren(
+      span("num", String((side === "old" ? line.old : line.new) ?? "")),
       ...(line.said ? [span("visually-hidden said", line.said, false)] : []),
       span("sign", line.sign),
       code,
@@ -248,7 +275,7 @@ function codeOffset(row: HTMLElement, node: Node, offset: number): number | null
 /** A selection over lines not drawn: copy them from the diff itself, code only. */
 function oncopy(event: ClipboardEvent): void {
   const selection = document.getSelection();
-  if (!windowed || !scroller || !selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+  if (!windowed || rows || !scroller || !selection || selection.rangeCount === 0 || selection.isCollapsed) return;
   const range = selection.getRangeAt(0);
   const [first, last] = [rowOf(range.startContainer), rowOf(range.endContainer)];
   if (!first || !last) return;
@@ -448,7 +475,13 @@ const range = (hunk: Hunk) =>
     : `lines ${hunk.new_start} to ${hunk.new_start + hunk.new_lines - 1}`;
 </script>
 
-<section class="diff" aria-labelledby="git-diff-title" data-testid="git-diff" bind:this={view}>
+<section
+  class="diff"
+  aria-labelledby="git-diff-title"
+  data-testid="git-diff"
+  bind:this={view}
+  {@attach watchWidth((w) => (width = w))}
+>
   <header>
     <!-- Narrow, the diff takes Git's place (code/CodeSheet.svelte): Back (also Esc) returns to the list. -->
     <button class="btn quiet sm back" type="button" data-testid="git-diff-back" onclick={close}
@@ -464,6 +497,16 @@ const range = (hunk: Hunk) =>
       >
     </h2>
     <!-- One action: the tab closes the diff, and each side opens from its list in the panel. -->
+    {#if width >= SIDE_MIN_PX}
+      <button
+        class="btn quiet sm"
+        type="button"
+        aria-pressed={diffLayout.side}
+        title="Old and new side by side, for every diff"
+        data-testid="diff-side-by-side"
+        onclick={() => (diffLayout.side = !diffLayout.side)}>Side by side</button
+      >
+    {/if}
     <button class="btn sm" type="button" onclick={openFile}>Open file</button>
   </header>
   <p class="visually-hidden" role="status">{announcement}</p>
@@ -486,7 +529,14 @@ const range = (hunk: Hunk) =>
     {#if shown.data?.truncated}
       <p class="hint">Showing the first 20,000 lines.</p>
     {/if}
-    <div class="hunks" bind:this={scroller} {onscroll} {oncopy}>
+    <div
+      class="hunks"
+      class:side={rows}
+      bind:this={scroller}
+      {onscroll}
+      {oncopy}
+      style:--half={rows ? `max(50cqi, calc(7ch + var(--sp-2) + ${widest}ch))` : null}
+    >
       {#each visible as hunk, i (i)}
         <!-- A group, not a section: a region landmark per hunk would crowd the landmark list. -->
         <div class="hunk" role="group" aria-label={`Hunk ${i + 1} of ${hunks.length}, ${range(hunk)}`}>
@@ -509,9 +559,27 @@ const range = (hunk: Hunk) =>
             class="lines"
             class:windowed
             style:height={windowed ? `calc(${counts[i] ?? 0} * var(--row))` : null}
-            style:min-width={windowed ? `calc(12ch + 2 * var(--sp-2) + ${widest}ch)` : null}
+            style:min-width={windowed
+              ? rows
+                ? "calc(2 * var(--half))"
+                : `calc(12ch + 2 * var(--sp-2) + ${widest}ch)`
+              : null}
           >
             {#each drawn[i] ?? [] as j (j)}
+              {#if rows}
+                {@const row = rows[i]?.[j] as SideRow}
+                <div
+                  class="pair"
+                  data-hunk={i}
+                  data-line={j}
+                  data-at={(starts[i] ?? 0) + j}
+                  style:top={windowed ? `calc(${j} * var(--row))` : null}
+                >
+                  {@render half(i, row.left, "old", false)}
+                  <!-- An unchanged line is said once, on the left. -->
+                  {@render half(i, row.right, "new", row.left === row.right)}
+                </div>
+              {:else}
               {@const line = hunkLines[i]?.[j] as Line}
               <div
                 class="line {line.kind}"
@@ -524,6 +592,7 @@ const range = (hunk: Hunk) =>
                   painted?.lines === hunkLines && line.kind !== "note" ? painted.segments[i]?.[j] : null,
                 )}
               ></div>
+              {/if}
             {/each}
           </div>
         </div>
@@ -536,6 +605,19 @@ const range = (hunk: Hunk) =>
     </div>
   {/if}
 </section>
+
+{#snippet half(i: number, at: number | null, side: "old" | "new", hidden: boolean)}
+  {@const line = at === null ? null : (hunkLines[i]?.[at] ?? null)}
+  <div
+    class="line {line ? line.kind : 'gap'}"
+    aria-hidden={hidden || !line ? "true" : undefined}
+    {@attach drawHalf(
+      line,
+      side,
+      line && line.kind !== "note" && painted?.lines === hunkLines ? painted.segments[i]?.[at ?? 0] : null,
+    )}
+  ></div>
+{/snippet}
 
 <style>
   .diff {
@@ -675,7 +757,8 @@ const range = (hunk: Hunk) =>
   .lines.windowed {
     position: relative;
   }
-  .windowed .line {
+  .windowed > .line,
+  .windowed > .pair {
     position: absolute;
     left: 0;
     right: 0;
@@ -737,6 +820,23 @@ const range = (hunk: Hunk) =>
   }
   .note {
     color: var(--text-2);
+  }
+  /* Side by side: two columns as wide as the longest line or half the pane; the new side's numbers scroll with it. */
+  .pair {
+    display: flex;
+  }
+  .pair > .line {
+    flex: none;
+    width: var(--half);
+  }
+  .pair > .line + .line {
+    border-left: 1px solid var(--separator);
+  }
+  .pair > .line + .line :global(.num) {
+    position: relative;
+  }
+  .gap {
+    --line-bg: var(--s3);
   }
   .more {
     margin: var(--sp-2) var(--sp-4);

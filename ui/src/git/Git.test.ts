@@ -943,3 +943,45 @@ it("copies a changed file, its path or its relative path, and drags the file its
     delete transport.filesOut;
   }
 });
+
+it("shows a diff side by side once switched on, where the pane is wide enough, and remembers it", async () => {
+  const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1000 });
+  try {
+    const core = new FakeGitCore();
+    core.status = repo({ files: [changed("a.ts", { unstaged: "modified" })] });
+    const hunk: Hunk = {
+      old_start: 3,
+      old_lines: 2,
+      new_start: 3,
+      new_lines: 3,
+      header: "",
+      lines: [" same", "-old", "+new", "+more"],
+    };
+    core.diffs.set("a.ts", { path: "a.ts", from: null, binary: false, hunks: [hunk], truncated: false });
+    await setup(core);
+    click("[data-testid=git-changes] [data-path='a.ts']");
+    await settle();
+    expect($("[data-testid=git-diff] .pair")).toBeNull();
+    click("[data-testid=diff-side-by-side]");
+    await settle();
+    expect($("[data-testid=diff-side-by-side]")?.getAttribute("aria-pressed")).toBe("true");
+    const rows = [...target.querySelectorAll("[data-testid=git-diff] .pair")].map((pair) =>
+      [...pair.children].map((half) => [...half.querySelectorAll(".num, .text")].map((s) => s.textContent).join(" ")),
+    );
+    expect(rows).toEqual([
+      ["3 same", "3 same"],
+      ["4 old", "4 new"],
+      ["", "5 more"],
+    ]);
+    // Staging by hunk is the same.
+    expect($("[data-hunk-action]")).not.toBeNull();
+    expect(localStorage.getItem("ovra.diff.side-by-side")).toBe("1");
+    click("[data-testid=diff-side-by-side]");
+    await settle();
+    expect($("[data-testid=git-diff] .pair")).toBeNull();
+  } finally {
+    if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+    else Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+  }
+});
