@@ -3,7 +3,8 @@
 `live-claude` whose body says which Claude Code version last passed.
 
   live_report.py last
-      Print the version the issue says last passed (nothing if none).
+      Print the version the issue says was last checked, passed or not
+      (nothing if none): the job runs once per version, unless forced.
   live_report.py record <version> <passed|failed> [shape report file]
       Write the result into the issue body. A failure or a changed shape
       also adds a comment, which notifies the repository's watchers; a
@@ -40,17 +41,23 @@ def issue() -> dict | None:
     return found[0] if found else None
 
 
+def field(body: str, name: str) -> str:
+    match = re.search(rf"{name}: `([^`]+)`", body)
+    return match.group(1) if match else ""
+
+
 def last() -> str:
     found = issue()
-    match = found and re.search(r"Last passed: `([^`]+)`", found.get("body") or "")
-    return match.group(1) if match else ""
+    return field(found.get("body") or "", "Last checked") if found else ""
 
 
 def record(version: str, result: str, shape: str) -> None:
     repo = os.environ["GITHUB_REPOSITORY"]
     run = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
     found = issue()
-    passed = last() if found else ""
+    passed = field(found.get("body") or "", "Last passed") if found else ""
+    if passed == "none yet":
+        passed = ""
     if result == "passed":
         passed = version
     body = "\n".join([

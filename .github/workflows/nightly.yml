@@ -2,11 +2,11 @@ name: Nightly
 
 # Long or paid checks that never block a push (`docs/testing.md`):
 # - live: the live suite (`just agents-live record`) against the newest
-#   Claude Code, only when a version came out that has not passed yet, so
-#   it costs a few cents a version (haiku). It fails when Ovra no longer
-#   works with that version, and reports in the issue labelled
-#   `live-claude` (scripts/live_report.py) when the sessions it records no
-#   longer have the shape of the committed fixtures. It needs the
+#   Claude Code, once for each version that comes out (or on demand), so
+#   it costs a few cents a version (haiku). In the issue labelled
+#   `live-claude` (scripts/live_report.py) it reports when Ovra no longer
+#   works with that version, or the sessions it records no longer have
+#   the shape of the committed fixtures. It needs the
 #   OVRA_TEST_API_KEY secret, an Anthropic API key for test runs; without
 #   it the job says so and stops.
 # - fuzz: each fuzz target of fuzz/ for five minutes (`just fuzz`).
@@ -35,8 +35,6 @@ jobs:
     permissions:
       contents: read
       issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -49,6 +47,7 @@ jobs:
       - name: Newest Claude Code
         id: claude
         env:
+          GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
           HAS_KEY: ${{ secrets.OVRA_TEST_API_KEY != '' }}
         run: |
@@ -59,7 +58,7 @@ jobs:
             echo "::notice::No OVRA_TEST_API_KEY secret: the live suite needs an Anthropic API key for test runs."
             echo "run=false" >> "$GITHUB_OUTPUT"
           elif [ "$version" = "$last" ] && [ "$FORCE" != "true" ]; then
-            echo "Claude Code $version passed before; nothing to check."
+            echo "Claude Code $version was checked before; nothing to do."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -112,6 +111,7 @@ jobs:
       - name: Report
         if: steps.claude.outputs.run == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.claude.outputs.version }}
           OUTCOME: ${{ steps.suite.outcome }}
         run: |

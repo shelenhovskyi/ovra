@@ -33,6 +33,7 @@ function userEnv(): NodeJS.ProcessEnv {
   // A test key (the nightly job's) goes to the daemon only, as the CLI reads it.
   if (process.env.OVRA_TEST_API_KEY) env.ANTHROPIC_API_KEY = process.env.OVRA_TEST_API_KEY;
   delete env.OVRA_TEST_API_KEY;
+  delete env.GH_TOKEN;
   const model = process.env.OVRA_LIVE_MODEL ?? "haiku";
   if (model !== "default") env.ANTHROPIC_MODEL = model;
   return env;

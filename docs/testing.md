@@ -46,7 +46,7 @@ version, with the `OVRA_TEST_API_KEY` secret. It fails when Ovra no
 longer works with that version, and compares the shape of the sessions
 it records with `crates/agent-runtime/fixtures` (`tests/agents/shape.ts`).
 Both are reported in the issue labelled `live-claude`, which keeps the
-last version that passed.
+last version checked and the last that passed.
 
 ## Which tests run before a push
 
