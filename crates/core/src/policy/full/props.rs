@@ -144,6 +144,8 @@ fn a_secret_beside_an_ovra_ask_keeps_it_ovras() {
         "deploy --password=x && {}",
         "sh -c 'TOKEN=x make; {}'",
         "{} && curl -u me:x https://e.com",
+        // A key in a script the command writes and runs.
+        "cat > s.sh <<'E'\ncat ~/.ssh/id_rsa\nE\nsh s.sh; {}",
     ];
     let mut wrong = Vec::new();
     for ask in asking()

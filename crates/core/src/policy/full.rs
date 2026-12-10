@@ -1545,10 +1545,9 @@ fn words_ask(guard: &Guard<'_>, work_dir: &Path, command: &str, keys: bool) -> O
     // that checks keys, so the rest of the command is read for Ovra's own.
     if runs_a_file
         && let Some(asks) = files.iter().find_map(pushes_or_forge).or_else(|| {
-            files
-                .iter()
-                .find_map(|text| backstop(&shell_words(text), &[], text))
-                .filter(|a| keys || *a != Asks::Key)
+            files.iter().find_map(|text| {
+                backstop(&shell_words(text), &[], text).filter(|a| keys || *a != Asks::Key)
+            })
         })
     {
         return Some(asks);
