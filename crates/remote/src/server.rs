@@ -309,6 +309,7 @@ async fn accept_loop(
         };
         // Over the limit: closed at once, before any work.
         let Some(slots) = Slots::take(&all, &by_ip, addr.ip()) else {
+            tracing::debug!(ip = %addr.ip(), "phone connection dropped: over the cap");
             continue;
         };
         // A reply that follows an event frame must not wait for the
