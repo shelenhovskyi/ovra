@@ -99,14 +99,15 @@ fn not_plain(what: impl std::fmt::Display) -> ProtocolError {
     )
 }
 
+#[cfg(unix)]
 fn make_dir(dir: &Path) -> io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt as _;
-        builder.mode(0o700);
-    }
-    builder.create(dir)
+    use std::os::unix::fs::DirBuilderExt as _;
+    fs::DirBuilder::new().mode(0o700).create(dir)
+}
+
+#[cfg(not(unix))]
+fn make_dir(dir: &Path) -> io::Result<()> {
+    fs::create_dir(dir)
 }
 
 fn ms(time: SystemTime) -> u64 {
