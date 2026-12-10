@@ -299,6 +299,23 @@ async fn only_another_known_project_can_be_named() {
         .start_task_elsewhere(&lead(), "product-docs", "Add \u{202e}this", "", false)
         .await;
     assert_eq!(hidden.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+    // Counted in characters, as the tool's schema counts them: 600 two-byte letters reach the card.
+    let mut rx = core.subscribe();
+    let wide = "\u{e9}".repeat(600);
+    let waits = {
+        let core = core.clone();
+        tokio::spawn(async move {
+            core.start_task_elsewhere(&lead(), "product-docs", TASK, &wide, false)
+                .await
+        })
+    };
+    assert_eq!(
+        asked(&mut rx).await.input["summary"]
+            .as_str()
+            .map(|s| s.chars().count()),
+        Some(600)
+    );
+    waits.abort();
     let long = "a".repeat(601);
     for summary in ["Adds \u{202e}this", long.as_str()] {
         let refused = core

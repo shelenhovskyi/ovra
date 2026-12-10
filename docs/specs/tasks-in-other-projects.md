@@ -22,7 +22,7 @@ to start that work itself.
    two projects share are refused. `task` is the new agent's whole prompt,
    at most 20 000 bytes, without control or text-direction characters.
    `summary` is a sentence or two in the person's language, at most 600
-   bytes, under the same rule: what the task will change and why.
+   characters, under the same rule: what the task will change and why.
 2. **The card.** Unless a rule decides, the person gets an approval card:
    "Wants to start a task in product-docs", the summary in plain text
    (without one, the prompt's first line), the level it works at, the

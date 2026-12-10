@@ -53,6 +53,21 @@ describe("needNotices", () => {
     ]);
   });
 
+  it("says a task for another project by its summary, and leaves Allow to Ovra", () => {
+    const start: PermissionRequest = {
+      id: "q1",
+      session: "s2",
+      project: "p1",
+      tool: "StartTask",
+      input: { project: "docs", prompt: "## Why\nLong brief.", summary: "Adds a row to the docs." },
+      title: null,
+    };
+    const list = needs({ sessions: [session("s2")], tasks: [], reviews: [], approvals: [start] });
+    const [notice] = needNotices(list);
+    expect(notice?.body).toBe("Wants to start a task in docs:\nAdds a row to the docs.");
+    expect(notice?.ask?.buttons.map((b) => b.label)).toEqual(["Deny"]);
+  });
+
   it("counts what waits when more than one thing holds a task up, and offers no buttons", () => {
     const list = needs({
       sessions: [session("c1"), session("w1")],

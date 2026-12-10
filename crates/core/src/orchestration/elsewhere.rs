@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 
 /// The longest task an agent hands to another project.
 const MAX_PROMPT: usize = 20_000;
-/// The longest `summary`: a sentence or two the card shows first.
+/// The longest `summary`, in characters: a sentence or two the card shows first.
 const MAX_SUMMARY: usize = 600;
 /// The most of the started task's last answer the asking session reads.
 const MAX_REPORT: usize = 8_000;
@@ -84,9 +84,9 @@ impl Core {
         // The card's first words, in the person's language; empty: the card
         // falls back to the task's own first line.
         let summary = summary.trim();
-        if summary.len() > MAX_SUMMARY {
+        if summary.chars().count() > MAX_SUMMARY {
             return Err(bad(
-                "the summary is longer than 600 bytes: say it in a sentence or two",
+                "the summary is longer than 600 characters: say it in a sentence or two",
             ));
         }
         if summary.chars().any(crate::untrusted::hides_text) {

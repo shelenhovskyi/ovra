@@ -133,8 +133,8 @@ function startTaskText(request: PermissionRequest): BoxText | null {
 
 /** A prompt's first line without a leading "Task:" or heading marks, for a card that has no summary. */
 function firstLine(prompt: string): string {
-  const line = prompt.split("\n").find((l) => l.trim() !== "") ?? "";
-  return line.replace(/^\s*(#+\s*)?(task:\s*)?/i, "").trim();
+  const lines = prompt.split("\n").map((l) => l.replace(/^\s*(#+\s*)?(task:\s*)?/i, "").trim());
+  return lines.find((l) => l !== "") ?? "";
 }
 
 function requestText(request: PermissionRequest): BoxText {

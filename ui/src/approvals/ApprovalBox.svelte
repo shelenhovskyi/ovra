@@ -201,7 +201,13 @@ function measure(): void {
 $effect(() => {
   const node = code;
   void text.code;
-  if (!node || whole) return;
+  if (!node) {
+    // No request text (a task for another project): nothing is cut.
+    cut = false;
+    atEnd = false;
+    return;
+  }
+  if (whole) return;
   // A new request reads from its start: never left scrolled to the end of the one before.
   node.scrollTop = 0;
   measure();
@@ -406,6 +412,8 @@ function pageKeydown(event: KeyboardEvent): void {
   <!-- A task for another project: what it does in plain words, its brief folded under them as the agent wrote it. -->
   {#if text.plain}
     <p class="plain" data-testid="approval-plain">{text.plain}</p>
+  {/if}
+  {#if text.brief}
     <div class="under">
       <p class="line"><Cut text={text.note} /></p>
       <button type="button" class="btn quiet sm more" data-testid="approval-brief" aria-expanded={briefShown} onclick={() => (briefFor = briefShown ? null : text.brief)}

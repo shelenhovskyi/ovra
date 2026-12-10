@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { PermissionRequest } from "../lib/protocol";
 import { siteKey } from "../needs/queue";
+import { toolAsk } from "../needs/rows";
 import {
   type Asked,
   allowLabel,
@@ -165,7 +166,7 @@ it("says a task for another project in plain words first, its brief folded, and 
     root: "/w/product-docs",
     from: "equip",
     prompt: "## Why\nThe row is missing.",
-    summary: "Fügt die Zeile in strings.csv hinzu, damit der Abo-Bildschirm sie zeigt.",
+    summary: "Adds the missing row to strings.csv, so the subscription screen shows it.",
   };
   const rule = {
     tool: START_TASK_TOOL,
@@ -193,6 +194,14 @@ it("takes the brief's first line when the agent gave no summary", () => {
   const prompt = "\nTask: AIDD Desk: hover cards for references.\n\n## Why\nManagers look them up by hand.";
   const text = boxText(tool(START_TASK_TOOL, { project: "aidd-desk", prompt }, { cwd: "/w/ios" }));
   expect(text.plain).toBe("AIDD Desk: hover cards for references.");
+  // A bare "Task:" line says nothing: the next line does.
+  const bare = boxText(tool(START_TASK_TOOL, { project: "a", prompt: "Task:\n## \nDo X" }, { cwd: "/w/ios" }));
+  expect([bare.plain, bare.brief]).toEqual(["Do X", "Task:\n## \nDo X"]);
+});
+
+it("says a task for another project by its summary in Needs you and in a notification's text", () => {
+  const request = tool(START_TASK_TOOL, { project: "a", prompt: "Long brief.", summary: "Adds a row." }).request;
+  expect(toolAsk(request).line).toBe("Adds a row.");
 });
 
 it("says a folder not yet in Ovra opens as a project on Allow, and at what level the task works", () => {
