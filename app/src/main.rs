@@ -33,6 +33,7 @@ mod screens;
 #[cfg(feature = "security-test")]
 mod security_test;
 mod tray_panel;
+mod updates;
 mod window_state;
 
 use std::sync::Arc;
@@ -578,10 +579,13 @@ fn in_process(
         Arc::new(move |path: &str| Some(resolver.asset_resolver().get(path.to_owned())?.bytes)),
         crashes,
         safe_start,
+        updates::service(app.handle()),
     )?;
     core_main::start_work(&built, |work| {
         tauri::async_runtime::spawn(work);
     });
+    let looking = built.core.clone();
+    tauri::async_runtime::spawn(async move { looking.look_for_updates() });
     let core_main::Built {
         core,
         fs,
@@ -680,6 +684,22 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     Ok(())
+}
+
+/// What every exit does last, also the Windows installer's exit that
+/// skips `RunEvent::Exit` (`updates.rs`): public links close, the pods'
+/// folder goes, and the next start shows no crash line.
+fn before_exit(app: &tauri::AppHandle) {
+    if let Some(tunnels) = app.try_state::<Arc<ovra_tunnel::PersonTunnels>>() {
+        tunnels.close_all();
+    }
+    if let Some(dir) = app.try_state::<ServersDir>() {
+        let _ = std::fs::remove_dir_all(&dir.0);
+    }
+    // A quit the person made: the next start shows no crash line.
+    if let Some(crashes) = app.try_state::<Arc<CrashFiles>>() {
+        crashes.quit();
+    }
 }
 
 /// Asks before the person quits while agents work.
@@ -787,6 +807,11 @@ fn main() {
     // A release build's webviews start without the Web Inspector.
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(devtools::plugin());
+    // Ovra's own updates, in a release build only (`updates.rs`).
+    let builder = match updates::plugin() {
+        Some(plugin) => builder.plugin(plugin),
+        None => builder,
+    };
     let result = builder
         // Registered first: a second launch brings this Ovra up and quits
         // before it opens the project database the first one holds.
@@ -928,16 +953,7 @@ fn main() {
                 if let Some(link) = app.try_state::<core_link::CoreLink>() {
                     link.quit_now();
                 }
-                if let Some(tunnels) = app.try_state::<Arc<ovra_tunnel::PersonTunnels>>() {
-                    tunnels.close_all();
-                }
-                if let Some(dir) = app.try_state::<ServersDir>() {
-                    let _ = std::fs::remove_dir_all(&dir.0);
-                }
-                // A quit the person made: the next start shows no crash line.
-                if let Some(crashes) = app.try_state::<Arc<CrashFiles>>() {
-                    crashes.quit();
-                }
+                before_exit(app);
             }
         }),
         Err(err) => {

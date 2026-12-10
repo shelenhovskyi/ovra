@@ -68,6 +68,8 @@ tauri-plugin-global-shortcut = "=2.4.1"
 tauri-plugin-notification = "=2.8.1"
 # A second launch brings the running Ovra up and quits (`src/main.rs`).
 tauri-plugin-single-instance = "=2.5.5"
+# Ovra's own updates, from Rust only, in release builds (`src/updates.rs`, ADR 0043).
+tauri-plugin-updater = "=2.14.1"
 # Remembers each window's size, place and maximized state between runs.
 tauri-plugin-window-state = "=2.5.0"
 tokio = { workspace = true, features = ["sync", "time", "rt-multi-thread", "signal"] }

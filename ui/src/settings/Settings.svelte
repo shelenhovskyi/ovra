@@ -27,6 +27,7 @@ import Icon from "../shell/Icon.svelte";
 import type { SettingsGroup } from "../shell/workspace.svelte";
 import XcodeToolsField from "../simulator/XcodeToolsField.svelte";
 import { loadScreenReader } from "../terminal/prefs";
+import UpdatesField from "../update/UpdatesField.svelte";
 import AgentsPane from "./AgentsPane.svelte";
 import ArchiveField from "./ArchiveField.svelte";
 import BackupsField from "./BackupsField.svelte";
@@ -405,6 +406,7 @@ function onListKeydown(event: KeyboardEvent): void {
             <span>Version</span><strong data-testid="about-version">{info ? `${info.name} ${info.version}` : "…"}</strong>
           </p>
           {#if info}<p class="field"><span>Mode</span><strong>{info.mode}</strong></p>{/if}
+          <UpdatesField />
           <BackupsField />
           <ExportImportField {transport} />
           <p class="note">Icons from Lucide, under the ISC license.</p>

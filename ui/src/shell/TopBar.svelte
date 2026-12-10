@@ -17,6 +17,7 @@ import NeedsButton from "../needs/NeedsButton.svelte";
 import PairingPrompt from "../remote/PairingPrompt.svelte";
 import RunningButton from "../running/RunningButton.svelte";
 import { settingsWindow } from "../settings/window.svelte";
+import UpdateButton from "../update/UpdateButton.svelte";
 import BranchButton from "./BranchButton.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
@@ -143,6 +144,7 @@ function search(): void {
   {/if}
   <div class="trail" data-tauri-drag-region>
     <PairingPrompt />
+    <UpdateButton />
     {#if workspace.project}<LayoutButtons />{/if}
     <button
       type="button"

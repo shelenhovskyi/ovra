@@ -31,6 +31,10 @@
   "plugins": {
     "deep-link": {
       "desktop": { "schemes": ["ovra"] }
+    },
+    "updater": {
+      "pubkey": "",
+      "requireSignedVersion": true
     }
   },
   "bundle": {

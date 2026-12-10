@@ -45,6 +45,7 @@ pub(crate) fn build(
     assets: Assets,
     crashes: Option<Arc<CrashFiles>>,
     safe_start: bool,
+    updates: Option<Arc<dyn ovra_core::services::Updates>>,
 ) -> Result<Built, Box<dyn std::error::Error>> {
     let store = Arc::new(Store::open(data_dir)?);
     let secrets: Arc<dyn Secrets> = Arc::new(KeychainSecrets::new(data_dir));
@@ -68,6 +69,11 @@ pub(crate) fn build(
     }
     if let Some(crashes) = &crashes {
         builder = builder.crash_reports(crashes.clone());
+    }
+    // The window's updater (ADR 0043); a core in a process of its own has
+    // none: the shell installs an update once that core is idle.
+    if let Some(updates) = updates {
+        builder = builder.updates(updates);
     }
     let core = builder
         .secrets(secrets.clone())
@@ -312,7 +318,7 @@ fn serve(data_dir: &Path, assets: Assets) -> Result<(), Box<dyn std::error::Erro
             });
         }
         let safe_start = crashes.as_ref().is_some_and(|c| c.safe_start());
-        let built = build(data_dir, assets, crashes.clone(), safe_start)?;
+        let built = build(data_dir, assets, crashes.clone(), safe_start, None)?;
         start_work(&built, |work| {
             tokio::spawn(work);
         });

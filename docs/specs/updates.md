@@ -23,8 +23,9 @@ hands" below).
   its command runs in the background), the button becomes **Updates when
   agents finish**, and Ovra installs and restarts once nothing runs
   (`update::sessions_changed`). With the core in a background process
-  (ADR 0040, `background-core.md`), the restart goes through its
-  `restart_for_update` hook.
+  (ADR 0040, `background-core.md`), the restart will go through its
+  `restart_for_update` hook; until then a core in a process of its own
+  (Linux today) has no updater and the window offers none.
 - **Restart.** The press saves unsaved editor text to drafts (as a reload
   does), installs the build and starts Ovra again.
 - **What's new.** After the first start on a new version, the top bar
