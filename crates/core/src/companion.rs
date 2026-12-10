@@ -301,6 +301,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::OnDevice(_) => false,
         // Debug marks show in the editor, at the computer.
         Request::Debug(_) => false,
+        // The phone has no editor; fetching is the computer's business.
+        Request::Grammars(_) => false,
     }
 }
 

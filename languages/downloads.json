@@ -1,0 +1,58 @@
+{
+  "kotlin/tree-sitter-kotlin.wasm": {
+    "sha256": "e08447e36ad5d86f39f91f13defce0636aea1490b8d65dafde6fa72649422061",
+    "size": 4096463,
+    "urls": [
+      "https://cdn.jsdelivr.net/gh/shelenhovskyi/ovra@663849534c998c2646e457eeb8110a23eec91152/languages/kotlin/tree-sitter-kotlin.wasm",
+      "https://raw.githubusercontent.com/shelenhovskyi/ovra/663849534c998c2646e457eeb8110a23eec91152/languages/kotlin/tree-sitter-kotlin.wasm"
+    ]
+  },
+  "swift/tree-sitter-swift.wasm": {
+    "sha256": "be600469cbb9932a1fc37dd4155b9100555d0949a9c067b4abe5d11fe846d32e",
+    "size": 3424613,
+    "urls": [
+      "https://cdn.jsdelivr.net/gh/shelenhovskyi/ovra@663849534c998c2646e457eeb8110a23eec91152/languages/swift/tree-sitter-swift.wasm",
+      "https://raw.githubusercontent.com/shelenhovskyi/ovra/663849534c998c2646e457eeb8110a23eec91152/languages/swift/tree-sitter-swift.wasm"
+    ]
+  },
+  "tree-sitter-bash/tree-sitter-bash.wasm": {
+    "sha256": "8292919c88a0f7d3fb31d0cd0253ca5a9531bc1ede82b0537f2c63dd8abe6a7a",
+    "size": 1358224,
+    "urls": [
+      "https://cdn.jsdelivr.net/npm/tree-sitter-bash@0.25.1/tree-sitter-bash.wasm",
+      "https://unpkg.com/tree-sitter-bash@0.25.1/tree-sitter-bash.wasm"
+    ]
+  },
+  "tree-sitter-c-sharp/tree-sitter-c_sharp.wasm": {
+    "sha256": "e137386fcdfc2562a058f8048c76ab77b0663a318cb62d8026cd4d2e94944231",
+    "size": 7252213,
+    "urls": [
+      "https://cdn.jsdelivr.net/npm/tree-sitter-c-sharp@0.24.0/tree-sitter-c_sharp.wasm",
+      "https://unpkg.com/tree-sitter-c-sharp@0.24.0/tree-sitter-c_sharp.wasm"
+    ]
+  },
+  "tree-sitter-cpp/tree-sitter-cpp.wasm": {
+    "sha256": "174eb0deb75b2ec7881bcacda9f995648d8e683956e5c2267e69ab6dc503fcbf",
+    "size": 3434931,
+    "urls": [
+      "https://cdn.jsdelivr.net/npm/tree-sitter-cpp@0.23.4/tree-sitter-cpp.wasm",
+      "https://unpkg.com/tree-sitter-cpp@0.23.4/tree-sitter-cpp.wasm"
+    ]
+  },
+  "tree-sitter-php/tree-sitter-php.wasm": {
+    "sha256": "d4df6a6ff08c87c3ec4f9cbb785fe09998a0cb570e03f57d7b19b3acfb146aa7",
+    "size": 1058041,
+    "urls": [
+      "https://cdn.jsdelivr.net/npm/tree-sitter-php@0.24.2/tree-sitter-php.wasm",
+      "https://unpkg.com/tree-sitter-php@0.24.2/tree-sitter-php.wasm"
+    ]
+  },
+  "tree-sitter-ruby/tree-sitter-ruby.wasm": {
+    "sha256": "09a96427d7c72f0613ed470cd9812223fc4a91d6a9c025c0235cc6bd59ff96f4",
+    "size": 2106352,
+    "urls": [
+      "https://cdn.jsdelivr.net/npm/tree-sitter-ruby@0.23.1/tree-sitter-ruby.wasm",
+      "https://unpkg.com/tree-sitter-ruby@0.23.1/tree-sitter-ruby.wasm"
+    ]
+  }
+}

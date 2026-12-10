@@ -26,6 +26,7 @@ pub mod ext;
 #[cfg(any(test, feature = "fakes"))]
 pub mod fakes;
 mod git;
+mod grammars;
 mod groups;
 mod guide;
 mod logs;

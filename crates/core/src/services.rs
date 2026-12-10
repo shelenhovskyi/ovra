@@ -446,6 +446,28 @@ pub trait OnDevice: Send + Sync + Debug {
     fn stop(&self);
 }
 
+/// A file Ovra fetches when it is first needed, pinned by its hash:
+/// a language grammar named in `languages/downloads.json`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct Pinned {
+    /// SHA-256 of the file, lowercase hex.
+    pub sha256: String,
+    /// Its exact length in bytes.
+    pub size: u64,
+    /// Where it can be fetched, tried in order; each serves the same bytes.
+    pub urls: Vec<String>,
+}
+
+/// Files fetched on first use and kept in Ovra's data folder (implemented
+/// by `ovra-ext-host`). Blocking: the core calls it on a blocking thread
+/// and checks the hash of what it returns again.
+pub trait PinnedFiles: Send + Sync + Debug {
+    /// The bytes of `pin`: the kept copy when it still matches, otherwise
+    /// the first of its `urls` that serves exactly those bytes, kept for
+    /// next time. Never returns bytes that do not match the pin.
+    fn get(&self, pin: &Pinned) -> Result<Vec<u8>>;
+}
+
 /// An extension's folder as read (ADR 0031): its manifest and a hash of
 /// its files (`files` of them, `bytes` in all).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4446,6 +4468,12 @@ impl OnDevice for Unavailable {
         self.later()
     }
     fn stop(&self) {}
+}
+
+impl PinnedFiles for Unavailable {
+    fn get(&self, _: &Pinned) -> Result<Vec<u8>> {
+        self.err()
+    }
 }
 
 impl KeepAwake for Unavailable {

@@ -60,6 +60,7 @@ pub struct CoreBuilder {
     keep_awake: Arc<dyn KeepAwake>,
     on_device: Arc<dyn crate::services::OnDevice>,
     power_source: Option<Arc<dyn crate::services::PowerSource>>,
+    pinned: Arc<dyn crate::services::PinnedFiles>,
     backups: Option<Arc<dyn crate::services::Backups>>,
     crash_reports: Option<Arc<dyn crate::services::CrashReports>>,
     extensions: Arc<dyn Extensions>,
@@ -211,6 +212,12 @@ impl CoreBuilder {
         self
     }
 
+    /// Fetches language grammars on first use (`grammars.get`).
+    pub fn pinned_files(mut self, pinned: Arc<dyn crate::services::PinnedFiles>) -> Self {
+        self.pinned = pinned;
+        self
+    }
+
     /// Makes quiet daily copies of the database (`info.backups`).
     pub fn backups(mut self, backups: Arc<dyn crate::services::Backups>) -> Self {
         self.backups = Some(backups);
@@ -347,6 +354,7 @@ impl CoreBuilder {
                 battery: crate::computer::battery::Battery::new(self.power_source),
                 backups: crate::backup::State::new(self.backups),
                 crash: crate::crash::State::new(self.crash_reports),
+                pinned: self.pinned,
                 ext: crate::ext::handle::State::new(self.extensions, netproxy),
                 simulators: self.simulators,
                 simulator: crate::simulator::State::default(),
@@ -439,6 +447,7 @@ struct Inner {
     battery: crate::computer::battery::Battery,
     backups: crate::backup::State,
     crash: crate::crash::State,
+    pinned: Arc<dyn crate::services::PinnedFiles>,
     ext: crate::ext::handle::State,
     simulators: Arc<dyn Simulators>,
     simulator: crate::simulator::State,
@@ -593,6 +602,7 @@ impl Core {
             keep_awake: Arc::new(Unavailable("keeping the computer awake")),
             on_device: Arc::new(Unavailable("dictation")),
             power_source: None,
+            pinned: Arc::new(Unavailable("fetching grammars")),
             backups: None,
             crash_reports: None,
             extensions: Arc::new(Unavailable("extensions")),
@@ -745,6 +755,7 @@ impl Core {
             Request::Pr(r) => Box::pin(crate::pr::handle(self, r)).await,
             Request::Power(r) => crate::power::handle(self, r),
             Request::OnDevice(r) => Box::pin(crate::ondevice::handle(self, r)).await,
+            Request::Grammars(r) => Box::pin(crate::grammars::handle(self, r)).await,
             Request::Computer(r) => Box::pin(crate::computer::handle(self, r)).await,
             Request::Team(r) => Box::pin(crate::team::handle(self, r)).await,
             Request::Context(r) => Box::pin(crate::context::handle(self, r)).await,
@@ -1023,6 +1034,10 @@ impl Core {
 
     pub(crate) fn crash(&self) -> &crate::crash::State {
         &self.inner.crash
+    }
+
+    pub(crate) fn pinned(&self) -> &Arc<dyn crate::services::PinnedFiles> {
+        &self.inner.pinned
     }
 
     pub(crate) fn opener(&self) -> &Arc<dyn Opener> {

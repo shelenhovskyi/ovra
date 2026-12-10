@@ -22,6 +22,7 @@ import type { DesktopEvent, DesktopRequest, DesktopResponse, DesktopResponseFor 
 import type { ExtEvent, ExtRequest, ExtResponse, ExtResponseFor } from "./ext";
 import type { FsEvent, FsRequest, FsResponse } from "./fs";
 import type { GitRequest, GitResponse, GitResponseFor } from "./git";
+import type { GrammarsRequest, GrammarsResponse } from "./grammars";
 import type { InfoEvent, InfoRequest, InfoResponse, InfoResponseFor } from "./info";
 import type { LogsRequest, LogsResponse, LogsResponseFor } from "./logs";
 import type { LspEvent, LspRequest, LspResponse } from "./lsp";
@@ -69,6 +70,7 @@ export type * from "./git";
 // `review.ts` has its own `GitChange` (a review item's changed git file); the
 // index exports the git panel's.
 export type { GitChange } from "./git";
+export type * from "./grammars";
 export type * from "./info";
 export type * from "./levels";
 export type * from "./logs";
@@ -128,6 +130,7 @@ export type Request =
   | PrRequest
   | PowerRequest
   | OnDeviceRequest
+  | GrammarsRequest
   | SimulatorRequest
   | ContextRequest
   | BoardRequest
@@ -171,6 +174,7 @@ export type Response =
   | PrResponse
   | PowerResponse
   | OnDeviceResponse
+  | GrammarsResponse
   | SimulatorResponse
   | ContextResponse
   | BoardResponse
@@ -471,8 +475,10 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
         ? TerminalConversationResponseFor<R["method"]>
         : R extends PrRequest
           ? PrResponseFor<R["method"]>
-          : R extends PowerRequest
-            ? PowerResponse
+          : R extends PowerRequest | GrammarsRequest
+            ? R extends PowerRequest
+              ? PowerResponse
+              : GrammarsResponse
             : R extends ContextRequest
               ? ContextResponseFor<R["method"]>
               : R extends BoardRequest

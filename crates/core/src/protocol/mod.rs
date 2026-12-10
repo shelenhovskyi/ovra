@@ -19,6 +19,7 @@ pub mod desktop;
 pub mod ext;
 pub mod fs;
 pub mod git;
+pub mod grammars;
 pub mod info;
 pub mod levels;
 pub mod logs;
@@ -80,6 +81,7 @@ pub enum Request {
     Computer(computer::ComputerRequest),
     Power(power::PowerRequest),
     OnDevice(ondevice::OnDeviceRequest),
+    Grammars(grammars::GrammarsRequest),
     Profiles(profiles::ProfilesRequest),
     Debug(debug::DebugRequest),
     Context(context::ContextRequest),
@@ -127,6 +129,7 @@ pub enum Response {
     Computer(computer::ComputerResponse),
     Power(power::PowerResponse),
     OnDevice(ondevice::OnDeviceResponse),
+    Grammars(grammars::GrammarsResponse),
     Profiles(profiles::ProfilesResponse),
     Debug(debug::DebugResponse),
     Context(context::ContextResponse),

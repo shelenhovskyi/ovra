@@ -1,0 +1,22 @@
+---
+source: crates/core/src/protocol/grammars.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Grammars(GrammarsRequest::Get\n    { file: \"swift/tree-sitter-swift.wasm\".into(), })], \"responses\":\n    [Response::Grammars(GrammarsResponse::Grammar\n    { base64: \"AGFzbQ==\".into() })],\n})"
+---
+{
+  "requests": [
+    {
+      "method": "grammars.get",
+      "params": {
+        "file": "swift/tree-sitter-swift.wasm"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "base64": "AGFzbQ=="
+      },
+      "type": "grammars.grammar"
+    }
+  ]
+}
