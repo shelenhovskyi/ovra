@@ -6,15 +6,29 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/**
+ * The formats, made once: `toLocaleDateString` with options builds a new one on every call, and a
+ * conversation's tooltips called it for each message each time it opened (tests/e2e/ux/switch.ts).
+ */
+const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
+const DAY_MONTH = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const FULL_DATE = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
 /** A moment ahead, short: "18:40" today, "tomorrow 18:40", or "Fri 18:40" within the week; this computer's time. */
 export function aheadText(ms: number, now: number): string {
   const at = new Date(ms);
-  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const time = TIME.format(at);
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((day(at) - day(new Date(now))) / DAY);
   if (days <= 0) return time;
   if (days === 1) return `tomorrow ${time}`;
-  return `${at.toLocaleDateString("en-GB", { weekday: "short" })} ${time}`;
+  return `${WEEKDAY.format(at)} ${time}`;
 }
 
 /** A span in one rounded-down unit; under a minute is "under 1 min". */
@@ -44,18 +58,18 @@ export function agoText(ms: number, now: number): string {
 /** A moment past, short: "16:48" today, "yesterday 16:48", "Mon 16:48" within the week, else "3 Dec 16:48"; this computer's time. */
 export function pastText(ms: number, now: number): string {
   const at = new Date(ms);
-  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const time = TIME.format(at);
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((day(new Date(now)) - day(at)) / DAY);
   if (days <= 0) return time;
   if (days === 1) return `yesterday ${time}`;
-  if (days < 7) return `${at.toLocaleDateString("en-GB", { weekday: "short" })} ${time}`;
-  return `${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${time}`;
+  if (days < 7) return `${WEEKDAY.format(at)} ${time}`;
+  return `${DAY_MONTH.format(at)} ${time}`;
 }
 
 /** A moment in full, for a tooltip: "Tue, 8 Dec 2026, 16:48". */
 export function fullText(ms: number): string {
   const at = new Date(ms);
-  const date = at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-  return `${date}, ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  const date = FULL_DATE.format(at);
+  return `${date}, ${TIME.format(at)}`;
 }

@@ -2,6 +2,7 @@
 // events. The core is the source of truth: nothing here approves, rejects or
 // merges on its own; every action is one call made for a person's press.
 
+import { untrack } from "svelte";
 import type {
   CoreEvent,
   FileChange,
@@ -202,11 +203,23 @@ export class ReviewInbox {
     return data.lines;
   }
 
-  /** What the agent's changes did to the project's tests and checks. */
-  async warnings(id: ReviewId): Promise<ReviewWarning[]> {
-    const { data } = await this.transport.call({ method: "review.warnings", params: { id } });
-    return data.warnings;
+  /**
+   * What the agent's changes did to the project's tests and checks. Read once until an item
+   * changes: the core reads each item's diff for it, and a task of eight agents asked for
+   * eight each time it opened (tests/e2e/ux/switch.ts).
+   */
+  warnings(id: ReviewId): Promise<ReviewWarning[]> {
+    const at = untrack(() => this.changes);
+    const kept = this.warned.get(id);
+    if (kept?.at === at) return kept.read;
+    const read = this.transport.call({ method: "review.warnings", params: { id } }).then(({ data }) => data.warnings);
+    this.warned.set(id, { at, read });
+    read.catch(() => {
+      if (this.warned.get(id)?.read === read) this.warned.delete(id);
+    });
+    return read;
   }
+  private readonly warned = new Map<ReviewId, { at: number; read: Promise<ReviewWarning[]> }>();
 
   /** The key warning at `line` of `path` is fine: not shown again for that line in this task. */
   async keyFine(id: ReviewId, path: string, line: number): Promise<void> {

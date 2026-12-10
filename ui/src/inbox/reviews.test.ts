@@ -28,6 +28,17 @@ describe("ReviewInbox", () => {
     expect(inbox.outcome?.action).toBe("resolved");
   });
 
+  it("reads an item's warnings once until an item changes", async () => {
+    const { core, inbox } = await setup();
+    core.warnings.set("r1", [{ kind: "test_skipped", path: "a.test.ts", line: 3 }]);
+    expect(await inbox.warnings("r1")).toHaveLength(1);
+    expect(await inbox.warnings("r1")).toHaveLength(1);
+    expect(core.sent("review.warnings")).toHaveLength(1);
+    await inbox.recheck();
+    await inbox.warnings("r1");
+    expect(core.sent("review.warnings")).toHaveLength(2);
+  });
+
   it("re-fetches when an item of its project changes, and bumps `changes`", async () => {
     const { core, inbox } = await setup();
     core.emit({ type: "review.changed", data: { project: "p2", id: "r3" } });
