@@ -9,6 +9,7 @@ use super::requests::title;
 use crate::Core;
 use crate::protocol::agents::{AgentModel, AgentsEvent, SessionId, TASK_KINDS};
 use crate::protocol::levels::Level;
+use crate::services::NameAsk;
 
 /// What the agent is told; the kinds and the person's request follow it.
 const PROMPT: &str = "Name the task that starts with the request below, for a list of tasks: \
@@ -20,6 +21,15 @@ On the second line reply with the one English word from this list that best says
 \"bug\" for a fix of something broken, \"improve\" for making something that exists better or simpler, \
 \"review\" for looking over work done, \"settings\" for turning something on or off, \
 \"design\" for how it looks; \"feature\" only for something new (\"other\" if none fits):";
+
+/// What the computer's own model is told. It gets no example name: a small
+/// model given one hands the example back for every request (seen on a
+/// Mac, 2026-12-10); its kind is held to `TASK_KINDS` by guided generation.
+const ON_DEVICE: &str = "You name tasks for a list of tasks. \
+Name the task that the person's request starts: two to six words that say its goal, \
+in the language the request is written in. \
+Never only answer, correct or point back at earlier words. \
+Then pick the kind of work it is.";
 
 /// Under the request, when its Coordinator said what the task does.
 const ABOUT: &str = "The request leans on earlier words. \
@@ -45,14 +55,19 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
     let about = about.map_or_else(String::new, |about| {
         format!("\n\n{ABOUT}\n<about>\n{about}\n</about>")
     });
+    let in_english = if english(&words) {
+        "\nThe request is in English: name it in English."
+    } else {
+        ""
+    };
+    let here = NameAsk {
+        instructions: format!("{ON_DEVICE}{in_english}"),
+        prompt: format!("<request>\n{cut}\n</request>{about}"),
+        kinds: TASK_KINDS.iter().map(|k| (*k).to_owned()).collect(),
+    };
     spec.prompt = format!(
-        "{PROMPT} {}{}\n\n<request>\n{cut}\n</request>{about}",
+        "{PROMPT} {}{in_english}\n\n<request>\n{cut}\n</request>{about}",
         TASK_KINDS.join(", "),
-        if english(&words) {
-            "\nThe request is in English: name it in English."
-        } else {
-            ""
-        }
     );
     spec.level = Level {
         model: Some(AgentModel::Haiku),
@@ -74,8 +89,9 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
         let Some(asked) = core.upgrade() else { return };
         // The computer's own model first, where it has one: free and
         // offline. A name that would be dropped below asks Claude instead.
-        let here = crate::ondevice::name(&asked, spec.prompt.clone())
+        let here = crate::ondevice::name(&asked, here)
             .await
+            .map(|named| format!("{}\n{}", named.name, named.kind))
             .filter(|answer| {
                 let name = cleaned(answer);
                 !name.is_empty() && same_language(&words, &name) && short(&name)

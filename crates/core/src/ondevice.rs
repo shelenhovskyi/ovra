@@ -5,6 +5,7 @@
 use crate::Core;
 use crate::protocol::ondevice::{OnDeviceRequest, OnDeviceResponse, OnDeviceState};
 use crate::protocol::{OkResponse, ProtocolError, Response};
+use crate::services::{NameAsk, NamedTask};
 
 pub(crate) async fn handle(
     core: &Core,
@@ -48,14 +49,15 @@ fn names_on(core: &Core) -> bool {
         .map_or(true, |s| !s.ondevice_names_off)
 }
 
-/// The computer's own model's answer to `prompt`, when it has one and the
-/// person lets it name tasks; `None` sends the ask to Claude as before.
-pub(crate) async fn name(core: &Core, prompt: String) -> Option<String> {
+/// The computer's own model's name and kind for a task, when it has one
+/// and the person lets it name tasks; `None` sends the ask to Claude as
+/// before.
+pub(crate) async fn name(core: &Core, ask: NameAsk) -> Option<NamedTask> {
     if !names_on(core) || !core.on_device().can().await.model {
         return None;
     }
-    match core.on_device().ask(prompt).await {
-        Ok(answer) => Some(answer),
+    match core.on_device().name_task(ask).await {
+        Ok(named) => Some(named),
         Err(e) => {
             tracing::info!(
                 "the computer's own model could not name the task: {}",

@@ -3,8 +3,9 @@
 // (`src/lib.rs`) runs it and reads one JSON object per line from it:
 //
 //   helper can      -> {"dictation":true,"model":true}
-//   helper ask      <- the prompt on stdin
-//                   -> {"text":"..."} or {"error":"..."}
+//   helper name     <- {"instructions":"...","prompt":"...","kinds":[...]}
+//                   -> {"name":"...","kind":"..."} or {"error":"..."}
+//                      (guided generation: the kind is always one of kinds)
 //   helper listen   -> {"listening":true}, then {"heard":"..."} as words
 //                      come; a line or the end of stdin stops it, and
 //                      {"done":true} or {"error":"..."} ends it.
@@ -36,12 +37,12 @@ struct Helper {
         switch CommandLine.arguments.dropFirst().first {
         case "can":
             say(["dictation": await dictationReady(), "model": modelReady()])
-        case "ask":
-            await ask()
+        case "name":
+            await name()
         case "listen":
             await listen()
         default:
-            say(["error": "usage: helper can | ask | listen"])
+            say(["error": "usage: helper can | name | listen"])
             exit(2)
         }
         exit(0)
@@ -59,17 +60,43 @@ func modelReady() -> Bool {
     return false
 }
 
-func ask() async {
-    let prompt = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+func name() async {
+    let input = FileHandle.standardInput.readDataToEndOfFile()
+    guard let job = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any],
+        let instructions = job["instructions"] as? String,
+        let prompt = job["prompt"] as? String,
+        let kinds = job["kinds"] as? [String], !kinds.isEmpty
+    else {
+        say(["error": "no kinds"])
+        return
+    }
     #if canImport(FoundationModels)
     guard modelReady() else {
         say(["error": "this Mac's model is not ready"])
         return
     }
     do {
-        let session = LanguageModelSession()
-        let response = try await session.respond(to: prompt)
-        say(["text": response.content])
+        let task = DynamicGenerationSchema(
+            name: "Task",
+            properties: [
+                DynamicGenerationSchema.Property(
+                    name: "name",
+                    description: "Two to six words that say the task's goal",
+                    schema: DynamicGenerationSchema(type: String.self, guides: [])
+                ),
+                DynamicGenerationSchema.Property(
+                    name: "kind",
+                    description: "The kind of work it is",
+                    schema: DynamicGenerationSchema(type: String.self, guides: [.anyOf(kinds)])
+                ),
+            ]
+        )
+        let schema = try GenerationSchema(root: task, dependencies: [])
+        let session = LanguageModelSession(instructions: instructions)
+        let response = try await session.respond(to: prompt, schema: schema)
+        let named = try response.content.value(String.self, forProperty: "name")
+        let kind = try response.content.value(String.self, forProperty: "kind")
+        say(["name": named, "kind": kind])
     } catch {
         say(["error": "\(error)"])
     }

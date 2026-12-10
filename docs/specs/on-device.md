@@ -38,14 +38,16 @@ changes.
   Swift helper (`crates/ondevice/swift/helper.swift`) that `build.rs`
   compiles with the Mac's `swiftc` for macOS 26 and the crate embeds. Ovra
   writes it to `<data dir>/ondevice/` (again whenever it differs) and runs
-  it per job: `can`, `ask` (prompt on stdin), `listen` (one JSON object per
+  it per job: `can`, `name` (instructions, prompt and kinds as JSON on
+  stdin; guided generation holds the kind to the list), `listen` (one JSON object per
   line; closing stdin stops it). A Swift build that fails only warns: the
   app builds without the two features.
 - The helper is a child of Ovra, so macOS asks for the microphone in
   Ovra's name with the lines in `app/Info.plist`.
-- Naming (`crates/core/src/agents/naming.rs`) asks the model with the same
-  prompt Claude gets and keeps its answer only if it passes the same
-  checks.
+- Naming (`crates/core/src/agents/naming.rs`) gives the model its own
+  instructions without an example name (on a Mac it handed Claude's
+  example, "Fix the Safari export button", back for every request) and
+  keeps its answer only if it passes the same checks as Claude's.
 
 The task summaries the list shows are the agents' own words, so nothing
 else moved to the model.

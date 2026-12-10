@@ -2,20 +2,20 @@ use std::sync::Mutex;
 
 use crate::protocol::ondevice::OnDeviceEvent;
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{BoxFuture, EventSink, OnDevice, OnDeviceCan, Result};
+use crate::services::{BoxFuture, EventSink, NameAsk, NamedTask, OnDevice, OnDeviceCan, Result};
 
 use super::lock;
 
 /// A computer that can do what `can` says. `listen` hears `words` at once,
-/// one more word in each `ondevice.heard`; `stop` ends it. `ask` answers
-/// `answer`, or refuses without one.
+/// one more word in each `ondevice.heard`; `stop` ends it. `name_task`
+/// answers `answer` ("name\nkind"), or refuses without one.
 #[derive(Debug, Default)]
 pub struct FakeOnDevice {
     pub can: OnDeviceCan,
     pub words: Vec<String>,
     pub answer: Option<String>,
-    /// Every prompt asked, in order.
-    pub asked: Mutex<Vec<String>>,
+    /// Every naming ask, in order.
+    pub asked: Mutex<Vec<NameAsk>>,
     listening: Mutex<Option<EventSink>>,
 }
 
@@ -50,14 +50,24 @@ impl OnDevice for FakeOnDevice {
         Box::pin(async move { can })
     }
 
-    fn ask(&self, prompt: String) -> BoxFuture<'_, Result<String>> {
-        lock(&self.asked).push(prompt);
-        let answer = self.answer.clone().ok_or_else(|| {
-            ProtocolError::new(
-                ErrorCode::Unavailable,
-                "this computer has no model of its own",
-            )
-        });
+    fn name_task(&self, ask: NameAsk) -> BoxFuture<'_, Result<NamedTask>> {
+        lock(&self.asked).push(ask);
+        let answer = self
+            .answer
+            .as_deref()
+            .map(|a| {
+                let (name, kind) = a.split_once('\n').unwrap_or((a, "other"));
+                NamedTask {
+                    name: name.to_owned(),
+                    kind: kind.to_owned(),
+                }
+            })
+            .ok_or_else(|| {
+                ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    "this computer has no model of its own",
+                )
+            });
         Box::pin(async move { answer })
     }
 

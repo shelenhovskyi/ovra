@@ -14,7 +14,9 @@ use std::time::Duration;
 
 use ovra_core::protocol::ondevice::OnDeviceEvent;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, EventSink, OnDevice, OnDeviceCan, Result};
+use ovra_core::services::{
+    BoxFuture, EventSink, NameAsk, NamedTask, OnDevice, OnDeviceCan, Result,
+};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, Command};
 
@@ -126,14 +128,19 @@ impl SwiftOnDevice {
         }
     }
 
-    async fn run_ask(&self, prompt: String) -> Result<String> {
+    async fn run_name(&self, ask: NameAsk) -> Result<NamedTask> {
         let mut child = self
-            .command("ask")?
+            .command("name")?
             .spawn()
             .map_err(|e| problem(&e.to_string()))?;
+        let job = serde_json::json!({
+            "instructions": ask.instructions,
+            "prompt": ask.prompt,
+            "kinds": ask.kinds,
+        });
         if let Some(mut stdin) = child.stdin.take() {
             stdin
-                .write_all(prompt.as_bytes())
+                .write_all(job.to_string().as_bytes())
                 .await
                 .map_err(|e| problem(&e.to_string()))?;
         }
@@ -143,13 +150,13 @@ impl SwiftOnDevice {
             .map_err(|e| problem(&e.to_string()))?;
         let line = String::from_utf8_lossy(&output.stdout);
         let said = said(line.lines().last().unwrap_or_default());
-        match said.get("text").and_then(serde_json::Value::as_str) {
-            Some(text) => Ok(text.to_owned()),
-            None => Err(problem(
-                said.get("error")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or("the model did not answer"),
-            )),
+        let text = |key| said.get(key).and_then(serde_json::Value::as_str);
+        match (text("name"), text("kind")) {
+            (Some(name), Some(kind)) => Ok(NamedTask {
+                name: name.to_owned(),
+                kind: kind.to_owned(),
+            }),
+            _ => Err(problem(text("error").unwrap_or("the model did not answer"))),
         }
     }
 
@@ -208,8 +215,8 @@ impl OnDevice for SwiftOnDevice {
         Box::pin(async move { *self.can.get_or_init(|| self.find_can()).await })
     }
 
-    fn ask(&self, prompt: String) -> BoxFuture<'_, Result<String>> {
-        Box::pin(self.run_ask(prompt))
+    fn name_task(&self, ask: NameAsk) -> BoxFuture<'_, Result<NamedTask>> {
+        Box::pin(self.run_name(ask))
     }
 
     fn listen(&self, sink: EventSink) -> BoxFuture<'_, Result<()>> {

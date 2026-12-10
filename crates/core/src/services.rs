@@ -410,6 +410,21 @@ pub struct OnDeviceCan {
     pub model: bool,
 }
 
+/// What [`OnDevice::name_task`] asks the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameAsk {
+    pub instructions: String,
+    pub prompt: String,
+    pub kinds: Vec<String>,
+}
+
+/// What it answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedTask {
+    pub name: String,
+    pub kind: String,
+}
+
 /// Dictation and a small text model that run on the computer itself,
 /// offline and free (implemented by `ovra-ondevice`; macOS 26 only today,
 /// `docs/specs/on-device.md`).
@@ -417,9 +432,11 @@ pub trait OnDevice: Send + Sync + Debug {
     /// What this computer can do. The first call may take a moment; later
     /// ones answer from what it found.
     fn can(&self) -> BoxFuture<'_, OnDeviceCan>;
-    /// The model's answer to `prompt`, which holds its whole instructions.
-    /// `unavailable` where there is none, or for a language it lacks.
-    fn ask(&self, prompt: String) -> BoxFuture<'_, Result<String>>;
+    /// A task's name and kind from the model, told `ask.instructions`
+    /// and given `ask.prompt`; the kind is always one of `ask.kinds`
+    /// (guided generation). `unavailable` where there is none, or for a
+    /// language it lacks.
+    fn name_task(&self, ask: NameAsk) -> BoxFuture<'_, Result<NamedTask>>;
     /// Starts listening to the microphone; emits `ondevice.heard` as words
     /// come and `ondevice.stopped` once it ends, through `sink`. Ends a
     /// listening already going. `Ok` once it listens.
@@ -4422,7 +4439,7 @@ impl OnDevice for Unavailable {
     fn can(&self) -> BoxFuture<'_, OnDeviceCan> {
         Box::pin(async { OnDeviceCan::default() })
     }
-    fn ask(&self, _: String) -> BoxFuture<'_, Result<String>> {
+    fn name_task(&self, _: NameAsk) -> BoxFuture<'_, Result<NamedTask>> {
         self.later()
     }
     fn listen(&self, _: EventSink) -> BoxFuture<'_, Result<()>> {

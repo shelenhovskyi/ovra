@@ -7,7 +7,7 @@ use ovra_core::protocol::Event;
 const SCRIPT: &str = r#"#!/bin/sh
 case "$1" in
 can) echo '{"dictation":true,"model":false}' ;;
-ask) read -r prompt; echo "{\"text\":\"named: $prompt\"}" ;;
+name) read -r job; case "$job" in *'"kinds":["bug"'*) echo '{"name":"Fix login","kind":"bug"}' ;; *) echo '{"error":"no kinds"}' ;; esac ;;
 listen)
   echo '{"listening":true}'
   echo '{"heard":"fix"}'
@@ -42,18 +42,36 @@ async fn a_build_without_a_helper_can_do_nothing() {
     let dir = tempfile::tempdir().expect("dir");
     let here = SwiftOnDevice::with_helper(dir.path(), b"");
     assert_eq!(here.can().await, OnDeviceCan::default());
-    let asked = here.ask("x".into()).await.map_err(|e| e.code);
+    let ask = NameAsk {
+        instructions: String::new(),
+        prompt: "x".into(),
+        kinds: Vec::new(),
+    };
+    let asked = here.name_task(ask).await.map_err(|e| e.code);
     assert_eq!(asked, Err(ErrorCode::Unavailable));
 }
 
 #[tokio::test]
-async fn the_model_answers_through_stdin_and_a_changed_helper_is_written_again() {
+async fn the_model_names_a_task_from_json_on_stdin_and_a_changed_helper_is_written_again() {
     let dir = tempfile::tempdir().expect("dir");
     let here = service(dir.path(), SCRIPT);
     std::fs::create_dir_all(dir.path().join("ondevice")).expect("dir");
     std::fs::write(dir.path().join("ondevice/ovra-ondevice"), "changed").expect("write");
-    let answer = here.ask("Name it\n".into()).await.expect("answer");
-    assert_eq!(answer, "named: Name it");
+    let ask = |kinds: &[&str]| NameAsk {
+        instructions: "Name it".into(),
+        prompt: "<request>\nlogin breaks\n</request>".into(),
+        kinds: kinds.iter().map(|k| (*k).to_owned()).collect(),
+    };
+    let named = here.name_task(ask(&["bug", "other"])).await.expect("named");
+    assert_eq!(
+        named,
+        NamedTask {
+            name: "Fix login".into(),
+            kind: "bug".into()
+        }
+    );
+    let refused = here.name_task(ask(&[])).await.expect_err("refused");
+    assert_eq!(refused.message, "no kinds");
 }
 
 #[tokio::test]
