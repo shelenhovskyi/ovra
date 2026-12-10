@@ -63,6 +63,8 @@ function field(params: unknown, name: string): unknown {
 export class ScreenBridge {
   /** The screen said `initialized`: from now on Ovra may post to it. */
   private ready = false;
+  /** Let go: nothing more is posted. */
+  private torn = false;
   private teardowns = 0;
 
   constructor(
@@ -89,7 +91,8 @@ export class ScreenBridge {
 
   /** Asks the screen to let go before its frame is removed; only once it is ready. */
   teardown(): void {
-    if (!this.ready) return;
+    if (!this.ready || this.torn) return;
+    this.torn = true;
     this.teardowns += 1;
     this.host.post({
       jsonrpc: "2.0",
@@ -100,6 +103,7 @@ export class ScreenBridge {
   }
 
   private answer(id: string | number, body: { result: unknown } | { error: unknown }): void {
+    if (this.torn) return;
     // A request answers whether or not `initialized` came: it asked.
     this.host.post({ jsonrpc: "2.0", id, ...body });
   }
@@ -114,7 +118,15 @@ export class ScreenBridge {
     }
     if (method !== "ui/notifications/initialized" || this.ready) return;
     this.ready = true;
-    const { input, result } = await this.host.data();
+    let data: { input: unknown; result: unknown | null };
+    try {
+      data = await this.host.data();
+    } catch {
+      // The session ended or the core has no screens: the screen gets nothing.
+      return;
+    }
+    if (this.torn) return;
+    const { input, result } = data;
     this.host.post({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: input ?? {} } });
     if (result !== null) this.host.post({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: result });
   }

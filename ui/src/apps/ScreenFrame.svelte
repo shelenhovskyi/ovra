@@ -4,8 +4,10 @@
 // own on this computer's loopback, framed with `sandbox` and no `allow`
 // features; it talks to Ovra only through the bridge, and only this frame's
 // window at that origin is heard. Where the task's network is limited it
-// waits for the person's press; once the session ends it says Closed.
-import type { Screen, SessionId } from "../lib/protocol";
+// waits for the person's press; once the session ends it says Closed. A
+// frame that loads a second page (the screen navigated away) is removed.
+import { untrack } from "svelte";
+import type { Screen } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { ScreenBridge } from "./bridge";
 import { screens } from "./screens.svelte";
@@ -23,46 +25,74 @@ const { transport } = useOvra();
 const all = screens(transport);
 let frame = $state<HTMLIFrameElement>();
 let height = $state(160);
-let asText = $state(false);
+/** The person hid it with Hide screen. */
+let hidden = $state(false);
+/** It loaded a page other than its own: removed until Reload. */
+let left = $state(false);
 /** Bumped by Reload: a new frame, a new bridge. */
 let load = $state(0);
+let loads = 0;
+let bridge: ScreenBridge | null = null;
 const origin = $derived(new URL(screen.url).origin);
-const runs = $derived(all.runs(screen) && !asText);
+const runs = $derived(all.runs(screen) && !hidden && !left);
 
-function call(session: SessionId, method: string, params: unknown): Promise<unknown> {
-  return transport
-    .call({ method: "apps.call", params: { session, screen: screen.id, method, params } })
-    .then(({ data }) => data);
+/** Lets the screen go before Ovra removes its frame by a press. */
+function letGo(): void {
+  bridge?.teardown();
+  bridge = null;
+}
+
+function reload(): void {
+  letGo();
+  left = false;
+  load += 1;
+}
+
+function hide(): void {
+  letGo();
+  hidden = true;
+}
+
+function loaded(): void {
+  loads += 1;
+  if (loads > 1) {
+    // Its own page loads once; anything after is somewhere else.
+    letGo();
+    left = true;
+  }
 }
 
 $effect(() => {
   void load;
   const target = frame;
+  const at = origin;
   if (!runs || !target) return;
-  const post = (message: unknown) => target.contentWindow?.postMessage(message, origin);
-  const bridge = new ScreenBridge(screen.server, {
-    post,
-    call: (method, params) => call(screen.session, method, params),
-    data: async () =>
-      (await transport.call({ method: "apps.data", params: { session: screen.session, screen: screen.id } })).data,
+  loads = 0;
+  const { id, session, server } = untrack(() => screen);
+  const made = new ScreenBridge(server, {
+    post: (message) => target.contentWindow?.postMessage(message, at),
+    call: async (method, params) =>
+      (await transport.call({ method: "apps.call", params: { session, screen: id, method, params } })).data,
+    data: async () => (await transport.call({ method: "apps.data", params: { session, screen: id } })).data,
     theme: () => (document.documentElement.dataset.scheme === "light" ? "light" : "dark"),
     width: () => Math.round(target.getBoundingClientRect().width),
     resize: (h) => (height = h),
-    // The person is in the screen: they clicked it and nothing else since.
-    activated: () => document.activeElement === target,
-    draft,
+    // Right after the person clicked in the screen: it holds focus and the click is still fresh.
+    activated: () => document.activeElement === target && navigator.userActivation?.isActive === true,
+    draft: (text) => untrack(() => draft)(text),
     open: async (url) => {
       await transport.call({ method: "open.url", params: { url } });
     },
   });
+  bridge = made;
   const listen = (event: MessageEvent) => {
-    if (event.source !== target.contentWindow || event.origin !== origin) return;
-    void bridge.receive(event.data);
+    if (event.source !== target.contentWindow || event.origin !== at) return;
+    void made.receive(event.data);
   };
   window.addEventListener("message", listen);
   return () => {
-    bridge.teardown();
     window.removeEventListener("message", listen);
+    if (bridge === made) bridge = null;
   };
 });
 </script>
@@ -71,14 +101,10 @@ $effect(() => {
   <div class="head">
     <span class="from">From {screen.server}</span>
     {#if screen.closed}<span class="flag">Closed</span>{/if}
-    {#if runs}
-      <button type="button" class="btn quiet sm" onclick={() => (load += 1)}>Reload</button>
+    {#if (runs || left) && !screen.closed}
+      <button type="button" class="btn quiet sm" onclick={reload}>Reload</button>
     {/if}
-    {#if all.runs(screen)}
-      <button type="button" class="btn quiet sm" aria-pressed={asText} onclick={() => (asText = !asText)}
-        >Show as text</button
-      >
-    {/if}
+    {#if runs}<button type="button" class="btn quiet sm" onclick={hide}>Hide screen</button>{/if}
   </div>
   {#if runs}
     {#key load}<iframe
@@ -88,15 +114,21 @@ $effect(() => {
         sandbox="allow-scripts allow-same-origin allow-forms"
         referrerpolicy="no-referrer"
         style:height="{height}px"
+        onload={loaded}
       ></iframe>{/key}
-  {:else if !asText}
+  {:else if left}
+    <p class="flag">The screen left its page.</p>
+  {:else}
     <button
       type="button"
       class="btn sm"
       title={screen.ask_first
         ? `Its page can reach the internet past this task's network limits${screen.hosts.length ? `: ${screen.hosts.join(", ")}` : ""}.`
         : undefined}
-      onclick={() => all.show(screen)}>Show screen</button
+      onclick={() => {
+        hidden = false;
+        all.show(screen);
+      }}>Show screen</button
     >
   {/if}
 </div>
@@ -119,6 +151,7 @@ $effect(() => {
     font: var(--t-small);
   }
   .flag {
+    margin: 0;
     color: var(--text-2);
     font: var(--t-small);
   }

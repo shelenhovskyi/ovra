@@ -254,13 +254,13 @@ const ready = $derived(
       })}
     {agentLine}
   />{/key}
-  <!-- An agent the task started, hung under the steps that started it (owner, 2026-12-08): it opens in the centre,
-       its header's chevron back to the task. -->
   <!-- A tool server's screen under the call that brought it (MCP Apps). -->
   {#snippet toolScreen(id: string)}
     {@const found = toolScreens.of(session.id, id)}
     {#if found}<ScreenFrame screen={found} draft={draftFromScreen} />{/if}
   {/snippet}
+  <!-- An agent the task started, hung under the steps that started it (owner, 2026-12-08): it opens in the centre,
+       its header's chevron back to the task. -->
   {#snippet agentLine(id: string)}
     <TaskLine
       title={sessions.partTitle(id) ?? sessions.name(id)}

@@ -122,4 +122,16 @@ describe("ScreenBridge", () => {
       "error",
     ]);
   });
+
+  it("posts nothing more once let go, and nothing when the call's data cannot be read", async () => {
+    const h = host({ data: async () => Promise.reject(new Error("closed")) });
+    const bridge = new ScreenBridge("docs", h);
+    await bridge.receive({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    expect(h.posted).toEqual([]);
+    bridge.teardown();
+    bridge.teardown();
+    await bridge.receive(request(5, "ping"));
+    expect(h.posted).toHaveLength(1);
+    expect(h.posted[0]).toMatchObject({ method: "ui/resource-teardown" });
+  });
 });
