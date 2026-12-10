@@ -6,7 +6,7 @@
 // right after the person clicked in the screen.
 
 /** The MCP Apps protocol version Ovra speaks. */
-export const PROTOCOL_VERSION = "2026-01-26";
+const PROTOCOL_VERSION = "2026-01-26";
 /** The tallest a screen grows; past it, it scrolls inside. */
 export const MAX_HEIGHT = 640;
 /** A screen's message to the reply box is cut to this many characters. */
