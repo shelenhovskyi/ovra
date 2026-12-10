@@ -28,7 +28,8 @@ commands and tasks) and **Settings** (Cmd+,).
   its conversation in the middle, and its header's arrow goes back to the
   task.
 - Right-click (or More) on a task: Open, Change icon…, Stop, Undo keep,
-  Start again (a new task from its first ask), Archive. On a project:
+  Start again (a new task from its first ask), Archive. Or ask the
+  Coordinator ("stop the login task", "archive it"). On a project:
   Rename, Take out of the group, Close project.
 - At the foot: **Open a folder…** adds a project, **New group…** groups
   projects.
