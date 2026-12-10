@@ -1853,3 +1853,23 @@ async fn a_lead_s_reply_to_the_person_s_answer_is_said_while_its_part_works() {
         "{conversation}"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_task_whose_tests_run_in_the_background_is_not_reported_done() {
+    let (core, _) = core_with(vec![(
+        vec!["Background"],
+        vec![vec![
+            Step::Background(&["Run the tests"]),
+            Step::Say("The tests run in the background."),
+        ]],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Background tests").await;
+    until_status(&mut rx, &lead, AgentStatus::Idle).await;
+    tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+    // Anything that makes the Coordinator look again (here a plan wait).
+    crate::orchestration::on_plan_wait(&core, &lead);
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    assert_eq!(reports(&core), 0);
+}
