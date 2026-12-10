@@ -63,7 +63,9 @@ and reviews and lands two unrelated results.
    copy. "Always allow" is offered for the main copy only; a path outside
    every copy is handled as today. Quiet mode (ADR 0015) is off for such a
    session: its checks know only the main copy, and a command could reach
-   a linked copy past that project's file rules.
+   a linked copy past that project's file rules. At Auto, with Claude in
+   its auto mode, a `Bash` call no project's rule decides is Claude's
+   classifier's, as in one copy (ADR 0032, amendment 2026-12-10).
 7. **Review.** Each repository with changes gets its own review item, as a
    worker's item today, in its own project (`ReviewItem.project`), with its
    own diff, fingerprint, Keep, Discard, parts, checks and pull request.

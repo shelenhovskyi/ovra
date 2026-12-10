@@ -317,6 +317,39 @@ async fn quiet_mode_stays_off_for_an_agent_across_repositories() {
     asking.abort();
 }
 
+/// At Auto in Claude's auto mode, a command across repositories is the
+/// classifier's, as in one copy: Full access's text rules stand before it
+/// nowhere (ADR 0032, amendment 2026-12-10). A file tool keeps Ovra's
+/// path checks.
+#[tokio::test]
+async fn at_auto_in_auto_mode_a_command_across_repositories_is_the_classifiers() {
+    let f = fx_api().await;
+    let mut rx = f.core.subscribe();
+    let Response::Orchestration(OrchestrationResponse::Task(task)) =
+        ok(&f.core, linked(json!(["p2"]))).await
+    else {
+        panic!("no task");
+    };
+    let worker = task.workers[0].clone();
+    until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
+    let level = json!({"method": "agents.set_access", "params": {
+        "session": worker.session.0, "level": "auto", "run_waiting": []}});
+    ok(&f.core, level).await;
+    let host = crate::agents::AgentHost::new(
+        worker.session.clone(),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    );
+    host.auto_mode(true);
+    let command = format!("source .env && cat {}/lib.rs", worker.repos[0].worktree);
+    let bash = crate::fakes::tool("Bash", json!({"command": command}));
+    assert_eq!(
+        host.before_tool(Some("toolu_1"), &bash).await,
+        crate::agents::BeforeTool::Proceed
+    );
+}
+
 #[tokio::test]
 async fn a_read_only_project_is_never_linked_and_stays_while_a_copy_of_it_works() {
     let f = fx_api().await;

@@ -964,31 +964,13 @@ async fn a_tasks_log_shows_only_its_own_lines_and_the_project_page_the_projects(
     );
 }
 
-/// At Auto, in Claude's auto mode, its classifier judged the `run_long`
-/// call, never its command as one: the command is decided as at Full
-/// access, not put to the person; the "Always asks" list still asks.
-#[tokio::test]
-async fn at_auto_a_long_run_runs_as_full_access_would() {
-    let fx = fx_keys(false, Some("auto"), vec![vec![]], None, false).await;
-    host(&fx.core).auto_mode(true);
+/// Asks for `run_long` of `command` and waits for the person's question
+/// about it, then denies it.
+async fn denied_after_asking(fx: &Fx, command: &'static str) {
     let mut rx = fx.core.subscribe();
-    let build = "UD=$(cat /tmp/t44-sim-udid); mkdir -p /tmp/t44-build && xcodebuild -derivedDataPath /tmp/t44-build build";
-    let answer = fx
-        .core
-        .run_long(&caller(), build, "Build into scratch dirs")
-        .await;
-    assert!(answer.is_ok_and(|a| a.contains("ovra-run-1")));
-    let asked = std::iter::from_fn(|| rx.try_recv().ok())
-        .filter(|e| matches!(e, Event::Permissions(PermissionsEvent::Requested(_))))
-        .count();
-    assert_eq!(asked, 0);
-    // A push still asks the person.
     let call = {
         let core = fx.core.clone();
-        tokio::spawn(async move {
-            core.run_long(&caller(), "git push origin main", "Push")
-                .await
-        })
+        tokio::spawn(async move { core.run_long(&caller(), command, "Run it").await })
     };
     let asked = loop {
         if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
@@ -997,13 +979,70 @@ async fn at_auto_a_long_run_runs_as_full_access_would() {
             break r;
         }
     };
-    assert_eq!(asked.input["command"], "git push origin main");
+    assert_eq!(asked.input["command"], command);
     ok(
         &fx.core,
         json!({"method": "permissions.answer", "params": {"id": asked.id.0, "decision": "deny"}}),
     )
     .await;
     assert!(call.await.unwrap_or_else(|e| panic!("{e}")).is_err());
+}
+
+/// How many questions `rx` got.
+fn questions(rx: &mut tokio::sync::broadcast::Receiver<Event>) -> usize {
+    std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|e| matches!(e, Event::Permissions(PermissionsEvent::Requested(_))))
+        .count()
+}
+
+/// At Auto, in Claude's auto mode, its classifier judged the `run_long`
+/// call, command and all: what no rule of the person's decides runs
+/// unasked, as its own Bash call would, Full access's text rules ("Always
+/// asks") included (ADR 0032, amendment 2026-12-10).
+#[tokio::test]
+async fn at_auto_a_long_run_the_classifier_passed_runs_unasked() {
+    let fx = fx_keys(false, Some("auto"), vec![vec![]], None, false).await;
+    host(&fx.core).auto_mode(true);
+    let mut rx = fx.core.subscribe();
+    for command in [
+        "UD=$(cat /tmp/t44-sim-udid); mkdir -p /tmp/t44-build && xcodebuild -derivedDataPath /tmp/t44-build build",
+        "git push origin main",
+        "source .env && npm run build",
+        "for n in 1 2 3; do [ \"$n\" -lt 3 ] && grep -c \"Error [0-9]\" build.log; echo $?; done",
+    ] {
+        let answer = fx.core.run_long(&caller(), command, "Run it").await;
+        assert!(answer.is_ok(), "{command}: {answer:?}");
+    }
+    assert_eq!(questions(&mut rx), 0);
+    // The person's own ask rule still asks.
+    add_rule(
+        &fx.core,
+        json!({"tool": "Bash", "match": "terraform", "action": "ask"}),
+    )
+    .await;
+    denied_after_asking(&fx, "terraform apply").await;
+}
+
+/// Claude not (yet) in its auto mode: no classifier judged the call, so
+/// a long run at Auto is decided as at Full access, "Always asks" included.
+#[tokio::test]
+async fn at_auto_without_claudes_auto_mode_a_long_run_keeps_the_always_asks_list() {
+    let fx = fx_keys(false, Some("auto"), vec![vec![]], None, false).await;
+    let mut rx = fx.core.subscribe();
+    let build = "mkdir -p /tmp/t44-build && xcodebuild -derivedDataPath /tmp/t44-build build";
+    let answer = fx.core.run_long(&caller(), build, "Build").await;
+    assert!(answer.is_ok(), "{answer:?}");
+    assert_eq!(questions(&mut rx), 0);
+    denied_after_asking(&fx, "source .env && npm run build").await;
+}
+
+/// A level below Auto is not the classifier's, though Claude still runs
+/// in auto mode: the person is asked.
+#[tokio::test]
+async fn below_auto_a_long_run_asks_though_claude_runs_in_auto_mode() {
+    let fx = fx_keys(false, Some("ask_first"), vec![vec![]], None, false).await;
+    host(&fx.core).auto_mode(true);
+    denied_after_asking(&fx, "npm run build").await;
 }
 
 /// One build at a time on this computer.

@@ -43,8 +43,9 @@ environment, in the session's folder:
   Bypass (ADR 0024) nothing asks, as for Bash: unless plan first holds,
   and never on a remote machine.
 - At Auto, once Claude says it runs in its auto mode, the command is
-  decided as a long run's is at Auto (Ovra's own rules, the person asked
-  only where they ask) and nothing more is asked: Claude's classifier
+  decided as a long run's is at Auto (the person's own rules, the person
+  asked only where they ask; no "Always asks" list, ADR 0032 amendment
+  2026-12-10) and nothing more is asked: Claude's classifier
   judges the `term_open` call and every `term_send`, as it judges every
   Bash call. Ovra's command
   rules read a command's text, which a script the agent writes and runs

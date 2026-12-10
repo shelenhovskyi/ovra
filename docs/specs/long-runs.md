@@ -24,7 +24,11 @@ process restarting:
 - **Same access as the agent's own command, never more.** The command is
   decided as a shell call of that session would be: the project's policy,
   the task's level, the person's question when one is due, the role and
-  plan-first rules. Where the session's commands run in the sandbox (the
+  plan-first rules. At Auto, with Claude in its auto mode, the classifier
+  judged the `run_long` call, command and all, so the command runs
+  unasked unless a rule of the person's decides it (ADR 0032, amendment
+  2026-12-10); without auto mode it is decided as at Full access, the
+  "Always asks" list included. Where the session's commands run in the sandbox (the
   agent itself runs in it, or Within bounds / full access contains each
   command), the long run is wrapped by the same `Sandbox::wrap` with the
   session's profile and none of the agent's own state. A sandbox that

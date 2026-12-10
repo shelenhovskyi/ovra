@@ -299,16 +299,42 @@ async fn at_auto_in_claudes_auto_mode_a_terminal_opens_unasked() {
     assert!(typed.is_ok(), "{typed:?}");
 }
 
+/// Full access's text rules ("Always asks") no longer stand before the
+/// classifier, which judged `term_open` (ADR 0032, amendment 2026-12-10);
+/// the person's own ask rule still asks.
 #[tokio::test(start_paused = true)]
-async fn at_auto_in_claudes_auto_mode_what_ovra_asks_about_still_asks() {
+async fn at_auto_in_claudes_auto_mode_only_the_persons_rules_ask() {
     let fx = fx_with(false, Some("auto"), vec![vec![]]).await;
     in_auto_mode(&fx.core);
+    let opened = fx
+        .core
+        .term_open(&caller("s1"), "source .env && flutter run", "Run the app")
+        .await;
+    assert!(opened.is_ok(), "{opened:?}");
+    let got = ok(
+        &fx.core,
+        json!({"method": "policy.get", "params": {"project": "p1"}}),
+    )
+    .await;
+    let mut policy = serde_json::to_value(got).unwrap_or_else(|e| panic!("{e}"));
+    let mut policy = policy
+        .get_mut("data")
+        .map(serde_json::Value::take)
+        .unwrap_or(policy);
+    if let Some(rules) = policy["rules"].as_array_mut() {
+        rules.push(json!({"tool": "Bash", "match": "psql", "action": "ask"}));
+    }
+    ok(
+        &fx.core,
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": policy}}),
+    )
+    .await;
     let mut rx = fx.core.subscribe();
     let call = {
         let core = fx.core.clone();
         tokio::spawn(async move {
-            let run = "source .env && flutter run";
-            core.term_open(&caller("s1"), run, "Run the app").await
+            core.term_open(&caller("s1"), "psql", "Look at the data")
+                .await
         })
     };
     let (id, _, _) = question(&mut rx).await;

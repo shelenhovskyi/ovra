@@ -354,8 +354,13 @@ impl Core {
                 None => Some(conflict("the session's settings are not known")),
             }
         };
+        // Claude runs in its auto mode (as its first line said) and decides
+        // at Auto: its classifier judged the tool call that carries the
+        // command, as it judges a Bash call.
+        let claudes = spec.as_ref().is_some_and(|s| s.agent == AgentKind::Claude)
+            && classified(self, session);
         let typed = match (interactive, reported.is_some()) {
-            (false, _) => Typed::No,
+            (false, _) => Typed::No { passed: claudes },
             (true, true) => Typed::InSandbox,
             // Nothing asks at Bypass (ADR 0024), on a remote machine only
             // with its switch.
@@ -365,16 +370,10 @@ impl Core {
             {
                 Typed::Unboxed { bypass: true }
             }
-            // Claude runs in its auto mode (as its first line said) and
-            // decides at Auto: its classifier judges every `term_send`
-            // call, so what the agent types is checked as its Bash calls
-            // are.
-            (true, false)
-                if spec.as_ref().is_some_and(|s| s.agent == AgentKind::Claude)
-                    && classified(self, session) =>
-            {
-                Typed::Classified
-            }
+            // In Claude's auto mode at Auto its classifier judges every
+            // `term_send` call too, so what the agent types is checked as
+            // its Bash calls are.
+            (true, false) if claudes => Typed::Classified,
             (true, false) => Typed::Unboxed { bypass: false },
         };
         let contained = decide(&host, command, description, unwrapped, typed).await?;
@@ -458,7 +457,8 @@ async fn decide(
         },
         written: None,
     };
-    let reason = match host.before_tool_as(None, &tool, typed != Typed::No).await {
+    let typed_into = !matches!(typed, Typed::No { .. });
+    let reason = match host.before_tool_as(None, &tool, typed_into).await {
         BeforeTool::Deny(why) => return Err(forbidden(&why)),
         BeforeTool::Contain(grants) => return Ok(Some(grants)),
         BeforeTool::Ask(text) => Some(text),
@@ -468,12 +468,18 @@ async fn decide(
         return Err(refused);
     }
     let answer = match typed {
+        // Claude's classifier let the tool call through, command and all:
+        // at Auto what no rule of the person's decides runs, as its own
+        // Bash call would (ADR 0032, amendment 2026-12-10).
+        Typed::No { passed: true } | Typed::Classified => {
+            let reason = reason.map(|text| PermissionReason { text, kind: None });
+            host.ask_passed(tool, None, reason).await
+        }
         // Where the agent's own settings might let a command run unasked,
         // this follows only Ovra's rules: never less asked than the
-        // agent's call.
-        // Claude's classifier judged the tool call, never this command as
-        // one: at Auto it is decided as at Full access.
-        Typed::No | Typed::Classified => {
+        // agent's call. No classifier judged it: at Auto it is decided as
+        // at Full access.
+        Typed::No { passed: false } => {
             let reason = reason.map(|text| PermissionReason { text, kind: None });
             host.ask_unseen(tool, None, reason).await
         }
@@ -506,8 +512,9 @@ async fn decide(
 /// How a command's later input is decided.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Typed {
-    /// It gets none (`run_long`).
-    No,
+    /// It gets none (`run_long`); `passed`: Claude's classifier let its
+    /// tool call through in auto mode at Auto.
+    No { passed: bool },
     /// The agent types into it, inside the sandbox that holds its Bash
     /// calls too.
     InSandbox,
@@ -515,10 +522,9 @@ enum Typed {
     /// turns out contained: no check sees what it types.
     Unboxed { bypass: bool },
     /// The agent types into it outside any sandbox, in Claude's auto mode
-    /// at Auto: the classifier judges each `term_send` as it judges a Bash
-    /// call, so the command is decided as a long run's is at Auto (ADR
-    /// 0032). Ovra's own command rules read a command's text, which a
-    /// script the agent writes and runs passes as easily as a terminal.
+    /// at Auto: the classifier judged `term_open` and judges each
+    /// `term_send` as it judges a Bash call, so the command is decided as a
+    /// long run's is at Auto (ADR 0032).
     Classified,
 }
 

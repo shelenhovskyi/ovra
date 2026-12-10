@@ -126,6 +126,37 @@ auto mode does alone", checked against its documentation
   only work nobody decided on (a keep that can be undone, a partly approved
   item or a waiting push keeps its copy), and never a copy without changes.
 - **Long runs.** A command Ovra runs for the agent keeps the "Always asks"
-  list: Claude's classifier never judged it as a command.
+  list: Claude's classifier never judged it as a command. (Changed by the
+  amendment of 2026-12-10 below.)
 
 The person's deny and ask rules decide first at every level, as before.
+
+## Amendment, 2026-12-10: no text rules before the classifier
+
+The owner chose (root-cause list of 2026-12-10, item 3): at Auto, once
+Claude runs in its auto mode, no command goes through Full access's text
+rules (`policy::full`) before Claude's classifier. Those rules read a
+command's words; a script the agent writes and runs passes them as easily,
+so they were no boundary, and each false match was patched with one more
+rule (38 fixes in that file). The boundary is the classifier and, where it
+runs, the OS sandbox.
+
+- **Long runs, profiled runs, debug launches and terminals.** The agent
+  starts them with an Ovra tool call (`run_long`, `profile_run`,
+  `term_open`, ...) whose input carries the command; in auto mode the
+  classifier judges that call as it judges a Bash call. At Auto the
+  command then runs as the agent's own Bash call would: the person's deny
+  and ask rules, folder rules, plan first and the person's own Claude deny
+  rules still decide first; the "Always asks" list does not. A person's
+  own Claude setting that allows such an Ovra tool keeps the classifier
+  from seeing it, as `Bash(*)` would.
+- **Across repositories.** A Bash call of a task across repositories is
+  the classifier's too, after every linked project's rules
+  (`docs/specs/multi-repo.md`). Other tools of such a task keep Full
+  access's checks.
+- **What stays.** File tools keep the exact path checks (Ovra's data,
+  `.ovra/`, other tasks' copies, folders the person made stricter). Agents
+  without a classifier (Gemini, Codex, Claude not yet or not in auto mode)
+  and levels that do not decide at Auto keep `policy::full` as before; its
+  corpus (`policy/full/corpus/`) stays their test. No new point rules go
+  into `policy::full` for Claude's sake.

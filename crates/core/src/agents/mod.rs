@@ -1640,9 +1640,10 @@ impl AgentHost {
     }
 
     /// [`Self::policy_and_why`]; `seen`: Claude's classifier judged this
-    /// very call (its own tool call), so at Auto it decides it. A command
-    /// Ovra runs for the agent (`run_long`) it never sees as one: it is
-    /// decided as at Full access, the "Always asks" list included.
+    /// call, its own or the Ovra tool call that carries a command Ovra runs
+    /// for it (`run_long`, `term_open`), so at Auto it decides it. A
+    /// command no classifier judged is decided as at Full access, the
+    /// "Always asks" list included.
     fn policy_and_why_seen(
         &self,
         tool: &ToolRequest,
@@ -1816,11 +1817,14 @@ impl AgentHost {
         // In Claude's auto mode its classifier decides the commands and
         // other tools no rule of the person's decides, before quiet mode
         // or full access's checks would; file tools keep the exact path
-        // checks (keys, Ovra's data, agents' settings).
+        // checks (keys, Ovra's data, agents' settings). Commands across
+        // repositories too: the linked projects' own rules decided above,
+        // and full access's text rules are no boundary a command cannot
+        // pass (ADR 0032, amendment 2026-12-10).
         if classifier
             && decided.is_none()
-            && !across
-            && matches!(tool.call.kind, ToolKind::Execute | ToolKind::Other)
+            && (tool.call.kind == ToolKind::Execute
+                || (!across && tool.call.kind == ToolKind::Other))
         {
             return Ok((
                 Some((
@@ -2571,19 +2575,33 @@ impl AgentHost {
         title: Option<String>,
         reason: Option<PermissionReason>,
     ) -> PermissionAnswer {
-        self.ask_seen(tool, title, reason, true).await
+        self.ask_seen(tool, title, reason, Seen::Asked).await
     }
 
-    /// [`Self::ask`] for a command Ovra runs for the agent (`run_long`):
-    /// Claude's classifier never judged it as a command, so at Auto it is
-    /// decided as at Full access instead of put to the person.
+    /// [`Self::ask`] for a command Ovra runs for the agent (`run_long`)
+    /// that no classifier judged: at Auto it is decided as at Full access
+    /// instead of put to the person.
     pub(crate) async fn ask_unseen(
         &self,
         tool: ToolRequest,
         title: Option<String>,
         reason: Option<PermissionReason>,
     ) -> PermissionAnswer {
-        self.ask_seen(tool, title, reason, false).await
+        self.ask_seen(tool, title, reason, Seen::No).await
+    }
+
+    /// [`Self::ask`] for a command Ovra runs for the agent (`run_long`,
+    /// `term_open`) whose tool call, command and all, Claude's classifier
+    /// let through in its auto mode: at Auto what no rule of the person's
+    /// decides runs unasked, as the agent's own Bash call would (ADR 0032,
+    /// amendment 2026-12-10).
+    pub(crate) async fn ask_passed(
+        &self,
+        tool: ToolRequest,
+        title: Option<String>,
+        reason: Option<PermissionReason>,
+    ) -> PermissionAnswer {
+        self.ask_seen(tool, title, reason, Seen::Passed).await
     }
 
     async fn ask_seen(
@@ -2591,7 +2609,7 @@ impl AgentHost {
         tool: ToolRequest,
         title: Option<String>,
         reason: Option<PermissionReason>,
-        seen: bool,
+        seen: Seen,
     ) -> PermissionAnswer {
         if let Some(why) = self
             .outside_research(&tool)
@@ -2620,11 +2638,12 @@ impl AgentHost {
                 None => PermissionAnswer::deny("Ovra is shutting down"),
             };
         }
-        let (mut decided, full_asks) = match self.policy_and_why_seen(&tool, false, seen) {
+        let judged = seen != Seen::No;
+        let (mut decided, full_asks) = match self.policy_and_why_seen(&tool, false, judged) {
             // The CLI asks about a call its classifier should decide only
             // when it would not run it: the person decides (ADR 0032).
             Ok((Some((PolicyAction::Auto, rule)), _))
-                if rule == crate::policy::access::CLASSIFIER_RULE =>
+                if rule == crate::policy::access::CLASSIFIER_RULE && seen == Seen::Asked =>
             {
                 (Ok(None), None)
             }
@@ -3161,6 +3180,19 @@ fn decided_level(
             level
         }
     })
+}
+
+/// Who judged a call before [`AgentHost::ask_seen`] decides it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Seen {
+    /// The agent's own call, which the CLI asks about: in Claude's auto
+    /// mode only when its classifier would not run it.
+    Asked,
+    /// A command Ovra runs for the agent, judged by no classifier.
+    No,
+    /// A command Ovra runs for the agent, whose tool call Claude's
+    /// classifier let through.
+    Passed,
 }
 
 /// Whether full access asks about `tool` only because it is another MCP
