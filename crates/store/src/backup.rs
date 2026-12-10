@@ -78,28 +78,28 @@ impl Backups for Store {
         self.back_up_at(now_ms())
     }
 
-    fn export(&self, _: &BTreeMap<String, String>, _: &str) -> Result<String> {
-        Err(internal("exports come next".to_owned()))
+    fn export(&self, ui: &BTreeMap<String, String>, version: &str) -> Result<String> {
+        self.export_at(ui, version, now_ms())
     }
 
-    fn receive(&self, _: &[u8]) -> Result<String> {
-        Err(internal("imports come next".to_owned()))
+    fn receive(&self, bytes: &[u8]) -> Result<String> {
+        self.receive_at(bytes, now_ms())
     }
 
-    fn import(&self, _: &str) -> Result<ImportedData> {
-        Err(internal("imports come next".to_owned()))
+    fn import(&self, name: &str) -> Result<ImportedData> {
+        self.import_file(name)
     }
 }
 
 #[cfg(unix)]
-fn owner_only_dir(dir: &Path) -> Result<()> {
+pub(crate) fn owner_only_dir(dir: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
         .map_err(|e| internal(format!("protecting {}: {e}", dir.display())))
 }
 
 #[cfg(not(unix))]
-fn owner_only_dir(_: &Path) -> Result<()> {
+pub(crate) fn owner_only_dir(_: &Path) -> Result<()> {
     Ok(())
 }
 

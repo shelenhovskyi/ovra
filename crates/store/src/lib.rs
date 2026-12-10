@@ -5,10 +5,12 @@
 //! `projects.sqlite3`, in the data directory the front end passes in. It
 //! also keeps agent sessions (`SessionStore`, see `sessions.rs`) and the
 //! audit log (`AuditLog`, see `audit.rs`), so only the user may read it.
-//! Daily copies of it go to `backups/` (`Backups`, see `backup.rs`).
+//! Daily copies of it go to `backups/` (`Backups`, see `backup.rs`), and
+//! exports to `exports/` (`export.rs`).
 
 mod audit;
 mod backup;
+mod export;
 mod sessions;
 
 use std::path::{Path, PathBuf};
