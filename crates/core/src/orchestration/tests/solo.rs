@@ -637,3 +637,60 @@ async fn an_agent_in_its_own_copy_gets_the_images_once_its_worktree_is_ready() {
         ["image/png"]
     );
 }
+
+/// ADR 0042 stage 2: a task's changes reach its journal in the shadow,
+/// the graph's "working" agrees with today's rule, and after a restart the
+/// journal goes on where it was.
+#[tokio::test]
+async fn a_solo_task_is_written_into_its_graph_journal_across_a_restart() {
+    use super::super::graph::{NodeState, replay};
+    use super::super::shadow::{DIFFERENCES, journal, observe};
+    use crate::services::SessionStore as _;
+    let projects = Arc::new(MemoryProjects::default());
+    let kept = Arc::new(crate::fakes::MemorySessions::default());
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let build = |agent: &Arc<ScriptedAgent>| {
+        Core::builder("test")
+            .projects(projects.clone())
+            .sessions(kept.clone())
+            .agents(agent.clone())
+            .worktrees(wt.clone())
+            .worktrees_dir(PathBuf::from(WORKTREES))
+            .build()
+    };
+    let before = build(&Arc::new(ScriptedAgent::new(say())));
+    ok(
+        &before,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut rx = before.subscribe();
+    let task = start_solo(&before, "claude").await;
+    let worker = task.workers[0].clone();
+    until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
+    wt.put(&worker.worktree, "a.rs", "one\ntwo\n");
+    let items = reviews(&before).await;
+    observe(&before, &task.id);
+    let read = || kept.journal_read(&journal(&task.id), 0, 500).expect("read");
+    let graph = replay(&read()).expect("readable");
+    assert_eq!(graph.nodes[&worker.session.0].state, NodeState::Review);
+    assert_eq!(graph.lead, None);
+    assert!(!graph.working());
+    drop(before);
+
+    let after = build(&Arc::new(ScriptedAgent::new(say())));
+    let written = read().len();
+    let approve = approval(&after, &items[0].id.0, json!(null)).await;
+    ok(&after, approve).await;
+    observe(&after, &task.id);
+    let entries = read();
+    let graph = replay(&entries).expect("readable");
+    assert_eq!(graph.nodes[&worker.session.0].state, NodeState::Kept);
+    assert!(entries.len() > written, "the journal went on: {entries:?}");
+    assert_eq!(
+        kept.journal_read(DIFFERENCES, 0, 10).expect("read"),
+        [],
+        "the graph agrees with today's rule"
+    );
+}

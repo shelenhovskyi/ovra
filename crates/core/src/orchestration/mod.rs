@@ -24,6 +24,7 @@ pub(crate) mod direct;
 mod elsewhere;
 mod follow;
 mod git_facts;
+mod graph;
 mod hunks;
 mod ide;
 mod later;
@@ -53,6 +54,7 @@ mod saved;
 mod setting;
 mod settle;
 mod setup;
+mod shadow;
 mod share;
 mod slots;
 mod state;
@@ -94,6 +96,7 @@ pub(crate) use review::{end_committed_keeps, review_folder, waits_for_review};
 pub(crate) use saved::restore;
 pub use settle::Settle;
 pub(crate) use settle::{Written, person_wrote};
+pub(crate) use shadow::{nudge as shadow_task, nudge_review as shadow_review};
 pub(crate) use slots::{
     Reservation, capacity, computer, memory_guard, research_view as research_limit, reserve,
     reserve_research, set_computer, set_limit, set_research_limit, start_next_queued, start_queued,
@@ -134,6 +137,8 @@ pub(crate) struct Orchestration {
     answers: answer::Queue,
     /// What the Coordinator holds back and has said of its tasks ([`lead`]).
     lead: lead::Lead,
+    /// The task graph in the shadow (ADR 0042 stage 2).
+    shadow: shadow::Shadow,
     /// A session found that the plan runs no Fable: Ultra runs as Max
     /// until Ovra starts again ([`pace`]).
     no_fable: std::sync::atomic::AtomicBool,
@@ -230,6 +235,7 @@ impl Orchestration {
             lists: lists::Lists::default(),
             answers: answer::Queue::default(),
             lead: lead::Lead::default(),
+            shadow: shadow::Shadow::default(),
             no_fable: std::sync::atomic::AtomicBool::new(false),
         }
     }
@@ -460,6 +466,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
     };
     check::on_status(core, session, status);
     checker::on_status(core, session, status);
+    shadow::nudge_session(core, session);
     lead::on_status(core, session);
     if *status == AgentStatus::Idle || status.is_ended() {
         elsewhere::on_status(core, session);

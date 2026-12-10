@@ -666,11 +666,17 @@ impl Core {
         let event = event.into();
         // Before clients hear of it and read again: their reading must not
         // reuse a look from before the change (`orchestration::looks`).
-        if matches!(
-            event,
-            Event::Review(crate::protocol::review::ReviewEvent::Changed { .. })
-        ) {
+        if let Event::Review(crate::protocol::review::ReviewEvent::Changed { id, .. }) = &event {
             self.orchestration_state().looks().forget_all();
+            crate::orchestration::shadow_review(self, id);
+        }
+        // The task graph in the shadow follows every change of a task.
+        if let Event::Orchestration(crate::protocol::orchestration::OrchestrationEvent::Changed {
+            task,
+            ..
+        }) = &event
+        {
+            crate::orchestration::shadow_task(self, task.clone());
         }
         self.sink().emit(event);
     }

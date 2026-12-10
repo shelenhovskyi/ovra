@@ -599,6 +599,11 @@ independent reviewer's verdict before it lands.
    `flow-state.cases.json`), differences logged. No behaviour change. Done
    when every case of `flow-state.cases.json` agrees and 3 days of the
    person's normal work log no difference that is not explained and fixed.
+   Built in `orchestration/graph.rs` (types, journal entries, replay) and
+   `orchestration/shadow.rs` (each task change written to `task/<id>`,
+   "working" compared with `state::at_work_of`, differences in the journal
+   `shadow/differences`). Known, explained difference: a task waiting for
+   another's Keep is `waiting` in the graph but at work today.
 3. **Notes channel** (finish branch t7f2er) and the task's language field:
    how events will reach agents, before anything sends them.
 4. **Question objects** (the question-objects thread's draft, not on dev):
