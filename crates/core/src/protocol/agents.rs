@@ -605,6 +605,17 @@ pub struct TurnUsage {
     pub context_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_window: Option<u64>,
+    /// Tokens its subagents (Claude's in-process helpers) read and wrote,
+    /// on top of `input_tokens` and `output_tokens`, if the agent says.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub helper_tokens: u64,
+    /// How long the turn ran, in ms, if the agent says.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub busy_ms: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// What fills a running session's context now, by part, as the agent

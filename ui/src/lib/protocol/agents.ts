@@ -348,6 +348,10 @@ export type TurnUsage = {
   /** How much of its context the conversation fills after the turn, and how much the model holds; a sum keeps the latest. */
   context_tokens?: number;
   context_window?: number;
+  /** Tokens its subagents read and wrote, on top of the two above; left out when none. */
+  helper_tokens?: number;
+  /** How long it ran, in ms; left out when unknown. */
+  busy_ms?: number;
 };
 
 /** What fills a running session's context now, by part, as the agent counts it (`agents.context`). */

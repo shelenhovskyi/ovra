@@ -437,6 +437,31 @@ fn context_tokens(v: &Value) -> Option<u64> {
     (total > 0).then_some(total)
 }
 
+/// Tokens the turn spent beyond its own loop's `usage`: all models' usage
+/// since the last result (`model_usage_since_last_result`, which counts
+/// subagents too) less the main loop's.
+fn helper_tokens(v: &Value, main: &TurnUsage) -> u64 {
+    let Some(models) = v
+        .get("model_usage_since_last_result")
+        .and_then(Value::as_object)
+    else {
+        return 0;
+    };
+    let all: u64 = models
+        .values()
+        .flat_map(|m| {
+            [
+                "inputTokens",
+                "outputTokens",
+                "cacheReadInputTokens",
+                "cacheCreationInputTokens",
+            ]
+            .map(|k| m.get(k).and_then(Value::as_u64).unwrap_or(0))
+        })
+        .sum();
+    all.saturating_sub(main.input_tokens + main.output_tokens)
+}
+
 /// The largest context of the models the turn used (`modelUsage`).
 fn context_window(v: &Value) -> Option<u64> {
     v.get("modelUsage")?
@@ -465,6 +490,12 @@ fn turn_end(v: &Value) -> Incoming {
         cost_micro_usd,
         context_tokens: context_tokens(v),
         context_window: context_window(v),
+        helper_tokens: 0,
+        busy_ms: v.get("duration_ms").and_then(Value::as_u64).unwrap_or(0),
+    };
+    let usage = TurnUsage {
+        helper_tokens: helper_tokens(v, &usage),
+        ..usage
     };
     let failed = v.get("is_error").and_then(Value::as_bool) == Some(true)
         || v.get("subtype")
@@ -1210,6 +1241,27 @@ mod tests {
                 error: Some("The turn stopped: it reached its budget.".into()),
             }
         );
+    }
+
+    #[test]
+    fn a_turn_counts_its_subagents_tokens_and_how_long_it_ran() {
+        // The main loop read 10 and wrote 2; a Haiku subagent spent 105 more.
+        let line = r#"{"type":"result","subtype":"success","duration_ms":4608,
+            "usage":{"input_tokens":4,"cache_read_input_tokens":6,"output_tokens":2},
+            "model_usage_since_last_result":{
+            "claude-opus-5-5":{"inputTokens":4,"cacheReadInputTokens":6,"outputTokens":2},
+            "claude-haiku-5-5":{"inputTokens":50,"cacheCreationInputTokens":40,"outputTokens":15}}}"#;
+        let Incoming::TurnEnd { usage, .. } = parse(&line.replace('\n', "")) else {
+            panic!("not a turn end");
+        };
+        assert_eq!((usage.helper_tokens, usage.busy_ms), (105, 4608));
+        // An older CLI says neither.
+        let Incoming::TurnEnd { usage, .. } =
+            parse(r#"{"type":"result","subtype":"success","usage":{"input_tokens":4}}"#)
+        else {
+            panic!("not a turn end");
+        };
+        assert_eq!((usage.helper_tokens, usage.busy_ms), (0, 0));
     }
 
     #[test]

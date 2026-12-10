@@ -185,6 +185,8 @@ fn starts_turn(previous: Option<&AgentMessage>, message: &AgentMessage) -> bool 
 fn add(total: &mut TurnUsage, turn: &TurnUsage) {
     total.input_tokens = total.input_tokens.saturating_add(turn.input_tokens);
     total.output_tokens = total.output_tokens.saturating_add(turn.output_tokens);
+    total.helper_tokens = total.helper_tokens.saturating_add(turn.helper_tokens);
+    total.busy_ms = total.busy_ms.saturating_add(turn.busy_ms);
     if let Some(cost) = turn.cost_micro_usd {
         total.cost_micro_usd = Some(total.cost_micro_usd.unwrap_or(0).saturating_add(cost));
     }
@@ -349,6 +351,8 @@ mod tests {
                 input_tokens: 10,
                 output_tokens: 2,
                 cost_micro_usd: cost,
+                helper_tokens: 5,
+                busy_ms: 100,
                 ..TurnUsage::default()
             },
             point: None,
@@ -363,6 +367,8 @@ mod tests {
                 input_tokens: 30,
                 output_tokens: 6,
                 cost_micro_usd: Some(750),
+                helper_tokens: 15,
+                busy_ms: 300,
                 ..TurnUsage::default()
             }
         );
