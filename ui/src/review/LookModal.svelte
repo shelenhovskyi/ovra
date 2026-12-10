@@ -44,6 +44,14 @@ $effect(() => {
   const open = review;
   return () => open?.close();
 });
+// A task of another open project shows in its own project's window
+// (`needs/project.ts`): the reviews here are the window's project's, so Look
+// (from Needs you, or ‹ › onto it) opens that project first. Without it the
+// task read as having no summary, no changes and nothing to press.
+$effect(() => {
+  const task = lead;
+  if (task !== null) untrack(() => void intoProjectOf(transport, workspace, task).catch(() => {}));
+});
 // Each task opens on its Summary.
 $effect(() => {
   void lead;

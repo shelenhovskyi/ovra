@@ -138,6 +138,31 @@ it("keeps the work and goes on to the next task; after the last the window close
   expect(queue.looking).toBeNull();
 });
 
+it("opens a task of another open project in its project, so its summary and Keep show", async () => {
+  const core = new FakeAgentCore();
+  core.projects.push({ id: "p2", name: "flutter", root: "/flutter", last_opened_ms: null, trusted: false });
+  const task = core.addSession("p2", "Prototype", { state: "idle" });
+  core.reviews = [
+    review("r1", {
+      project: "p2",
+      session: task.id,
+      summary: "- The prototype page opens",
+      files: [change("a.ts")],
+      ready_ms: Date.now(),
+    }),
+  ];
+  await agentSessions(core).show("p2");
+  const workspace = new Workspace();
+  workspace.project = core.projects[0] ?? null;
+  app = mount(LookTestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  lookQueue(core).look(task.id);
+  await settle();
+  expect(workspace.project?.id).toBe("p2");
+  expect(words(look()?.querySelector("[data-testid=look-summary] li"))).toBe("The prototype page opens");
+  expect(words(look()?.querySelector("[data-testid=look-footer]"))).toContain("Keep");
+});
+
 it("Ask for changes closes the window and opens the task, its reply box first", async () => {
   const { workspace, queue } = await setup([review("r1", { files: [change("a.ts")] })]);
   queue.look("s1");
