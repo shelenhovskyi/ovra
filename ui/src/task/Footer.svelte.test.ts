@@ -346,12 +346,12 @@ it("numbers each question for the person at the end of the conversation, answers
     "Skip",
     "Signed in",
   ]);
-  const options = [...(cards[1]?.querySelectorAll(".options button") ?? [])];
-  expect(options.map((b) => [b.textContent, b.classList.contains("primary")])).toEqual([
-    ["Other", false],
-    // The suggested one says so in words too (SR-3).
-    ["Xcode, suggested", true],
-    ["Command line", false],
+  // Options: the compact list the Coordinator shows too, the suggested one ticked and said in words (SR-3).
+  const options = [...(cards[1]?.querySelectorAll("[data-testid=choices] button") ?? [])];
+  expect(options.map((b) => b.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+    "A Xcode Suggested",
+    "B Command line",
+    "Other answer",
   ]);
   expect(cards[0]?.querySelector(".asker")?.textContent).toBe("manual-run");
   // Not pinned above the reply box (owner, 2026-12-08): they stand in the conversation where they were asked (owner, 2026-12-09).
@@ -360,7 +360,7 @@ it("numbers each question for the person at the end of the conversation, answers
   // The field to talk to the agent stays under the questions.
   expect(document.querySelector("#task-message")).not.toBeNull();
   // Words: the card opens its own field.
-  cards[1]?.querySelector<HTMLButtonElement>("[data-testid=task-ask-words]")?.click();
+  cards[1]?.querySelector<HTMLButtonElement>("[data-testid=choices-other]")?.click();
   await settle();
   const field = document.querySelector<HTMLTextAreaElement>("#task-answer-b2");
   if (!field) throw new Error("no answer field");
@@ -382,9 +382,12 @@ it("numbers each question for the person at the end of the conversation, answers
   expect(document.activeElement?.closest("[data-testid=task-ask]")).not.toBeNull();
   vi.advanceTimersByTime(RESULT_MS);
   await settle();
-  [...document.querySelectorAll<HTMLButtonElement>("[data-testid=task-ask] .options button")]
-    .find((b) => b.textContent === "Command line")
-    ?.click();
+  // Escape closes the words (they stay for Other answer) and brings the options back.
+  document
+    .querySelector<HTMLTextAreaElement>("#task-answer-b2")
+    ?.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+  await settle();
+  document.querySelector<HTMLButtonElement>("[data-testid=task-ask] [data-choice='1']")?.click();
   await settle();
   // The last one answered: the focus lands in the reply box, never the page.
   expect(document.activeElement?.id).toBe("task-message");

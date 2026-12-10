@@ -21,6 +21,7 @@ import { tick } from "svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import { ANSWER_IN_MESSAGE } from "../agents/context.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import Choices from "../kit/Choices.svelte";
 import PickSeveral from "../kit/PickSeveral.svelte";
 import UndoLine from "../kit/UndoLine.svelte";
 import type { SessionInfo } from "../lib/protocol";
@@ -191,21 +192,26 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
               more={other}
               onanswer={(text) => void reply(entry, text)}
             />
-          {:else if !body?.settings?.length || body?.options?.length || body?.done}
+          {:else if body?.options?.length && !body.settings?.length}
+            <!-- The same compact list as the Coordinator's (owner, 2026-12-10, variant A): a press answers. -->
+            {#if !wording.has(keyOf(entry))}
+              <Choices
+                options={body.options}
+                consequences={body.consequences ?? []}
+                recommended={body.recommended}
+                label={lines.title}
+                disabled={task.busy}
+                onpick={(o) => void reply(entry, body.options?.[o] ?? "")}
+                onother={() => {
+                  wording.add(keyOf(entry));
+                  void tick().then(() => fields[entry.id]?.focus());
+                }}
+              />
+            {/if}
+          {:else if !body?.settings?.length || body?.done}
           <!-- Right-aligned as on macOS: "Other" first, the main button rightmost. -->
           <span class="buttons options">
             {#if !body?.settings?.length}{@render other()}{/if}
-            {#each body?.options ?? [] as option, o (o)}
-              <button
-                type="button"
-                class="btn sm wrap"
-                class:primary={body?.recommended === o}
-                title={body?.recommended === o ? body.reason : undefined}
-                disabled={task.busy}
-                onclick={() => void reply(entry, option)}
-                >{option}{#if body?.recommended === o}<span class="visually-hidden">, suggested</span>{/if}</button
-              >
-            {/each}
             {#if body?.done}
               <!-- Something the person does (sign in, plug in a device): Done once it is. -->
               {#if body.fallback}

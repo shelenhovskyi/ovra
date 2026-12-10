@@ -1,15 +1,13 @@
 // The questions block on the Coordinator page (docs/specs/deferred-questions.md):
-// the open questions for the person from the project's tasks, grouped by task,
-// one row each with the answer that will be sent. Pure: the page passes the
-// Needs you list and the answers the person picked.
+// the open questions for the person from the project's tasks, grouped by task.
+// Pure: the page passes the Needs you list.
 
 import type { BoardEntry, Choices, SessionId, TaskId } from "../lib/protocol";
-import { PICKED_SEPARATOR } from "../lib/protocol/board";
 import type { AllowedHost } from "../lib/protocol/netproxy";
 import type { Need } from "../needs/queue";
 import { IN_BROWSER } from "../requests/changes";
 
-/** One question as its row reads it. */
+/** One question as its card reads it. */
 export type Row = {
   /** The need's key: stable while the question is open. */
   key: string;
@@ -17,27 +15,14 @@ export type Row = {
   entry: BoardEntry;
   text: string;
   choices: Choices;
-  /** The option that will be sent: the person's pick, else the recommendation; null when only words answer it. */
-  answer: number | null;
-  /** A question that takes several options (`choices.multiple`): the ticked ones, else null. */
-  ticks: number[] | null;
-  /** The person's own words; when not blank they are sent in place of the option. */
-  words: string;
+  /** When it was asked, ms since the Unix epoch; null when not known. */
+  since: number | null;
 };
 
 export type Group = { lead: SessionId; rows: Row[] };
 
-/**
- * The project's open questions, grouped by task in the list's order; `picked`
- * holds the person's picks by key, `words` what they typed, `ticked` the
- * options ticked on a question that takes several.
- */
-export function groups(
-  list: readonly Need[],
-  picked: ReadonlyMap<string, number>,
-  words: ReadonlyMap<string, string> = new Map(),
-  ticked: ReadonlyMap<string, readonly number[]> = new Map(),
-): Group[] {
+/** The project's open questions, grouped by task in the list's order. */
+export function groups(list: readonly Need[]): Group[] {
   const out: Group[] = [];
   for (const need of list) {
     if (need.what !== "question" || need.task === null || need.entry.body.kind !== "question") continue;
@@ -45,39 +30,12 @@ export function groups(
     // A step for the person (`done`, with `fallback`) is picked as options are: Done, Do it for me.
     const steps = asked.done ? [asked.done, ...(asked.fallback ? [asked.fallback] : [])] : [];
     const choices = asked.options?.length || steps.length === 0 ? asked : { ...asked, options: steps };
-    const options = choices.options ?? [];
-    const pick = picked.get(need.key);
-    const answer = pick !== undefined && pick < options.length ? pick : (choices.recommended ?? null);
-    const typed = words.get(need.key) ?? "";
-    const several = choices.multiple && options.length > 0;
-    const ticks = several
-      ? [...(ticked.get(need.key) ?? (choices.recommended == null ? [] : [choices.recommended]))]
-          .filter((i) => i < options.length)
-          .sort((a, b) => a - b)
-      : null;
-    const row: Row = { key: need.key, task: need.task, entry: need.entry, text, choices, answer, ticks, words: typed };
+    const row: Row = { key: need.key, task: need.task, entry: need.entry, text, choices, since: need.since };
     const group = out.find((g) => g.lead === need.lead);
     if (group) group.rows.push(row);
     else out.push({ lead: need.lead, rows: [row] });
   }
   return out;
-}
-
-/** The option(s) a row sends when no words are typed: the ticked ones joined, else the one picked; undefined when none. */
-export function picks(row: Row): string | undefined {
-  const options = row.choices.options ?? [];
-  if (row.ticks) return row.ticks.length ? row.ticks.map((i) => options[i]).join(PICKED_SEPARATOR) : undefined;
-  return row.answer === null ? undefined : options[row.answer];
-}
-
-/** The answers Send posts: every row with words or an option to send, as its text. */
-export function toSend(all: readonly Group[]): { key: string; task: TaskId; question: string; text: string }[] {
-  return all.flatMap((g) =>
-    g.rows.flatMap((row) => {
-      const text = row.words.trim() || picks(row);
-      return text === undefined ? [] : [{ key: row.key, task: row.task, question: row.entry.id, text }];
-    }),
-  );
 }
 
 /** A question Ovra answered with its recommendation (the 30-minute rule), as its row reads it. */

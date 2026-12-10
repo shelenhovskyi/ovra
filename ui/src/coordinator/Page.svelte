@@ -256,6 +256,15 @@ const placed = $derived.by(() => {
 /** The reports whose tasks hang under the Coordinator's words after them, by the reply's id (owner, 2026-12-09). */
 const feet = $derived(footnotes(entries, shownReports(entries, true)));
 const footed = $derived(new Set([...feet.values()].flat()));
+/** The tasks whose lines stand under line `id` (its Started line, its report, or the reports hung under its words). */
+function linedAt(id: number): Set<string> {
+  const out = new Set<string>();
+  const line = entries.find((e) => e.id === id);
+  if (line?.kind === "started") out.add(line.session);
+  for (const report of [id, ...(feet.get(id) ?? [])])
+    for (const item of reportRows.get(report) ?? []) out.add(item.session);
+  return out;
+}
 /** One row per task across the reports, in the latest that names it; what needs the person is in the rows of what waits. */
 const reports = $derived(shownReports(entries, footed));
 /** The report rows the away block sums up are said once, there (round 13, 3A). */
@@ -340,7 +349,8 @@ const quiet = $derived.by(() => {
   for (const row of rows)
     if (isSettled(row)) at(answered.get(row.lead)?.after ?? 0).settled.push(row.lead as SessionId);
   for (const row of decidedRows) if (row.at >= from) at(lineAt(row.at)).decided.push(row);
-  for (const row of answeredRows) if (row.at >= from) at(lineAt(row.at)).answered.push(row);
+  // An answer stands where its question was asked, never at the end, away from it (owner, 2026-12-10).
+  for (const row of answeredRows) if (row.at >= from) at(lineAt(row.question.at_ms ?? row.at)).answered.push(row);
   return out;
 });
 
@@ -1403,7 +1413,15 @@ export function focus(): void {
           onopen={(open) => (open ? opened.add(row.lead) : opened.delete(row.lead))}
         />
       {/each}
-      {#if here.asked.length > 0}<Questions list={here.asked} title={titleOf} project={project.id} onsent={focusNext} />{/if}
+      {#if here.asked.length > 0}<Questions
+          list={here.asked}
+          title={titleOf}
+          project={project.id}
+          word={(lead) => wordNow(lead)}
+          footed={linedAt(id)}
+          onopen={(lead, since) => workspace.openTask(lead, since ?? undefined)}
+          onsent={focusNext}
+        />{/if}
     </li>
   {/if}
 {/snippet}
@@ -1427,18 +1445,16 @@ export function focus(): void {
   .turn:not(:first-child) {
     margin-top: var(--sp-2);
   }
-  /* What waits, in the conversation's column: one warm card, as wide as the lines around it. */
+  /* What waits, in the conversation's column: quiet, as Claude's own questions, one warm rule at its edge
+     (owner, 2026-12-10, variant A), never a warm card. */
   .talk > .waits {
     /* The answer fields' pill layers (ContextInput) are placed in it, so they scroll with it. */
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
-    padding: var(--sp-3);
-    /* Opaque, for what sticks inside it (the questions' Send row) to cover what scrolls under it. */
-    --tray-bg: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--s1);
-    background: var(--tray-bg);
-    border-radius: var(--r-lg);
+    gap: var(--sp-3);
+    padding-left: var(--sp-3);
+    border-left: 2px solid var(--waits);
   }
   .on-box {
     position: relative;

@@ -7,10 +7,13 @@ import { expect, loadProject, stopAgents, test } from "../test";
 // Questions that wait (docs/specs/deferred-questions.md). With --fake-agent a
 // task that starts with "Questions" asks the person two questions on the board
 // and keeps working; the Coordinator page lists them one row each in a card
-// where they were asked, and Send answers both.
+// where they were asked, quiet under a footnote to the task, and a press on
+// an option answers it.
 test.afterEach(({ page }) => stopAgents(page));
 
-test("an agent's questions wait on the Coordinator page, one row each, and Send answers them", async ({ page }) => {
+test("an agent's questions wait on the Coordinator page under a footnote, and an option answers each at once", async ({
+  page,
+}) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-questions-"));
   writeFileSync(join(dir, "README.md"), "app\n");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
@@ -25,27 +28,19 @@ test("an agent's questions wait on the Coordinator page, one row each, and Send 
   await page.keyboard.press("ControlOrMeta+Enter");
 
   const questions = coordinator.getByTestId("coordinator-questions");
-  const rows = questions.locator("button[data-row]");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText("Switch to SF Symbols");
-  // What waits is a card in the conversation where it was asked, never on the box; the first question is open.
+  const asks = questions.getByTestId("coordinator-question");
+  await expect(asks).toHaveCount(2);
+  await expect(asks.first()).toContainText("Switch to SF Symbols");
+  // What waits stands in the conversation where it was asked, never on the box, under a footnote to its task.
   await expect(coordinator.locator(".talk [data-testid=coordinator-waits]")).toHaveCount(1);
   await expect(coordinator.locator(".dock [data-testid=coordinator-waits]")).toHaveCount(0);
-  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
-  await expect(questions.getByRole("radio", { name: /Redraw at @3x/ })).toContainText("needs the designer's files");
-  await questions.getByRole("radio", { name: /Redraw at @3x/ }).click();
-  await expect(rows.first()).toContainText("Redraw at @3x");
-  // In a short window Send stays whole in sight, the box stays free.
-  await page.setViewportSize({ width: 1100, height: 560 });
-  const send = questions.getByRole("button", { name: "Send 2 answers" });
-  await send.scrollIntoViewIfNeeded();
-  await expect(send).toBeInViewport({ ratio: 1 });
-  // The Send row wears the card's colour: one warm surface, no strip of the page's own under the button.
-  const look = (el: Element) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`;
-  expect(await send.locator("..").evaluate(look)).toBe(
-    await coordinator.getByTestId("coordinator-waits").evaluate(look),
-  );
-  await send.click();
+  await expect(questions.getByTestId("coordinator-task")).toHaveCount(1);
+  // An option with its consequence; a press answers at once, no Send.
+  const redraw = asks.first().locator("[data-choice]", { hasText: "Redraw at @3x" });
+  await expect(redraw).toContainText("needs the designer's files");
+  await redraw.click();
+  await expect(asks).toHaveCount(1);
+  await asks.first().locator("[data-choice]").first().click();
   await expect(questions).toHaveCount(0);
 });
 
@@ -104,10 +99,10 @@ test("a screenshot goes with a message to the Coordinator and with an answer, as
   await expect(sent.locator("img")).toHaveCount(1);
 
   const questions = coordinator.getByTestId("coordinator-questions");
-  const rows = questions.locator("button[data-row]");
-  await expect(rows).toHaveCount(2);
-  // The first question is open at once.
-  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
+  const asks = questions.getByTestId("coordinator-question");
+  await expect(asks).toHaveCount(2);
+  // Other answer opens the field for the person's own words.
+  await asks.first().getByTestId("choices-other").click();
   const field = questions.getByRole("textbox", { name: "Answer in your words" });
   await field.fill("Like ");
   await field.press("End");
@@ -133,7 +128,9 @@ test("a screenshot goes with a message to the Coordinator and with an answer, as
   await expect(field).not.toHaveValue(/12\.31/);
   expect(await dropScreenshot(field)).toBe(false);
   await expect(field).toHaveValue(/Screenshot\u00a012\.31/);
-  await questions.getByRole("button", { name: "Send 2 answers" }).click();
+  await field.press("Enter");
+  await expect(asks).toHaveCount(1);
+  await asks.first().locator("[data-choice]").first().click();
   await expect(questions).toHaveCount(0);
 });
 

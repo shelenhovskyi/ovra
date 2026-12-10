@@ -341,7 +341,7 @@ it("knows the open project's Claude account, and Use Work makes it every project
   expect([note(), banner()]).toEqual(["", ""]);
 });
 
-it("lists the tasks' questions one row each with the answer to send; a row opens its options, and Send answers them all", async () => {
+it("shows the tasks' questions quietly under a footnote to the task; an option answers at once, Other answer takes words", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Triage TestFlight", { state: "working" });
   core.tasks.push({
@@ -373,64 +373,50 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
   const block = target.querySelector<HTMLElement>('[data-testid="coordinator-questions"]');
-  const rows = () => [...(block?.querySelectorAll<HTMLButtonElement>("button[data-row]") ?? [])];
-  // One row each: the question and, at the right, the recommendation; words only: Reply.
-  expect(rows().map((r) => r.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-    "Blurry tab bar icons? SF Symbols",
-    "Dark screenshots too? Light only",
-    "Anything else? Reply",
+  const asks = () => [...(block?.querySelectorAll<HTMLElement>("[data-testid=coordinator-question]") ?? [])];
+  // One footnote line for the task, then each question in a short sentence: never a tooltip over the conversation.
+  expect(block?.querySelectorAll("[data-testid=coordinator-task]")).toHaveLength(1);
+  expect(block?.querySelector("[data-testid=coordinator-task]")?.textContent).toContain("Triage TestFlight");
+  expect(asks().map((q) => q.querySelector(".q")?.textContent)).toEqual([
+    "Blurry tab bar icons?",
+    "Dark screenshots too?",
+    "Anything else?",
   ]);
-  // Questions are not listed again among what else waits.
+  expect(asks().some((q) => q.querySelector("[title]"))).toBe(false);
+  // Questions are not listed again among what else waits; no Send button: a press answers.
   expect(target.querySelector('[data-testid="coordinator-wait"]')).toBeNull();
-  // Whole, never in a tooltip over the conversation.
-  expect(rows().some((r) => r.title)).toBe(false);
-
-  // The first question is open at once, with its options and their consequences; a digit picks one, the row then shows it.
-  expect(rows()[0]?.getAttribute("aria-expanded")).toBe("true");
-  expect(block?.querySelector('[role="radiogroup"]')?.textContent).toContain("Needs the designer's files");
-  expect(block?.querySelector(".fine")?.textContent).toBe("No files to wait for. Meanwhile: Fixing spacing");
-  rows()[0]?.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit2", bubbles: true }));
+  expect(block?.textContent).not.toContain("Send");
+  // Options in one compact list: a letter, the option and its consequence, the suggested one ticked.
+  const first = asks()[0]?.querySelectorAll<HTMLButtonElement>("[data-choice]") ?? [];
+  expect([...first].map((c) => c.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+    "A SF Symbols Sharp everywhere Suggested",
+    "B Redraw Needs the designer's files",
+  ]);
+  first[1]?.click();
   await settle();
-  expect(rows()[0]?.textContent).toContain("Redraw");
-  // Arrows move between rows.
-  rows()[0]?.focus();
-  rows()[0]?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
-  expect(document.activeElement).toBe(rows()[1]);
+  expect(core.sent("board.answer").map((c) => c.params)).toEqual([{ task: "t1", question: "b1", text: "Redraw" }]);
 
-  // A question in words opens a field here, which takes the focus; typing in it picks no option.
-  rows()[2]?.click();
-  await settle();
+  // A question in words shows its field at once; Enter sends it, an empty field sends nothing.
   const words = block?.querySelector<HTMLTextAreaElement>("textarea.field");
-  expect(document.activeElement).toBe(words);
   if (!words) throw new Error("no field");
-  words.value = "Ship it on Friday";
-  words.dispatchEvent(new Event("input", { bubbles: true }));
-  words.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit1", bubbles: true }));
-  await settle();
-  expect(rows()[2]?.textContent).toContain("Ship it on Friday");
-  expect(rows()[0]?.textContent).toContain("Redraw");
-
-  const send = block?.querySelector<HTMLButtonElement>(".send button");
-  expect(send?.textContent?.trim()).toBe("Send 3 answers");
-  // Enter in the field sends only what the person picked or typed (MOT-2); Send sends the rest.
   words.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
   await settle();
-  expect(core.sent("board.answer").map((c) => c.params)).toEqual([
-    { task: "t1", question: "b1", text: "Redraw" },
-    { task: "t1", question: "b3", text: "Ship it on Friday" },
-  ]);
-  expect(rows().map((r) => r.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Dark screenshots too? Light only"]);
-  // Enter in an empty field sends nothing.
-  rows()[0]?.click();
+  expect(core.sent("board.answer")).toHaveLength(1);
+  words.value = "Ship it on Friday";
+  words.dispatchEvent(new Event("input", { bubbles: true }));
+  words.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
   await settle();
-  const empty = block?.querySelector<HTMLTextAreaElement>("textarea.field");
-  empty?.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+  // Other answer swaps the options for a field with the focus; Escape brings the options back.
+  block?.querySelector<HTMLButtonElement>("[data-testid=choices-other]")?.click();
   await settle();
-  expect(core.sent("board.answer")).toHaveLength(2);
-  block?.querySelector<HTMLButtonElement>(".send button")?.click();
+  const own = block?.querySelector<HTMLTextAreaElement>("textarea.field");
+  expect(document.activeElement).toBe(own);
+  own?.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+  await settle();
+  block?.querySelector<HTMLButtonElement>("[data-choice='0']")?.click();
   await settle();
   expect(core.sent("board.answer").map((c) => c.params.question)).toEqual(["b1", "b3", "b2"]);
-  // Answered rows leave, and the block with them; what the person decided stays as a line each,
+  // Answered questions leave, and the block with them; what the person decided stays as a line each,
   // and the focus goes to the box, as nothing else waits.
   expect(target.querySelector('[data-testid="coordinator-questions"]')).toBeNull();
   await settle();
@@ -450,6 +436,36 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
     { task: "t1", text: 'Changed my answer to b1 ("Blurry tab bar icons?"): SF Symbols' },
   ]);
   expect(target.querySelectorAll('[data-testid="coordinator-answered-row"]')).toHaveLength(2);
+});
+
+it("opens the task at the question from its footnote line", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Triage TestFlight", { state: "working" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  core.boards.set("t1", [
+    {
+      id: "b1",
+      at_ms: 5_000,
+      author: { kind: "coordinator" },
+      body: { kind: "question", to: { kind: "person" }, text: "Blurry tab bar icons?", options: ["Yes", "No"] },
+    },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  target
+    .querySelector<HTMLButtonElement>("[data-testid=coordinator-questions] [data-testid=coordinator-task] button")
+    ?.click();
+  expect(workspace.selected).toBe(lead.id);
+  expect(workspace.openAt).toEqual({ session: lead.id, at_ms: 5_000 });
 });
 
 it("says what Ovra decided after 30 minutes in one quiet line where it decided; Change tells the agent", async () => {

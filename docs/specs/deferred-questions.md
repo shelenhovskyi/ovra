@@ -29,44 +29,42 @@ The Coordinator page's last line, under the "While you were away" words
 (kept as they are, with their counts), lists every open question for the
 person from the project's tasks:
 
-- Grouped by task, in the Needs you order; the task's name is a small grey
-  label above its group.
-- One row per question: its text on one line (cut with an ellipsis, the
-  whole text on hover and for screen readers) and, at the right, the answer
-  that will be sent, which starts as the recommendation, then a chevron.
-- Opening a row shows, in the row: the options as capsule rows with their
-  one-line consequences, the current one selected; then one grey line with
-  the reason and what the agent does meanwhile. Picking an option changes
-  the row's answer; nothing is sent yet.
-- A question without options or without a recommendation shows **Reply**
-  at the right instead, which opens its task.
-- Under the groups: one grey line, "Each row shows the answer that will be
-  sent. Open a row to change it.", and one accent button, **Send N
-  answers**. It answers every question that has an answer shown, on each
-  task's board, as the person (`board.answer`), and the rows leave.
-- No figures and no tags on this block. Since 2026-12-09 (owner, variant A;
-  the tray on the box of 2026-12-08 covered the conversation once a question
-  was long) what waits is a warm card in the conversation, after the line
-  that was last when it began to wait, and it stays there: the person's
-  later lines go under it. A start to confirm waits at its own line; each
-  task's approval, review or failure opens at once; the questions asked
-  then are one block. No sentence stands over it, and the box stays free.
-  While no card is in sight, one slim line over the box, "N waiting" with an
-  arrow towards them, brings the nearest into view and focus. A question
-  shows up to four lines, then **Show all**; never a tooltip with its whole
-  text. The first question opens at once. The answer field grows to six
-  lines and scrolls inside. An answer leaves the card and stays as one quiet
-  line in its place: the question and the answer, with **Change**. A
-  task's own question cards stand the same way in its conversation: before
-  the first message after they were asked.
+- Quiet, as Claude's own questions (owner, 2026-12-10, variant A of
+  `/mnt/project-files/ovra/questions-footnote-2026-12-10/`): per task one
+  footnote line, the hook and the task's title, which opens the task's
+  conversation at the message it asked from (`workspace.openTask(lead,
+  since)`). No footnote when the task's line (Started or report) stands
+  right above.
+- Each question in one short sentence; the rest under it in small type, two
+  lines, then **Show all**; never a tooltip with its whole text.
+- Options as one compact list (`kit/Choices.svelte`, the same in a task's
+  cards): a letter, the option in the person's words, its consequence on a
+  quiet line, a tick on the suggested one, then **Other answer**, which
+  swaps the list for a field (Escape brings the list back, the words stay).
+  A press answers at once: no Send button. Several to pick: ticks and one
+  **Answer**. Words only: the field shows at once; Enter sends.
+- No figures and no tags on this block. What waits stands in the
+  conversation after the line that was last when it began to wait, quiet,
+  with one warm rule at its left edge (never a warm card); the person's later
+  lines go under it. A start to confirm waits at its own line; each task's
+  approval, review or failure opens at once. No sentence stands over it, and
+  the box stays free. While no card is in sight, one slim line over the box,
+  "N waiting" with an arrow towards them, brings the nearest into view. The
+  answer field grows to six lines and scrolls inside. An answer leaves the
+  card and stays as one quiet line where the question was asked: the
+  question and the answer, with **Change**.
+- A task's own question cards stand the same way in its conversation:
+  before the first message after they were asked. An answer given on a card
+  stays there, not at the end where it was sent; the lead's next message
+  then opens with a footnote line naming the question, which brings the
+  answer into view.
 - Rows do not move while the pointer or the focus is in the block; new
   questions join at the end of their group.
 
-### One by one (keyboard)
+### Keyboard
 
-With the focus on a row: `ArrowDown`/`ArrowUp` move between rows,
-`Enter` or `Space` opens and closes one, `Digit1`–`Digit4` pick an option of
-the open row. Keys match on `KeyboardEvent.code`. Mod+Enter sends.
+Tab moves through the options and **Other answer**; Enter or Space answers.
+In a field, Enter sends and Escape closes it.
 
 ### The 30-minute rule (off by default)
 

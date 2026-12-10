@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { BoardEntry } from "../lib/protocol";
 import type { Need } from "../needs/queue";
-import { answeredByYou, askedLine, changeNote, decided, groups, toSend, undoNote } from "./questions";
+import { answeredByYou, askedLine, changeNote, decided, groups, undoNote } from "./questions";
 
 function question(
   lead: string,
@@ -26,60 +26,28 @@ function question(
   };
 }
 
-it("groups questions by task, keeps the list's order and starts each answer at the recommendation", () => {
+it("groups questions by task and keeps the list's order", () => {
   const list: Need[] = [
     question("s1", "t1", "b1", { options: ["Keep", "Drop"], recommended: 1 }),
     question("s2", "t2", "b4", { options: ["Light", "Dark"] }),
     question("s1", "t1", "b2"),
     { what: "plan", key: "plan:s3", kind: "question", lead: "s3", session: "s3", task: null, since: null },
   ];
-  const drawn = groups(list, new Map([["question:t2:b4", 0]]));
-  expect(drawn.map((g) => [g.lead, g.rows.map((r) => [r.entry.id, r.answer])])).toEqual([
+  expect(groups(list).map((g) => [g.lead, g.rows.map((r) => [r.entry.id, r.since])])).toEqual([
     [
       "s1",
       [
         ["b1", 1],
-        ["b2", null],
+        ["b2", 1],
       ],
     ],
-    ["s2", [["b4", 0]]],
-  ]);
-  // Send posts the shown option's words; a question without one waits for the person's own.
-  expect(toSend(drawn).map(({ key: _, ...a }) => a)).toEqual([
-    { task: "t1", question: "b1", text: "Drop" },
-    { task: "t2", question: "b4", text: "Light" },
-  ]);
-  // Words typed for a row go in place of its option; blank words leave the option.
-  const typed = groups(
-    list,
-    new Map(),
-    new Map([
-      ["question:t1:b2", " Only on iOS "],
-      ["question:t1:b1", "  "],
-    ]),
-  );
-  expect(toSend(typed).map(({ key: _, ...a }) => a)).toEqual([
-    { task: "t1", question: "b1", text: "Drop" },
-    { task: "t1", question: "b2", text: "Only on iOS" },
+    ["s2", [["b4", 1]]],
   ]);
 });
 
-it("sends the ticked options of a question that takes several, the suggestion ticked at first", () => {
-  const several = question("s1", "t1", "b1", { options: ["Apple", "Google", "Email"], recommended: 1, multiple: true });
-  expect(groups([several], new Map())[0]?.rows[0]?.ticks).toEqual([1]);
-  expect(toSend(groups([several], new Map(), new Map(), new Map([["question:t1:b1", [2, 0]]])))[0]?.text).toBe(
-    "Apple; Email",
-  );
-  // All unticked: nothing to send.
-  expect(toSend(groups([several], new Map(), new Map(), new Map([["question:t1:b1", []]])))).toEqual([]);
-});
-
-it("offers a step for the person as its two buttons' words, none picked", () => {
+it("offers a step for the person as its two options' words", () => {
   const step = question("s1", "t1", "b1", { done: "Done", fallback: "Do it for me" });
-  const [group] = groups([step], new Map([["question:t1:b1", 1]]));
-  expect(group?.rows[0]?.choices.options).toEqual(["Done", "Do it for me"]);
-  expect(toSend(groups([step], new Map())).length).toBe(0);
-  expect(toSend(groups([step], new Map([["question:t1:b1", 1]])))[0]?.text).toBe("Do it for me");
+  expect(groups([step])[0]?.rows[0]?.choices.options).toEqual(["Done", "Do it for me"]);
 });
 
 it("lists what Ovra decided after 30 minutes until the person changes it, puts it away or a day passes", () => {
