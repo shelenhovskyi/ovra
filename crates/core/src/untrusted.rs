@@ -18,7 +18,8 @@ pub fn untrusted(origin: &str, text: &str) -> String {
 /// separator, or a format character (text direction, zero width, soft
 /// hyphen, byte order mark), a blank filler letter, or a tag or
 /// supplementary variation selector, which a model reads and a person
-/// never sees.
+/// never sees (so ideographic variation sequences and the tag-built
+/// flags of England, Scotland and Wales count as hidden too).
 pub fn hides_text(c: char) -> bool {
     (c.is_control() && c != '\n' && c != '\t')
         || matches!(
@@ -75,8 +76,25 @@ mod tests {
     #[test]
     fn hidden_characters_are_named() {
         for c in [
-            '\u{7}', '\r', '\u{2028}', '\u{2029}', '\u{202e}', '\u{200b}', '\u{2066}', '\u{feff}',
-            '\u{61c}', '\u{ad}',
+            '\u{7}',
+            '\r',
+            '\u{2028}',
+            '\u{2029}',
+            '\u{202e}',
+            '\u{200b}',
+            '\u{2066}',
+            '\u{feff}',
+            '\u{61c}',
+            '\u{ad}',
+            '\u{34f}',
+            '\u{115f}',
+            '\u{1160}',
+            '\u{3164}',
+            '\u{ffa0}',
+            '\u{e0001}',
+            '\u{e007f}',
+            '\u{e0100}',
+            '\u{e01ef}',
         ] {
             assert!(hides_text(c), "{c:?}");
         }

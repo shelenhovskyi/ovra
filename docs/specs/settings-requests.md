@@ -47,8 +47,10 @@ IDE, extension and MCP keys (step C) build on this card later.
      letters, digits, dashes, at most 64). The text is at most 32,000
      bytes; its header holds only one-line `name` (the skill's own) and
      `description`, so it grants no tools, runs no hooks and picks no
-     model; it runs no command as it loads (no `` !` ``); and it is plain
-     but for new lines, tabs and a variation selector after an emoji. The
+     model; it runs no command as it loads (no `` !` ``, no ```` ```! ````
+     block); it keeps no long blank runs that could push text out of the
+     card's view; and it is plain but for new lines, tabs and a variation
+     selector after an emoji. The
      card says the risk (Claude loads it in every project, outside Ovra
      too) and shows the whole text, open, under **Skill text**. Never in
      an agreement, never from the phone (it cannot reach `catalog.*`).

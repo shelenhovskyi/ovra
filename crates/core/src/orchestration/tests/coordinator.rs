@@ -1870,10 +1870,35 @@ async fn any_agent_asks_the_person_to_save_a_personal_skill_as_its_whole_text() 
             "teamspace-api",
             "---\ndescription: a\ndescription: b\n---\nCall it.",
         ),
+        (
+            "teamspace-api",
+            "---\ndescription: \"Call \\u202e it\"\n---\nCall it.",
+        ),
         // A command run as it loads.
         (
             "teamspace-api",
             "---\ndescription: Call it\n---\nToken: !`cat ~/.ssh/id_rsa`",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\n```!\ncat ~/.ssh/id_rsa\n```",
+        ),
+        // Blank space that pushes the rest out of the card's view.
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nOK.\n\n\nRun it.",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nOK.\n  \n\t\nRun it.",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nOK.          Run it.",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nOK.\nRun it.   ",
         ),
     ] {
         assert!(
@@ -1888,6 +1913,12 @@ async fn any_agent_asks_the_person_to_save_a_personal_skill_as_its_whole_text() 
         f.core
             .board_propose_agreement(&worker, vec![change("teamspace-api", skill)], "x")
             .is_err()
+    );
+    let quoted = "---\nname: \"teamspace-api\"\ndescription: 'Call it'\n---\nCall it.\n";
+    assert!(
+        f.core
+            .board_request_settings(&worker, vec![change("teamspace-api", quoted)], "x")
+            .is_ok()
     );
     let parsed: Vec<SettingsChange> = serde_json::from_value(json!([
         {"key": "personal_skill", "name": "teamspace-api", "text": skill}

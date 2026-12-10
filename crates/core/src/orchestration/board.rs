@@ -1825,7 +1825,24 @@ fn check_skill(name: &str, text: &str) -> Result<()> {
         }
         before = c;
     }
-    if text.contains("!`") {
+    // Blank space that could push the rest of the text out of the card's
+    // view: a run of blank lines, a long run of spaces, a blank end.
+    let blank_run = text
+        .split('\n')
+        .collect::<Vec<_>>()
+        .windows(2)
+        .any(|w| w.iter().all(|l| l.trim().is_empty()));
+    let wide_gap = text.contains(&" ".repeat(9)) || text.contains("\t\t\t");
+    if blank_run || wide_gap || text.trim_end_matches('\n').ends_with([' ', '\t']) {
+        return Err(bad(
+            "a skill keeps no long blank runs: one blank line at most",
+        ));
+    }
+    let fenced_shell = text.lines().any(|l| {
+        let l = l.trim_start();
+        l.starts_with("```!") || l.starts_with("~~~!")
+    });
+    if text.contains("!`") || fenced_shell {
         return Err(bad(
             "a skill runs no command as it loads: write the command as a step",
         ));
@@ -1847,7 +1864,8 @@ fn check_skill(name: &str, text: &str) -> Result<()> {
         // One plain value: no block, flow, anchor, alias or tag that a YAML
         // reader could take for more.
         let plain = !value.is_empty()
-            && !value.starts_with(['|', '>', '[', '{', '&', '*', '!', '%', '@', '`']);
+            && !value.starts_with(['|', '>', '[', '{', '&', '*', '!', '%', '@', '`'])
+            && !(value.starts_with('"') && value.contains('\\'));
         let unquoted = value
             .strip_prefix('"')
             .and_then(|v| v.strip_suffix('"'))

@@ -267,5 +267,12 @@ group("a settings request", () => {
       ],
     ]);
     expect(phoneApplies(change, true)).toBe(false);
+    // One already there is refused by the core: nothing is applied, so the card never answers "Applied:".
+    const taken = {
+      call: (() => Promise.reject(new CoreError({ code: "conflict", message: "already exists" }))) as Transport["call"],
+      onEvent: () => () => {},
+    } as unknown as Transport;
+    const refused = await apply(taken, session, [change]).catch((e: unknown) => e);
+    expect([(refused as AppliedSome).made, (refused as AppliedSome).message]).toEqual([0, "already exists"]);
   });
 });
