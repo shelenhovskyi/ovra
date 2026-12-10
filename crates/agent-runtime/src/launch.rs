@@ -533,9 +533,85 @@ pub(crate) fn settings_args(settings: serde_json::Value) -> Vec<OsString> {
     ]
 }
 
+/// `args` with Claude's own deny rules for `walled`, the folders of
+/// projects on the other side of the wall between groups (ADR 0038,
+/// amendment 2026-12-10), in the `--settings` value: its file tools never
+/// read or change them, whatever the mode or the person's own rules.
+pub(crate) fn with_walls(mut args: Vec<OsString>, walled: &[std::path::PathBuf]) -> Vec<OsString> {
+    if walled.is_empty() {
+        return args;
+    }
+    let Some(at) = args.iter().position(|a| a == "--settings") else {
+        return args;
+    };
+    let Some(value) = args.get_mut(at + 1) else {
+        return args;
+    };
+    let mut settings: serde_json::Value =
+        serde_json::from_str(&value.to_string_lossy()).unwrap_or_else(|_| serde_json::json!({}));
+    let rules: Vec<serde_json::Value> = walled
+        .iter()
+        .flat_map(|folder| {
+            let folder = rule_path(folder);
+            ["Read", "Edit"].map(|tool| serde_json::Value::from(format!("{tool}({folder}/**)")))
+        })
+        .collect();
+    let deny = settings
+        .as_object_mut()
+        .map(|o| {
+            o.entry("permissions")
+                .or_insert_with(|| serde_json::json!({}))
+        })
+        .and_then(serde_json::Value::as_object_mut)
+        .map(|p| p.entry("deny").or_insert_with(|| serde_json::json!([])));
+    if let Some(serde_json::Value::Array(list)) = deny {
+        list.extend(rules);
+    }
+    *value = OsString::from(settings.to_string());
+    args
+}
+
+/// A folder as Claude's permission rules name a path from the root:
+/// `//w/api`, `//c/Users/a/api` for `C:\Users\a\api`.
+fn rule_path(folder: &std::path::Path) -> String {
+    let text = folder.to_string_lossy().replace('\\', "/");
+    let text = text.trim_end_matches('/');
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(drive), Some(':')) if drive.is_ascii_alphabetic() => {
+            format!("//{}{}", drive.to_ascii_lowercase(), &text[2..])
+        }
+        _ => format!("/{text}"),
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn walled_folders_become_claude_s_own_deny_rules() {
+        let args = settings_args(serde_json::json!({"enabledPlugins": {"a@m": false}}));
+        let args = with_walls(
+            args,
+            &["/w/tgym".into(), std::path::PathBuf::from(r"C:\w\spark\")],
+        );
+        let settings: serde_json::Value =
+            serde_json::from_str(&args[1].to_string_lossy()).expect("json");
+        assert_eq!(
+            settings["permissions"]["deny"],
+            serde_json::json!([
+                "Read(//w/tgym/**)",
+                "Edit(//w/tgym/**)",
+                "Read(//c/w/spark/**)",
+                "Edit(//c/w/spark/**)"
+            ])
+        );
+        assert_eq!(settings["crossSessionInbound"], "refuse");
+        // Nothing walled: the line as it was.
+        let plain = settings_args(serde_json::json!({}));
+        assert_eq!(with_walls(plain.clone(), &[]), plain);
+    }
 
     #[test]
     fn every_session_refuses_messages_from_other_claude_sessions() {
@@ -1049,6 +1125,7 @@ pub(crate) mod tests {
     pub(crate) fn spec() -> AgentSpec {
         AgentSpec {
             add_dirs: Vec::new(),
+            walled: Vec::new(),
             session: ovra_core::protocol::agents::SessionId("s1".into()),
             agent: ovra_core::protocol::agents::AgentKind::Claude,
             mode: ovra_core::protocol::agents::SessionMode::Direct,

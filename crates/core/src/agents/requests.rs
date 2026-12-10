@@ -1992,14 +1992,34 @@ async fn run(
         }
         _ => Default::default(),
     };
+    // The wall between groups (ADR 0038, amendment 2026-12-10): the
+    // projects the person joined to this task stay open to it.
+    let joined: Vec<ProjectId> = core
+        .as_ref()
+        .map(|core| crate::orchestration::linked_projects(core, id))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(project, _)| project)
+        .collect();
+    let own_root = ctx
+        .projects
+        .get(&project)
+        .ok()
+        .map(|p| PathBuf::from(p.root));
+    let walled: Vec<PathBuf> =
+        crate::groups::walled_for(ctx.projects, &project, own_root.as_deref(), &joined)
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
     // A terminal session's hook decides from the policy alone; one that
     // cannot be read does not start (`docs/specs/claude-terminal-fallback.md`).
     let policy = if target.terminal {
         let policy = ctx.projects.policy(&project)?;
-        Some(crate::policy::folders::with_read_only(
-            policy,
-            &read_only_roots(ctx.projects),
-        ))
+        // Another group's projects: no write there either (its reads are
+        // the sandbox's to keep, as a terminal's hook knows no other).
+        let mut kept = read_only_roots(ctx.projects);
+        kept.extend(walled.iter().map(|p| p.to_string_lossy().into_owned()));
+        Some(crate::policy::folders::with_read_only(policy, &kept))
     } else {
         None
     };
@@ -2044,6 +2064,7 @@ async fn run(
         mode,
         cwd: launch.cwd,
         add_dirs: linked.into_iter().map(|(dir, _)| dir).collect(),
+        walled,
         // A provider that cannot reach Ovra's IDE tools works without them
         // in its role (`docs/specs/more-agents.md`).
         tools: launch.tools.filter(|_| {

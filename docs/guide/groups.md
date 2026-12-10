@@ -34,6 +34,18 @@ With several projects open, **Home** heads the list: the same kind of
 Coordinator, over all your projects. Projects that share a name go by the
 repository they sit in, as in the list (`tgym / ios`).
 
+## The wall between groups
+
+Agents of a group never read or change the projects of another group, or
+the projects outside any group, and agents of those never read a group's.
+So a client's code stays in that client's group. Home reads only the
+projects outside groups: it knows a group's projects by their names and
+tasks and passes questions about their files to them. When a task asks to
+start work in a project on another side, you always see the card with the
+exact text that goes over.
+
+To let two projects read each other, put them in one group.
+
 ## Read only
 
 A project of a group can be set to **Read only** in its ⋯ menu, for

@@ -4,7 +4,7 @@
 //! reaches Claude's own hosts alone. No session, nothing kept. Where a task
 //! would run as Auto, the kept turn acts instead (`docs/specs/coordinator-acts.md`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::net::NetOnce;
@@ -38,11 +38,14 @@ pub(crate) async fn ask(
 
 /// The answer of the Coordinator over several projects (ADR 0038): as
 /// [`ask`], in `project`'s folder, and reading the other projects'
-/// folders `also` too, still read only. Not streamed.
+/// folders `also` too, still read only; never `walled`, when given, in
+/// place of the wall `project`'s side has (Home's own, which may wall its
+/// very folder off). Not streamed.
 pub(crate) async fn over(
     ctx: &Ctx<'_>,
     project: &ProjectId,
     also: Vec<PathBuf>,
+    walled: Option<Vec<PathBuf>>,
     account: Option<&str>,
     prompt: String,
 ) -> Result<String> {
@@ -57,6 +60,9 @@ pub(crate) async fn over(
     .await?;
     spec.sandbox.read.extend(also.iter().cloned());
     spec.add_dirs = also;
+    if let Some(walled) = walled {
+        spec.walled = walled;
+    }
     ctx.runtime.answer_streaming(spec, Box::new(|_| {})).await
 }
 
@@ -172,6 +178,11 @@ pub(super) async fn once_spec(
         mode: SessionMode::Research,
         cwd: root,
         add_dirs: Vec::new(),
+        // The wall between groups (ADR 0038, amendment 2026-12-10).
+        walled: crate::groups::walled_for(ctx.projects, project, Some(Path::new(&found.root)), &[])
+            .into_iter()
+            .map(PathBuf::from)
+            .collect(),
         prompt,
         executable: account.executable.map(PathBuf::from),
         config_dir: account.config_dir.map(PathBuf::from),

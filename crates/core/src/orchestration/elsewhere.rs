@@ -476,9 +476,20 @@ async fn approved(
         .ok()
         .flatten()
         == Some(AccessLevel::Bypass)
-        && core.allows_level(AccessLevel::Bypass);
+        && core.allows_level(AccessLevel::Bypass)
+        // Nor once its browser read a page from outside this computer.
+        && !crate::browser::navigation::has_read_the_web(core, &caller.session);
+    // Across the wall between groups (ADR 0038, amendment 2026-12-10) the
+    // person reads what goes over on the card: no rule, nor Bypass, carries
+    // one group's text into another's task.
+    // A folder opened for it joins no group.
+    let across = core.groups().map_or(true, |groups| match target {
+        Target::Project(project) => crate::groups::apart(&groups, &caller.project, &project.id),
+        Target::Folder(_) => crate::groups::group_of(&groups, &caller.project).is_some(),
+    });
     let decided = match decided {
         Some((PolicyAction::Deny, _)) => decided,
+        _ if across => None,
         _ if bypass => Some((
             PolicyAction::Auto,
             crate::policy::access::BYPASS_RULE.to_owned(),

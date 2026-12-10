@@ -29,7 +29,9 @@ think.
   in the list. Each keeps its own Coordinator and tasks. The group's
   Coordinator reads them all and hands each part of an ask to the right
   project's Coordinator; **Home**, above all blocks, does the same over
-  every project. A project of a group can be **Read only**: agents read it,
+  every project, reading the files only of projects in no group. A wall
+  keeps groups apart: agents never read or change another group's
+  projects. A project of a group can be **Read only**: agents read it,
   and nothing starts in it or writes to it at any level.
 - **Agents work in their own copies.** Each agent gets a git worktree in the
   project's `.ovra-copies/` folder, so your files change only when the

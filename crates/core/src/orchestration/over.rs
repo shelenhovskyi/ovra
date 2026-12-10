@@ -82,15 +82,20 @@ pub(super) async fn answer(
         coordinator::say(core, &key, said);
         return;
     };
-    let Some(first) = projects.first() else {
+    if projects.is_empty() {
         let text = "There are no projects here yet. Open a folder first.".to_owned();
         coordinator::say(core, &key, Said::Reply { reply_to, text });
+        return;
+    }
+    let (reads, walled) = sides(core, &key, &projects);
+    let Some(first) = reads.first().or(projects.first()) else {
         return;
     };
     let prompt = prompt(core, &key, &name, &projects, reply_to, &message.text).await;
     let ctx = core.agents_ctx();
-    // It runs in the first project's folder and reads the others' too.
-    let also = projects
+    // It runs in the first project's folder it reads and reads the others'
+    // too.
+    let also = reads
         .iter()
         .skip(1)
         .map(|p| std::path::PathBuf::from(&p.root))
@@ -105,6 +110,7 @@ pub(super) async fn answer(
             &ctx,
             &first.id,
             also,
+            walled,
             message.account.as_deref(),
             prompt,
         ) => said,
@@ -162,6 +168,32 @@ pub(super) async fn answer(
     }
     // Nothing said at all: the person's line still counts as answered.
     coordinator::answered_by_what_follows(core, &key, reply_to);
+}
+
+/// The projects whose files the conversation `key` reads, and, for Home,
+/// the folders it never reads (ADR 0038, amendment 2026-12-10): a group's
+/// Coordinator reads its own projects, on its side of the wall; Home,
+/// over every side, reads only the projects in no group, and knows the
+/// groups' projects by their facts alone. With no such project its folder
+/// is a group's, walled off too, so it answers from the facts.
+fn sides(
+    core: &Core,
+    key: &ProjectId,
+    projects: &[Project],
+) -> (Vec<Project>, Option<Vec<std::path::PathBuf>>) {
+    if key.0 != HOME {
+        return (projects.to_vec(), None);
+    }
+    let Ok(groups) = core.groups() else {
+        tracing::warn!("the groups could not be read: Home reads no project's files");
+        let all = projects.iter().map(|p| p.root.clone().into()).collect();
+        return (Vec::new(), Some(all));
+    };
+    let (grouped, loose): (Vec<&Project>, Vec<&Project>) = projects
+        .iter()
+        .partition(|p| crate::groups::group_of(&groups, &p.id).is_some());
+    let walled = grouped.iter().map(|p| p.root.clone().into()).collect();
+    (loose.into_iter().cloned().collect(), Some(walled))
 }
 
 /// A project as the task list names it: with the repository it sits in
@@ -252,8 +284,12 @@ async fn prompt(
         format!("Group: {}", escaped(name))
     };
     out.push_str(&format!("\n<ovra-facts>\n{over}\n"));
+    let groups = core.groups().ok();
     for project in projects {
-        out.push_str(&facts(core, project).await);
+        let in_group = groups
+            .as_ref()
+            .is_none_or(|g| crate::groups::group_of(g, &project.id).is_some());
+        out.push_str(&facts(core, project, key.0 == HOME, in_group).await);
     }
     out.push_str("</ovra-facts>\n");
     let conversation = answer::conversation(core, key, reply_to);
@@ -264,14 +300,19 @@ async fn prompt(
 }
 
 /// One project's lines: its name, folder, git state and latest tasks.
-async fn facts(core: &Core, project: &Project) -> String {
+async fn facts(core: &Core, project: &Project, home: bool, in_group: bool) -> String {
     let read_only = if core.read_only(&project.id) {
         " (read only: agents only read it; hand it nothing)"
     } else {
         ""
     };
+    let walled = if home && in_group {
+        " (in a group: Home does not read its files; hand questions about them to it)"
+    } else {
+        ""
+    };
     let mut out = format!(
-        "\nProject: {}{read_only}\nFolder: {}\n",
+        "\nProject: {}{read_only}{walled}\nFolder: {}\n",
         escaped(&title(project)),
         escaped(&project.root)
     );

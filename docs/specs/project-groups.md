@@ -90,6 +90,18 @@ folder yet. Agents also need to read a backend they must not change.
 - **G4.** Home.
 - **G5.** Phone; README, guide, landing page.
 
+## The wall between groups (2026-12-10)
+
+ADR 0038, amendment 2026-12-10: each group is one side, the loose
+projects another. Sessions: the core's check on every tool call
+(`agents/walls.rs`, paths, a command's text, another server's input) and
+Claude's `Read`/`Edit` deny rules (`AgentSpec::walled`). Home reads loose
+projects only; its facts mark a group's projects. `start_task` across the
+wall always asks. Tests: `groups` (sides), `agents::walls` (calls),
+`a_group_s_coordinator_reads_its_projects_and_hands_asks_on` (Home and
+group answers), `across_the_wall_between_groups_the_card_asks_whatever_the_rules`,
+launch (`walled_folders_become_claude_s_own_deny_rules`).
+
 ## Not in this
 
 Shared tasks across a group's projects (ADR 0018 tasks stay as they are,

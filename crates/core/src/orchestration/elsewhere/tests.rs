@@ -197,6 +197,22 @@ async fn always_allow_saves_a_rule_for_that_project_only() {
 }
 
 #[tokio::test]
+async fn across_the_wall_between_groups_the_card_asks_whatever_the_rules() {
+    let f = fx().await;
+    let (_, started) = answered(&f, "always").await;
+    assert!(started.is_ok(), "{started:?}");
+    // The lead's project goes into a group: its saved rule no longer
+    // carries its text over to product-docs unseen.
+    ok(
+        &f.core,
+        json!({"method": "projects.group", "params": {"name": "client", "projects": ["p1"]}}),
+    )
+    .await;
+    let (request, _) = answered(&f, "deny").await;
+    assert_eq!(request.tool, "StartTask");
+}
+
+#[tokio::test]
 async fn a_task_started_elsewhere_asks_before_it_starts_another() {
     let f = fx().await;
     let (_, started) = answered(&f, "allow").await;

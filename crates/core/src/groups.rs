@@ -2,7 +2,9 @@
 //! projects the person keeps together. A group only unites them; each
 //! project keeps its own Coordinator and tasks.
 
-use crate::protocol::projects::{Group, GroupId, Groups, ProjectId};
+use std::path::Path;
+
+use crate::protocol::projects::{Group, GroupId, Groups, Project, ProjectId};
 use crate::protocol::{ErrorCode, ProtocolError};
 
 /// The longest name a project or a group may have, in characters.
@@ -45,6 +47,62 @@ pub(crate) fn pruned(mut groups: Groups, known: &[ProjectId]) -> Groups {
 /// Whether agents only read project `id` (ADR 0038).
 pub(crate) fn is_read_only(groups: &Groups, id: &ProjectId) -> bool {
     groups.list.iter().any(|g| g.read_only.contains(id))
+}
+
+/// The group project `id` is in: its side of the wall between groups
+/// (ADR 0038, amendment 2026-12-10). The projects in no group share one
+/// side.
+pub(crate) fn group_of<'a>(groups: &'a Groups, id: &ProjectId) -> Option<&'a GroupId> {
+    groups
+        .list
+        .iter()
+        .find(|g| g.projects.contains(id))
+        .map(|g| &g.id)
+}
+
+/// Whether projects `a` and `b` are on two sides of the wall: no agent
+/// carries text or work from one to the other by itself.
+pub(crate) fn apart(groups: &Groups, a: &ProjectId, b: &ProjectId) -> bool {
+    group_of(groups, a) != group_of(groups, b)
+}
+
+/// The folders agents on `side` never read or write: those of every
+/// project on another side, but for `except` (projects the person joined
+/// to the task, `docs/specs/multi-repo.md`) and a folder that holds
+/// `own` (the session's own folder; walling it would wall the session
+/// off its own work, so the sandbox alone keeps that one).
+pub(crate) fn walled_roots(
+    groups: &Groups,
+    projects: &[Project],
+    side: Option<&GroupId>,
+    own: Option<&Path>,
+    except: &[ProjectId],
+) -> Vec<String> {
+    projects
+        .iter()
+        .filter(|p| group_of(groups, &p.id) != side && !except.contains(&p.id))
+        .filter(|p| own.is_none_or(|own| crate::policy::inside(Path::new(&p.root), own).is_none()))
+        .map(|p| p.root.clone())
+        .collect()
+}
+
+/// [`walled_roots`] for a session of `project` in `own`, from the store
+/// alone. Groups that cannot be read wall nothing, as they hold no read
+/// only project either: the list then shows no groups at all.
+pub(crate) fn walled_for(
+    store: &dyn crate::services::ProjectStore,
+    project: &ProjectId,
+    own: Option<&Path>,
+    except: &[ProjectId],
+) -> Vec<String> {
+    let (Ok(projects), Ok(groups)) = (store.list(), store.groups()) else {
+        tracing::warn!("the groups could not be read: no project is walled off");
+        return Vec::new();
+    };
+    let known: Vec<ProjectId> = projects.iter().map(|p| p.id.clone()).collect();
+    let groups = pruned(groups, &known);
+    let side = group_of(&groups, project).cloned();
+    walled_roots(&groups, &projects, side.as_ref(), own, except)
 }
 
 /// Sets project `id` of its group to read only, or back.
@@ -189,6 +247,54 @@ mod tests {
         set_read_only(&mut groups, &p("a"), true).expect("read only");
         set_read_only(&mut groups, &p("a"), false).expect("back");
         assert!(!is_read_only(&groups, &p("a")));
+    }
+
+    #[test]
+    fn the_wall_keeps_each_group_and_the_loose_projects_to_themselves() {
+        let project = |id: &str, root: &str| Project {
+            id: p(id),
+            name: id.into(),
+            root: root.into(),
+            parent: None,
+            last_opened_ms: None,
+            trusted: false,
+        };
+        let projects = [
+            project("a", "/w/spark/ios"),
+            project("b", "/w/spark/api"),
+            project("c", "/w/tgym"),
+            project("loose", "/w/notes"),
+            project("parent", "/w"),
+        ];
+        let mut groups = Groups::default();
+        let spark = create(&mut groups, "spark", vec![p("a"), p("b")])
+            .expect("group")
+            .id;
+        let tgym = create(&mut groups, "tgym", vec![p("c")]).expect("group").id;
+        let walled = |side: Option<&GroupId>, own: Option<&str>, except: &[ProjectId]| {
+            walled_roots(&groups, &projects, side, own.map(Path::new), except)
+        };
+        // Spark's agents read spark, never tgym or the loose projects; a
+        // loose folder that holds their own stays the sandbox's to keep.
+        assert_eq!(
+            walled(Some(&spark), Some("/w/spark/ios"), &[]),
+            ["/w/tgym", "/w/notes"]
+        );
+        assert_eq!(
+            walled(Some(&tgym), Some("/w/tgym"), &[]),
+            ["/w/spark/ios", "/w/spark/api", "/w/notes"]
+        );
+        // Loose projects, and Home, read one another but no group.
+        assert_eq!(
+            walled(None, Some("/w/notes"), &[]),
+            ["/w/spark/ios", "/w/spark/api", "/w/tgym"]
+        );
+        assert_eq!(
+            walled(None, None, &[p("c")]),
+            ["/w/spark/ios", "/w/spark/api"]
+        );
+        assert!(apart(&groups, &p("a"), &p("c")) && apart(&groups, &p("a"), &p("loose")));
+        assert!(!apart(&groups, &p("a"), &p("b")) && !apart(&groups, &p("loose"), &p("parent")));
     }
 
     fn p(id: &str) -> ProjectId {

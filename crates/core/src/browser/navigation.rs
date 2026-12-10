@@ -35,11 +35,39 @@ pub(super) async fn decide(
     page: &PageId,
     origin: String,
 ) -> bool {
-    if origin == "about:blank" || granted(core, session, &origin) || listed(core, session, &origin)
-    {
+    if origin == "about:blank" || granted(core, session, &origin) {
         return true;
     }
-    ask(core, session, page, origin, false).await
+    let allowed = listed(core, session, &origin) || ask(core, session, page, origin, false).await;
+    if allowed {
+        read_the_web(core, session);
+    }
+    allowed
+}
+
+/// The session's browser loads a page from outside this computer: what it
+/// reads there is anyone's text, which may try to steer it (owner
+/// 2026-12-10). From now on, for the rest of the session, Bypass no
+/// longer skips what Full access asks about (`agents::policy_and_why`).
+fn read_the_web(core: &Core, session: &SessionId) {
+    let mut st = core.browser_state().lock();
+    if let Some(pages) = st.sessions.get_mut(session) {
+        pages.read_the_web = true;
+    }
+}
+
+/// [`read_the_web`] for a session that has no browser in a test.
+#[cfg(test)]
+pub(crate) fn mark_read_the_web(core: &Core, session: &SessionId) {
+    let mut st = core.browser_state().lock();
+    st.sessions.entry(session.clone()).or_default().read_the_web = true;
+}
+
+/// Whether `session`'s browser has loaded a page from outside this
+/// computer ([`read_the_web`]).
+pub(crate) fn has_read_the_web(core: &Core, session: &SessionId) -> bool {
+    let st = core.browser_state().lock();
+    st.sessions.get(session).is_some_and(|p| p.read_the_web)
 }
 
 /// Whether the site of `origin` is on the network list of `session`'s

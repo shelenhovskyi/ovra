@@ -749,6 +749,7 @@ fn session_line(
     .chain(plugin_settings(spec))
     .collect();
     let (args, env) = claude_ai_args(args, spec, home, own);
+    let args = launch::with_walls(args, &spec.walled);
     let mut line = launch::line(executable, args, &spec.cwd, spec.config_dir.as_deref());
     line.env.extend(env);
     launch::with_helper_env(line, spec.helpers)

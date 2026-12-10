@@ -667,6 +667,39 @@ async fn bypass_runs_the_always_asks_list_too_and_logs_each_call() {
 }
 
 #[tokio::test]
+async fn after_its_browser_read_the_web_bypass_asks_what_full_access_asks() {
+    let (core, _audit) = running("bypass").await;
+    let session = crate::protocol::agents::SessionId("s1".into());
+    crate::browser::navigation::mark_read_the_web(&core, &session);
+    let mut rx = core.subscribe();
+    let mut outcome = Vec::new();
+    for command in ["npm test", "git push origin main"] {
+        let asking = host(&core);
+        let request = crate::fakes::tool("Bash", json!({ "command": command }));
+        let mut answer = tokio::spawn(async move { asking.ask(request, None, None).await });
+        let said = loop {
+            tokio::select! {
+                answer = &mut answer => {
+                    let answer = answer.unwrap_or_else(|e| panic!("{e}"));
+                    break if answer.decision == Decision::Allow { "runs" } else { "refused" };
+                }
+                event = Core::next_event(&mut rx) => {
+                    if let Some(Event::Permissions(PermissionsEvent::Requested(r))) = event {
+                        let deny = json!({"method": "permissions.answer",
+                            "params": {"id": r.id.0, "decision": "deny"}});
+                        ok(&core, deny).await;
+                        let _ = (&mut answer).await;
+                        break "asks";
+                    }
+                }
+            }
+        };
+        outcome.push(format!("{command}: {said}"));
+    }
+    assert_eq!(outcome, ["npm test: runs", "git push origin main: asks"]);
+}
+
+#[tokio::test]
 async fn at_bypass_the_hook_still_refuses_what_a_deny_rule_names() {
     let (core, _audit) = running("bypass").await;
     let deny = json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [

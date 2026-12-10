@@ -354,6 +354,7 @@ async fn spawn(
     detect::check_version(&executable)
         .await
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
+    let args = launch::with_walls(args, &spec.walled);
     let mut line = launch::line(&executable, args, &spec.cwd, spec.config_dir.as_deref());
     line.env.extend(env);
     let (line, report) =

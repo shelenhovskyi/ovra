@@ -22,6 +22,11 @@ commands) and **Work alone** (edits its copy and runs commands in the
 sandbox). Without a working sandbox a task left at either runs, and shows,
 as Auto. Full access, a level of earlier versions, is now Auto.
 
+Once an agent's browser opens a site outside your computer, what it read
+there could try to steer it, so for the rest of that run Bypass asks what
+Auto would about keys, settings, pushes and leaving the task's folder, and
+it starts no task in another project without your card.
+
 A task's agents use its level, or less where their role allows less. A new
 level holds at once. A running agent that has to start differently for it
 (out of the sandbox, say) starts again with its next message, in the same

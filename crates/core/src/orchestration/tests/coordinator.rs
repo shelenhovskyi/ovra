@@ -309,6 +309,33 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
     assert!(over.prompt.contains("Group: spark\n\nProject: "));
     assert!(over.prompt.contains(&format!("Folder: {api}\n")));
     assert!(!over.prompt.contains(crate::test_path!("/other")));
+    // Behind the wall between groups: never the loose project's folder.
+    assert_eq!(over.walled, [PathBuf::from(crate::test_path!("/other"))]);
+    // Home reads only the project in no group, and knows spark's by its
+    // facts: their folders are Claude's deny rules there.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "home", "text": "[Fine.]"}}),
+    )
+    .await;
+    let home = loop {
+        let asked = agent
+            .answered_once
+            .lock()
+            .map(|a| a.clone())
+            .unwrap_or_default();
+        if let Some(home) = asked.iter().find(|a| a.prompt.contains("Home: all")) {
+            break home.clone();
+        }
+        tokio::task::yield_now().await;
+    };
+    assert_eq!(home.cwd, PathBuf::from(crate::test_path!("/other")));
+    assert!(home.add_dirs.is_empty());
+    assert_eq!(home.walled, [PathBuf::from(ROOT), PathBuf::from(api)]);
+    assert!(
+        home.prompt
+            .contains("in a group: Home does not read its files")
+    );
     // Unknown groups are refused.
     let refused = call(
         &core,

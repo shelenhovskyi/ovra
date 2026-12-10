@@ -71,3 +71,13 @@ new projects start with.
 
 Auto (`docs/specs/auto-level.md`) is the default level; see ADR 0032 for
 what it changes here.
+
+## Amendment 2026-12-10: a browser that read the web
+
+Owner, 2026-12-10: an agent with a browser reads untrusted text, so it
+gets fewer rights. Once a session's browser loads a page from outside this
+computer (anything but `about:blank` and its own granted local servers),
+for the rest of that session Bypass decides as Full access did: the
+"Always asks" list (keys, settings, pushes, leaving its folder) asks
+again, and `start_task` shows the card. The person's own rules still
+decide first. This narrows access, so it needs no ask.

@@ -46,6 +46,7 @@ pub(crate) mod term_tools;
 mod terminal;
 mod transcript;
 mod usage;
+mod walls;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -1691,7 +1692,13 @@ impl AgentHost {
         // A worker across repositories: each linked copy's own rules too.
         let linked = crate::orchestration::linked_projects(&core, &self.session);
         let across = !linked.is_empty();
-        let full_like = access == Some(AccessLevel::Auto);
+        // A session whose browser read a page from outside this computer
+        // read text anyone may write: at Bypass it is decided as at Full
+        // access from then on, which asks about keys, settings, pushes and
+        // leaving its folder (owner 2026-12-10).
+        let read_web = access == Some(AccessLevel::Bypass)
+            && crate::browser::navigation::has_read_the_web(&core, &self.session);
+        let full_like = access == Some(AccessLevel::Auto) || read_web;
         let decided = if linked.is_empty() {
             crate::policy::decide(&policy, &tool.name, &tool.call, &cwd, sandbox.as_ref())
         } else {
@@ -1726,7 +1733,10 @@ impl AgentHost {
         // Bypass (ADR 0024): everything runs unasked but what the person's
         // own rules refuse, across repositories too; on a remote machine
         // only with its Bypass switch.
-        if access == Some(AccessLevel::Bypass) && core.allows_level(AccessLevel::Bypass) {
+        if access == Some(AccessLevel::Bypass)
+            && core.allows_level(AccessLevel::Bypass)
+            && !read_web
+        {
             if let Some((PolicyAction::Deny, _)) = decided {
                 return Ok((decided, None));
             }
@@ -2106,6 +2116,7 @@ impl AgentHost {
         let name = tool.name.as_str();
         if let Some(why) = self
             .outside_research(tool)
+            .or_else(|| self.walled_off(tool))
             .or_else(|| self.outside_coordinator(tool))
             .or_else(|| self.claimed_by_other(tool))
             .or_else(|| (!typed).then(|| prompts::waits_for_input(&tool.call))?)
@@ -2621,6 +2632,7 @@ impl AgentHost {
     ) -> PermissionAnswer {
         if let Some(why) = self
             .outside_research(&tool)
+            .or_else(|| self.walled_off(&tool))
             .or_else(|| self.outside_coordinator(&tool))
             .or_else(|| self.claimed_by_other(&tool))
         {
@@ -3021,6 +3033,25 @@ impl AgentHost {
                 s.launch().and_then(|l| l.tools) == Some(ToolRole::Coordinator) && !acts
             })
             .unwrap_or(false)
+    }
+
+    /// Why a call of this session is refused by the wall between groups
+    /// (ADR 0038, amendment 2026-12-10), at every level.
+    fn walled_off(&self, request: &ToolRequest) -> Option<String> {
+        let core = self.sessions.core()?;
+        let cwd = self
+            .sessions
+            .find(&self.session, |s| s.launch().map(|l| l.cwd))
+            .ok()
+            .flatten()?;
+        let own = core.root(&self.project).ok();
+        let linked: Vec<ProjectId> = crate::orchestration::linked_projects(&core, &self.session)
+            .into_iter()
+            .map(|(project, _)| project)
+            .collect();
+        let walled =
+            crate::groups::walled_for(core.project_store(), &self.project, own.as_deref(), &linked);
+        walls::refusal(&walled, &cwd, request)
     }
 
     /// Why `tool` is refused, if this session is a task's coordinator and the

@@ -45,3 +45,29 @@ read a repository (a backend) they must never change. The owner picked
 - Multi-repository tasks (ADR 0018) stay as they are and are not offered
   inside groups.
 - Read only adds refusals to the policy that no level or rule lifts.
+
+## Amendment 2026-12-10: the wall between groups
+
+Owner, 2026-12-10: Home reads every project, so one client's code could
+reach another client's task through its context or notes; isolation must
+be in code, not in a prompt. This narrows access, so it needs no ask.
+
+- **Each group is a side of a wall**; the projects in no group share one
+  side. An agent never reads or changes a folder of a project on another
+  side, at any level, Bypass included. Every tool call passes this check
+  in the core before anything else decides it (`agents/walls.rs`), and
+  each Claude run gets the same folders as `Read` and `Edit` deny rules
+  in its settings, which Claude holds for its file tools whatever path
+  they are given. Projects the person joined to a task (ADR 0018) stay
+  open to it; a folder that holds the session's own is the sandbox's to
+  keep. A shell command that builds a path, or a link, is also the
+  sandbox's: without one, the check reads only paths written out in full.
+- **Home** reads only the projects in no group. It knows a group's
+  projects by their facts (name, folder, git line, latest tasks) and hands
+  questions about their files to them. A group's Coordinator reads its own
+  projects only, as before.
+- **`start_task` across the wall** always shows the person's card, with
+  the exact text that goes over: no saved rule and no Bypass carries one
+  group's text into another's task.
+- Groups that cannot be read wall nothing (as they hold no read only
+  project either), and say so in the log.

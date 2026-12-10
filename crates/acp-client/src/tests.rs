@@ -778,6 +778,7 @@ fn spec() -> AgentSpec {
     use ovra_core::services::{ProfileKind, ProfileNetwork};
     AgentSpec {
         add_dirs: Vec::new(),
+        walled: Vec::new(),
         session: SessionId("s1".into()),
         agent: AgentKind::Claude,
         mode: SessionMode::Isolated,

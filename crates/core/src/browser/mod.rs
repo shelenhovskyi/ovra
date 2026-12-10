@@ -104,6 +104,9 @@ struct Pages {
     /// What the session's netproxy refused last (`host:port`, why), the
     /// latest last: what a page that could not load is told.
     refused: Vec<(String, String)>,
+    /// A page from outside this computer loaded: the session read text
+    /// anyone may write ([`navigation::has_read_the_web`]).
+    read_the_web: bool,
 }
 
 /// The refusals a session's pages keep for their errors.
