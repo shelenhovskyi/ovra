@@ -2,6 +2,8 @@
 
 - Status: accepted (owner, 2026-11-27)
 - Date: 2026-11-27
+- Amended by: ADR 0019 (access levels per task, and full access), ADR 0026
+  (the task boundary: the sandbox decides, not the command's text)
 
 ## Context
 

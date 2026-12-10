@@ -3,6 +3,8 @@
 - Status: accepted. The owner approved the recommendations on 2026-12-04
   (`docs/specs/coordinator-partner.md`).
 - Date: 2026-12-04
+- Amended by: ADR 0038 (groups of projects, read only projects, and Home), ADR
+  0042 (one task graph, run by a scheduler, and a living spec per task)
 
 ## Context
 

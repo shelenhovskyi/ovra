@@ -411,7 +411,7 @@ through the switch (`just dev-headless`, palette: "Use the new board
 
 ### Phase 5: later (each its own small spec; any order)
 
-L1 project repository list (O1, ADR 0021) · L2 review grouped by purpose
+L1 project repository list (O1; its ADR was never written) · L2 review grouped by purpose
 (R1) · L3 plan from the core (G1) · L4 the list in the core (Q1) · L5 read
 marks in the core (R2) · L6 "Don't stop for questions" (G2) · L7 list and
 search a task's copy (O2) · L8 folder rules as sandbox write lists · L9

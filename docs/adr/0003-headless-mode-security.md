@@ -3,6 +3,8 @@
 - Status: accepted; amended by 0014 (the phone companion listens on one
   private LAN address with its own pairing and TLS)
 - Date: 2026-11-24
+- Amended by: ADR 0016 (remote machines over the person's own SSH), ADR 0040
+  (the core runs in a background process of its own)
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-24
+- Amended by: ADR 0020 (the board is home: three places)
 
 ## Context
 

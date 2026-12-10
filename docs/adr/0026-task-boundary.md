@@ -4,6 +4,7 @@
   plus boundaries", model B of the permission rethink); the Mac spike
   (step 0 of `docs/specs/task-boundary.md`) passed the same day.
 - Date: 2026-12-04
+- Amended by: ADR 0032 (Auto: Claude's auto mode decides, switches widen it)
 
 ## Context
 

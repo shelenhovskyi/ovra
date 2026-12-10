@@ -1,5 +1,7 @@
 # Task view: the task as the centre
 
+> Amended by ADR 0022 (one "needs you" list).
+
 > Superseded by `docs/specs/redesign-list.md` (ADR 0020); the window it describes was removed on 2026-12-02.
 
 Step 3 of the UI/UX direction the owner approved on 2026-11-29 (layout A,

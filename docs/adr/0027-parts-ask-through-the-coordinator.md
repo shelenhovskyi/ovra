@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-04
+- Amended by: ADR 0042 (one task graph, run by a scheduler, and a living spec
+  per task)
 
 ## Context
 

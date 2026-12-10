@@ -18,6 +18,11 @@ mode) and in tests.
         services wired in by app/daemon: fs-index, store, opener, ...
 ```
 
+Today the app builds the core in the window's own process. ADR 0040
+(`docs/specs/background-core.md`) moves it into a background process of
+its own on macOS and Linux: the process exists (`ovra --ovra-core`,
+`app/src/core_main.rs`), the window's link to it is not switched on yet.
+
 ## Services
 
 The core never touches the OS. Each OS-facing capability is a trait in
@@ -63,9 +68,11 @@ Each Claude session is a `claude -p` process from the user's own Claude Code
 installation, signed in with the user's own account. `crates/agent-runtime`
 starts it and speaks stream-json on stdio: messages stream out, tool approvals
 arrive as `can_use_tool` control requests and go to the core's approval flow.
-Ovra never touches credentials. Other agents connect through ACP, with PTY +
-CLI as a fallback. An Agent SDK sidecar (ADR 0004) may come later. All of them
-sit behind one `AgentRuntime` trait in the core.
+Ovra never touches credentials. Other agents (Gemini CLI, Codex) speak ACP
+through one generic adapter, `crates/acp-client` (ADR 0011). Claude can also
+run in an interactive terminal, off by default
+(`docs/specs/claude-terminal-fallback.md`). An Agent SDK sidecar (ADR 0004)
+may come later. All of them sit behind one `AgentRuntime` trait in the core.
 
 Sessions run either `isolated` (own git worktree) or `direct` (the main
 checkout, at most one per project; review is a diff against a baseline
@@ -91,18 +98,32 @@ session in its own git worktree, through Ovra's IDE tools: an MCP server
 (`crates/mcp-server`) that the `claude` process reaches in-process over its
 stream-json pipe. Tasks, limits and review items are core state
 (`crates/core/src/orchestration`); git work is behind `Worktrees`
-(`crates/worktree`). See `docs/specs/orchestration.md`.
+(`crates/worktree`). See `docs/specs/orchestration.md`. A task becomes one
+graph of nodes run by a scheduler, with a journal and a living spec
+(ADR 0042, `docs/specs/task-graph.md`, built in stages).
 
 ## Security (phase 4)
 
-The agent runtime starts every `claude` process through a `Sandbox`, which
-wraps its command line in a platform sandbox; `crates/sandbox` holds what
-all platforms share and picks the one for this OS (none yet, so sessions
-run unsandboxed and say so). Project policies decide tool calls before the
-person is asked (`crates/core/src/policy.rs`). Each session's network goes
-through its own netproxy (`crates/netproxy`), which lets through only the
-hosts `claude` needs and the project's allowlist, and never loopback or
-private addresses. See `docs/specs/security.md`.
+The agent runtime starts every agent process through a `Sandbox`, which
+wraps its command line in the platform's sandbox; `crates/sandbox` holds
+what all platforms share and picks the one for this OS:
+
+- Linux: bubblewrap, with Landlock and seccomp applied by a helper inside
+  it (`crates/sandbox-linux`). On by default.
+- macOS: Seatbelt through `sandbox-exec` (`crates/sandbox-macos`). Off
+  until the person turns it on in Settings > Access
+  (`docs/specs/sandbox-switch.md`).
+- Windows: a sandbox user with a write-restricted token
+  (`crates/sandbox-windows`, `docs/specs/sandbox-windows.md`), in progress.
+
+Without a sandbox, sessions run as the person and say so. Each task has an
+access level, Ask first, Auto or Bypass (ADR 0032, ADR 0024); project
+policies decide tool calls before the person is asked
+(`crates/core/src/policy/`). Each sandboxed session's network goes through
+its own netproxy (`crates/netproxy`), which lets through only the hosts the
+agent needs and the project's allowlist, and never loopback or private
+addresses. Secret values stay in the OS keychain (`crates/secrets`). See
+`docs/specs/security.md`.
 
 ## Language servers (ADR 0007)
 
@@ -114,9 +135,47 @@ the core filters messages both ways (`crates/core/src/lsp/`): it maps the
 UI's `ovra:///` URIs to files under the root and answers the server's
 requests itself. See `docs/specs/lsp.md`.
 
-## Planned crates
+## Crate map
 
-Added only when a phase needs them: `acp-client`, `ext-host`, `sandbox-linux`,
-`-macos`, `-windows`, `secrets`. Platform code sits behind traits
-with fake implementations so everything except the platform crates builds and
-tests on Linux.
+Each OS-facing crate implements one or more traits of
+`crates/core/src/services.rs`. Allowed edges between crates are in
+`scripts/crate-graph.json`; `scripts/check_docs.py` fails when a crate is
+missing here.
+
+| Crate                    | What it does                                                               |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `crates/core`            | Protocol, state, agents, orchestration, policies, service traits and fakes |
+| `crates/transport`       | JSON frames; the WebSocket endpoint (`ws` feature)                         |
+| `crates/daemon`          | Headless mode: the core plus the UI over WebSocket                         |
+| `crates/agent-runtime`   | Claude sessions through the user's `claude` CLI (ADR 0006)                 |
+| `crates/acp-client`      | Agents that speak ACP, one adapter described by data (ADR 0011)            |
+| `crates/mcp-server`      | Ovra's tools for agents (`IdeTools`)                                       |
+| `crates/code-mode`       | Agents' Python scripts calling Ovra's tools, in Monty (ADR 0036)           |
+| `crates/fs-index`        | File tree, `.gitignore`, git status, watching, content search              |
+| `crates/store`           | Project list and agent sessions, persisted                                 |
+| `crates/worktree`        | Git worktrees, snapshots and review diffs                                  |
+| `crates/forge`           | Pushes and pull requests through the person's `gh` (ADR 0010)              |
+| `crates/opener`          | Hands files to other applications                                          |
+| `crates/pty`             | Shells in pseudo-terminals and agents' long runs                           |
+| `crates/lsp`             | Language servers through the sandbox (ADR 0007)                            |
+| `crates/debugger`        | Debug adapters for agents over DAP                                         |
+| `crates/servers`         | Dev servers in sandbox pods, compose containers (ADR 0008)                 |
+| `crates/tunnel`          | Public links to dev servers through `cloudflared` or `ngrok`               |
+| `crates/browser`         | A sandboxed Chromium per agent session over CDP (ADR 0009)                 |
+| `crates/simulator`       | The iOS Simulator through Xcode's tools (ADR 0023)                         |
+| `crates/db`              | The work dir's databases through the person's own clients                  |
+| `crates/ext-host`        | Extensions in Ovra's data folder, grammars fetched on first use (ADR 0031) |
+| `crates/sandbox`         | Protected paths every platform shares; the sandbox for this OS             |
+| `crates/sandbox-linux`   | bubblewrap, Landlock and seccomp                                           |
+| `crates/sandbox-macos`   | Seatbelt through `sandbox-exec`                                            |
+| `crates/sandbox-windows` | A sandbox user and a write-restricted token                                |
+| `crates/netproxy`        | Per-session HTTP proxies with a host allowlist                             |
+| `crates/secrets`         | Secrets in the OS keychain, bound to project, host and header              |
+| `crates/ssh`             | Remote machines over the person's OpenSSH (ADR 0016)                       |
+| `crates/remote`          | The phone companion over the LAN (ADR 0014)                                |
+| `crates/resources`       | Memory and CPU of agents and of the computer                               |
+| `crates/power`           | Keeps the computer awake while agents work; battery state                  |
+| `crates/ondevice`        | Dictation and a small model on the computer (macOS 26)                     |
+
+Platform code sits behind traits with fake implementations, so everything
+except the platform crates builds and tests on Linux.

@@ -1,5 +1,8 @@
 # A project's MCP servers, turned on per project
 
+> Amended by ADR 0041 (Ovra hosts MCP Apps and holds the project's stdio
+> servers).
+
 Status: approved by the owner 2026-11-27. It gives agents more reach (a
 security loosening), which the owner accepted as described here.
 

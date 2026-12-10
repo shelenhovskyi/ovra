@@ -1,5 +1,8 @@
 # Tasks in other projects
 
+> Amended by ADR 0042 (one task graph, run by a scheduler, and a living spec
+> per task).
+
 Status: built (2026-12-04); folders not yet in Ovra, Bypass, report back
 and listing under the asking task added 2026-12-07. Owner's ask: an agent in `equip_iOS` was told
 "add the row to strings.csv in product-docs" and answered that it could

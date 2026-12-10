@@ -1,5 +1,8 @@
 # The Coordinator leads the work
 
+> Amended by ADR 0042 (one task graph, run by a scheduler, and a living spec
+> per task).
+
 Status: built (2026-12-02). Owner's ask: "the Coordinator only starts tasks;
 it never says what state they are in, where I am needed, or keeps the work
 moving. I like how the Claude Projects coordinator works with me."

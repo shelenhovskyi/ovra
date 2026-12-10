@@ -3,6 +3,8 @@
 - Status: accepted (owner, 2026-12-09)
 - Date: 2026-12-09
 - Amends: ADR 0028 (the Coordinator as a partner)
+- Amended by: ADR 0042 (one task graph, run by a scheduler, and a living spec
+  per task)
 
 ## Context
 

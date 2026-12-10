@@ -2,6 +2,8 @@
 
 - Status: proposed
 - Date: 2026-11-25
+- Amended by: ADR 0041 (Ovra hosts MCP Apps and holds the project's stdio
+  servers)
 
 ## Context
 

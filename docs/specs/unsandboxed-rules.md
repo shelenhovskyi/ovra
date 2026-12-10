@@ -1,5 +1,7 @@
 # Rules without a sandbox, and read-only commands
 
+> Amended by ADR 0019 (access levels per task, and full access).
+
 Status: approved by the owner (2026-12-01, decision card "What may agents
 do without a sandbox?": "Everything, commands too"). Amends ADR 0015 and
 the "Policies" and "Always allow" sections of `docs/specs/security.md`.

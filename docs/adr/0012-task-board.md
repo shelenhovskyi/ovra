@@ -2,6 +2,8 @@
 
 - Status: accepted (owner, 2026-11-25)
 - Date: 2026-11-25
+- Amended by: ADR 0022 (one "needs you" list), ADR 0042 (one task graph, run
+  by a scheduler, and a living spec per task)
 
 ## Context
 

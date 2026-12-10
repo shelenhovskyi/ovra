@@ -1,5 +1,7 @@
 # Task board
 
+> Amended by ADR 0022 (one "needs you" list).
+
 Status: approved by the owner on 2026-11-25 with the recommended option
 of B1-B3; questions to the person stay quiet (no toasts). ADR 0012; builds
 on `docs/specs/orchestration.md` and `docs/research/agent-messaging.md`.

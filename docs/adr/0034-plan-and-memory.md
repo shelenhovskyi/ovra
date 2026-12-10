@@ -2,6 +2,7 @@
 
 - Status: accepted (owner, 2026-12-06)
 - Date: 2026-12-06
+- Amended by: ADR 0037 (notes by subject, and lessons the person can discard)
 
 ## Context
 

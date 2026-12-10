@@ -3,6 +3,8 @@
 - Status: accepted. The owner asked for it on 2026-12-04; it is a security
   loosening the owner chose.
 - Date: 2026-12-04
+- Amended by: ADR 0042 (one task graph, run by a scheduler, and a living spec
+  per task)
 
 ## Context
 

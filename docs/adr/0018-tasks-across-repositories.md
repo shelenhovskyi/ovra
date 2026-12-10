@@ -2,6 +2,8 @@
 
 - Status: accepted (owner, 2026-11-27; details in `docs/specs/multi-repo.md`)
 - Date: 2026-11-27
+- Amended by: ADR 0042 (one task graph, run by a scheduler, and a living spec
+  per task)
 
 ## Context
 

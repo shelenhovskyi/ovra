@@ -1,5 +1,8 @@
 # Task after task
 
+> Amended by ADR 0042 (one task graph, run by a scheduler, and a living spec
+> per task).
+
 Status: building 2026-12-02. The owner approved it with the forgotten
 features list (item 3, "Next task on top of this").
 

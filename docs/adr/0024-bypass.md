@@ -3,6 +3,9 @@
 - Status: accepted. The owner asked for it and made it the default for new
   projects on 2026-12-04; it is a security loosening the owner chose.
 - Date: 2026-12-04
+- Amended by: ADR 0026 (the task boundary: the sandbox decides, not the
+  command's text), ADR 0032 (Auto: Claude's auto mode decides, switches widen
+  it)
 
 ## Context
 

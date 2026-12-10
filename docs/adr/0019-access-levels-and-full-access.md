@@ -3,6 +3,9 @@
 - Status: accepted. The owner approved the loosenings D1, D2 and D10 on
   2026-12-01; the independent reviewer approved each core change.
 - Date: 2026-12-01
+- Amended by: ADR 0024 (Bypass: a level where nothing asks), ADR 0026 (the
+  task boundary: the sandbox decides, not the command's text), ADR 0032 (Auto:
+  Claude's auto mode decides, switches widen it)
 
 > Since 2026-12-08 (ADR 0032, "three levels") the person picks Ask first,
 > Auto or Bypass. Full access is read as Auto; Edit files and Work alone

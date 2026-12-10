@@ -69,7 +69,7 @@ suite locally only when CI is red on your change or the owner asks.
 - `crates/agent-runtime` - `AgentRuntime`: Claude sessions through the
   user's installed `claude` CLI (ADR 0006).
 - `crates/acp-client` - `AgentRuntime` for agents that speak ACP, one
-  generic adapter with each agent described by data (ADR 0011; a stub).
+  generic adapter with each agent described by data (ADR 0011).
 - `crates/worktree` - `Worktrees`: git worktrees, snapshots and review diffs.
 - `crates/netproxy` - `NetProxy`: per-session HTTP proxies with a host
   allowlist, the sandbox's only way out.
@@ -109,6 +109,9 @@ suite locally only when CI is red on your change or the owner asks.
   `ui/src/lib/transport.ts` and never knows which OS it runs on. One folder per
   area (`shell`, `tree`, `viewers`, `editor`, `palette`, `keys`); panels get the
   transport and workspace state from `useOvra()` (`ui/src/shell/context.ts`).
+- Other crates, one service each (code mode, debugger, databases, tunnels,
+  simulator, extensions, SSH, phone, secrets, power, resources): the crate
+  map in `docs/architecture.md`.
 - `tests/e2e` - Playwright against headless mode.
 - `site/` - the project site on GitHub Pages (Astro): landing page, `docs/`
   rendered as pages, speed gate results from CI. `just site` builds it;

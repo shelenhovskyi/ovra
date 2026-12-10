@@ -6,6 +6,7 @@
 - Date: 2026-11-27
 - Amends: ADR 0003 (a second, tokenless entry, `ovra-daemon --stdio`,
   whose authentication is the remote machine's sshd)
+- Amended by: ADR 0040 (the core runs in a background process of its own)
 
 ## Context
 

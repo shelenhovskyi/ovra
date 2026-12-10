@@ -1,5 +1,7 @@
 # Agent security (phase 4)
 
+> Amended by ADR 0019 (access levels per task, and full access).
+
 Status: task 4.0; the netproxy (4.C) is built as described below. Reviewed twice by an independent reviewer agent in place
 of the owner (owner's rule, 2026-11-24). The owner approved the environment
 allowlist below on 2026-11-25; it amends ADR 0006. Builds on ADR 0005 (direct mode), ADR 0006
