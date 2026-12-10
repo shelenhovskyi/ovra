@@ -35,6 +35,23 @@ thread_local! {
     static WRITING: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Marks this thread as writing while it holds [`CrashFiles::writing`],
+/// unmarked on drop, also when the write unwinds.
+struct Writing<'a>(std::sync::MutexGuard<'a, bool>);
+
+impl<'a> Writing<'a> {
+    fn lock(files: &'a CrashFiles) -> Self {
+        WRITING.set(true);
+        Self(files.writing.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl Drop for Writing<'_> {
+    fn drop(&mut self) {
+        WRITING.set(false);
+    }
+}
+
 /// `running.json`: the run that is on.
 #[derive(Debug, Serialize, Deserialize)]
 struct Running {
@@ -137,14 +154,14 @@ impl CrashFiles {
 
     /// The person quit: the next run finds nothing to report.
     pub fn quit(&self) {
-        let mut quit = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
-        *quit = true;
+        let mut quit = Writing::lock(self);
+        *quit.0 = true;
         let _ = fs::remove_file(self.dir.join(RUNNING));
     }
 
     fn mark(&self, settled: bool) -> std::io::Result<()> {
-        let quit = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
-        if *quit {
+        let quit = Writing::lock(self);
+        if *quit.0 {
             return Ok(());
         }
         let running = Running {
@@ -167,10 +184,8 @@ impl CrashFiles {
     /// nothing once the file is [`MAX_FILE`] long. Never panics: it runs
     /// inside the panic hook.
     fn append(&self, entry: &str) {
-        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
-        WRITING.set(true);
+        let _writing = Writing::lock(self);
         self.write_entry(entry);
-        WRITING.set(false);
     }
 
     fn write_entry(&self, entry: &str) {
@@ -223,12 +238,15 @@ fn without_home(text: &str, home: &str) -> String {
     let mut rest = text;
     while let Some(at) = rest.find(home) {
         let after = &rest[at + home.len()..];
+        let before = rest[..at].chars().next_back();
+        let starts =
+            before.is_none_or(|c| matches!(c, '"' | '\'' | '(' | '=') || c.is_whitespace());
         let ends = after
             .chars()
             .next()
             .is_none_or(|c| matches!(c, '/' | '\\' | '"' | '\'' | ':' | ')') || c.is_whitespace());
         out.push_str(&rest[..at]);
-        out.push_str(if ends { "~" } else { home });
+        out.push_str(if starts && ends { "~" } else { home });
         rest = after;
     }
     out.push_str(rest);

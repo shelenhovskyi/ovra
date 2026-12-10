@@ -119,10 +119,10 @@ fn only_whole_home_folder_names_become_a_tilde() {
     let home = "/home/dan";
     assert_eq!(
         super::without_home(
-            "at /home/dan/x.rs and /home/dana/y and \"/home/dan\" /home/dan",
+            "at /home/dan/x.rs and /home/dana/y and \"/home/dan\" /x/home/dan/z /home/dan",
             home
         ),
-        "at ~/x.rs and /home/dana/y and \"~\" ~"
+        "at ~/x.rs and /home/dana/y and \"~\" /x/home/dan/z ~"
     );
 }
 

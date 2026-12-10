@@ -1349,7 +1349,7 @@ impl Core {
                 .map(|state| crate::crash::tabs_on_start(self, &id, state))
                 .map(ProjectsResponse::State),
             ProjectsRequest::SetState { id, state } => {
-                let tabs = state.open_files.is_some();
+                let tabs = state.open_files.is_some() || state.second_group.is_some();
                 store.update_state(&id, checked_patch(state)?)?;
                 if tabs {
                     crate::crash::tabs_written(self, &id);

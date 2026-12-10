@@ -116,16 +116,30 @@ async fn a_safe_start_leaves_tabs_out_until_the_window_writes_them() {
     // Folders alone do not count as the window's tabs.
     call(&core, set(json!({"expanded_dirs": ["src", "lib"]}))).await;
     assert!(state(call(&core, get.clone()).await).open_files.is_empty());
+    // The second editor group's write counts as the window's tabs.
+    call(
+        &core,
+        set(json!({"second_group": {"open_files": ["c.rs"]}})),
+    )
+    .await;
+    assert_eq!(
+        state(call(&core, get.clone()).await)
+            .second_group
+            .map(|g| g.open_files),
+        Some(vec!["c.rs".to_owned()])
+    );
     call(&core, set(json!({"open_files": ["b.rs"]}))).await;
     assert_eq!(state(call(&core, get).await).open_files, ["b.rs"]);
 }
 
 #[test]
 fn a_long_window_error_is_cut_at_a_character() {
-    let text = "é".repeat(5_000);
+    // Byte 4096 falls inside a three-byte character.
+    let text = format!("a{}", "€".repeat(5_000));
     let entry = super::window_entry(SystemTime::UNIX_EPOCH, &text);
-    assert!(entry.len() < 4 * 1024 + 100, "{}", entry.len());
-    assert!(entry.contains("éé"));
+    let kept = entry.lines().nth(1).expect("text line");
+    assert!((4_090..=4_096).contains(&kept.len()), "{}", kept.len());
+    assert!(kept.ends_with('€'));
 }
 
 #[test]

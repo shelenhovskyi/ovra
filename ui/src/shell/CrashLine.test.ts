@@ -51,6 +51,22 @@ describe("CrashLine", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps Copy report when the clipboard refuses", async () => {
+    const writeText = vi.fn(async () => {
+      throw new Error("no focus");
+    });
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    setup({ report: { at_ms: 1, text: "panicked" }, safe_start: false });
+    await vi.waitFor(() => expect(line()).not.toBeNull());
+    const copy = line()?.querySelector<HTMLButtonElement>("[data-testid=crash-copy]");
+    copy?.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    await Promise.resolve();
+    flushSync();
+    expect(copy?.textContent).toBe("Copy report");
+    vi.unstubAllGlobals();
+  });
+
   it("says a safe start left extensions and tabs out", async () => {
     setup({ safe_start: true });
     await vi.waitFor(() => expect(line()?.textContent).toContain("without extensions and tabs"));
