@@ -296,6 +296,16 @@ Question {
   gathered question to the person. In a one-node task the node asks the
   person. A lead that cannot answer hands its questions on to the task's
   Coordinator (section 6).
+- **The Coordinator answers first.** A question a lead (or a lone node)
+  raises for the person goes to the task's Coordinator first. It answers
+  when the person's earlier words settle it: the project's notes, the Goal
+  and decisions of the task, and the specs and answers of the project's
+  other tasks (within its scope, ADR 0038's walls kept). Its answer is
+  `answered_by: coordinator`, shown to the person as a decision with Undo,
+  and the lead hears which words it rests on. What it cannot settle goes on
+  to the person as one gathered question, with its recommendation. Approvals
+  (permission cards), Keep and Discard are not questions and still reach the
+  person (ADR 0027).
 - The lead and the Coordinator never settle a question that is
   `irreversible`, or one where the strictest `Decides` of the task's first
   project and the asking node's project is `Asks`: those go to the person as
@@ -592,16 +602,18 @@ independent reviewer's verdict before it lands.
 3. **Notes channel** (finish branch t7f2er) and the task's language field:
    how events will reach agents, before anything sends them.
 4. **Question objects** (the question-objects thread's draft, not on dev):
-   ids, lifecycle, answers by id, defaults with the gates of section 4.
-   Behaviour changes here: who wakes on an answer.
+   ids, lifecycle, answers by id, defaults with the gates of section 4, the
+   Coordinator answering a lead's question first. Behaviour changes here:
+   who wakes on an answer.
 5. **Scheduler starts nodes.** `spawn_agent` adds a node; `after_keep` and
    `on_top` become edges; the Coordinator journal replaces `lead::Inner`;
    recovery from journals (scenarios B1, C as tests).
 6. **Spec.** `read_spec`, `spec_add`, `spec_change`, the Spec tab, decisions
    with Undo; briefs point to parts.
 7. **One Coordinator.** Scopes, Coordinator tools, short path, cross-project
-   nodes and edges, the group rule, `pass_on` (scenarios A, B2 and D as
-   tests); label parsers go.
+   nodes and edges, the group rule, `pass_on`, and `not_mine` for a person's
+   message meant for another task (scenarios A, B2 and D as tests); label
+   parsers go.
 8. Then the follow-on ADRs of section 5, in the owner's order.
 
 ## 9. Owner decisions this needs
