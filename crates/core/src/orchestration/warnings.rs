@@ -74,30 +74,38 @@ pub(super) async fn of(core: &Core, entry: &Entry) -> Result<Vec<ReviewWarning>,
     Ok(out)
 }
 
-/// The text of the added line `line` of `path` in `entry`'s item, when it
-/// looks like a key; `NotFound` otherwise (the diff moved on).
+/// The text of the added line `line` of `path` (as a warning names it,
+/// cleaned) in `entry`'s item, when it looks like a key; `NotFound`
+/// otherwise (the diff moved on).
 pub(super) async fn key_line(
     core: &Core,
     entry: &Entry,
     path: &str,
     line: u32,
 ) -> Result<String, ProtocolError> {
+    let named = |files: &[FileChange]| {
+        files
+            .iter()
+            .find(|f| clean_path(&f.path) == path)
+            .map(|f| f.path.clone())
+    };
     let patch = if review::live(entry.state) {
-        let (_, _, tree) = review::listed(core, entry, None).await?;
-        let rel = RelPath::parse(path)?;
-        match tree {
-            Some(tree) => {
+        let (files, _, tree) = review::listed(core, entry, None).await?;
+        match (named(&files), tree) {
+            (Some(real), Some(tree)) => {
                 let ws = &entry.workspace;
+                let rel = RelPath::parse(&real)?;
                 let mut patches = core
                     .worktrees()
                     .patches(ws.dir.clone(), ws.base.clone(), tree, vec![rel])
                     .await?;
-                patches.remove(path)
+                patches.remove(&real)
             }
-            None => None,
+            _ => None,
         }
     } else {
-        review::decided(entry).1.get(path).cloned()
+        let (files, diffs) = review::decided(entry);
+        named(files).and_then(|real| diffs.get(&real).cloned())
     };
     patch
         .as_deref()
@@ -234,7 +242,7 @@ pub(super) fn at(kind: ReviewWarningKind, path: &str, line: &Line) -> ReviewWarn
 
 /// A path without control or direction characters, never cut: the
 /// person's press opens the file by it.
-fn clean_path(path: &str) -> String {
+pub(super) fn clean_path(path: &str) -> String {
     path.chars()
         .filter(|c| !crate::untrusted::hides_text(*c))
         .collect()

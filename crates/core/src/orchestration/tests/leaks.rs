@@ -80,3 +80,37 @@ async fn a_key_in_a_workers_lines_reaches_its_lead_and_the_review_until_called_f
             .all(|w| w.kind != ReviewWarningKind::Key)
     );
 }
+
+#[tokio::test]
+async fn it_s_fine_sticks_for_a_path_with_a_hidden_character() {
+    let f = fx(say()).await;
+    start_task(&f.core, 3).await;
+    let mut rx = f.core.subscribe();
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let text = format!("const id = \"{}\";\n", aws());
+    f.wt.put(&worker.worktree, "con\u{200b}fig.ts", &text);
+    let item = f
+        .core
+        .request_review(&caller("s2", ToolRole::Worker), None, "done")
+        .await;
+    let id = item.unwrap_or_else(|e| panic!("{e}")).id.0;
+    let found = warnings(&f.core, &id).await;
+    let named: Vec<_> = found
+        .iter()
+        .filter(|w| w.kind == ReviewWarningKind::Key)
+        .map(|w| w.path.as_str())
+        .collect();
+    assert_eq!(named, ["config.ts"], "the warning names it cleaned");
+    // The person answers the warning as it names the file.
+    let fine = json!({"method": "review.key_fine",
+        "params": {"id": id, "path": "config.ts", "line": 1}});
+    ok(&f.core, fine).await;
+    let found = warnings(&f.core, &id).await;
+    assert!(
+        found.iter().all(|w| w.kind != ReviewWarningKind::Key),
+        "{found:?}"
+    );
+}

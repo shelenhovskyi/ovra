@@ -9,7 +9,7 @@
 
 use sha2::{Digest, Sha256};
 
-use super::warnings::{PER_FILE, at, diff_lines};
+use super::warnings::{PER_FILE, at, clean_path, diff_lines};
 use crate::protocol::review::{ChangedBy, FileChange, ReviewWarning, ReviewWarningKind};
 
 /// The `Key` warnings of `files`, each with its unified diff: added lines
@@ -28,7 +28,7 @@ pub(super) fn warnings<'a>(
             .into_iter()
             .filter(|l| l.added)
             .filter_map(|l| in_line(&l.text).map(|kind| (l, kind)))
-            .filter(|(l, _)| !fine.contains(&fine_key(&file.path, &l.text)))
+            .filter(|(l, _)| !fine.contains(&fine_key(&clean_path(&file.path), &l.text)))
             .take(PER_FILE)
             .map(|(l, kind)| ReviewWarning {
                 // What it looks like, never the key itself.
@@ -40,8 +40,9 @@ pub(super) fn warnings<'a>(
     out
 }
 
-/// What remembers that the person called the line `text` of `path` fine:
-/// a hash, so Ovra's state does not keep the key.
+/// What remembers that the person called the line `text` of `path` (as
+/// the warning names it, [`clean_path`]) fine: a hash, so Ovra's state
+/// does not keep the key.
 pub(super) fn fine_key(path: &str, text: &str) -> String {
     let mut hash = Sha256::new();
     hash.update(path.as_bytes());
