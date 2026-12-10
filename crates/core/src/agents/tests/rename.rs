@@ -226,7 +226,14 @@ async fn the_computer_s_own_model_names_a_task_before_claude() {
     assert_eq!(kind_heard(&mut rx).await, "bug");
     let asked = here.asked.lock().expect("lock").clone();
     assert_eq!(asked.len(), 1);
-    assert!(asked[0].contains("<request>\nthe login page breaks"));
+    assert!(
+        asked[0]
+            .prompt
+            .starts_with("<request>\nthe login page breaks")
+    );
+    assert!(asked[0].instructions.ends_with("name it in English."));
+    assert!(!asked[0].instructions.contains("Safari"));
+    assert!(asked[0].kinds.iter().any(|k| k == "bug"));
     assert!(agent.asked_once.lock().expect("lock").is_empty());
 }
 
