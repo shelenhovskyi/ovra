@@ -45,7 +45,8 @@ export class LiveNeeds {
       if (why !== null) signedOut.set(s.id, why);
     }
     const questions = new Map<TaskId, BoardEntry[]>();
-    for (const task of this.#tasks) if (task.coordinator) questions.set(task.id, this.#boards.openForPerson(task.id));
+    // A solo task's one agent asks the person itself (ADR 0027): its board counts too.
+    for (const task of this.#tasks) questions.set(task.id, this.#boards.openForPerson(task.id));
     return needs({
       sessions: known,
       hidden: this.#sessions.closed,
@@ -64,10 +65,10 @@ export class LiveNeeds {
     this.#approvals = approvalQueue(transport);
     this.#browsers = sessionBrowsers(transport);
     this.#boards = taskBoards(transport);
-    // A coordinator's questions come from its task's board: follow each task that has one.
+    // A task's questions come from its board: follow each task's.
     $effect.root(() => {
       $effect(() => {
-        for (const task of this.#tasks) if (task.coordinator) this.#boards.watch(task.id);
+        for (const task of this.#tasks) this.#boards.watch(task.id);
       });
     });
   }

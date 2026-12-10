@@ -584,9 +584,10 @@ export class OpenTask {
     return part ? sessions.partTitle(part) : undefined;
   }
 
-  /** The open task's board, if the open session is a task's coordinator. */
+  /** The open task's board, if the open session leads a task: its coordinator, or a solo task's one agent. */
   readonly board = $derived.by(() => {
     const role = this.current ? this.#d.sessions.roles.get(this.current.id) : undefined;
+    if (role?.kind === "worker") return role.coordinator === null ? role.task : null;
     return role?.kind === "coordinator" ? role.task : null;
   });
   /**
