@@ -24,7 +24,14 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::Info(InfoRequest::Get)
         | Request::Power(PowerRequest::Get | PowerRequest::SetMode { .. }) => true,
         // The computer's backups are the computer's own.
-        Request::Info(InfoRequest::Backups | InfoRequest::ShowBackups) => false,
+        Request::Info(
+            InfoRequest::Backups
+            | InfoRequest::ShowBackups
+            | InfoRequest::Export { .. }
+            | InfoRequest::ShowExports
+            | InfoRequest::ReceiveImport { .. }
+            | InfoRequest::Import { .. },
+        ) => false,
         Request::Projects(r) => match r {
             // The phone shows what the window shows; only the window says what that is.
             ProjectsRequest::List | ProjectsRequest::Shown | ProjectsRequest::Groups => true,
@@ -44,6 +51,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             | ProjectsRequest::SetReadOnly { .. }
             | ProjectsRequest::Move { .. }
             | ProjectsRequest::Rename { .. }
+            | ProjectsRequest::Relocate { .. }
             | ProjectsRequest::GetState { .. }
             | ProjectsRequest::SetState { .. }
             // The computer's folders stay on the computer.

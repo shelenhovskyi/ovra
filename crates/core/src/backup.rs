@@ -57,6 +57,15 @@ pub(crate) fn handle(core: &Core, request: InfoRequest) -> Result<Response, Prot
                 .map_err(|_| ProtocolError::new(ErrorCode::Internal, "bad backups folder"))?;
             core.opener().reveal(data, &folder)?;
         }
+        InfoRequest::Export { .. }
+        | InfoRequest::ShowExports
+        | InfoRequest::ReceiveImport { .. }
+        | InfoRequest::Import { .. } => {
+            return Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "export and import come next",
+            ));
+        }
     }
     Ok(Response::Info(InfoResponse::Backups(state(core))))
 }

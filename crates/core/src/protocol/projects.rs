@@ -261,6 +261,11 @@ pub enum ProjectsRequest {
     /// Answers `projects.project`.
     #[serde(rename = "projects.rename")]
     Rename { id: ProjectId, name: String },
+    /// Points the project at another folder, as after an import whose
+    /// folder is elsewhere on this computer. `bad_request` when `root` is
+    /// not a folder or is another project's. Answers `projects.project`.
+    #[serde(rename = "projects.relocate")]
+    Relocate { id: ProjectId, root: String },
 }
 
 /// Assigned by the core when a clone starts.
@@ -436,6 +441,10 @@ mod tests {
                 ProjectsRequest::Rename {
                     id: ProjectId("p1".into()),
                     name: "app".into(),
+                },
+                ProjectsRequest::Relocate {
+                    id: ProjectId("p1".into()),
+                    root: "/work/app".into(),
                 },
                 ProjectsRequest::SetReadOnly {
                     id: ProjectId("p2".into()),

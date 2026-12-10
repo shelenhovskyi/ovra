@@ -1373,6 +1373,10 @@ impl Core {
                 self.emit_projects_changed();
                 Ok(ProjectsResponse::Project(project))
             }
+            ProjectsRequest::Relocate { .. } => Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "relocating comes next",
+            )),
         };
         response.map(Response::Projects)
     }

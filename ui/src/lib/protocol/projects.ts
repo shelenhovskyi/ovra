@@ -91,7 +91,9 @@ export type ProjectsRequest =
   /** Into `group` before `before` (its end without it), or out of any group without `group`. */
   | { method: "projects.move"; params: { id: ProjectId; group?: GroupId; before?: ProjectId } }
   /** Ovra's display name for the project; its folder keeps its own. */
-  | { method: "projects.rename"; params: { id: ProjectId; name: string } };
+  | { method: "projects.rename"; params: { id: ProjectId; name: string } }
+  /** Points the project at another folder; `bad_request` for a non-folder or another project's. */
+  | { method: "projects.relocate"; params: { id: ProjectId; root: string } };
 
 /** Assigned by the core (ADR 0038). */
 export type GroupId = string;
