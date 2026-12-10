@@ -15,8 +15,10 @@ two to six words, in the language the request is written in, naming its goal its
 (\"Fix the Safari export button\"), never words that only answer, correct or point back \
 (\"Do both\", \"Yes\", \"Only the name, as asked\"). \
 Reply with the name alone on the first line, without quotes or a full stop. \
-On the second line reply with the one word from this list that best says what kind of work it is \
-(\"other\" if none fits):";
+On the second line reply with the one English word from this list that best says what kind of work it is: \
+\"bug\" for a fix of something broken, \"improve\" for making something that exists better or simpler, \
+\"review\" for looking over work done, \"settings\" for turning something on or off, \
+\"design\" for how it looks; \"feature\" only for something new (\"other\" if none fits):";
 
 /// Under the request, when its Coordinator said what the task does.
 const ABOUT: &str = "The request leans on earlier words. \
@@ -84,7 +86,7 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
         let name = Some(cleaned(&answer))
             .filter(|name| same_language(&words, name) && short(name))
             .unwrap_or_default();
-        let kind = kind_of(&answer);
+        let kind = super::kind_words::kind(kind_of(&answer), &[&name, &title(&ask)]);
         let Some(core) = core.upgrade() else { return };
         let Ok((named, kinded)) = core
             .sessions()

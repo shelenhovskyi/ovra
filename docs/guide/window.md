@@ -29,6 +29,8 @@ commands and tasks) and **Settings** (Cmd+,).
 - A task with several agents shows them under its row; pressing one opens
   its conversation in the middle, and its header's arrow goes back to the
   task.
+- A task's icon says what kind of work it is (a bug fix, an improvement, a
+  review…); hover it to read the kind. Ovra picks it from the task's name.
 - Right-click (or More) on a task: Open, Change icon…, Stop, Undo keep,
   Start again (a new task from its first ask), Archive. Or ask the
   Coordinator ("stop the login task", "archive it"). On a project:

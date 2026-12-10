@@ -52,7 +52,7 @@ function move(event: KeyboardEvent): void {
           data-at={at}
           aria-label={KINDS[kind].name}
           aria-pressed={kind === current}
-          title={KINDS[kind].name}
+          title="{KINDS[kind].name}: {KINDS[kind].hint}"
           onclick={() => onpick(kind)}><KindIcon {kind} state="done" /></button
         >
       {/each}

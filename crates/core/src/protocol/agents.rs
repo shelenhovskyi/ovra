@@ -168,6 +168,7 @@ impl AgentStatus {
 /// fits anything else. The UI draws one icon per word (`ui/src/list/kinds.ts`).
 pub const TASK_KINDS: &[&str] = &[
     "feature",
+    "improve",
     "bug",
     "refactor",
     "cleanup",

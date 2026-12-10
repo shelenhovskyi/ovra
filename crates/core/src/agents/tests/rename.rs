@@ -169,7 +169,7 @@ async fn the_agent_that_names_a_task_also_says_its_kind() {
         (Some("bug"), false)
     );
     let asked = agent.asked_once.lock().expect("lock").clone();
-    assert!(asked[0].prompt.contains("feature, bug, refactor"));
+    assert!(asked[0].prompt.contains("feature, improve, bug, refactor"));
 }
 
 #[tokio::test]

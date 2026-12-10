@@ -34,6 +34,7 @@ let {
   still = false,
   enter = false,
   progress = null,
+  explained = false,
 }: {
   kind: TaskKind;
   state: GlyphKind;
@@ -43,6 +44,8 @@ let {
   enter?: boolean;
   /** How far the task's plan is: the mark's arc is as long as the share done, as in StatusGlyph. */
   progress?: Progress | null;
+  /** Hover says what the kind means ("Bug: fixes something broken"). */
+  explained?: boolean;
 } = $props();
 
 /** The mark's ring: radius 3 in its 8 px box. */
@@ -52,6 +55,7 @@ const arc = $derived(drawn === null ? null : `${(RING * arcShare(drawn)).toFixed
 </script>
 
 <span class="kind {state}" class:still class:enter data-kind={kind} data-status={state} aria-hidden="true"
+  title={explained ? `${KINDS[kind].name}: ${KINDS[kind].hint}` : undefined}
   ><svg class="icon" viewBox="0 0 24 24" focusable="false" {@attach shapes(kind)}></svg
   >{#if state === "working"}<svg class="mark" viewBox="0 0 8 8" focusable="false"
       ><circle class="track" cx="4" cy="4" r="3" />{#if arc}<circle

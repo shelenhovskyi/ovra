@@ -130,7 +130,7 @@ $effect.pre(() => {
     }
   }}
 >
-  {#if card.kind}<KindIcon kind={card.kind} state={glyph.kind} still={glyph.still} {enter} {progress} />{:else}<StatusGlyph
+  {#if card.kind}<KindIcon kind={card.kind} explained state={glyph.kind} still={glyph.still} {enter} {progress} />{:else}<StatusGlyph
       kind={glyph.kind}
       still={glyph.still}
       {enter}

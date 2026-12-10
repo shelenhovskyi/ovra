@@ -91,6 +91,7 @@ export type AgentCapacity = {
 export type TaskKind =
   | "other"
   | "feature"
+  | "improve"
   | "bug"
   | "refactor"
   | "cleanup"

@@ -132,6 +132,8 @@ it("draws the task's kind in its state's colour, with a mark for the state, once
   expect([icon?.getAttribute("data-kind"), icon?.getAttribute("data-status")]).toEqual(["bug", "asks"]);
   expect(icon?.querySelector(".mark")).not.toBeNull();
   expect(target.querySelector(".row.task")?.getAttribute("title")).toBe("Fix it · Bug · Asks you");
+  // Hovering the icon says what the kind means.
+  expect(icon?.getAttribute("title")).toBe("Bug: fixes something broken");
   // Done: grey and no mark.
   shown.card = { ...card("kept", null), kind: "bug" };
   flushSync();

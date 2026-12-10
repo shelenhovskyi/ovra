@@ -19,6 +19,7 @@ mod from_terminal;
 pub(crate) mod grants;
 mod history;
 mod keys;
+mod kind_words;
 mod level;
 pub(crate) mod long_runs;
 mod naming;
