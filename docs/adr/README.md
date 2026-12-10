@@ -50,3 +50,5 @@ layout of `docs/specs/redesign-board.md`):
   person (accepted).
 - [0040](0040-the-core-in-a-background-process.md) The core runs in a
   background process of its own, so agents outlive the window (proposed).
+- [0041](0041-mcp-apps.md) Ovra hosts MCP Apps and holds the project's
+  stdio servers (accepted).
