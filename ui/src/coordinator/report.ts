@@ -275,3 +275,38 @@ export function footnotes(
   }
   return out;
 }
+
+/** A task the Coordinator's words name, as a line under them: it opens the task at its latest report before them. */
+export type NamedFoot = { session: SessionId; at_ms?: number };
+
+/**
+ * The tasks each reply names by title in quotes that no line under it shows yet, by the reply's entry id
+ * (owner, 2026-12-10): the Coordinator says what came of a task in general words, and the details are a
+ * line away, in the task's own conversation at its latest report. `sessionOf` maps a title to its task;
+ * `under` gives the tasks the reply's footnoted reports already show.
+ */
+export function namedFeet(
+  entries: readonly CoordinatorEntry[],
+  sessionOf: ReadonlyMap<string, SessionId>,
+  titlesIn: (text: string) => string[],
+  under: (reply: number) => ReadonlySet<SessionId>,
+): Map<number, NamedFoot[]> {
+  const out = new Map<number, NamedFoot[]>();
+  const reported = new Map<SessionId, number>();
+  for (const entry of entries) {
+    if (entry.kind === "report") {
+      for (const item of entry.items) reported.set(item.session, entry.at_ms);
+    } else if (entry.kind === "reply") {
+      const shown = under(entry.id);
+      const feet: NamedFoot[] = [];
+      for (const title of titlesIn(entry.text)) {
+        const session = sessionOf.get(title);
+        if (session === undefined || shown.has(session) || feet.some((f) => f.session === session)) continue;
+        const at_ms = reported.get(session);
+        feet.push(at_ms === undefined ? { session } : { session, at_ms });
+      }
+      if (feet.length > 0) out.set(entry.id, feet);
+    }
+  }
+  return out;
+}

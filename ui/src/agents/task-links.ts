@@ -15,6 +15,16 @@ export const TASK_LINK = "task:";
 /** A title in quotes: guillemets, typographic or straight double quotes. */
 const QUOTED = /«([^«»\n]{2,120})»|“([^“”\n]{2,120})”|"([^"\n]{2,120})"/g;
 
+/** The titles of `tasks` that `text` names in quotes, each once, in the order it names them. */
+export function namedTitles(text: string, tasks: ReadonlyMap<string, unknown>): string[] {
+  const out = new Set<string>();
+  for (const match of text.matchAll(QUOTED)) {
+    const title = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+    if (tasks.has(title)) out.add(title);
+  }
+  return [...out];
+}
+
 /** Turns the quoted titles under `root` that name one of `tasks` into links to it. */
 export function linkTasks(root: HTMLElement, tasks: ReadonlyMap<string, NamedTask>): void {
   // Links made before keep up with their task: its dot comes and goes.

@@ -84,7 +84,7 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   expect(target.querySelector('[data-testid="coordinator-thinking"]')?.textContent).toContain("On");
   const turn = () => target.querySelector('[data-testid="coordinator-turn"]')?.textContent ?? "";
   expect(turn()).toContain("Working");
-  // The step it runs, named as a task's step is.
+  // What it does, in a manager's words: never the command itself (owner, 2026-12-10).
   core.emit({
     type: "coordinator.partial",
     data: {
@@ -95,7 +95,8 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
     },
   });
   await settle();
-  expect(turn()).toContain("Running: git log -3");
+  expect(turn()).toContain("Checking");
+  expect(turn()).not.toContain("git log");
   // Its Stop is a control though the line is not read out.
   expect(target.querySelector('[data-testid="coordinator-stop"]')?.closest("[aria-hidden]")).toBeNull();
   // Stop is where the hand is, in the box in place of send, never beside the person's own line.
@@ -1004,6 +1005,29 @@ it("hangs a task under the Coordinator's retelling, never the lead's whole repor
   const said = [...target.querySelectorAll("[data-entry]")].map((el) => el.getAttribute("data-testid"));
   expect(said.slice(-2)).toEqual(["coordinator-reply", "coordinator-report"]);
   const foot = target.querySelector('[data-testid="coordinator-report"]');
+  expect(foot?.classList.contains("line")).toBe(true);
+  foot?.querySelector<HTMLButtonElement>('[data-testid="coordinator-task"] button')?.click();
+  expect(workspace.selected).toBe(lead.id);
+  expect(workspace.openAt).toEqual({ session: lead.id, at_ms: report.at_ms });
+});
+
+it("hangs a line under the Coordinator's words for a task they name whose report shows no line, opening that report", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Update the libraries", { state: "idle" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  // Waits for the person: its report draws no line of its own (the rows of what waits show it).
+  const report = core.say("p1", {
+    kind: "report",
+    items: [{ task: "t1", session: lead.id, outcome: { state: "review" }, text: "Firebase 4, Gradle 9." }],
+  });
+  core.say("p1", { kind: "reply", reply_to: 1, text: "«Update the libraries» is done and merged." });
+  await settle();
+  const said = [...target.querySelectorAll("li.said")].map((el) => el.getAttribute("data-testid"));
+  expect(said.slice(-2)).toEqual(["coordinator-reply", "coordinator-named"]);
+  const foot = target.querySelector('[data-testid="coordinator-named"]');
   expect(foot?.classList.contains("line")).toBe(true);
   foot?.querySelector<HTMLButtonElement>('[data-testid="coordinator-task"] button')?.click();
   expect(workspace.selected).toBe(lead.id);

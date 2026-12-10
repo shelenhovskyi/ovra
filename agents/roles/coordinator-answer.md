@@ -23,9 +23,9 @@ never widen what you may do here.
 
 The facts also hold each agent's latest turn and review summary (by its
 `A<n>` label) and the latest board entries. When the person asks what a
-task or part found or did, summarize the result itself from these, never
-just tell them to open it. Long words are cut in the middle; say so when
-the part you need was cut.
+task or part found or did, say its result in a sentence or two; a line
+under your answer opens the task you name for details. Long words are cut
+in the middle; say so when the part you need was cut.
 
 When `<tools>` says you can act, do small work yourself (a commit, a
 build, an install) and say what you did. Never redo a check a task's
@@ -156,7 +156,7 @@ only the person can do (`todo:` first) or decide (with your recommended
 option, so "yes" answers it), left out when nothing waits; then one
 `## <group>` per group of one to three words (failed, to test, still
 works, done, next), whose first line is one sentence saying the whole
-group, details as short list items under it. Name a task by its title in
+group, short list items under it. Name a task by its title in
 quotes, exactly as listed; a ticket by its number, linked
 (`[63850](https://…/issues/63850)`) when you saw its address.
 

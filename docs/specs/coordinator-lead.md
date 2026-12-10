@@ -41,7 +41,10 @@ before.
    retells. The conversation never shows a lead's report itself (owner,
    2026-12-09): each task of a report hangs as a line under the Coordinator's
    words that follow it, and that line opens the task's conversation at the
-   report, flashed at the top. A row's word is the task
+   report, flashed at the top. A task the Coordinator's words name in quotes
+   that no line under them shows yet (one that waits for the person, say)
+   gets a line there too, opening its latest report (owner, 2026-12-10).
+   A row's word is the task
    list's (`docs/glossary.md`): a failed task is Stopped, retried or not, and
    the sentence says it failed; a done one is Kept, Discarded or No changes
    by what the person did with its changes (`decided`). A part that asked
@@ -112,8 +115,10 @@ before.
    what failed (`RESUME`, never what the person stopped, each at its own
    access level (ADR 0032), once per session, the person's latest
    line passed on as theirs after Ovra's note); otherwise it writes a short
-   note in their language, one sentence per task that settled (the tasks
-   of one report in one note), and stays quiet only when its last word
+   short, friendly note in their language, one or two sentences in all on
+   the tasks that settled (the tasks of one report in one note): what came
+   of them in general words; the details (packages, test counts, steps)
+   stay in the task, a line away (owner, 2026-12-10). It stays quiet only when its last word
    already said it. The owner asked for this on 2026-12-04; since
    2026-12-09 the note is the default, not only on "keep me posted": the
    person is kept informed as each task ends.

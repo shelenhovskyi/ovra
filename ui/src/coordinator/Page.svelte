@@ -37,7 +37,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import { trustWaiting } from "../agents/setup/trust-state.svelte";
 import { isEnded } from "../agents/status";
-import { type NamedTask, TASK_LINK } from "../agents/task-links";
+import { type NamedTask, namedTitles, TASK_LINK } from "../agents/task-links";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import TurnOnAll from "../catalog/TurnOnAll.svelte";
@@ -87,6 +87,7 @@ import {
   awayNext,
   footnotes,
   itemWord,
+  namedFeet,
   reportView,
   shownReports,
   sinceItems,
@@ -271,6 +272,31 @@ const reports = $derived(shownReports(entries, footed));
 const reportRows = $derived(withoutAway(reports, entries, project ? (awayWatch.byProject[project.id] ?? null) : null));
 /** Tasks whose Started line is right above a report: there it adds only what they did, not their title again. */
 const beside = $derived(startedAbove(entries));
+/** Tasks a reply names that no line under it shows yet: a line each, opening its latest report (owner, 2026-12-10). */
+const namedUnder = $derived(
+  namedFeet(
+    entries,
+    new Map([...named].map(([title, task]) => [title, task.id])),
+    (text) => namedTitles(text, named),
+    (reply) => {
+      const shown = new Set<string>();
+      for (const id of feet.get(reply) ?? []) {
+        for (const item of reportRows.get(id) ?? []) shown.add(item.session);
+        const under = entries.find((e) => e.id === id);
+        if (under?.kind === "report") for (const s of under.working ?? []) shown.add(s);
+      }
+      return shown;
+    },
+  ),
+);
+/** When a task's latest report was, to open its conversation there. */
+function lastReport(session: string): number | undefined {
+  for (let n = entries.length - 1; n >= 0; n--) {
+    const e = entries[n];
+    if (e?.kind === "report" && e.items.some((i) => i.session === session)) return e.at_ms;
+  }
+  return undefined;
+}
 const boards = taskBoards(transport);
 const approvals = approvalQueue(transport);
 /** Each task's word now, as the task list says it: the lines under the Coordinator's own follow it. */
@@ -645,7 +671,8 @@ async function sendNext(step: string): Promise<void> {
 /** A link in an answer: a web page in the browser, a project file in the editor. */
 function openLink(href: string): void {
   if (href.startsWith(TASK_LINK)) {
-    workspace.openTask(href.slice(TASK_LINK.length));
+    const session = href.slice(TASK_LINK.length);
+    workspace.openTask(session, lastReport(session));
     return;
   }
   const link = chatLink(href, project?.root ?? null, project?.root ?? null);
@@ -1124,6 +1151,23 @@ export function focus(): void {
                 {@const under = entries.find((e) => e.id === id)}
                 {#if under?.kind === "report"}{@render report(under, true)}{/if}
               {/each}
+              {@const extra = namedUnder.get(entry.id) ?? []}
+              {#if extra.length > 0}
+                <li class="said line" tabindex="-1" data-testid="coordinator-named">
+                  <p class="who" data-copy-skip>Coordinator</p>
+                  <ul class="lines">
+                    {#each extra as foot (foot.session)}
+                      <li>
+                        <TaskLine
+                          title={titleOf(foot.session)}
+                          word={wordNow(foot.session)}
+                          onclick={() => workspace.openTask(foot.session, foot.at_ms)}
+                        />
+                      </li>
+                    {/each}
+                  </ul>
+                </li>
+              {/if}
             {:else if entry.kind === "started"}
               {@const session = entry.session}
               <li class="said" class:line={!apart.has(entry.id)} data-entry={entry.id} tabindex="-1" in:rise>
@@ -1261,7 +1305,7 @@ export function focus(): void {
                 {#if streaming?.text}<AgentText text={streaming.text} streaming onlink={openLink} />{/if}
                 <!-- Always under its words: it reads and runs between messages, and the last words stay up meanwhile. -->
                 <div class="turn" data-testid="coordinator-turn">
-                  <Pulse word={turnLine(streaming, project?.root ?? null)} since={thinkingSince} />
+                  <Pulse word={turnLine(streaming)} since={thinkingSince} />
                 </div>
               </div>
             </li>

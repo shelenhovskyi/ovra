@@ -6,6 +6,7 @@ import {
   footnotes,
   itemWord,
   keptWords,
+  namedFeet,
   reportView,
   shownReports,
   sinceItems,
@@ -235,4 +236,34 @@ it("offers one next step after a break: what needs you, then a failure, then a t
   expect(awayNext(done.slice(0, 2), false, asNow)).toMatchObject({ kind: "look", session: "ready" });
   // Kept since: nothing left to press.
   expect(awayNext(done.slice(0, 2), false, () => "kept")).toBeNull();
+});
+
+it("puts a line under a reply for each task it names that no line there shows, opening its latest report", () => {
+  const done: ReportItem = { task: "t1", session: "s1", outcome: { state: "review" } };
+  const entries: CoordinatorEntry[] = [
+    { id: 1, at_ms: 1, kind: "report", items: [done] },
+    { id: 2, at_ms: 2, kind: "report", items: [{ ...done, task: "t2", session: "s2" }] },
+    {
+      id: 3,
+      at_ms: 3,
+      kind: "reply",
+      reply_to: 0,
+      text: "«Update libraries» is done, «Docs» too, «Update libraries» again, «Nope».",
+    },
+    { id: 4, at_ms: 4, kind: "reply", reply_to: 0, text: "«New one» starts." },
+  ];
+  const sessionOf = new Map([
+    ["Update libraries", "s1"],
+    ["Docs", "s2"],
+    ["New one", "s3"],
+  ]);
+  const titles = (text: string) => [...text.matchAll(/«([^»]+)»/g)].map((m) => m[1] ?? "");
+  // "Docs" already hangs under the reply as its report's line: not twice.
+  const under = (reply: number) => new Set(reply === 3 ? ["s2"] : []);
+  expect(namedFeet(entries, sessionOf, titles, under)).toEqual(
+    new Map([
+      [3, [{ session: "s1", at_ms: 1 }]],
+      [4, [{ session: "s3" }]],
+    ]),
+  );
 });
