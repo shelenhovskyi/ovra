@@ -76,9 +76,10 @@ import { ideResult, shotIds, spawnedAgent } from "./tool-results";
  * that ended the last turn. `root`: the session's folder; files in it show
  * relative to it. `denied` tells a step the person denied from one that
  * failed, whatever the agent was told. `ongoback`, when given, puts "Go
- * back to here" on the person's message of each turn in `checkpoints`
- * (`docs/specs/checkpoints.md`); `goBackBlocked` says why it cannot now.
- * `undone`: the turns a go-back undid, shown greyed under a divider.
+ * back to here" in the bar of the person's message of each turn in
+ * `checkpoints`, and `onsendfrom` "Send from here" in the edit of an earlier
+ * one (`docs/specs/rewind.md`). `undone`: the turns a go-back undid, folded
+ * into one line that opens them greyed, with `onundo`'s Undo.
  * `onlink`: a link the person clicked in what the agent said.
  * `tail`: what follows the last answer, such as its items to start as tasks.
  * `waits`: what waits for the person (a task's question cards), drawn where it began to wait (`waitsSince`, ms):
@@ -113,9 +114,10 @@ let {
   onretry,
   denied: answeredNo = () => false,
   checkpoints = new Set<number>(),
-  goBackBlocked = null,
   undone = null,
   ongoback,
+  onsendfrom,
+  onundo,
   onlink,
   tail,
   waits,
@@ -151,9 +153,10 @@ let {
   /** Whether the person's own answer denied this call (known while this window watched it). */
   denied?: (use: { name: string; input: unknown }) => boolean;
   checkpoints?: ReadonlySet<number>;
-  goBackBlocked?: string | null;
   undone?: { from: number; to: number } | null;
   ongoback?: (turn: number, text: string) => void;
+  onsendfrom?: (turn: number, text: string) => void;
+  onundo?: () => void;
   onlink?: (href: string) => void;
   tail?: Snippet;
   waits?: Snippet;
@@ -302,12 +305,14 @@ let previous: ReturnType<typeof entries> = [];
  * a line between every two replies was noise).
  * Entries that did not change stay the same objects (`keepSame`).
  */
+/** Kinds that mark a place in the conversation and show no line of their own (a go-back shows as its fold). */
+const HIDDEN = new Set<AgentMessage["kind"]>(["started", "turn_end", "went_back", "went_back_undone"]);
 const shown = $derived.by(() => {
   // Answers given on a report's Needs you cards show on those cards, not again as the person's message.
   const onCards = cardAnswersOnly(messages);
   const next = entries(
     // The passport shows under the task's Details, when the person turned it on.
-    withoutEchoes(messages).filter((m) => m.kind !== "started" && m.kind !== "turn_end" && !onCards.has(m)),
+    withoutEchoes(messages).filter((m) => !HIDDEN.has(m.kind) && !onCards.has(m)),
   );
   previous = keepSame(previous, next);
   return bursts ? joinBursts(previous) : previous;
@@ -501,8 +506,19 @@ const opens = $derived.by(() => {
   }
   return out;
 });
-/** The turn whose Go back the person pressed while it cannot run: it says why. */
-let asking = $state<number | null>(null);
+/** The undone turns are shown, greyed, instead of their fold. */
+let showUndone = $state(false);
+/** How many messages the fold holds: the person's and the agent's words. */
+const undoneCount = $derived(
+  undone === null
+    ? 0
+    : messages.filter((m) => {
+        const turn = turnOf.get(m) ?? 0;
+        return (m.kind === "user_text" || m.kind === "assistant_text") && turn >= undone.from && turn <= undone.to;
+      }).length,
+);
+/** The latest turn: an edit of an earlier message may go back and send from there. */
+const lastTurn = $derived(Math.max(0, ...turnOf.values()));
 /** Long messages the person opened to read whole. */
 const opened = new SvelteSet<AgentMessage>();
 const isUndone = (turn: number) => undone !== null && turn >= undone.from && turn <= undone.to;
@@ -907,7 +923,7 @@ const PICK_CHARS = 60;
   data-reply-items={onreply ? "" : undefined}
   {@attach (el) => conversationCopy(el, sourceOf)}
 >
-<ol class="entries" bind:this={entriesEl}>
+<ol class="entries" class:show-undone={showUndone} bind:this={entriesEl}>
   {#if from > 0}
     <li class="earlier">
       <button type="button" class="btn quiet sm" data-testid="show-earlier" data-find-skip onclick={showEarlier}
@@ -924,7 +940,12 @@ const PICK_CHARS = 60;
     {/if}
     {#if undone && turn === undone.from && turnAt[i - 1] !== turn}
       <li class="set-back" data-testid="set-back-divider">
-        <span class="divider">Files set back to before this message</span>
+        <span class="divider"
+          ><button type="button" class="btn quiet sm" aria-expanded={showUndone} onclick={() => (showUndone = !showUndone)}
+            >{undoneCount === 1 ? "1 later message" : `${undoneCount} later messages`} (undone)</button
+          >{#if onundo}<button type="button" class="btn sm" data-testid="undo-go-back" onclick={onundo}>Undo</button
+            >{/if}</span
+        >
       </li>
     {/if}
     {@const started = agentLine && (entry.kind === "steps" || entry.kind === "burst") ? spawnedIn(entry.steps) : []}
@@ -1030,6 +1051,12 @@ const PICK_CHARS = 60;
             <!-- Edited in place, as in Claude's own app: the agent gets the new words as a note. -->
             <EditSent
               text={message.text}
+              onsendfrom={onsendfrom && checkpoints.has(turn) && opens.has(message) && turn < lastTurn
+                ? (text) => {
+                    editing = null;
+                    onsendfrom(turn, text);
+                  }
+                : undefined}
               oncancel={() => (editing = null)}
               onsave={(text) => {
                 editing = null;
@@ -1048,32 +1075,14 @@ const PICK_CHARS = 60;
                 {sourceOf}
                 onreply={onreply ? () => replyTo(plainChat(message.text), message.text) : undefined}
                 onedit={onedit ? () => (editing = message) : undefined}
+                onback={ongoback && checkpoints.has(turn) && opens.has(message)
+                  ? () => ongoback(turn, message.text)
+                  : undefined}
               />
             {/if}
             {#if message.at_ms}<SentAt at={message.at_ms} end edited={editedMessages.has(message)} />{/if}
           {:else}
             <p>{message.text}</p>
-          {/if}
-          {#if ongoback && checkpoints.has(turn) && opens.has(message)}
-            <!-- Quiet until hovered or focused; while a turn runs it says why it waits. -->
-            <button
-              type="button"
-              class="btn quiet sm back"
-              data-find-skip
-              class:shown={asking === turn}
-              data-testid="go-back"
-              aria-disabled={goBackBlocked !== null}
-              title={goBackBlocked ??
-                "Sets the agent's changes since this message back. Your own changes and ignored files, such as node_modules, stay"}
-              onclick={() => {
-                // It asks nothing: "Undo go back" under the transcript takes it back.
-                if (goBackBlocked) asking = asking === turn ? null : turn;
-                else ongoback(turn, message.text);
-              }}>Go back to here</button
-            >
-            {#if asking === turn && goBackBlocked}
-              <p class="why">{goBackBlocked}</p>
-            {/if}
           {/if}
         {:else if message.kind === "assistant_text"}
           <!-- A dialog: the agent speaks on the left, the person on the right, so its
@@ -1254,10 +1263,6 @@ const PICK_CHARS = 60;
     height: 1px;
     background: var(--s3);
   }
-  .back {
-    margin-top: var(--sp-1);
-    opacity: 0;
-  }
   /* The message's toolbar (MessageBar) is drawn over it, its time (SentAt) under it. */
   .assistant_text {
     position: relative;
@@ -1273,23 +1278,12 @@ const PICK_CHARS = 60;
   .reacted {
     margin-bottom: var(--sp-4);
   }
-  .user_text:hover .back,
-  .back:focus-visible,
-  .back.shown {
-    opacity: 1;
-  }
-  .why {
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-  }
-  /* Turns a go-back undid: still there to read, set apart by tone. */
+  /* Turns a go-back undid: folded into one line, and when opened set apart by tone. */
   .undone {
     opacity: 0.6;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .back {
-      transition: opacity 0.1s;
-    }
+  .entries:not(.show-undone) > .undone {
+    display: none;
   }
   .object {
     min-width: 0;

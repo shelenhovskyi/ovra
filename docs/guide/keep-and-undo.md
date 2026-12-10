@@ -62,9 +62,14 @@ press Start for a new task.
   your folder and Undo these changes. A file you edited after the task
   stays as it is, and Ovra names it. **Put the changes back** takes the
   undo back.
-- **Go back to here**: hover one of your earlier messages in a task and
-  press Go back to here to undo the agent's changes since that message.
-  Your own edits are kept. **Undo go back** takes it back.
+- **Go back to here**: in the bar over one of your messages, it sets the
+  task back to before that message: the agent's changes since then are
+  undone (your own edits In my folder are kept; a copy goes back whole) and
+  the agent's conversation continues from there, as if the later messages
+  had not been sent. A running step stops first. The later messages fold
+  into one line with **Undo**, there until your next message. It is offered
+  In my folder, for one agent in its own copy and in research, not in a
+  task split into parts.
 - **Part of a file**: in Changes, a file with several changed parts lets
   you keep, discard or comment on each agent's work on its own.
 - **In the editor**: while a task In my folder waits for review, each

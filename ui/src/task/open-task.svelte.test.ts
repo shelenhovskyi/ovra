@@ -382,6 +382,23 @@ it("goes back to a message: its text returns to the box, the result shows, and U
   expect(task.reply).toBe("draft");
 });
 
+it("stops a running turn before going back, and Send from here goes back and sends the new words", async () => {
+  const core = twoTurns();
+  const { task } = await openTask(core);
+  core.status("s1", { state: "working" });
+  const going = task.goBack(2, "Write two");
+  await settle();
+  expect(core.sent("agents.interrupt")).toHaveLength(1);
+  expect(core.sent("agents.go_back")).toHaveLength(0);
+  core.status("s1", { state: "idle" });
+  await going;
+  expect(core.sent("agents.go_back").at(-1)?.params).toEqual({ session: "s1", turn: 2 });
+
+  await task.sendFrom(1, "Write uno");
+  expect(core.sent("agents.go_back").at(-1)?.params).toEqual({ session: "s1", turn: 1 });
+  expect(core.sent("agents.send").at(-1)?.params).toMatchObject({ session: "s1", text: "Write uno" });
+});
+
 it("drops the turns that come after the panel closed or asked again", async () => {
   const { task } = await openTask(twoTurns());
   const stop = task.watchCheckpoints();

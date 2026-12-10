@@ -1,4 +1,4 @@
-// Going back to an earlier turn of a direct session (`docs/specs/checkpoints.md`):
+// Going back to an earlier turn (`docs/specs/checkpoints.md`, `docs/specs/rewind.md`):
 // which turn each message belongs to, counted as the core counts them
 // (`crates/core/src/agents/transcript.rs`), which turns a go-back undid, and
 // the words for it.
@@ -26,17 +26,29 @@ export function turnsOf(messages: AgentMessage[]): Map<AgentMessage, number> {
 }
 
 /**
- * The turns a go-back to `from` undid. While it can still be undone, no
- * message was sent since: every turn from `from` on. Later, the message that
- * carried Ovra's note about it ends them.
+ * The turns the last go-back undid. The transcript says it (`went_back`, `went_back_undone`, docs/specs/rewind.md):
+ * from the turn gone back to up to the latest one then. A transcript from before says only `from`: while it can
+ * still be undone, no message was sent since, so every turn from `from` on; later, the message that carried Ovra's
+ * note about it ends them.
  */
 export function undoneTurns(
   messages: AgentMessage[],
   from: number | null | undefined,
   pending: boolean,
 ): { from: number; to: number } | null {
-  if (!from) return null;
   const turns = turnsOf(messages);
+  if (messages.some((m) => m.kind === "went_back")) {
+    const went: { from: number; to: number }[] = [];
+    let latest = 0;
+    for (const message of messages) {
+      latest = turns.get(message) ?? latest;
+      if (message.kind === "went_back") went.push({ from: message.turn, to: latest });
+      else if (message.kind === "went_back_undone") went.pop();
+    }
+    const last = went.at(-1);
+    return last && last.to >= last.from ? last : null;
+  }
+  if (!from) return null;
   let latest = 0;
   let noted = 0;
   for (const [message, turn] of turns) {

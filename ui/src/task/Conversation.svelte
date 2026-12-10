@@ -2,8 +2,8 @@
 // The Conversation tab of a task's sheet (docs/specs/redesign-board.md, T2):
 // the transcript in a 720 px reading column (the log runs the sheet's width),
 // every burst of work folded into one line that opens to its steps and their
-// output (the one the agent is in stays open while it works), "Go back to here" under
-// the person's messages with its result and Undo, and the items of a
+// output (the one the agent is in stays open while it works), "Go back to here" on
+// the person's messages with its result and Undo (docs/specs/rewind.md), and the items of a
 // numbered answer under it, then the person's `!` commands that have not gone
 // to the agent. The questions its board holds for the person (AskCards) stand
 // where they were asked, before the first message after them, and stay there
@@ -15,7 +15,6 @@ import FindBar from "../agents/FindBar.svelte";
 import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
 import ItemTasks from "../agents/ItemTasks.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
-import { isBusy } from "../agents/status";
 import { thinkingFirst } from "../agents/steps";
 import Transcript from "../agents/Transcript.svelte";
 import { unreadReplies } from "../agents/unread.svelte";
@@ -211,9 +210,10 @@ const ready = $derived(
     onretry={task.retryTurn}
     denied={(use) => sessions.denied(session.id, use.name, use.input)}
     checkpoints={task.checkpoints}
-    goBackBlocked={isBusy(session.status) ? "Stop the agent first" : null}
     undone={task.undone}
     ongoback={task.goesBack ? (turn, text) => void task.goBack(turn, text) : undefined}
+    onsendfrom={task.goesBack ? (turn, text) => void task.sendFrom(turn, text) : undefined}
+    onundo={task.goesBack && session.can_undo_go_back && !task.busy ? () => void task.undoGoBack() : undefined}
     {onlink}
     tail={task.items.length > 0 || runs.length > 0 || thinking || ready ? after : undefined}
     waits={waits ? asks : undefined}
@@ -280,15 +280,8 @@ const ready = $derived(
       />
     {/key}
   {/snippet}
-  {#if task.wentBackLine || (task.goesBack && session.can_undo_go_back)}
-    <div class="went-back" data-testid="task-went-back">
-      {#if task.wentBackLine}<p>{task.wentBackLine}</p>{/if}
-      {#if task.goesBack && session.can_undo_go_back}
-        <button type="button" class="btn sm" disabled={task.busy || isBusy(session.status)} onclick={() => void task.undoGoBack()}
-          >Undo go back</button
-        >
-      {/if}
-    </div>
+  {#if task.wentBackLine}
+    <div class="went-back" data-testid="task-went-back"><p>{task.wentBackLine}</p></div>
   {/if}
 </div>
 

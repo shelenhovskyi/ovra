@@ -463,18 +463,15 @@ export class OpenTask {
   }
 
   /**
-   * Going back to an earlier turn (`docs/specs/checkpoints.md`): for direct
-   * sessions only, not a task's coordinator, and while a box takes the
-   * message back.
+   * Going back to an earlier turn (`docs/specs/rewind.md`): in a session the person talks to (in their folder, one
+   * agent in its own copy, research), never a task's lead or its parts, and while a box takes the message back.
    */
   readonly goesBack = $derived.by(() => {
     const current = this.current;
-    return (
-      current !== null &&
-      current.mode === "direct" &&
-      !this.#d.sessions.roles.has(current.id) &&
-      (!isEnded(current.status) || current.resumable)
-    );
+    if (current === null || (isEnded(current.status) && !current.resumable)) return false;
+    const role = this.#d.sessions.roles.get(current.id);
+    if (current.mode === "isolated") return role?.kind === "worker" && role.coordinator === null;
+    return role === undefined;
   });
   /** The open session's turns that can be gone back to, as last asked. */
   #checkpoints = $state<{ session: SessionId; turns: Set<number> } | null>(null);
@@ -514,15 +511,51 @@ export class OpenTask {
       : null,
   );
 
-  /** Sets the files back to before `turn`; its message `text` comes back to the box unless a draft is there. */
+  /**
+   * Sets the files and the conversation back to before `turn`, stopping a running turn first; its message `text`
+   * comes back to the box unless a draft is there.
+   */
   goBack(turn: number, text: string): Promise<void> {
     const id = this.current?.id;
     if (!id) return Promise.resolve();
     return this.run(async () => {
+      await this.#stopTurn(id);
       const { restored, conflicts } = await this.#d.sessions.goBack(id, turn);
       this.#wentBack = { session: id, text: resultText(restored, conflicts, false), at: this.messages?.length ?? 0 };
       if (!this.reply.trim()) this.reply = text;
       await this.#d.focusReply();
+    });
+  }
+
+  /**
+   * Goes back to before `turn` and sends `text` from there at once: an edit of an earlier message that rewinds
+   * (`docs/specs/rewind.md`).
+   */
+  sendFrom(turn: number, text: string): Promise<void> {
+    const id = this.current?.id;
+    if (!id) return Promise.resolve();
+    return this.run(async () => {
+      await this.#stopTurn(id);
+      await this.#d.sessions.goBack(id, turn);
+      const info = this.#d.sessions.byId.get(id);
+      if (info && isEnded(info.status)) await this.#d.sessions.resume(id, text);
+      else await this.#d.sessions.send(id, text);
+    });
+  }
+
+  /** Ends `id`'s running turn, if one runs, and waits until it has ended. */
+  async #stopTurn(id: SessionId): Promise<void> {
+    const { sessions } = this.#d;
+    if (!isBusy(sessions.byId.get(id)?.status ?? null)) return;
+    await sessions.interrupt(id);
+    await new Promise<void>((done) => {
+      const stop = $effect.root(() => {
+        $effect(() => {
+          if (isBusy(sessions.byId.get(id)?.status ?? null)) return;
+          done();
+          queueMicrotask(stop);
+        });
+      });
     });
   }
 

@@ -1,15 +1,18 @@
 <script lang="ts">
 // The person's own message edited in place, as in Claude's own app (docs/specs/edit-message.md): its words in a
 // field with Cancel and Save. Enter saves, Shift+Enter breaks the line, Escape leaves the words as they were.
-// Saving the same words, or none, only closes it.
+// Saving the same words, or none, only closes it. `onsendfrom`, on an earlier message, offers Send from here: go
+// back to before it and send the new words from there (docs/specs/rewind.md).
 let {
   text,
   onsave,
   oncancel,
+  onsendfrom,
 }: {
   text: string;
   onsave: (text: string) => void;
   oncancel: () => void;
+  onsendfrom?: (text: string) => void;
 } = $props();
 
 // svelte-ignore state_referenced_locally
@@ -63,6 +66,16 @@ function keys(event: KeyboardEvent): void {
 ></textarea>
 <span class="edit-acts">
   <button type="button" class="btn quiet sm" onclick={oncancel}>Cancel</button>
+  {#if onsendfrom}
+    <button
+      type="button"
+      class="btn sm"
+      data-testid="edit-send-from"
+      title="Go back to before this message and send the new words from there"
+      disabled={!draft.trim()}
+      onclick={() => onsendfrom(draft)}>Send from here</button
+    >
+  {/if}
   <button type="button" class="btn primary sm" data-testid="edit-save" disabled={!draft.trim()} onclick={save}
     >Save</button
   >

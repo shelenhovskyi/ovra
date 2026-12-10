@@ -108,7 +108,9 @@ suggested. Agents react too: 👀 under your message means it took it on.
 **Edit** on your own message, in a task or to the Coordinator, changes its
 words in place (Enter saves, Esc keeps them; a long press on the phone). The
 agent gets the new words at once, or with your next message if it is busy or
-stopped, and answers what they change.
+stopped, and answers what they change. On an earlier message, **Send from
+here** instead goes back to before it (as Go back to here does) and sends
+the new words from there.
 
 A file named in the conversation opens when you click it. With the side
 panel open it shows there; with the side panel closed it shows over the

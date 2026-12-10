@@ -51,7 +51,8 @@ think.
   work at once. An optional check (your tests, or a second agent) runs
   before Keep.
 - **A conversation like a chat.** Edit a message you sent, and the agent
-  answers what changed. React with an emoji; a 👍 on its latest answer is
+  answers what changed, or go back to before it, files and conversation,
+  with Undo. React with an emoji; a 👍 on its latest answer is
   a yes. Agents react too. Files, pictures, videos and PDFs named in the
   conversation open over it, as in Quick Look, to copy, open in another
   app or show in Finder.
@@ -127,8 +128,10 @@ your own plan.
   interpreter only, not by the OS sandbox as on Linux.
 - A read only project is held against agents' file tools at every level;
   without a sandbox, a shell command could still write there.
-- Editing a sent message does not rewind the agent: it gets the old and
-  new words as a note and answers what they change.
+- Go back to here is not offered in a task split into parts, and an agent
+  that does not report where its conversation stands (an ACP agent, a
+  conversation from before) keeps its memory of the later turns: only the
+  files go back, In my folder.
 
 ## Try it
 

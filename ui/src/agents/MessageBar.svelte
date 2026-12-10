@@ -1,6 +1,6 @@
 <script lang="ts">
 // A message's actions as Claude's own app shows them (owner, 2026-12-08): React, Reply, Copy and,
-// on the person's own message, Edit, as icons in one small solid capsule over the message's top right corner, half above it, while
+// on the person's own message, Edit and Go back to here (docs/specs/rewind.md), as icons in one small solid capsule over the message's top right corner, half above it, while
 // the message is hovered or the capsule has focus. It takes no room of its own: its upper half
 // lies in the room between messages, so it never covers another message's words.
 import Icon from "../shell/Icon.svelte";
@@ -13,17 +13,26 @@ let {
   onreact,
   onreply,
   onedit,
+  onback,
 }: {
   sourceOf: SourceOf;
   onreact?: (emoji: string) => void;
   onreply?: () => void;
   onedit?: () => void;
+  onback?: () => void;
 } = $props();
 
 /** The capsule's own buttons, in order; not the reaction picker's. */
-const ACTS = ["react", "reply", "copy", "edit"].map((a) => `[data-testid="${a}-message"]`).join(",");
+const ACTS = ["react", "reply", "copy", "edit", "back"].map((a) => `[data-testid="${a}-message"]`).join(",");
 /** The letter that presses each, while the capsule has focus (round 13, 2A). */
-const KEYS: Record<string, string> = { KeyR: "reply", KeyC: "copy", KeyE: "edit", Equal: "react", NumpadAdd: "react" };
+const KEYS: Record<string, string> = {
+  KeyR: "reply",
+  KeyC: "copy",
+  KeyE: "edit",
+  KeyB: "back",
+  Equal: "react",
+  NumpadAdd: "react",
+};
 
 /**
  * One Tab stop per message (round 13, 2A): only one of the capsule's buttons is in the Tab order, ← and → move
@@ -94,6 +103,18 @@ function roving(bar: HTMLElement): () => void {
       title="Edit this message (E)"
       aria-label="Edit"
       onclick={onedit}><Icon name="edited" small /></button
+    >
+  {/if}
+  {#if onback}
+    <!-- It asks nothing: the fold of the later messages has Undo. -->
+    <button
+      type="button"
+      class="btn quiet sm icon"
+      data-find-skip
+      data-testid="back-message"
+      title="Go back to here: files and conversation as before this message (B). Ignored files, such as node_modules, stay"
+      aria-label="Go back to here"
+      onclick={onback}><Icon name="again" small /></button
     >
   {/if}
 </span>
