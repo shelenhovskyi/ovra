@@ -841,6 +841,46 @@ pub trait Debuggers: Send + Sync + Debug {
     fn stop(&self, id: &str);
 }
 
+/// Files the person pasted or dropped into a message box, kept in Ovra's
+/// data folder, one folder per project (`docs/specs/attachments.md`;
+/// implemented by `ovra-fs-index`). Paths are inside the project's folder.
+pub trait Attachments: Send + Sync + Debug {
+    /// The folder of `project`'s attachments, made or not; `None` where
+    /// none are kept.
+    fn folder(&self, project: &ProjectId) -> Option<PathBuf>;
+    /// Makes the folder of `project`'s attachments when missing.
+    fn make_folder(&self, project: &ProjectId) -> Result<()>;
+    /// Writes `bytes` as the new file `path`; `Conflict` when it exists.
+    /// Never follows a link.
+    fn create(&self, project: &ProjectId, path: &RelPath, bytes: &[u8]) -> Result<()>;
+    /// Whether `path` is a plain file or folder there, which no link
+    /// leads to (the root is the folder itself).
+    fn is_plain(&self, project: &ProjectId, path: &RelPath) -> bool;
+    /// The bytes of the file `path`, never through a link.
+    fn read(&self, project: &ProjectId, path: &RelPath) -> Result<Vec<u8>>;
+    /// Marks `path` used now: what clean-up counts from.
+    fn touch(&self, project: &ProjectId, path: &RelPath) -> Result<()>;
+    /// Every attachment, of every project with a folder.
+    fn list(&self) -> Result<Vec<AttachmentFile>>;
+    /// Removes the files; a folder left empty goes too.
+    fn remove(&self, project: &ProjectId, paths: &[RelPath]) -> Result<()>;
+    /// Moves what the folder `from` (a project's old `.ovra-attachments`)
+    /// holds into `project`'s folder, under the same names (a name taken
+    /// already is numbered), and removes `from` with its `.gitignore`.
+    /// Links and special files are left out. How many files moved.
+    fn adopt(&self, project: &ProjectId, from: &Path) -> Result<usize>;
+}
+
+/// One file of [`Attachments::list`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttachmentFile {
+    pub project: ProjectId,
+    pub path: RelPath,
+    pub bytes: u64,
+    /// When it was made or last used, in Unix milliseconds.
+    pub used_ms: u64,
+}
+
 /// Commands Ovra runs for agents outside their process, each with its
 /// output in a log file (`docs/specs/long-runs.md`; implemented by
 /// `ovra-pty`). The core decides and wraps the command; this only runs it.
@@ -4273,6 +4313,36 @@ impl RemoteHosts for Unavailable {
 
 impl Containers for Unavailable {
     fn watch(&self, _: &Path, _: Arc<dyn ContainerSink>) -> Result<()> {
+        self.err()
+    }
+}
+
+impl Attachments for Unavailable {
+    fn folder(&self, _: &ProjectId) -> Option<PathBuf> {
+        None
+    }
+    fn make_folder(&self, _: &ProjectId) -> Result<()> {
+        self.err()
+    }
+    fn create(&self, _: &ProjectId, _: &RelPath, _: &[u8]) -> Result<()> {
+        self.err()
+    }
+    fn is_plain(&self, _: &ProjectId, _: &RelPath) -> bool {
+        false
+    }
+    fn read(&self, _: &ProjectId, _: &RelPath) -> Result<Vec<u8>> {
+        self.err()
+    }
+    fn touch(&self, _: &ProjectId, _: &RelPath) -> Result<()> {
+        self.err()
+    }
+    fn list(&self) -> Result<Vec<AttachmentFile>> {
+        self.err()
+    }
+    fn remove(&self, _: &ProjectId, _: &[RelPath]) -> Result<()> {
+        self.err()
+    }
+    fn adopt(&self, _: &ProjectId, _: &Path) -> Result<usize> {
         self.err()
     }
 }

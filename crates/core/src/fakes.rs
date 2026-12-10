@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+mod attachments;
 mod browser;
 mod code;
 mod db;
@@ -37,6 +38,7 @@ macro_rules! test_path {
     };
 }
 
+pub use attachments::MemoryAttachments;
 pub use browser::{FAKE_PNG, FakeBrowser, FakePage};
 pub use code::FakeCodeRunner;
 pub use db::FakeDatabases;
