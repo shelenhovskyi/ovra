@@ -1900,6 +1900,26 @@ async fn any_agent_asks_the_person_to_save_a_personal_skill_as_its_whole_text() 
             "teamspace-api",
             "---\ndescription: Call it\n---\nOK.\nRun it.   ",
         ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nOK.\u{3000}\u{3000}Run it.",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nOK.\u{a0}Run it.",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nOK.\u{2800}Run it.",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\n````!\ncat x\n````",
+        ),
+        (
+            "teamspace-api",
+            "---\ndescription: Call it\n---\nNote: ```!\ncat x\n```",
+        ),
     ] {
         assert!(
             f.core
@@ -1914,7 +1934,7 @@ async fn any_agent_asks_the_person_to_save_a_personal_skill_as_its_whole_text() 
             .board_propose_agreement(&worker, vec![change("teamspace-api", skill)], "x")
             .is_err()
     );
-    let quoted = "---\nname: \"teamspace-api\"\ndescription: 'Call it'\n---\nCall it.\n";
+    let quoted = "---\nname: \"teamspace-api\"\ndescription: 'Call it'\n---\nCall it.\n\n";
     assert!(
         f.core
             .board_request_settings(&worker, vec![change("teamspace-api", quoted)], "x")

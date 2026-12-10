@@ -1820,7 +1820,10 @@ fn check_skill(name: &str, text: &str) -> Result<()> {
     for c in text.chars() {
         let lone_emoji_selector =
             matches!(c, '\u{fe0e}' | '\u{fe0f}') && !before.is_ascii() && !selector(before);
-        if crate::untrusted::hides_text(c) || (selector(c) && !lone_emoji_selector) {
+        // Blank characters other than a space, tab or new line draw empty
+        // rows the card cannot tell from the end of the text.
+        let odd_blank = (c.is_whitespace() && !matches!(c, ' ' | '\t' | '\n')) || c == '\u{2800}';
+        if crate::untrusted::hides_text(c) || odd_blank || (selector(c) && !lone_emoji_selector) {
             return Err(bad("a skill is plain text"));
         }
         before = c;
@@ -1828,6 +1831,7 @@ fn check_skill(name: &str, text: &str) -> Result<()> {
     // Blank space that could push the rest of the text out of the card's
     // view: a run of blank lines, a long run of spaces, a blank end.
     let blank_run = text
+        .trim_end_matches('\n')
         .split('\n')
         .collect::<Vec<_>>()
         .windows(2)
@@ -1838,11 +1842,7 @@ fn check_skill(name: &str, text: &str) -> Result<()> {
             "a skill keeps no long blank runs: one blank line at most",
         ));
     }
-    let fenced_shell = text.lines().any(|l| {
-        let l = l.trim_start();
-        l.starts_with("```!") || l.starts_with("~~~!")
-    });
-    if text.contains("!`") || fenced_shell {
+    if ["!`", "```!", "~~~!"].iter().any(|run| text.contains(run)) {
         return Err(bad(
             "a skill runs no command as it loads: write the command as a step",
         ));

@@ -125,7 +125,7 @@ export function skillDescription(text: string): string | null {
 }
 
 /** Where a personal skill is saved, relative to the account's own Claude folder. */
-export function skillPath(name: string): string {
+function skillPath(name: string): string {
   return `skills/${name}/SKILL.md`;
 }
 
