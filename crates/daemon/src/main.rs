@@ -398,13 +398,13 @@ async fn serve_core(_: &Args) -> anyhow::Result<()> {
 #[cfg(target_os = "linux")]
 async fn serve_core(args: &Args) -> anyhow::Result<()> {
     private_dir(&args.data_dir)?;
-    let data = attach::Private::open(&args.data_dir)?;
+    let data = ovra_transport::local::Private::open(&args.data_dir)?;
     let Some(lock) = lock_data_dir(&args.data_dir, 1).await? else {
         tracing::warn!("another core uses {}", args.data_dir.display());
-        std::process::exit(attach::EXIT_BUSY);
+        std::process::exit(ovra_transport::local::EXIT_BUSY);
     };
     // Bound before any service starts: the umask it sets is the process's.
-    let listener = attach::bind(&data.child_run()?)?;
+    let listener = ovra_transport::local::bind(&data.child_run()?)?;
     let no_sandbox = match ovra_sandbox::for_this_os(&args.data_dir).status() {
         SandboxStatus::Available { .. } => None,
         SandboxStatus::Unavailable { reason } => Some(reason),
@@ -428,7 +428,13 @@ async fn serve_core(args: &Args) -> anyhow::Result<()> {
         no_sandbox,
         started_ms,
     };
-    attach::serve_core(core, listener, hello).await;
+    ovra_transport::local::serve_core(
+        core,
+        listener,
+        hello,
+        ovra_transport::local::Expect::SameUser,
+    )
+    .await;
     std::mem::forget(lock);
     Ok(())
 }
@@ -443,7 +449,7 @@ fn private_dir(dir: &std::path::Path) -> anyhow::Result<()> {
     builder.create(dir).context("creating the data directory")?;
     // Owner compared, mode set on the descriptor, no symlink followed.
     #[cfg(target_os = "linux")]
-    attach::Private::open(dir)?;
+    ovra_transport::local::Private::open(dir)?;
     let meta = std::fs::symlink_metadata(dir).context("reading the data directory")?;
     anyhow::ensure!(meta.is_dir(), "{} is not a folder", dir.display());
     #[cfg(unix)]

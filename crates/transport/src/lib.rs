@@ -8,6 +8,8 @@
 //!   or `{"event": ...}`
 
 mod frame;
+#[cfg(all(feature = "local", unix))]
+pub mod local;
 #[cfg(feature = "stdio")]
 pub mod stdio;
 #[cfg(feature = "ws")]

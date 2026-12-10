@@ -43,7 +43,7 @@ ovra-browser.workspace = true
 ovra-servers.workspace = true
 ovra-forge.workspace = true
 ovra-resources.workspace = true
-ovra-transport = { workspace = true, features = ["ws", "stdio"] }
+ovra-transport = { workspace = true, features = ["ws", "stdio", "local"] }
 ovra-ssh = { workspace = true, optional = true, features = ["fake"] }
 anyhow.workspace = true
 axum.workspace = true

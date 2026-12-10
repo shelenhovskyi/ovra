@@ -1,7 +1,7 @@
 # 0040. The core runs in a background process of its own
 
-- Status: proposed (owner picked the direction 2026-12-10: item 11 of the
-  modern-features list, "agents live on while the window updates")
+- Status: accepted (owner, 2026-12-10: item 11 of the
+  modern-features list; 18:16 UTC accepted the remaining socket reach)
 - Date: 2026-12-10
 - Amends: ADR 0002 (the app no longer holds the core in its own process
   on macOS and Linux), ADR 0003 (a third entry to a core, the app's
@@ -38,10 +38,12 @@ The UI already talks to a core only through frames (ADR 0002).
   replace rules of the remote `--core`. One shell at a time; a new one
   replaces the old.
 - Each side checks the other before reading a line: the peer's uid is
-  ours, and the peer is Ovra's own executable (Linux: `/proc/<pid>/exe`
-  through a pidfd; macOS: the audit token checked against our designated
-  requirement). Every helper mode of the binary is trusted code, so none
-  may relay to this socket. Sandboxed agents never reach the socket.
+  ours, the peer runs our own executable path (Linux `/proc/<pid>/exe`,
+  macOS through its audit token), and its arguments say it is the window
+  or the core, not one of the binary's helper modes, some of which relay
+  sockets. A process that connects and then execs Ovra's binary can
+  still pass (the spec's residual risk). Sandboxed agents never reach
+  the socket.
 - Frames from the page pass through the shell as today (`ovra_call`);
   what the shell itself asks the core (copy a drop, the quit warning,
   extension screens) goes as `app` lines that only the shell writes and
@@ -56,7 +58,7 @@ The UI already talks to a core only through frames (ADR 0002).
   at once; a working one (dev builds only) waits for the person's press.
 - Windows, a translocated macOS app and a Linux AppImage keep the core in
   the app's process.
-- The owner accepts (pending) that an unsandboxed process of the person
+- The owner accepts that an unsandboxed process of the person
   that sets out to pass the check (library injection into an Ovra binary
   it starts) can drive the core, as ADR 0016's 2026-12-07 amendment
   accepted on remote machines. Signed releases close this on macOS with

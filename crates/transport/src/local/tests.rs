@@ -1,12 +1,13 @@
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
+use crate::stdio::{Hello, QUIT, REPLACED};
 use ovra_core::Core;
-use ovra_transport::stdio::{Hello, QUIT, REPLACED};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
-use super::{IDLE_EXIT, Private, bind, cut_log, may_end, open_log, same_uid, serve_core};
+use super::peer::{Peer, allowed, cmdline, procargs};
+use super::{CORE_FLAG, Expect, IDLE_EXIT, Private, bind, cut_log, may_end, open_log, serve_core};
 
 fn ok<T, E: std::fmt::Debug>(r: Result<T, E>) -> T {
     r.unwrap_or_else(|e| panic!("{e:?}"))
@@ -144,7 +145,7 @@ async fn a_new_client_takes_over_only_with_its_first_line_and_quit_ends_the_core
     let listener = ok(bind(&run));
     let socket = dir.path().join("run/core.sock");
     let core = Core::builder("test").build();
-    let served = tokio::spawn(serve_core(core, listener, hello()));
+    let served = tokio::spawn(serve_core(core, listener, hello(), Expect::SameUser));
 
     let mut first = Client::connect(&socket).await;
     assert!(first.line().await.contains(r#""started_ms":5"#));
@@ -170,12 +171,163 @@ async fn a_new_client_takes_over_only_with_its_first_line_and_quit_ends_the_core
     assert!(ok(tokio::time::timeout(Duration::from_secs(2), served).await).is_ok());
 }
 
+fn peer(uid: u32, exe: &str, args: &[&str]) -> Peer {
+    Peer {
+        uid,
+        exe: Some(exe.into()),
+        // The program's name first, as the system gives it.
+        args: std::iter::once(&"ovra")
+            .chain(args)
+            .map(Into::into)
+            .collect(),
+    }
+}
+
 #[test]
 fn only_a_peer_of_the_cores_own_user_is_served() {
-    assert!(same_uid(1000, 1000));
-    assert!(!same_uid(1001, 1000));
-    assert!(!same_uid(0, 1000));
-    assert!(!same_uid(1000, 0));
+    let own = std::path::Path::new("/opt/ovra");
+    for expect in [Expect::SameUser, Expect::Shell, Expect::Core] {
+        let args: &[&str] = if expect == Expect::Core {
+            &[CORE_FLAG]
+        } else {
+            &[]
+        };
+        assert!(allowed(&peer(1000, "/opt/ovra", args), 1000, own, expect).is_ok());
+        assert!(allowed(&peer(1001, "/opt/ovra", args), 1000, own, expect).is_err());
+        assert!(allowed(&peer(0, "/opt/ovra", args), 1000, own, expect).is_err());
+        assert!(allowed(&peer(1000, "/opt/ovra", args), 0, own, expect).is_err());
+    }
+}
+
+#[test]
+fn the_windows_core_serves_only_ovras_own_window() {
+    let own = std::path::Path::new("/opt/ovra");
+    let shell =
+        |exe: &str, args: &[&str]| allowed(&peer(1000, exe, args), 1000, own, Expect::Shell);
+    assert!(shell("/opt/ovra", &[]).is_ok());
+    // A deep link on Linux reaches the first launch as an argument.
+    assert!(shell("/opt/ovra", &["ovra://task/1"]).is_ok());
+    // Started at login (Open at login).
+    assert!(shell("/opt/ovra", &["--at-login"]).is_ok());
+    // Replaced by an update while it runs: still the installed program.
+    assert!(shell("/opt/ovra (deleted)", &[]).is_ok());
+    assert!(shell("/usr/bin/nc", &[]).is_err());
+    assert!(shell("/opt/ovra-other", &[]).is_err());
+    // Helper modes relay sockets; none of them passes as the window.
+    for helper in [
+        "--ovra-mcp-bridge",
+        "--ovra-sandbox-bridge",
+        "--ovra-sandbox-helper",
+        CORE_FLAG,
+        "-x",
+    ] {
+        assert!(shell("/opt/ovra", &[helper, "/tmp/s"]).is_err(), "{helper}");
+    }
+    // An empty program name must not hide a helper's flag.
+    assert!(shell("/opt/ovra", &["", "--ovra-mcp-bridge", "/tmp/s"]).is_err());
+    assert!(shell("/opt/ovra", &["/tmp/s", "--ovra-sandbox-bridge"]).is_err());
+    let unknown = Peer {
+        uid: 1000,
+        exe: None,
+        args: Vec::new(),
+    };
+    assert!(allowed(&unknown, 1000, own, Expect::Shell).is_err());
+}
+
+#[test]
+fn the_window_attaches_only_to_ovras_own_core() {
+    let own = std::path::Path::new("/opt/ovra");
+    let core = |exe: &str, args: &[&str]| allowed(&peer(1000, exe, args), 1000, own, Expect::Core);
+    assert!(core("/opt/ovra", &[CORE_FLAG, "/data"]).is_ok());
+    assert!(core("/opt/ovra (deleted)", &[CORE_FLAG]).is_ok());
+    assert!(core("/opt/ovra", &[]).is_err());
+    assert!(core("/opt/ovra", &["--at-login"]).is_err());
+    assert!(core("/opt/ovra", &["--ovra-mcp-bridge", CORE_FLAG]).is_err());
+    assert!(core("/tmp/impostor", &[CORE_FLAG]).is_err());
+    assert!(core("/opt/ovra", &[CORE_FLAG, "--ovra-mcp-bridge", "/s"]).is_err());
+    // A mode is chosen by the first argument: this one runs as a window.
+    assert!(core("/opt/ovra", &["/x", CORE_FLAG]).is_err());
+    assert!(core("/opt/ovra", &[CORE_FLAG, "--at-login"]).is_err());
+}
+
+#[test]
+fn macos_process_arguments_are_read_past_the_exec_path() {
+    let mut raw = 3i32.to_ne_bytes().to_vec();
+    raw.extend_from_slice(b"/Applications/Ovra.app/Contents/MacOS/ovra\0\0\0\0");
+    raw.extend_from_slice(b"ovra\0--ovra-core\0/data\0HOME=/Users/me\0");
+    assert_eq!(
+        procargs(&raw),
+        Some(vec!["ovra".into(), "--ovra-core".into(), "/data".into()])
+    );
+    let mut alone = 1i32.to_ne_bytes().to_vec();
+    alone.extend_from_slice(b"/x/ovra\0ovra\0PATH=/bin\0");
+    assert_eq!(procargs(&alone), Some(vec!["ovra".into()]));
+    assert_eq!(procargs(&[1, 0]), None);
+    // An empty argv[0] reads as padding; the helper's flag stays in the
+    // list, which the checks read whole.
+    let mut empty = 3i32.to_ne_bytes().to_vec();
+    empty.extend_from_slice(b"/x/ovra\0\0\0\0--ovra-mcp-bridge\0/tmp/s\0PATH=/bin\0");
+    let read = procargs(&empty).unwrap_or_default();
+    assert!(read.iter().any(|a| a == "--ovra-mcp-bridge"), "{read:?}");
+    let as_window = Peer {
+        uid: 1,
+        exe: Some("/x/ovra".into()),
+        args: read,
+    };
+    assert!(
+        allowed(
+            &as_window,
+            1,
+            std::path::Path::new("/x/ovra"),
+            Expect::Shell
+        )
+        .is_err()
+    );
+    let mut short = 4i32.to_ne_bytes().to_vec();
+    short.extend_from_slice(b"/x/ovra\0ovra\0");
+    assert_eq!(procargs(&short), None);
+}
+
+#[test]
+fn linux_command_lines_keep_an_empty_program_name() {
+    let args = |raw: &[u8]| cmdline(raw);
+    let list = |items: &[&str]| {
+        items
+            .iter()
+            .map(std::ffi::OsString::from)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(args(b"/opt/ovra\0"), list(&["/opt/ovra"]));
+    assert_eq!(
+        args(b"/opt/ovra\0ovra://x\0"),
+        list(&["/opt/ovra", "ovra://x"])
+    );
+    // An empty argv[0] does not shift a helper's flag out of sight.
+    assert_eq!(
+        args(b"\0--ovra-mcp-bridge\0/tmp/s\0"),
+        list(&["", "--ovra-mcp-bridge", "/tmp/s"])
+    );
+    assert_eq!(args(b"ovra\0\0--x\0"), list(&["ovra", "", "--x"]));
+    assert!(args(b"").is_empty());
+}
+
+#[tokio::test]
+async fn a_peer_that_is_not_who_the_core_expects_is_closed_unread() {
+    let dir = ok(tempfile::tempdir());
+    let run = ok(ok(Private::open(dir.path())).child_run());
+    let listener = ok(bind(&run));
+    let socket = dir.path().join("run/core.sock");
+    let served = tokio::spawn(serve_core(
+        Core::builder("test").build(),
+        listener,
+        hello(),
+        Expect::Core,
+    ));
+    // This test binary is not run as Ovra's core: closed before any hello.
+    let stream = ok(UnixStream::connect(&socket).await);
+    let mut lines = BufReader::new(stream).lines();
+    assert_eq!(ok(lines.next_line().await), None);
+    served.abort();
 }
 
 #[test]
@@ -216,7 +368,12 @@ async fn a_core_nobody_attaches_to_ends_after_the_quiet_while() {
     let dir = ok(tempfile::tempdir());
     let run = ok(ok(Private::open(dir.path())).child_run());
     let listener = ok(bind(&run));
-    let served = tokio::spawn(serve_core(Core::builder("test").build(), listener, hello()));
+    let served = tokio::spawn(serve_core(
+        Core::builder("test").build(),
+        listener,
+        hello(),
+        Expect::SameUser,
+    ));
     tokio::time::sleep(IDLE_EXIT - Duration::from_secs(60)).await;
     assert!(!served.is_finished());
     tokio::time::sleep(Duration::from_secs(120)).await;

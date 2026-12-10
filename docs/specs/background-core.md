@@ -1,8 +1,9 @@
 # The core in a background process
 
-Status: proposed 2026-12-10. The owner took item 11 of the
+Status: accepted 2026-12-10. The owner took item 11 of the
 modern-features list ("agents live on while the window restarts and
-updates", an architecture change). ADR 0040. Reviewed once by the
+updates", an architecture change) and accepted the remaining socket
+reach under Security (18:16 UTC). ADR 0040. Reviewed once by the
 reviewer agent (approve with changes, all taken in this text).
 
 ## Why
@@ -92,23 +93,21 @@ that is asked first.
   build fixed at build time (a random value from `build.rs`), so two
   dev builds of one commit differ.
 - **Who may connect.** The core checks each connection before writing
-  its hello; the shell checks the core before writing a line:
+  its hello; the shell checks the core before writing a line
+  (`local::check`):
   - the peer's uid is ours (`peer_cred`);
-  - Linux: the peer's `/proc/<pid>/exe` is our own path (taken through
-    `SO_PEERPIDFD` where the kernel has it, so a reused pid cannot pass);
-  - macOS: the peer's audit token (`LOCAL_PEERTOKEN`) goes to
-    `SecCodeCopyGuestWithAttributes(kSecGuestAttributeAudit)` and
-    `SecCodeCheckValidity` with our own designated requirement (an
-    ad-hoc build: its cdhash and path). No pid lookup: the token's pid
-    version changes on exec, which closes fork-then-exec.
+  - the peer's executable is our own path (a trailing ` (deleted)` after
+    an update counts as the same path). macOS reads it through the
+    peer's audit token (`LOCAL_PEERTOKEN`, `proc_pidpath_audittoken`)
+    and checks the token again after reading the arguments, so an exec
+    between the two is refused. Linux reads `/proc/<pid>/exe`;
+  - its arguments say what it runs as, read whole with the program's
+    name (macOS cannot tell an empty name from padding): the window has
+    no flag but its own (`--at-login`); the core has `--ovra-core` as its
+    first argument and no other flag. Every helper mode of the binary starts with an `--ovra-*`
+    flag, and some of them relay sockets (the MCP bridge, the sandbox
+    bridges), so none of them passes as the window;
   - otherwise the connection is closed unread.
-- **Ovra's own helpers are trusted code too.** Every `*_if_asked` mode
-  of the binary is part of what the check lets in, so none may act as a
-  plain relay to this socket. The MCP bridge (`--ovra-mcp-bridge`)
-  refuses a server that writes first (the core writes its hello first),
-  and the core refuses a client whose first line comes before its hello
-  was read. A test points the bridge at `core.sock` and expects nothing
-  through.
 - One shell at a time, replaced by a newer one. The core takes `app`
   lines and `quit` only from the client that took over (its first line
   sent). The phone companion and the remote SSH bridge are not clients
@@ -191,6 +190,16 @@ that is asked first.
   plain clients (`nc`, a script), sandboxed agents (Linux hides `<data>`;
   the macOS profile denies outbound Unix sockets outside the session's
   own; attack tests cover both).
+- **Plainly, on both systems:** a script that connects, forks a child
+  to keep the socket, then execs Ovra's binary as a window passes the
+  check, and so would a reused pid. The check reads the peer process as
+  it is when the core looks, not as it was at connect (macOS's audit
+  token too, as far as the reviewer could tell). That is the uid trust
+  a remote machine's core has (ADR 0016), which the owner's answer
+  ("as on remote machines") covers; the owner was told it reaches this
+  far. A macOS attack test for it comes with step 3.
+- The macOS app needs macOS 11 or later for `proc_pidpath_audittoken`;
+  step 3 sets `minimumSystemVersion` to 11.0 when the app links this.
 - **What remains, plainly.** An unsandboxed process of the person that
   sets out to pass the check can: on Linux by `LD_PRELOAD` or `ptrace`
   on an Ovra binary it starts, or a user-owned binary it replaces; on
@@ -222,8 +231,8 @@ Each under about 400 changed lines, each landing on its own.
 
 1. **Socket module**: folders, bind, connect, peer checks for Linux and
    macOS, serve one client with replace; the daemon's `--core` and
-   `--attach` use it (no behaviour change there). MCP bridge refuses a
-   server that writes first. Tests on Linux with real sockets.
+   `--attach` use it (no behaviour change there). Tests on Linux with
+   real sockets; the macOS argument parser is tested everywhere.
 2. **Core process, not yet used**: `core_if_asked`, `core_main.rs` (the
    wiring moved out of `start`, still also used in-process), hello
    `build`, SIGTERM as quit, listener closed first.
@@ -248,9 +257,8 @@ Ovra for the core's agents (files in Documents, notifications).
 
 - Socket module: folder and socket made private, a leftover non-socket
   refused, another uid refused, another executable refused, replace,
-  `quit` and `app` lines only from the client that took over, a first
-  line before the hello refused, the MCP bridge pointed at the socket
-  gets nothing through.
+  `quit` and `app` lines only from the client that took over, a helper
+  mode of Ovra's binary refused as the window.
 - `ovra-core`: `quit_when_idle` and the idle wake fire only once nothing
   runs, long runs counted (fake agent, fake long runs).
 - App: reply matching, resync on reconnect and the build rules with a
