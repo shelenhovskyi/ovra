@@ -363,6 +363,53 @@ async fn at_auto_a_terminal_from_a_script_keeps_the_always_asks_list() {
     assert!(fx.terminals.open_terminals().is_empty());
 }
 
+/// Keys the classifier did not judge never go into a terminal that opened
+/// unasked: not from the agent's script, nor once the CLI asked about the
+/// `term_send` call. A `term_open` the CLI asked about goes to the person.
+#[tokio::test(start_paused = true)]
+async fn at_auto_keys_and_terminals_the_classifier_did_not_pass_are_not_unasked() {
+    let fx = fx_with(false, Some("auto"), vec![vec![]]).await;
+    in_auto_mode(&fx.core);
+    let opened = fx
+        .core
+        .term_open(&caller("s1"), "flutter run", "Run the app")
+        .await;
+    assert!(opened.is_ok(), "{opened:?}");
+    let keys = ["r".to_owned()];
+    let (typed, _) = crate::code::as_script_call(
+        caller("s1").session,
+        fx.core.term_send(&caller("s1"), &t1(), &keys, false, None),
+    )
+    .await;
+    assert_eq!(typed.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    let host = crate::agents::AgentHost::new(
+        crate::protocol::agents::SessionId("s1".into()),
+        crate::protocol::projects::ProjectId("p1".into()),
+        fx.core.inner_sessions(),
+        fx.core.sink(),
+    );
+    let send = crate::fakes::tool("mcp__ovra__term_send", json!({"id": t1().0, "keys": ["r"]}));
+    let _ = host.ask(send, None, None).await;
+    let typed = fx
+        .core
+        .term_send(&caller("s1"), &t1(), &keys, false, None)
+        .await;
+    assert_eq!(typed.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    // Its next call, which the classifier passed, types.
+    let typed = fx
+        .core
+        .term_send(&caller("s1"), &t1(), &keys, false, None)
+        .await;
+    assert!(typed.is_ok(), "{typed:?}");
+    let opening = crate::fakes::tool(
+        "mcp__ovra__term_open",
+        json!({"command": "python3", "description": "Try it"}),
+    );
+    let _ = host.ask(opening, None, None).await;
+    let asked = open(&fx.core, "python3", "deny").await;
+    assert_eq!(asked.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+}
+
 #[tokio::test(start_paused = true)]
 async fn below_auto_a_terminal_asks_though_claude_runs_in_auto_mode() {
     let fx = fx_with(false, Some("ask_first"), vec![vec![]]).await;

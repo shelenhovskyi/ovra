@@ -17,6 +17,13 @@ const MAX_SUMMARY: usize = 120;
 /// The question's words; the card says the rest.
 const TEXT: &str = "Claude's check stopped a step of this task. Let it run once?";
 
+/// How a `term_send` call into terminal `id` the CLI asked about is
+/// remembered among the commands (`AgentHost::prompted`): no command
+/// starts with a NUL.
+pub(super) fn typed_key(id: &crate::protocol::terminals::TerminalId) -> String {
+    format!("\u{0}term_send {}", id.0)
+}
+
 impl AgentHost {
     /// Remembers a call the hook left to Claude's classifier, by its tool
     /// use id.
@@ -31,25 +38,29 @@ impl AgentHost {
     }
 
     /// Remembers `command`, which an Ovra tool call the CLI asked about
-    /// carries: its classifier did not pass it.
+    /// carries: its classifier did not pass it. Past [`REMEMBERED`] such
+    /// calls none is forgotten: every command counts as asked about until
+    /// the list empties.
     pub(super) fn prompted(&self, command: &str) {
         let _ = self.sessions.find(&self.session, |s| {
-            let commands = &mut s.session.prompted;
-            if commands.len() == REMEMBERED {
-                commands.pop_front();
-            }
-            commands.push_back(command.trim().to_owned());
+            s.session.prompted.push_back(command.trim().to_owned());
         });
     }
 
     /// Whether the CLI asked about an Ovra tool call carrying `command`
-    /// (`Self::prompted`); takes it off the list.
+    /// (`Self::prompted`); takes it off the list. A list grown past
+    /// [`REMEMBERED`] counts every command as asked about.
     pub(super) fn take_prompted(&self, command: &str) -> bool {
         self.sessions
             .find(&self.session, |s| {
                 let commands = &mut s.session.prompted;
+                let full = commands.len() > REMEMBERED;
                 let at = commands.iter().position(|c| c == command.trim());
-                at.and_then(|at| commands.remove(at)).is_some()
+                let found = at.and_then(|at| commands.remove(at)).is_some();
+                if full && !found {
+                    commands.pop_front();
+                }
+                found || full
             })
             .unwrap_or(false)
     }

@@ -216,6 +216,25 @@ impl Core {
     pub(super) fn typeable(&self, caller: &ToolCaller, id: &TerminalId) -> Result<AgentTerminal> {
         let terminal = self.own_terminal(caller, id)?;
         let unasked = self.term_state().classified().contains(id);
+        // Claude's classifier judges each `term_send` the agent makes, never
+        // one its script (`run_code`) makes, nor one the CLI asked about.
+        if unasked
+            && (crate::code::from_code(&caller.session)
+                || super::AgentHost::new(
+                    caller.session.clone(),
+                    caller.project.clone(),
+                    self.sessions().clone(),
+                    self.sink(),
+                )
+                .take_prompted(&super::blocked::typed_key(id)))
+        {
+            return Err(ProtocolError::new(
+                ErrorCode::Forbidden,
+                "these keys were not typed: Claude's check did not pass them (a script's \
+                 call, or one it asked about) and this terminal opened without asking; ask \
+                 the person, or type them with term_send yourself",
+            ));
+        }
         if unasked && !super::long_runs::classified(self, &caller.session) {
             return Err(ProtocolError::new(
                 ErrorCode::Conflict,

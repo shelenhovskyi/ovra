@@ -363,10 +363,12 @@ impl Core {
         // script (`run_code`): the classifier judged only the script, never
         // the command it builds. Nor one the CLI asked about: its
         // classifier did not pass it, so the person decides.
-        let prompted = host.take_prompted(own.unwrap_or(command));
+        // A script's call never takes the record a direct call left.
+        let from_code = crate::code::from_code(session);
+        let prompted = !from_code && host.take_prompted(own.unwrap_or(command));
         let claudes = spec.as_ref().is_some_and(|s| s.agent == AgentKind::Claude)
             && classified(self, session)
-            && !crate::code::from_code(session)
+            && !from_code
             && !prompted;
         let typed = match (interactive, reported.is_some()) {
             (false, _) if prompted => Typed::Prompted,

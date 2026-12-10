@@ -1042,6 +1042,27 @@ async fn at_auto_a_long_run_the_cli_asked_about_is_put_to_the_person() {
     assert!(again.is_ok(), "{again:?}");
 }
 
+/// A script's long run of the same command never takes the record the
+/// CLI's question left: the direct call still goes to the person.
+#[tokio::test]
+async fn a_scripts_long_run_leaves_the_record_of_a_call_the_cli_asked_about() {
+    let fx = fx_keys(false, Some("auto"), vec![vec![]], None, false).await;
+    host(&fx.core).auto_mode(true);
+    let call = crate::fakes::tool(
+        "mcp__ovra__run_long",
+        json!({"command": "source .env && npm run build", "description": "Build"}),
+    );
+    let _ = host(&fx.core).ask(call, None, None).await;
+    let (ran, _) = crate::code::as_script_call(
+        caller().session,
+        fx.core
+            .run_long(&caller(), "source .env && npm run build", "Build"),
+    )
+    .await;
+    assert!(ran.is_err());
+    denied_after_asking(&fx, "source .env && npm run build").await;
+}
+
 /// A passed long run is still refused by the person's own Claude deny
 /// rules, and a profiled one runs as passed too.
 #[tokio::test]

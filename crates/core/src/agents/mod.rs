@@ -2642,7 +2642,13 @@ impl AgentHost {
                     // carries is not one it passed (ADR 0032, amendment
                     // 2026-12-10).
                     if seen == Seen::Asked && long_runs::classified(&core, &self.session) {
-                        if let Some(command) = tool.input.get("command").and_then(|c| c.as_str()) {
+                        let input = |key: &str| tool.input.get(key).and_then(|c| c.as_str());
+                        if name == "term_send" {
+                            if let Some(id) = input("id") {
+                                let id = crate::protocol::terminals::TerminalId(id.to_owned());
+                                self.prompted(&blocked::typed_key(&id));
+                            }
+                        } else if let Some(command) = input("command") {
                             self.prompted(command);
                         }
                     }

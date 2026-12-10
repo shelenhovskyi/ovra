@@ -54,6 +54,9 @@ environment, in the session's folder:
   levels that do not decide at Auto are asked each time as above. Once
   the level no longer decides at Auto, such a terminal takes no more
   keys; the agent opens it again.
+  Keys the classifier did not pass (a `term_send` from the agent's
+  script, or one the CLI asked about) are refused for such a terminal; a
+  `term_open` the CLI asked about is put to the person as above.
   A person's own Claude setting that allows `mcp__ovra__term_send`
   keeps the classifier from seeing what is typed, as `Bash(*)` would.
 - The stuck-commands check does not apply: these programs are meant to
