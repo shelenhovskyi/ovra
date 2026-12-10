@@ -128,6 +128,8 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
             "id": "v1", "commit": null, "include_protected": true}}),
         json!({"method": "review.run_check", "params": {"id": "v1"}}),
         json!({"method": "review.warnings", "params": {"id": "v1"}}),
+        // A key is called fine at the computer, by its warning.
+        json!({"method": "review.key_fine", "params": {"id": "v1", "path": "a", "line": 1}}),
         json!({"method": "review.update", "params": {"id": "v1"}}),
         // Who keeps changes is chosen on the computer.
         json!({"method": "review.auto_keep"}),
