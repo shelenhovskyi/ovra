@@ -387,6 +387,35 @@ it("opens a long conversation at its last 60 entries and draws older ones on req
   expect(texts()[0]).toBe("Other 40");
 });
 
+it("opens a long conversation at a screen of entries and draws the rest of its last 60 a step after each frame", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  // jsdom lays nothing out: the log is taller than its box.
+  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(5000);
+  const box = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(500);
+  try {
+    const said = Array.from(
+      { length: 150 },
+      (_, i) => ({ kind: "user_text", text: `Message ${i}`, from: "person" }) as AgentMessage,
+    );
+    app = mount(Transcript, { target: document.body, props: { messages: said } });
+    flushSync();
+    const texts = () => [...document.querySelectorAll("li.user_text p")].map((p) => p.textContent);
+    expect(texts()).toHaveLength(15);
+    expect(texts()[0]).toBe("Message 135");
+    vi.advanceTimersByTime(20);
+    flushSync();
+    expect(texts().length).toBeGreaterThan(15);
+    vi.advanceTimersByTime(200);
+    flushSync();
+    expect(texts()).toHaveLength(60);
+    expect(texts()[0]).toBe("Message 90");
+  } finally {
+    tall.mockRestore();
+    box.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 /** `n` answers of the agent, all alike: Markdown renders one text once, and the test is about how many are drawn. */
 const said = (n: number): AgentMessage[] =>
   Array.from({ length: n }, () => ({ kind: "assistant_text", text: "Done." }) as AgentMessage);

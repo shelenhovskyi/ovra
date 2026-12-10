@@ -11,6 +11,7 @@ import { describeTool } from "../approvals/describe";
 import { SKIPPED } from "../board/boards.svelte";
 import { flashPassage } from "../kit/flash";
 import { type FollowEnd, followEnd } from "../kit/follow-end";
+import { afterEachFrame } from "../kit/frames";
 import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
 import ScrollMarks from "../kit/ScrollMarks.svelte";
@@ -353,6 +354,12 @@ const media = $derived(
  */
 const FIRST = 60;
 const MORE = 60;
+/**
+ * It opens with its last `SOON` entries, about a screen, and draws the rest of its `FIRST`
+ * `SOON` at a time after each frame: drawing 60 rich entries before the first frame took
+ * 80-150 ms of each switch to it (tests/e2e/ux/switch.ts).
+ */
+const SOON = 15;
 /** The conversation's first message: a new one is another conversation (or the same one read again). */
 const head = $derived(messages[0]);
 /** How many entries there were when this conversation was first drawn: new ones join below. */
@@ -369,8 +376,11 @@ let older = $state.raw<{ head: AgentMessage | undefined; count: number }>({ head
  */
 let trim = $state.raw<{ head: AgentMessage | undefined; at: number }>({ head: undefined, at: 0 });
 const start = $derived(Math.max(base, trim.head === head ? trim.at : 0));
+/** How many of its last entries this conversation draws so far, up to `FIRST`: `SOON` as it opens. */
+let warmed = $state.raw<{ head: AgentMessage | undefined | null; count: number }>({ head: null, count: SOON });
+const first = $derived(warmed.head === head ? warmed.count : SOON);
 const from = $derived(
-  Math.min(Math.max(0, start - FIRST - (older.head === head ? older.count : 0)), Math.max(0, shown.length - FIRST)),
+  Math.min(Math.max(0, start - first - (older.head === head ? older.count : 0)), Math.max(0, shown.length - first)),
 );
 const drawn = $derived(from > 0 ? shown.slice(from) : shown);
 /** The entry what waits goes before: the first message after it began to wait; -1 after them all. */
@@ -482,17 +492,43 @@ export async function showMessage(index: number): Promise<boolean> {
   return true;
 }
 
-/** Draws `MORE` older entries above, and keeps what the person reads where it was. */
-function showEarlier(): void {
-  if (from === 0) return;
+/** Draws more entries above, and keeps what the person reads where it was. */
+function drawAbove(draw: () => void): void {
   const before = box ? { top: box.scrollTop, height: box.scrollHeight } : null;
-  older = { head, count: (older.head === head ? older.count : 0) + MORE };
+  draw();
   void tick().then(() => {
     if (!box || !before) return;
     // Chromium keeps the reading in place on its own (scroll anchoring); WebKit does not.
     if (Math.abs(box.scrollTop - before.top) < 1) box.scrollTop = before.top + box.scrollHeight - before.height;
   });
 }
+
+/** Draws `MORE` older entries above. */
+function showEarlier(): void {
+  if (from === 0) return;
+  drawAbove(() => {
+    warmed = { head, count: FIRST };
+    older = { head, count: (older.head === head ? older.count : 0) + MORE };
+  });
+}
+
+// A conversation drawn with its last `SOON` entries draws the rest of its first `FIRST`, `SOON`
+// more after each frame; all at once when those do not fill the log.
+$effect(() => {
+  const conversation = head;
+  const log = box;
+  if (!log || untrack(() => warmed.head) === conversation) return;
+  if (untrack(() => from) === 0 || log.scrollHeight <= log.clientHeight) {
+    warmed = { head: conversation, count: FIRST };
+    return;
+  }
+  warmed = { head: conversation, count: SOON };
+  return afterEachFrame(() => {
+    if (warmed.head !== conversation || warmed.count >= FIRST || from === 0) return false;
+    drawAbove(() => (warmed = { head: conversation, count: warmed.count + SOON }));
+    return true;
+  });
+});
 
 const turnOf = $derived(turnsOf(messages));
 /** The agents a run of steps started, by session id, each once. */
@@ -698,6 +734,7 @@ $effect(() => {
   if (!box || at < 0 || placedFor === conversation) return;
   placedFor = conversation;
   untrack(() => {
+    if (at < from) warmed = { head: conversation, count: FIRST };
     if (at < from) older = { head: conversation, count: shown.length };
   });
   void tick().then(() => {

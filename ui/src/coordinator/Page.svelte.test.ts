@@ -647,6 +647,44 @@ it("starts the conversation over from More at once: Undo or Show earlier brings 
   expect(target.querySelector("[data-testid=coordinator-divider]")?.textContent?.trim()).toBe("New conversation");
 });
 
+it("opens a long conversation at a screen of lines, draws the rest of its last 60 after each frame, and older ones on request", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  // jsdom lays nothing out: the conversation is taller than the page.
+  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(20000);
+  const box = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
+  try {
+    const core = new FakeAgentCore();
+    // The person's lines: plain text draws fastest, and the test is about how many are drawn.
+    const entries = Array.from({ length: 64 }, (_, i) => ({
+      id: i + 1,
+      at_ms: i + 1,
+      kind: "you" as const,
+      text: `Line ${i + 1}`,
+    }));
+    core.coordinator.set("p1", { entries, read: 64 });
+    const workspace = new Workspace();
+    workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+    app = mount(TestHost, { target, props: { transport: core, workspace } });
+    await settle();
+    const drawn = () => [...target.querySelectorAll<HTMLElement>("[data-entry]")].map((l) => Number(l.dataset.entry));
+    const earlier = () => target.querySelector<HTMLButtonElement>("[data-testid=coordinator-show-earlier]");
+    expect(drawn()).toHaveLength(15);
+    expect(drawn()[0]).toBe(50);
+    vi.advanceTimersByTime(300);
+    await settle();
+    expect(drawn()).toHaveLength(60);
+    expect(drawn()[0]).toBe(5);
+    earlier()?.click();
+    await settle();
+    expect(drawn()).toHaveLength(64);
+    expect(earlier()).toBeNull();
+  } finally {
+    tall.mockRestore();
+    box.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 it("answers a line above New conversation with the whole passage, as the Coordinator no longer has it", async () => {
   const core = new FakeAgentCore();
   const old = `The export fix is on main.\n\n- ${"tests pass ".repeat(30).trim()}`;

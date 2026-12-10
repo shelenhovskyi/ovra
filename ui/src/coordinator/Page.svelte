@@ -48,6 +48,7 @@ import { reviewInbox } from "../inbox/reviews.svelte";
 import { isApple } from "../keys/shortcut";
 import { focusLost } from "../kit/focus-lost";
 import { type FollowEnd, followEnd } from "../kit/follow-end";
+import { afterEachFrame } from "../kit/frames";
 import { rise } from "../kit/motion";
 import NewLine from "../kit/NewLine.svelte";
 import Pulse from "../kit/Pulse.svelte";
@@ -156,6 +157,12 @@ $effect(() => {
   });
 });
 let earlier = $state(false);
+/** Shows the lines before the person started over, up to `MORE` of them drawn. */
+function showEarlierConversation(): void {
+  earlier = true;
+  const at = all.findIndex((e) => e.id === fresh.fresh?.id);
+  drawFrom = { project: project?.id ?? null, id: all[Math.max(0, at - MORE)]?.id ?? 0 };
+}
 /** The last line when the person started over in this window: Undo takes back the start over after it, until they write again. */
 let undoable = $state<number | null>(null);
 const entries = $derived(earlier ? all : fresh.now);
@@ -606,6 +613,89 @@ function openAtNew(): boolean {
 const away = $derived(project ? (awayWatch.byProject[project.id] ?? null) : null);
 const awayDone = $derived(away?.done ?? []);
 const awayBefore = $derived(away?.before ?? null);
+
+/**
+ * A long conversation opens with its last `SOON` lines, about a screen, and draws up to its last
+ * `FIRST` a few at a time after each frame; older lines come as the person scrolls up, presses "Show
+ * earlier messages" or finds in it. Drawing every line of forty long answers took ~170 ms each
+ * time the page opened (tests/e2e/ux/switch.ts).
+ */
+const SOON = 15;
+const FIRST = 60;
+const MORE = 60;
+/** Closer than this to the top, older lines are drawn. */
+const EARLIER_PX = 400;
+/** The first line drawn in `project`'s conversation, by id, once its first frame is on screen: new lines join below. */
+let drawFrom = $state.raw<{ project: string | null; id: number }>({ project: null, id: 0 });
+/** The lowest line that must be drawn: the "New" line's, the break's, or one asked for. */
+const needed = $derived.by(() => {
+  let low = Number.POSITIVE_INFINITY;
+  for (const id of [newAt, awayBefore, threads.shown]) if (id !== null) low = Math.min(low, id);
+  return low;
+});
+/** Where in `entries` the drawn lines start. */
+const fromAt = $derived.by(() => {
+  const set = drawFrom.project === (project?.id ?? null) ? drawFrom.id : null;
+  let at = set === null ? Math.max(0, entries.length - SOON) : entries.findIndex((e) => e.id >= set);
+  if (at < 0) at = entries.length;
+  if (needed !== Number.POSITIVE_INFINITY) {
+    const need = entries.findIndex((e) => e.id >= needed);
+    if (need >= 0) at = Math.min(at, need);
+  }
+  return at;
+});
+const drawnEntries = $derived(fromAt > 0 ? entries.slice(fromAt) : entries);
+/** What waits after a line not drawn: first among the drawn lines, as it is above them all. */
+const waitsAbove = $derived.by(() => {
+  const first = drawnEntries[0]?.id;
+  if (fromAt === 0 || first === undefined) return [0];
+  return [...placed.keys()].filter((id) => id < first).sort((a, b) => a - b);
+});
+
+/** Draws lines from `entries[at]` on, and keeps what the person reads where it was. */
+function drawFromAt(at: number): void {
+  const body = scroller;
+  const before = body ? { top: body.scrollTop, height: body.scrollHeight } : null;
+  drawFrom = { project: project?.id ?? null, id: entries[Math.max(0, at)]?.id ?? 0 };
+  void tick().then(() => {
+    if (!body || !before) return;
+    // Chromium keeps the reading in place on its own (scroll anchoring); WebKit does not.
+    if (Math.abs(body.scrollTop - before.top) < 1) body.scrollTop = before.top + body.scrollHeight - before.height;
+  });
+}
+
+function showEarlier(): void {
+  if (fromAt > 0) drawFromAt(fromAt - MORE);
+}
+
+// Drawn with its last `SOON` lines, the conversation draws the rest of its first `FIRST`, `SOON`
+// more after each frame; all at once when those do not fill the page.
+/** Whether the conversation has come: until then there is nothing to draw first. */
+const any = $derived(entries.length > 0);
+$effect(() => {
+  const id = project?.id ?? null;
+  const body = scroller;
+  if (!body || !any || untrack(() => drawFrom.project) === id) return;
+  if (untrack(() => fromAt) === 0 || body.scrollHeight <= body.clientHeight) {
+    untrack(() => drawFromAt(Math.min(fromAt, entries.length - FIRST)));
+    return;
+  }
+  untrack(() => drawFromAt(fromAt));
+  return afterEachFrame(() => {
+    if (drawFrom.project !== id || fromAt === 0 || entries.length - fromAt >= FIRST) return false;
+    drawFromAt(Math.max(fromAt - SOON, entries.length - FIRST));
+    return true;
+  });
+});
+$effect(() => {
+  const body = scroller;
+  if (!body) return;
+  const near = () => {
+    if (fromAt > 0 && body.scrollTop < EARLIER_PX) showEarlier();
+  };
+  body.addEventListener("scroll", near, { passive: true });
+  return () => body.removeEventListener("scroll", near);
+});
 const looks = lookQueue(transport);
 /** The block's one next step, by what is true now. */
 const awayStep = $derived(
@@ -731,7 +821,13 @@ function stopTask(task: string): void {
   void transport.call({ method: "orchestration.stop", params: { task } }).catch(() => {});
 }
 
-const find = new ConversationFind(() => talk ?? null);
+const find = new ConversationFind(
+  () => talk ?? null,
+  () => {
+    if (fromAt > 0) drawFrom = { project: project?.id ?? null, id: 0 };
+    return tick();
+  },
+);
 $effect(() => listenForFind(() => talk?.closest<HTMLElement>('[data-testid="centre"]') ?? null, find, isApple()));
 $effect(() => {
   findHere.current = find;
@@ -1009,15 +1105,23 @@ export function focus(): void {
             {#if all.length === 0}<p data-testid="coordinator-greeting">Ask a question or give me a task.</p>{/if}
             {#if fresh.fresh && !earlier}
               <p class="fresh-row" data-testid="coordinator-fresh">
-                <button type="button" class="btn quiet sm" onclick={() => (earlier = true)}>Show earlier conversation</button>
+                <button type="button" class="btn quiet sm" onclick={showEarlierConversation}>Show earlier conversation</button>
                 {#if canUndo}<button type="button" class="btn quiet sm" onclick={() => void undo()}>Undo</button>{/if}
               </p>
             {/if}
           </li>
-          {#if firstRuns.length > 0}<li class="ran"><CommandRuns runs={firstRuns} agent="the Coordinator" /></li>{/if}
-          {@render quietAt(0)}
-          {@render waitsAt(0)}
-          {#each entries as entry (entry.id)}
+          {#if fromAt > 0}
+            <li class="earlier">
+              <button type="button" class="btn quiet sm" data-testid="coordinator-show-earlier" data-find-skip onclick={showEarlier}
+                >Show earlier messages</button
+              >
+            </li>
+          {:else}
+            {#if firstRuns.length > 0}<li class="ran"><CommandRuns runs={firstRuns} agent="the Coordinator" /></li>{/if}
+            {@render quietAt(0)}
+          {/if}
+          {#each waitsAbove as id (id)}{@render waitsAt(id)}{/each}
+          {#each drawnEntries as entry (entry.id)}
             {#if entry.id === newAt}<NewLine />{/if}
             {#if away && entry.id === awayBefore}{@render awayBlock()}{/if}
             {#if entry.kind === "fresh"}
@@ -1673,6 +1777,9 @@ export function focus(): void {
   .reacted {
     align-self: flex-end;
     margin-top: calc(-1 * var(--sp-2)) !important;
+  }
+  .earlier {
+    align-self: center;
   }
   .fresh-row {
     display: flex;

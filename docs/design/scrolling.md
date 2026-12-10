@@ -28,6 +28,27 @@ Chrome DevTools' Performance panel. WebKit needs
 Frame times depend on the machine: compare runs on one machine, before and
 after a change. It is not part of `just e2e` or its budget.
 
+## Switching between conversations
+
+A press on a list row shows its conversation at the end within a frame or
+two: a long conversation (task or Coordinator) draws its last 15 entries,
+about a screen, before its first frame, and the rest of its last 60 a step
+after each frame (`ui/src/kit/frames.ts`). Older ones come as the person
+scrolls up. To measure:
+
+```
+just ux tests/e2e/ux/switch.ts --fixtures small --runs 3 [--browser webkit] [--profile]
+```
+
+It seeds three tasks of 360 entries, a task of eight agents and a
+Coordinator conversation of forty long lines, then presses rows: each once,
+then round and round. `switch.md` has, per row, the milliseconds until the
+frame that shows the conversation at its end is drawn ("shown") and until
+nothing changes for 300 ms ("settled"); the session log has what the window
+asked the core for. `--profile` saves a Chromium CPU profile. The e2e spec
+`switch-speed.spec.ts` keeps the budget: at most 15 entries before the first
+frame, and a median switch under 250 ms.
+
 ## Measuring it in the app on a Mac
 
 The release app (`just build-app`) cannot be inspected; a development build can.
