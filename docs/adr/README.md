@@ -48,3 +48,5 @@ layout of `docs/specs/redesign-board.md`):
   only projects, and Home (accepted).
 - [0039](0039-later.md) Later: work kept for later, started by the
   person (accepted).
+- [0040](0040-the-core-in-a-background-process.md) The core runs in a
+  background process of its own, so agents outlive the window (proposed).
