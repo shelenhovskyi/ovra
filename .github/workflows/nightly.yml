@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Run the live suite even if this Claude Code version passed before
+        description: Run the live suite even if this Claude Code version was checked before
         type: boolean
         default: false
 
@@ -28,13 +28,55 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Which Claude Code to check, if any. Reads the issue, so it needs no
+  # write token, and runs nothing from npm.
+  plan:
+    name: Newest Claude Code
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      run: ${{ steps.claude.outputs.run }}
+      version: ${{ steps.claude.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Newest Claude Code
+        id: claude
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+          HAS_KEY: ${{ secrets.OVRA_TEST_API_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != true ]; then
+            echo "::notice::No OVRA_TEST_API_KEY secret: the live suite needs an Anthropic API key for test runs."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          version=$(npm view @anthropic-ai/claude-code version)
+          last=$(python3 scripts/live_report.py last)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$version" = "$last" ] && [ "$FORCE" != "true" ]; then
+            echo "Claude Code $version was checked before; nothing to do."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Runs the newest CLI and real agents: holds no write token.
   live:
     name: Live suite (newest Claude Code)
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
-      issues: write
+    outputs:
+      outcome: ${{ steps.suite.outcome }}
+      shape: ${{ steps.shape.outputs.diff }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -44,41 +86,17 @@ jobs:
         with:
           node-version: 22.23.5
           cache: pnpm
-      - name: Newest Claude Code
-        id: claude
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FORCE: ${{ inputs.force }}
-          HAS_KEY: ${{ secrets.OVRA_TEST_API_KEY != '' }}
-        run: |
-          version=$(npm view @anthropic-ai/claude-code version)
-          last=$(python3 scripts/live_report.py last)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "$HAS_KEY" != true ]; then
-            echo "::notice::No OVRA_TEST_API_KEY secret: the live suite needs an Anthropic API key for test runs."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          elif [ "$version" = "$last" ] && [ "$FORCE" != "true" ]; then
-            echo "Claude Code $version was checked before; nothing to do."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        if: steps.claude.outputs.run == 'true'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: steps.claude.outputs.run == 'true'
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
-        if: steps.claude.outputs.run == 'true'
         with:
           tool: just
       # The newest release is the point of this job, not a locked one.
       - name: Claude Code
-        if: steps.claude.outputs.run == 'true'
         env:
-          VERSION: ${{ steps.claude.outputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: npm install -g "@anthropic-ai/claude-code@$VERSION" # zizmor: ignore[adhoc-packages]
       - name: System packages
-        if: steps.claude.outputs.run == 'true'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q ripgrep bubblewrap
@@ -88,35 +106,48 @@ jobs:
           pnpm --filter @ovra/agents-live exec playwright install --with-deps chromium
           cp -r crates/agent-runtime/fixtures "$RUNNER_TEMP/fixtures"
       - name: Build
-        if: steps.claude.outputs.run == 'true'
         run: just build-headless
       # `just agents-live record` without its build: the key reaches this
       # step alone, not the installs and builds before it.
       - name: Live suite
         id: suite
-        if: steps.claude.outputs.run == 'true'
         continue-on-error: true
         env:
           OVRA_TEST_API_KEY: ${{ secrets.OVRA_TEST_API_KEY }}
           OVRA_UPDATE_FIXTURES: "1"
         run: pnpm --filter @ovra/agents-live test
       - name: Compare the recorded sessions with the fixtures
-        if: steps.claude.outputs.run == 'true'
+        id: shape
         run: |
-          if node tests/agents/shape.ts "$RUNNER_TEMP/fixtures" crates/agent-runtime/fixtures > "$RUNNER_TEMP/shape.txt"; then
-            rm "$RUNNER_TEMP/shape.txt"
-          else
+          if ! node tests/agents/shape.ts "$RUNNER_TEMP/fixtures" crates/agent-runtime/fixtures > "$RUNNER_TEMP/shape.txt"; then
             { echo '```diff'; cat "$RUNNER_TEMP/shape.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            { echo "diff<<SHAPE_END"; cat "$RUNNER_TEMP/shape.txt"; echo "SHAPE_END"; } >> "$GITHUB_OUTPUT"
           fi
+
+  # Writes the result to the issue from a fresh checkout: nothing the live
+  # job ran can reach this token.
+  report:
+    name: Report
+    needs: [plan, live]
+    if: ${{ !cancelled() && needs.plan.outputs.run == 'true' && needs.live.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Report
-        if: steps.claude.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.claude.outputs.version }}
-          OUTCOME: ${{ steps.suite.outcome }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          OUTCOME: ${{ needs.live.outputs.outcome }}
+          SHAPE: ${{ needs.live.outputs.shape }}
         run: |
           result=failed
           [ "$OUTCOME" = success ] && result=passed
+          printf '%s' "$SHAPE" > "$RUNNER_TEMP/shape.txt"
           python3 scripts/live_report.py record "$VERSION" "$result" "$RUNNER_TEMP/shape.txt"
           [ "$result" = passed ]
 

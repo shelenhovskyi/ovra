@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The nightly live check's memory and report: one issue labelled
-`live-claude` whose body says which Claude Code version last passed.
+`live-claude` whose body says which Claude Code version was last checked
+and which last passed.
 
   live_report.py last
       Print the version the issue says was last checked, passed or not
