@@ -171,7 +171,10 @@ class TaskNumbersTest(unittest.TestCase):
         cli = {
             "cli-a": {
                 "session_id": "cli-a",
-                "subagents": {"haiku": {"input_tokens": 300, "output_tokens": 20}},
+                "usage": {
+                    "main": {"opus": {"input_tokens": 9}},
+                    "subagents": {"haiku": {"input_tokens": 300, "output_tokens": 20}},
+                },
                 "subagent_files": 2,
             }
         }
