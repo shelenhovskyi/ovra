@@ -25,6 +25,10 @@ export type Limits = {
   auto_clean: boolean;
   /** Agents reuse the project's simulators and never delete one. */
   steer_sims: boolean;
+  /** "On battery: at most N agents at once"; absent while off. */
+  battery_agents?: number;
+  /** With it on, new builds wait while on battery. */
+  battery_builds_wait: boolean;
 };
 
 /** What computer.set changes; what is left out stays. */
@@ -37,6 +41,9 @@ export type SetLimits = {
   idle_off_min?: number;
   auto_clean?: boolean;
   steer_sims?: boolean;
+  /** Agents at once on battery, 0 turns the limit off. */
+  battery_agents?: number;
+  battery_builds_wait?: boolean;
 };
 
 /** The top bar's word: nothing while calm. */

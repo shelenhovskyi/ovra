@@ -337,6 +337,17 @@ pub trait KeepAwake: Send + Sync + Debug {
     fn set_awake(&self, awake: bool) -> Result<()>;
 }
 
+/// Whether the computer runs on battery now (implemented by `ovra-power`),
+/// so fewer agents start then when the person asked for that
+/// (`docs/specs/computer-limits.md`). Blocking: the core reads it on a
+/// blocking thread, about once a minute while the setting is on, and
+/// finds changes by comparing readings.
+pub trait PowerSource: Send + Sync + Debug {
+    /// `true` on battery; `false` on mains power, on a computer without a
+    /// battery, or where it cannot be told.
+    fn on_battery(&self) -> bool;
+}
+
 /// An extension's folder as read (ADR 0031): its manifest and a hash of
 /// its files (`files` of them, `bytes` in all).
 #[derive(Debug, Clone, PartialEq, Eq)]

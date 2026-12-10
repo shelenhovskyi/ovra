@@ -1,7 +1,8 @@
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{KeepAwake, Result};
+use crate::services::{KeepAwake, PowerSource, Result};
 
 use super::lock;
 
@@ -42,5 +43,28 @@ impl KeepAwake for FakeKeepAwake {
             lock(&self.changes).push(awake);
         }
         Ok(())
+    }
+}
+
+/// A power source the test switches with [`FakePowerSource::set`]; on
+/// mains power at first.
+#[derive(Debug, Default)]
+pub struct FakePowerSource {
+    battery: AtomicBool,
+    /// How many times it was read.
+    pub reads: AtomicUsize,
+}
+
+impl FakePowerSource {
+    /// Runs on battery (`true`) or mains power from now on.
+    pub fn set(&self, on_battery: bool) {
+        self.battery.store(on_battery, Ordering::SeqCst);
+    }
+}
+
+impl PowerSource for FakePowerSource {
+    fn on_battery(&self) -> bool {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.battery.load(Ordering::SeqCst)
     }
 }

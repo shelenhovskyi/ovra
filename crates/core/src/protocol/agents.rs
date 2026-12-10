@@ -1107,6 +1107,14 @@ pub struct AgentSettings {
     /// run a simulator pool of its own (`docs/specs/computer-limits.md`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sim_steer: bool,
+    /// "On battery: at most N agents at once"; `None` is off, the default
+    /// (`docs/specs/computer-limits.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery_agents: Option<u32>,
+    /// With [`Self::battery_agents`] on, builds still run on battery; by
+    /// default they wait for mains power.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub battery_builds_run: bool,
     /// The simulators each project's agents keep to reuse.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sim_pool: Vec<PooledSim>,

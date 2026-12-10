@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/computer.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Computer(ComputerRequest::Get),\n    Request::Computer(ComputerRequest::Set(SetLimits\n    { devices: Some(1), ..SetLimits::default() })),\n    Request::Computer(ComputerRequest::Load),\n    Request::Computer(ComputerRequest::IdleDevicesOff),\n    Request::Computer(ComputerRequest::Devices),\n    Request::Computer(ComputerRequest::CleanDevice\n    { device: pooled.device.clone(), }),], \"responses\":\n    [Response::Computer(ComputerResponse::Limits(limits.clone())),\n    Response::Computer(ComputerResponse::Stopped { stopped: 2 }),\n    Response::Computer(ComputerResponse::Devices(vec![pooled.clone()])),],\n    \"events\":\n    [Event::from(ComputerEvent::Changed(limits)),\n    Event::from(ComputerEvent::Load(load)),\n    Event::from(ComputerEvent::Devices(vec![pooled])),],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Computer(ComputerRequest::Get),\n    Request::Computer(ComputerRequest::Set(SetLimits\n    { devices: Some(1), battery_agents: Some(0), ..SetLimits::default() })),\n    Request::Computer(ComputerRequest::Load),\n    Request::Computer(ComputerRequest::IdleDevicesOff),\n    Request::Computer(ComputerRequest::Devices),\n    Request::Computer(ComputerRequest::CleanDevice\n    { device: pooled.device.clone(), }),], \"responses\":\n    [Response::Computer(ComputerResponse::Limits(limits.clone())),\n    Response::Computer(ComputerResponse::Stopped { stopped: 2 }),\n    Response::Computer(ComputerResponse::Devices(vec![pooled.clone()])),],\n    \"events\":\n    [Event::from(ComputerEvent::Changed(limits)),\n    Event::from(ComputerEvent::Load(load)),\n    Event::from(ComputerEvent::Devices(vec![pooled])),],\n})"
 ---
 {
   "events": [
@@ -13,6 +13,8 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Computer(Comp
           "min": 1
         },
         "auto_clean": false,
+        "battery_agents": 2,
+        "battery_builds_wait": true,
         "builds": {
           "default": 2,
           "limit": 1,
@@ -79,6 +81,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Computer(Comp
     {
       "method": "computer.set",
       "params": {
+        "battery_agents": 0,
         "devices": 1
       }
     },
@@ -108,6 +111,8 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Computer(Comp
           "min": 1
         },
         "auto_clean": false,
+        "battery_agents": 2,
+        "battery_builds_wait": true,
         "builds": {
           "default": 2,
           "limit": 1,

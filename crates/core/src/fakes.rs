@@ -45,7 +45,7 @@ pub use ext::FakeExtensions;
 pub use forge::MemoryForge;
 pub use git::MemoryGit;
 pub use lsp::{FakeLanguageServers, FakeServer, HostRecord};
-pub use power::FakeKeepAwake;
+pub use power::{FakeKeepAwake, FakePowerSource};
 pub use remote::FakeRemote;
 pub use servers::{FakeDevServer, FakeDevServers};
 pub use simulator::{FAKE_SCREEN, FakeSimulators, Typed};

@@ -98,6 +98,12 @@ pub struct Limits {
     /// Agents reuse the project's simulators and never delete one.
     #[serde(default)]
     pub steer_sims: bool,
+    /// "On battery: at most N agents at once"; none while off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery_agents: Option<u32>,
+    /// With it on, new builds wait while on battery.
+    #[serde(default)]
+    pub battery_builds_wait: bool,
 }
 
 /// What `computer.set` changes; what is left out stays.
@@ -120,6 +126,11 @@ pub struct SetLimits {
     pub auto_clean: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub steer_sims: Option<bool>,
+    /// Agents at once on battery, `0` turns the limit off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battery_agents: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battery_builds_wait: Option<bool>,
 }
 
 /// The top bar's word: nothing while calm.
@@ -203,6 +214,8 @@ mod tests {
             idle_off_default: 5,
             auto_clean: false,
             steer_sims: false,
+            battery_agents: Some(2),
+            battery_builds_wait: true,
         };
         let pooled = PoolDevice {
             device: DeviceId::parse("A1B2C3D4-0000-4000-8000-000000000001")
@@ -235,6 +248,7 @@ mod tests {
                 Request::Computer(ComputerRequest::Get),
                 Request::Computer(ComputerRequest::Set(SetLimits {
                     devices: Some(1),
+                    battery_agents: Some(0),
                     ..SetLimits::default()
                 })),
                 Request::Computer(ComputerRequest::Load),

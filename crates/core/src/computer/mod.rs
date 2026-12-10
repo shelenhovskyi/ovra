@@ -118,6 +118,8 @@ pub(crate) fn limits(core: &Core) -> Limits {
         idle_off_default: default_idle_min(s.computer),
         auto_clean: s.sim_auto_clean,
         steer_sims: s.sim_steer,
+        battery_agents: s.battery_agents,
+        battery_builds_wait: !s.battery_builds_run,
     }
 }
 
@@ -135,6 +137,7 @@ fn set(core: &Core, set: SetLimits) -> Result<Limits> {
     if let Some(e) = out_of_range("builds", set.builds, MAX, MIN)
         .or_else(|| out_of_range("simulators", set.devices, MAX, MIN))
         .or_else(|| out_of_range("the idle minutes", set.idle_off_min, MAX_IDLE_MIN, 0))
+        .or_else(|| out_of_range("agents on battery", set.battery_agents, MAX, 0))
     {
         return Err(e);
     }
@@ -162,6 +165,12 @@ fn set(core: &Core, set: SetLimits) -> Result<Limits> {
         }
         if let Some(on) = set.steer_sims {
             s.sim_steer = on;
+        }
+        if let Some(n) = set.battery_agents {
+            s.battery_agents = (n > 0).then_some(n);
+        }
+        if let Some(on) = set.battery_builds_wait {
+            s.battery_builds_run = !on;
         }
         Ok(())
     })?;
