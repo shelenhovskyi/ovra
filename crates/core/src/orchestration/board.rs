@@ -529,7 +529,7 @@ pub(super) fn open_questions(
         let Some(board) = state.boards.get(&task.id) else {
             continue;
         };
-        for id in open_for_person(&board.entries) {
+        for id in shown_to_person(&board.entries) {
             let Some(EntryBody::Question { text, choices, .. }) =
                 board.entries.iter().find(|e| e.id == id).map(|e| &e.body)
             else {
@@ -2687,7 +2687,7 @@ pub(super) fn open_question(core: &Core, task: &TaskId) -> Option<String> {
 /// [`open_question`] with the state held.
 pub(super) fn open_question_in(state: &State, task: &TaskId) -> Option<String> {
     let entries = &state.boards.get(task)?.entries;
-    let open = open_for_person(entries);
+    let open = shown_to_person(entries);
     let first = open.first()?;
     entries
         .iter()
@@ -3331,6 +3331,45 @@ fn open_for_person(entries: &[BoardEntry]) -> Vec<EntryId> {
         .collect()
 }
 
+/// Questions for the person without an answer yet, as the person sees
+/// them: parts that ask for the very same settings make one request, as
+/// one Apply answers them all ([`settings_twins`]), so only the first is
+/// listed, as in the window (`ui/src/board/boards.svelte.ts`,
+/// `openForPerson`).
+fn shown_to_person(entries: &[BoardEntry]) -> Vec<EntryId> {
+    let mut asked: Vec<(bool, Vec<SettingsChange>)> = Vec::new();
+    entries
+        .iter()
+        .filter(|e| {
+            let EntryBody::Question {
+                to: Recipient::Person,
+                choices,
+                ..
+            } = &e.body
+            else {
+                return false;
+            };
+            if answered(entries, &e.id) {
+                return false;
+            }
+            let once = choices
+                .settings
+                .iter()
+                .any(|s| matches!(s, SettingsChange::Once { .. }));
+            if choices.settings.is_empty() || once {
+                return true;
+            }
+            let key = (choices.agreement, choices.settings.clone());
+            if asked.contains(&key) {
+                return false;
+            }
+            asked.push(key);
+            true
+        })
+        .map(|e| e.id.clone())
+        .collect()
+}
+
 fn author_of(to: &Recipient) -> Author {
     match to {
         Recipient::Person => Author::Person,
@@ -3407,6 +3446,28 @@ mod tests {
             &asked
         ));
         assert!(!quotes_question("> Something else…\n\nok", &asked));
+    }
+
+    #[test]
+    fn parts_asking_for_the_same_settings_are_one_request_to_the_person() {
+        let ask = |id: &str, by: &str, limit: u32| BoardEntry {
+            id: EntryId(id.into()),
+            author: Author::Worker { name: by.into() },
+            body: EntryBody::Question {
+                to: Recipient::Person,
+                text: "More agents?".into(),
+                choices: Box::new(Choices {
+                    settings: vec![SettingsChange::AgentLimit { limit }],
+                    ..Choices::default()
+                }),
+            },
+            at_ms: None,
+        };
+        let entries = [ask("b1", "a", 4), ask("b2", "b", 4), ask("b3", "c", 6)];
+        let ids = |v: Vec<EntryId>| v.into_iter().map(|e| e.0).collect::<Vec<_>>();
+        assert_eq!(ids(shown_to_person(&entries)), ["b1", "b3"]);
+        // Each part still waits on its own.
+        assert_eq!(ids(open_for_person(&entries)), ["b1", "b2", "b3"]);
     }
 
     #[test]
