@@ -364,6 +364,7 @@ fn router(shared: Arc<Shared>) -> Router {
         .route("/ws", get(ws))
         .route("/api/pair", post(pair))
         .route("/api/trusted", get(trusted))
+        .route("/api/handoff", post(hand_off).get(take_hand_off))
         .fallback(get(asset))
         .layer(middleware::from_fn_with_state(shared.clone(), guard))
         .with_state(shared)
@@ -520,6 +521,51 @@ async fn trusted(State(shared): State<Arc<Shared>>) -> StatusCode {
         core.emit(RemoteEvent::CertificateTrusted);
     }
     StatusCode::NO_CONTENT
+}
+
+#[derive(Debug, Deserialize)]
+struct HandOffBody {
+    secret: String,
+}
+
+/// Safari on an iPhone holds the code; the Home Screen app, with its own
+/// storage, cannot read it. Safari leaves it here for its own address, and
+/// the app on the same phone takes it once ([`take_hand_off`]). The code
+/// stays single use, with the same four digits and Allow on the computer.
+async fn hand_off(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<Peer>,
+    axum::Json(body): axum::Json<HandOffBody>,
+) -> StatusCode {
+    if !shared.lock().limits.take(peer.addr.ip(), true) {
+        return StatusCode::TOO_MANY_REQUESTS;
+    }
+    if shared.hand_off(peer.addr.ip(), &body.secret) {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::FORBIDDEN
+    }
+}
+
+/// The code Safari left for this address, once; 404 for anyone else. Only
+/// the app's own page may ask: another site open on the phone could not
+/// read the answer, but could use up the hand-off.
+async fn take_hand_off(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<Peer>,
+    headers: HeaderMap,
+) -> Response {
+    let site = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok());
+    if site.is_some_and(|s| s != "same-origin") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !shared.lock().limits.take(peer.addr.ip(), true) {
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    }
+    match shared.take_hand_off(peer.addr.ip()) {
+        Some(secret) => axum::Json(serde_json::json!({"secret": secret})).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 #[derive(Debug, Deserialize)]

@@ -393,34 +393,37 @@ it("reads routes and where push works", () => {
   expect(pushSupport({ ...env, pushManager: false, appleMobile: false })).toBe("unsupported");
 });
 
-it("Safari on an iPhone hands the code to the Home Screen app, which also takes a pasted link", async () => {
+it("Safari on an iPhone leaves the code for the Home Screen app, which also takes a pasted link", async () => {
   const origin = location.origin;
   const target = document.body.appendChild(document.createElement("div"));
-  let cookie = "";
-  const jar = {
-    get: () => cookie,
-    set: (c: string) => {
-      cookie = c.includes("Max-Age=0") ? "" : (c.split(";")[0] ?? "");
-    },
-  };
+  let left: string | null = null;
+  const post = ((_url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      left = (JSON.parse(String(init.body)) as { secret: string }).secret;
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    const body = left ? JSON.stringify({ secret: left }) : null;
+    left = null;
+    return Promise.resolve(new Response(body, { status: body ? 200 : 404 }));
+  }) as unknown as typeof fetch;
   history.replaceState(null, "", "/#pair=AbCdEfGhIjKlMnOpQrStUv");
   const safari = { standalone: false, appleMobile: true };
-  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen: safari, jar } });
+  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen: safari, post } });
   await vi.waitFor(() => expect(target.querySelector('[data-testid="home-screen-first"]')).not.toBeNull());
   expect(target.querySelector("#pair-link")).toBeNull();
-  expect(cookie).toBe("__Host-ovra_pair=AbCdEfGhIjKlMnOpQrStUv");
+  await vi.waitFor(() => expect(left).toBe("AbCdEfGhIjKlMnOpQrStUv"));
   unmount(app);
 
-  // Added to the Home Screen: iOS copied the cookie, the app pairs with it.
+  // Added to the Home Screen: the app takes the code Safari left.
   const homeScreen = { standalone: true, appleMobile: true };
-  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen, jar } });
+  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen, post } });
   await vi.waitFor(() => expect(target.querySelector("#pair-title")).not.toBeNull());
   expect(target.querySelector('[data-testid="home-screen-first"]')).toBeNull();
-  expect(cookie).toBe("");
+  expect(left).toBeNull();
   unmount(app);
 
   // Without it, a pasted link, and a reason when it is not one.
-  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen, jar } });
+  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen, post } });
   await vi.waitFor(() => expect(target.querySelector("#unpaired")).not.toBeNull());
   const input = target.querySelector<HTMLInputElement>("#pair-link");
   const form = input?.form;
