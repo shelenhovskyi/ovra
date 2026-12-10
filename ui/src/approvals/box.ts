@@ -35,7 +35,7 @@ export type BoxText = {
   why: string;
   /** In plain words, read first in place of `code`: what a task for another project does; else empty. */
   plain: string;
-  /** Markdown folded under "Show brief": the new task's whole prompt; else empty. */
+  /** Folded under "Show brief", word for word: the new task's whole prompt; else empty. */
   brief: string;
   /** A quiet line beside "Show brief": where and at what level that task works; else empty. */
   note: string;
@@ -108,7 +108,7 @@ const NO_TASK = { plain: "", brief: "", note: "" };
  * A task for another project, said so a person can decide at a glance: the
  * project in the first line, then the asking agent's own summary in the
  * person's language (else the prompt's first line), the prompt itself
- * folded as Markdown (`docs/specs/tasks-in-other-projects.md`).
+ * folded word for word, never rendered (`docs/specs/tasks-in-other-projects.md`).
  */
 function startTaskText(request: PermissionRequest): BoxText | null {
   const input = (request.input ?? {}) as Record<string, unknown>;

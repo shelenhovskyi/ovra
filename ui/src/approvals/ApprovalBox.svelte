@@ -421,7 +421,8 @@ function pageKeydown(event: KeyboardEvent): void {
     </div>
     {#if briefShown}
       <!-- Word for word, never rendered: Markdown would hide a link's target or a reference line the new agent still reads. -->
-      <div class="brief" data-testid="approval-brief-text">{text.brief}</div>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="brief" tabindex="0" aria-label="The task's brief" data-testid="approval-brief-text">{text.brief}</div>
     {/if}
   {/if}
   <!-- The agent's words and Show all share one line under the request. -->

@@ -199,7 +199,7 @@ it("takes the brief's first line when the agent gave no summary", () => {
   expect([bare.plain, bare.brief]).toEqual(["Do X", "Task:\n## \nDo X"]);
 });
 
-it("says a task for another project by its summary in Needs you and in a notification's text", () => {
+it("says a task for another project by its summary in Needs you", () => {
   const request = tool(START_TASK_TOOL, { project: "a", prompt: "Long brief.", summary: "Adds a row." }).request;
   expect(toolAsk(request).line).toBe("Adds a row.");
 });
