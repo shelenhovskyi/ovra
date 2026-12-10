@@ -459,6 +459,14 @@ impl Outside {
 }
 
 impl Outside {
+    /// Whether the icon is in the menu bar (the tray elsewhere) now.
+    pub(crate) fn has_icon(&self) -> bool {
+        self.tray
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some()
+    }
+
     /// What the window said last, and the keys Allow and Deny are offered for.
     /// Hands what the window said last to `f`, under the lock that changes it.
     pub(crate) fn with_said<T>(&self, f: impl FnOnce(&Attention, &HashSet<String>) -> T) -> T {

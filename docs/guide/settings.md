@@ -14,8 +14,11 @@ How Ovra looks and tells you things.
 - **Look**: Appearance (Light, Dark or the system's), Theme with **Edit…**
   and Window size.
 - **Notifications and power**: System notifications, Play a sound when a
-  task is done, Icon in the menu bar, Count on the Dock icon, **Open from
-  anywhere** (a key that opens Ovra with the Coordinator's box), Keep
+  task is done, Icon in the menu bar, Count on the Dock icon, **Open at
+  login** and **Keep running when closed** (desktop app, both off: closing
+  the window leaves Ovra in the menu bar, and a start at login waits there,
+  so scheduled tasks run on time; turning Open at login on turns Keep running
+  on too), **Open from anywhere** (a key that opens Ovra with the Coordinator's box), Keep
   computer awake, **Command line** (installs the `ovra` command that opens
   a folder or file from a terminal; desktop app on macOS and Linux).
 - Links to the pages under it: Themes, Editor, Servers, Copies, Computer,
@@ -182,7 +185,8 @@ use it.
 Under Extras, _project_; shows once **Scheduled tasks** is on. Tasks that
 start by themselves at set times, when a check fails on your pull requests,
 or when an issue gets a label. **Add schedule…**, **Add morning
-summary…**, **Run now**.
+summary…**, **Run now**. They run only while Ovra runs: turn on **Open at
+login** in General so a closed window or a restart does not miss them.
 
 ## Extensions
 

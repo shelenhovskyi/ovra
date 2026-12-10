@@ -98,7 +98,9 @@ every morning. Today the person must start each run themselves.
 
 ## Not done
 
-- Runs while Ovra is closed or the computer sleeps.
+- Runs while the computer sleeps or Ovra has quit. (Settings > General >
+  Open at login and Keep running when closed keep Ovra running with its
+  window closed.)
 - Other repeat rules (every N hours, monthly).
 - Other events (a review asked of me, a release); other remotes than
   `origin`; an own-copy run that starts from the failed pull request's

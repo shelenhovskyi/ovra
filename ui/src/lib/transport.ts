@@ -114,6 +114,12 @@ export interface Transport {
    * badge (`app/src/outside.rs`). Laptop's app window only.
    */
   setAttention?(attention: Attention): Promise<void>;
+  /**
+   * Open at login and Keep running when closed (Settings > General): reads
+   * them, changing them first when `change` names a part. Turning login on
+   * turns stay on too. Rejects with the app's words. Laptop's app window only.
+   */
+  launchSettings?(change?: Partial<LaunchSettings>): Promise<LaunchSettings>;
   /** The keys that bring Ovra up from any app; null turns them off. Rejects with the app's words. Laptop's app window only. */
   setGlobalShortcut?(keys: string | null): Promise<void>;
   /** Opens a dev server's page on this computer (`ServerInfo.host_url`) in a window of its own. Laptop's app window only. */
@@ -152,7 +158,12 @@ export interface Transport {
 }
 
 /** A place on the page, in the window's pixels (CSS pixels times the window's zoom). */
-export type ScreenPlace = { x: number; y: number; width: number; height: number };
+export type ScreenPlace = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
 
 /** What a screen opens with: its file, the editor's unsaved text of it (or null), Ovra's colour and type tokens, and its place. */
 export type ScreenOpen = {
@@ -289,7 +300,11 @@ export interface RemoteWindow {
 
 /** Keeps the last link state and tells listeners. */
 class LinkState {
-  private link: RemoteLink = { state: "connecting", reason: null, details: null };
+  private link: RemoteLink = {
+    state: "connecting",
+    reason: null,
+    details: null,
+  };
   private listeners = new Set<(link: RemoteLink) => void>();
 
   set(link: RemoteLink): void {
@@ -316,6 +331,9 @@ export type FilesOut = {
 
 /** Whether the `ovra` command starts this app, and whether terminals find it. */
 export type ShellCommandState = { installed: boolean; on_path: boolean };
+
+/** Ovra between the person's sessions (`app/src/background.rs`). */
+export type LaunchSettings = { login: boolean; stay: boolean };
 
 interface ShellCommand {
   status(): Promise<ShellCommandState | null>;
@@ -366,7 +384,10 @@ export class FrameRouter implements Transport {
     if (this.status === "closed" || this.status === "refused") return Promise.reject(new Error(CLOSED_MESSAGE));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (r: Response) => void, reject });
+      this.pending.set(id, {
+        resolve: resolve as (r: Response) => void,
+        reject,
+      });
       try {
         this.send(JSON.stringify({ id, ...request }));
       } catch (err) {
@@ -451,8 +472,13 @@ function appRemote(): RemoteMachine | null {
   const given = (window as { __OVRA_REMOTE__?: RemoteMachine }).__OVRA_REMOTE__;
   if (given && typeof given.id === "string" && typeof given.name === "string") return given;
   // A machine's window without its identity must not pass for the laptop's.
-  const label = (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: unknown } } } })
-    .__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
+  const label = (
+    window as {
+      __TAURI_INTERNALS__?: {
+        metadata?: { currentWindow?: { label?: unknown } };
+      };
+    }
+  ).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
   if (typeof label !== "string" || label.startsWith("ssh-")) {
     throw new Error("This window does not say which machine it shows.");
   }
@@ -625,7 +651,14 @@ export function connectTauri(): Transport {
     },
     importDrop: (id: string, project: ProjectId, dir: string, clash: DropClash) =>
       ready
-        .then((invoke) => invoke<DropImport>("ovra_import_drop", { dropId: id, project, targetDir: dir, clash }))
+        .then((invoke) =>
+          invoke<DropImport>("ovra_import_drop", {
+            dropId: id,
+            project,
+            targetDir: dir,
+            clash,
+          }),
+        )
         .catch((err: unknown) => {
           throw err instanceof Error ? err : new Error(String(err));
         }),
@@ -642,6 +675,12 @@ export function connectTauri(): Transport {
       return () => installListeners.delete(listener);
     },
     setAttention: (attention: Attention) => ready.then((invoke) => invoke<void>("ovra_attention", { attention })),
+    launchSettings: (change?: Partial<LaunchSettings>) =>
+      ready
+        .then((invoke) => invoke<LaunchSettings>("ovra_background", { change: change ?? null }))
+        .catch((err: unknown) => {
+          throw err instanceof Error ? err : new Error(String(err));
+        }),
     setGlobalShortcut: (keys: string | null) =>
       ready
         .then((invoke) => invoke<void>("ovra_global_shortcut", { keys }))
@@ -875,7 +914,11 @@ function connectWebSocket(): Transport {
         once: true,
       });
       socket.addEventListener("close", (e) =>
-        link.set({ state: "failed", reason: e.reason || "exited", details: null }),
+        link.set({
+          state: "failed",
+          reason: e.reason || "exited",
+          details: null,
+        }),
       );
       return socket;
     };

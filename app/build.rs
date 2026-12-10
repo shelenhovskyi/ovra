@@ -23,6 +23,7 @@ fn main() {
         "ovra_preview_open",
         "ovra_attention",
         "ovra_global_shortcut",
+        "ovra_background",
         "ovra_notice",
         "ovra_zoom",
         "ovra_cli",

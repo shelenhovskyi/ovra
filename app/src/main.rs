@@ -3,6 +3,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod background;
 mod caller;
 mod capture;
 mod cli;
@@ -207,7 +208,31 @@ fn ovra_attention(
     main_only(&webview)?;
     outside
         .show(&app, &attention)
-        .map_err(|err| format!("Ovra could not update its menu-bar icon: {err}"))
+        .map_err(|err| format!("Ovra could not update its menu-bar icon: {err}"))?;
+    // Started hidden at login, but the person keeps no icon to come back by
+    // (and no Dock off macOS): the window shows.
+    if !cfg!(target_os = "macos")
+        && !outside.has_icon()
+        && let Some(window) = app.get_webview_window("main")
+        && !window.is_visible().unwrap_or(true)
+    {
+        outside::bring_up(&app);
+    }
+    Ok(())
+}
+
+/// Whether closing `window` leaves Ovra running in the menu bar: the main
+/// window while Keep running is on (Settings > General), where the person
+/// has a way back (the Dock on macOS, the icon elsewhere).
+fn keeps_running(window: &tauri::Window) -> bool {
+    let stay = window
+        .try_state::<background::Background>()
+        .is_some_and(|b| b.stays());
+    let way_back = cfg!(target_os = "macos")
+        || window
+            .try_state::<outside::Outside>()
+            .is_some_and(|o| o.has_icon());
+    background::hides_on_close(window.label(), stay, way_back)
 }
 
 /// The app's own system notifications, for the main window only
@@ -540,6 +565,15 @@ struct ServersDir(std::path::PathBuf);
 fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
+    let background = background::Background::load(&data_dir);
+    // Started at login with Keep running on: Ovra waits in the menu bar.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if background::starts_hidden(&args, background.stays())
+        && let Some(window) = app.get_webview_window("main")
+    {
+        let _ = window.hide();
+    }
+    app.manage(background);
     let store = Arc::new(Store::open(&data_dir)?);
     let secrets: Arc<dyn Secrets> = Arc::new(KeychainSecrets::new(&data_dir));
     let servers_dir = ovra_servers::servers_dir()?;
@@ -779,6 +813,9 @@ fn main() {
         }))
         // Provides window.Notification to the UI for system notifications.
         .plugin(tauri_plugin_notification::init())
+        // Open at login (Settings > General), set from Rust only
+        // (`ovra_background`): no window gets the plugin's own commands.
+        .plugin(background::plugin())
         // Folder and app dialogs, opened from Rust only (`ovra_pick_folder`,
         // `ovra_pick_app`, `ovra_save_export`, `ovra_pick_import`).
         .plugin(tauri_plugin_dialog::init())
@@ -823,6 +860,12 @@ fn main() {
             if let tauri::WindowEvent::Focused(false) = event {
                 tray_panel::blurred(window);
             }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && keeps_running(window)
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
         })
         // With child webviews (the `unstable` feature) drags over a window's
         // page come as the webview's events, not the window's.
@@ -853,6 +896,7 @@ fn main() {
             ovra_preview_open,
             ovra_attention,
             ovra_global_shortcut,
+            background::ovra_background,
             tray_panel::ovra_tray_ready,
             tray_panel::ovra_tray_pick,
             ovra_notice,
@@ -878,6 +922,15 @@ fn main() {
                 && guard.ask(app)
             {
                 api.prevent_exit();
+            }
+            // A click on the Dock icon while the window waits hidden.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = &event
+            {
+                outside::bring_up(app);
             }
             // A folder dropped on the Dock icon or opened with Ovra in the Finder.
             #[cfg(target_os = "macos")]
