@@ -36,28 +36,34 @@ let bridge: ScreenBridge | null = null;
 const origin = $derived(new URL(screen.url).origin);
 const runs = $derived(all.runs(screen) && !hidden && !left);
 
-/** Lets the screen go before Ovra removes its frame by a press. */
-function letGo(): void {
-  bridge?.teardown();
+/** A press waits for the screen to let go: the frame stays until it did. */
+let leaving = $state(false);
+
+/** Lets the screen go, then removes its frame as `then` says. */
+async function letGo(then: () => void): Promise<void> {
+  leaving = true;
+  await bridge?.teardown();
   bridge = null;
+  then();
+  leaving = false;
 }
 
 function reload(): void {
-  letGo();
-  left = false;
-  load += 1;
+  void letGo(() => {
+    left = false;
+    load += 1;
+  });
 }
 
 function hide(): void {
-  letGo();
-  hidden = true;
+  void letGo(() => (hidden = true));
 }
 
 function loaded(): void {
   loads += 1;
   if (loads > 1) {
-    // Its own page loads once; anything after is somewhere else.
-    letGo();
+    // Its own page loads once; anything after is somewhere else: it goes at once.
+    bridge = null;
     left = true;
   }
 }
@@ -102,9 +108,9 @@ $effect(() => {
     <span class="from">From {screen.server}</span>
     {#if screen.closed}<span class="flag">Closed</span>{/if}
     {#if (runs || left) && !screen.closed}
-      <button type="button" class="btn quiet sm" onclick={reload}>Reload</button>
+      <button type="button" class="btn quiet sm" disabled={leaving} onclick={reload}>Reload</button>
     {/if}
-    {#if runs}<button type="button" class="btn quiet sm" onclick={hide}>Hide screen</button>{/if}
+    {#if runs}<button type="button" class="btn quiet sm" disabled={leaving} onclick={hide}>Hide screen</button>{/if}
   </div>
   {#if runs}
     {#key load}<iframe

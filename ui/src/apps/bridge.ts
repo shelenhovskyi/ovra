@@ -11,6 +11,9 @@ export const PROTOCOL_VERSION = "2026-01-26";
 export const MAX_HEIGHT = 640;
 /** A screen's message to the reply box is cut to this many characters. */
 const MAX_MESSAGE = 4096;
+/** How long a screen may take to answer teardown before its frame goes anyway. */
+export const TEARDOWN_WAIT_MS = 500;
+const TEARDOWN_ID = "ovra-teardown";
 
 const METHODS = new Set([
   "ui/initialize",
@@ -56,6 +59,12 @@ function incoming(data: unknown): Incoming | null {
   return message as Incoming;
 }
 
+function isTeardownAnswer(data: unknown): boolean {
+  if (typeof data !== "object" || data === null) return false;
+  const message = data as Record<string, unknown>;
+  return message.jsonrpc === "2.0" && message.id === TEARDOWN_ID && !("method" in message);
+}
+
 function field(params: unknown, name: string): unknown {
   return typeof params === "object" && params !== null ? (params as Record<string, unknown>)[name] : undefined;
 }
@@ -65,7 +74,7 @@ export class ScreenBridge {
   private ready = false;
   /** Let go: nothing more is posted. */
   private torn = false;
-  private teardowns = 0;
+  private letGo: (() => void) | null = null;
 
   constructor(
     private readonly server: string,
@@ -74,6 +83,10 @@ export class ScreenBridge {
 
   /** Handles one message from the frame. */
   async receive(data: unknown): Promise<void> {
+    if (this.letGo && isTeardownAnswer(data)) {
+      this.letGo();
+      return;
+    }
     const message = incoming(data);
     if (!message) return;
     const { id, method, params } = message;
@@ -89,16 +102,27 @@ export class ScreenBridge {
     }
   }
 
-  /** Asks the screen to let go before its frame is removed; only once it is ready. */
-  teardown(): void {
-    if (!this.ready || this.torn) return;
+  /**
+   * Asks the screen to let go before its frame is removed, once it is ready; resolves when it answered, or after
+   * [`TEARDOWN_WAIT_MS`]. The frame must stay until then: a message to a removed frame is never read.
+   */
+  teardown(): Promise<void> {
+    if (!this.ready || this.torn) return Promise.resolve();
     this.torn = true;
-    this.teardowns += 1;
-    this.host.post({
-      jsonrpc: "2.0",
-      id: `ovra-teardown-${this.teardowns}`,
-      method: "ui/resource-teardown",
-      params: { reason: "Ovra closed the screen" },
+    return new Promise((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        this.letGo = null;
+        resolve();
+      };
+      const timer = setTimeout(done, TEARDOWN_WAIT_MS);
+      this.letGo = done;
+      this.host.post({
+        jsonrpc: "2.0",
+        id: TEARDOWN_ID,
+        method: "ui/resource-teardown",
+        params: { reason: "Ovra closed the screen" },
+      });
     });
   }
 

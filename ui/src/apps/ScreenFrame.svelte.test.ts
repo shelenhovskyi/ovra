@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import type { CoreEvent, Screen } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
+import { TEARDOWN_WAIT_MS } from "./bridge";
 import { screens } from "./screens.svelte";
 import TestFrame from "./TestFrame.svelte";
 
@@ -46,7 +47,7 @@ function setUp(shown: Screen, answer: (method: string) => unknown = () => ({})) 
   const draft = vi.fn(() => true);
   app = mount(TestFrame, { target: document.body, props: { transport, screen: shown, draft } });
   flushSync();
-  return { transport, draft };
+  return { transport, draft, tell };
 }
 
 const iframe = () => document.querySelector("iframe");
@@ -85,21 +86,69 @@ it("where the network is limited, runs nothing until Show screen", () => {
   expect(iframe()).not.toBeNull();
 });
 
-it("lets the screen go before Reload, with one listener at a time", async () => {
+const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === text);
+const data = (method: string) => (method === "apps.data" ? { input: {}, result: null } : {});
+
+it("lets the screen go before Reload: the frame stays until it answered, with one listener at a time", async () => {
   const added = vi.spyOn(window, "addEventListener");
   const removed = vi.spyOn(window, "removeEventListener");
-  setUp(screen(), (method) => (method === "apps.data" ? { input: {}, result: null } : {}));
-  const first = iframe()?.contentWindow ?? null;
-  if (!first) throw new Error("no frame");
-  const post = vi.spyOn(first, "postMessage");
-  from(first, ORIGIN, { jsonrpc: "2.0", method: "ui/notifications/initialized" });
+  setUp(screen(), data);
+  const first = iframe();
+  const target = first?.contentWindow ?? null;
+  if (!first || !target) throw new Error("no frame");
+  const post = vi.spyOn(target, "postMessage");
+  from(target, ORIGIN, { jsonrpc: "2.0", method: "ui/notifications/initialized" });
   await settle();
-  const reload = [...document.querySelectorAll("button")].find((b) => b.textContent === "Reload");
-  reload?.click();
+  button("Reload")?.click();
   flushSync();
   expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ method: "ui/resource-teardown" }), ORIGIN);
+  expect(iframe()).toBe(first);
+  from(target, ORIGIN, { jsonrpc: "2.0", id: "ovra-teardown", result: {} });
+  await settle();
+  flushSync();
+  expect(iframe()).not.toBe(first);
   const messages = (spy: typeof added) => spy.mock.calls.filter(([type]) => type === "message").length;
   expect(messages(added) - messages(removed)).toBe(1);
+});
+
+it("hides the screen once it let go, or after a moment if it does not answer", async () => {
+  vi.useFakeTimers();
+  try {
+    setUp(screen(), data);
+    const target = iframe()?.contentWindow ?? null;
+    if (!target) throw new Error("no frame");
+    const post = vi.spyOn(target, "postMessage");
+    from(target, ORIGIN, { jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    await settle();
+    button("Hide screen")?.click();
+    flushSync();
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ method: "ui/resource-teardown" }), ORIGIN);
+    expect(iframe()).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(TEARDOWN_WAIT_MS);
+    flushSync();
+    expect(iframe()).toBeNull();
+    expect(button("Show screen")).toBeDefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps a live screen when its session ends, says Closed and drops Reload", async () => {
+  const { tell } = setUp(screen(), data);
+  const first = iframe();
+  const target = first?.contentWindow ?? null;
+  if (!first || !target) throw new Error("no frame");
+  const post = vi.spyOn(target, "postMessage");
+  from(target, ORIGIN, { jsonrpc: "2.0", method: "ui/notifications/initialized" });
+  await settle();
+  post.mockClear();
+  tell({ type: "apps.closed", data: { session: "s1" } });
+  flushSync();
+  await settle();
+  expect(iframe()).toBe(first);
+  expect(post).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("Closed");
+  expect(button("Reload")).toBeUndefined();
 });
 
 it("removes a frame that loads a page other than its own", () => {
@@ -114,19 +163,31 @@ it("removes a frame that loads a page other than its own", () => {
   expect(document.body.textContent).toContain("The screen left its page.");
 });
 
-it("takes no message while the frame only holds focus, without a fresh click", async () => {
-  const { draft } = setUp(screen());
-  const frame = iframe();
-  const target = frame?.contentWindow ?? null;
-  if (!frame || !target) throw new Error("no frame");
-  frame.tabIndex = 0;
-  frame.focus();
-  from(target, ORIGIN, {
-    jsonrpc: "2.0",
-    id: 2,
-    method: "ui/message",
-    params: { content: [{ type: "text", text: "hi" }] },
-  });
-  await settle();
-  expect(draft).not.toHaveBeenCalled();
+it.each([
+  { focus: true, active: true, drafted: true },
+  { focus: false, active: true, drafted: false },
+  { focus: true, active: false, drafted: false },
+])("takes a message only right after a click in the screen: %o", async ({ focus, active, drafted }) => {
+  vi.stubGlobal("navigator", { ...navigator, userActivation: { isActive: active, hasBeenActive: active } });
+  try {
+    const { draft } = setUp(screen());
+    const frame = iframe();
+    const target = frame?.contentWindow ?? null;
+    if (!frame || !target) throw new Error("no frame");
+    if (focus) {
+      frame.tabIndex = 0;
+      frame.focus();
+    }
+    from(target, ORIGIN, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "ui/message",
+      params: { content: [{ type: "text", text: "hi" }] },
+    });
+    await settle();
+    if (drafted) expect(draft).toHaveBeenCalledWith("From docs: hi");
+    else expect(draft).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

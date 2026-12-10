@@ -26,7 +26,10 @@ its text.
   buttons: **Reload** and **Hide screen** (the row keeps the plain result,
   as today; **Show screen** brings it back). Nothing else stands around
   it. A frame that loads a second page (the screen navigated away) is
-  removed: "The screen left its page", until Reload.
+  removed: "The screen left its page", until Reload. That is cleanup, not
+  containment (a page that leaves before its own load slips past it):
+  the window's `frame-src` (loopback only) and the bridge's origin check
+  are what hold a screen.
 - **Where the agent's network is limited** (a sandbox with the netproxy),
   a screen could talk past that limit, so it does not run by itself: the
   row shows the text and one button, **Show screen**, whose tooltip says
@@ -38,7 +41,8 @@ its text.
   **Show screen** (one press), so a long conversation stays light.
 - When the screen sends a message (`ui/message`) right after a click in
   it (the frame holds focus and the click's user activation is still
-  live), its text (at most 4 KB) goes into that task's reply box as a draft,
+  live; a web view without `navigator.userActivation` never counts one,
+  so there such messages and links do nothing), its text (at most 4 KB) goes into that task's reply box as a draft,
   "From docs: ...", if the box is empty; the person sends it or not. A
   screen never speaks as the person and never touches what they typed.
 - A link the screen opens (`ui/open-link`) right after a click in it opens
@@ -148,8 +152,9 @@ second `load` of a frame (it navigated away) closes it.
   `ui/notifications/size-changed`, `ui/message`, `ui/open-link`,
   `tools/call`, `resources/read`, `ping`. It posts only to that origin,
   nothing before `initialized`, and `ui/resource-teardown` before it
-  removes a frame by the person's press (Reload, Hide screen); a frame
-  that folds or a conversation that closes goes without it.
+  removes a frame by the person's press (Reload, Hide screen), and keeps
+  the frame until the screen answers or 500 ms pass; a frame that folds
+  or a conversation that closes goes without it.
 - `hostContext` carries only theme, the frame's width and
   `displayMode: "inline"`; host capabilities `openLinks`, `serverTools`,
   `serverResources`. No paths, names or logging.

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { type BridgeHost, MAX_HEIGHT, ScreenBridge } from "./bridge";
+import { type BridgeHost, MAX_HEIGHT, ScreenBridge, TEARDOWN_WAIT_MS } from "./bridge";
 
 function host(over: Partial<BridgeHost> = {}): BridgeHost & { posted: unknown[] } {
   const posted: unknown[] = [];
@@ -133,5 +133,29 @@ describe("ScreenBridge", () => {
     await bridge.receive(request(5, "ping"));
     expect(h.posted).toHaveLength(1);
     expect(h.posted[0]).toMatchObject({ method: "ui/resource-teardown" });
+  });
+
+  it("waits for the screen's answer to teardown, or a moment at most", async () => {
+    vi.useFakeTimers();
+    try {
+      const h = host();
+      const answered = new ScreenBridge("docs", h);
+      await answered.receive({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+      let done = false;
+      void answered.teardown().then(() => (done = true));
+      await answered.receive({ jsonrpc: "2.0", id: "ovra-teardown", result: {} });
+      await Promise.resolve();
+      expect(done).toBe(true);
+      const silent = new ScreenBridge("docs", host());
+      await silent.receive({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+      done = false;
+      void silent.teardown().then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(TEARDOWN_WAIT_MS - 1);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
