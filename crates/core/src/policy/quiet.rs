@@ -167,14 +167,7 @@ pub(crate) fn allows(
     // (direct) their own tools may run an edit before any review, and a
     // research session changes nothing.
     let own_copy = mode == SessionMode::Isolated;
-    // Keys and passwords always ask (ADR 0019), whatever rules allow.
-    let held = |paths: &[String]| {
-        held_by_rule(policy, work_dir, paths)
-            || paths.iter().any(|p| {
-                let path = relative(work_dir, p).unwrap_or_else(|| p.replace('\\', "/"));
-                crate::context::may_name_secret(&path)
-            })
-    };
+    let held = |paths: &[String]| held(policy, work_dir, paths);
     match call.kind {
         ToolKind::Read => {
             !call.paths.is_empty()
@@ -196,12 +189,8 @@ pub(crate) fn allows(
             // A command that only reads is a read, in any mode and level;
             // the person's file rules hold for every path it may read, a
             // folder it searches, or a glob they cannot follow.
-            if let Some(read) = super::reads::read_paths(work_dir, c) {
-                let paths = dotted(c, read.into_iter().map(|r| r.path).collect());
-                let globbed = paths.iter().any(|p| p.contains(['*', '?', '[']));
-                return !held(&paths)
-                    && !searches_held(policy, work_dir, &paths)
-                    && !(globbed && has_file_rules(policy));
+            if super::reads::read_paths(work_dir, c).is_some() {
+                return reads_open(policy, work_dir, c);
             }
             own_copy
                 && !policy.ask_commands
@@ -216,6 +205,33 @@ pub(crate) fn allows(
         ToolKind::Think | ToolKind::Subagent => true,
         ToolKind::Other => false,
     }
+}
+
+/// Keys and passwords always ask (ADR 0019), whatever rules allow; so does
+/// what a deny or ask rule of a file tool covers.
+fn held(policy: &Policy, work_dir: &Path, paths: &[String]) -> bool {
+    held_by_rule(policy, work_dir, paths)
+        || paths.iter().any(|p| {
+            let path = relative(work_dir, p).unwrap_or_else(|| p.replace('\\', "/"));
+            crate::context::may_name_secret(&path)
+        })
+}
+
+/// Whether `command` only reads inside `work_dir` (`reads.rs`) and the
+/// person's file rules hold for none of what it may read: no path a key
+/// file or a deny or ask rule names, no folder it searches that such a
+/// rule reaches into, and no glob the shell expands while file rules
+/// exist. A read, decided as a `Read` is, wherever a command that only
+/// reads may run unasked.
+pub(crate) fn reads_open(policy: &Policy, work_dir: &Path, command: &str) -> bool {
+    let Some(read) = super::reads::read_paths(work_dir, command) else {
+        return false;
+    };
+    let paths = dotted(command, read.into_iter().map(|r| r.path).collect());
+    let globbed = paths.iter().any(|p| p.contains(['*', '?', '[']));
+    !held(policy, work_dir, &paths)
+        && !searches_held(policy, work_dir, &paths)
+        && !(globbed && has_file_rules(policy))
 }
 
 /// Whether any deny or ask rule of a file tool exists.

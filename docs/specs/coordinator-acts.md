@@ -54,7 +54,8 @@ mean". In a folder without git the task also failed to start.
    parallel work or changes the person should review. What it changes
    lands in the main checkout at once, unreviewed, like the Coordinator's
    own work; it takes no direct-writer lock. Once the person sets the task
-   below Auto, the core refuses it everything but reading at once
+   below Auto, the core refuses it everything but reading at once (files,
+   and commands that only read, owner 2026-12-10)
    (`AgentHost::outside_coordinator`): a lead is never started again for
    a new level, as its stop would end its parts. Raised to Auto while it
    runs, it gets its hands at its next start.

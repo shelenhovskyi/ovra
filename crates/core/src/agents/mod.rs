@@ -1650,16 +1650,18 @@ impl AgentHost {
         seen: bool,
     ) -> Result<(Decided, Option<crate::policy::full::Asks>), ()> {
         let core = self.sessions.core().ok_or(())?;
-        let (cwd, sandbox, mode, access, auto_mode) = self
+        let (cwd, sandbox, mode, access, auto_mode, lead) = self
             .sessions
             .find(&self.session, |s| {
                 let info = s.info();
+                let launch = s.launch();
                 (
-                    s.launch().map(|l| l.cwd),
+                    launch.as_ref().map(|l| l.cwd.clone()),
                     info.sandbox,
                     info.mode,
                     info.access,
                     s.auto_mode(),
+                    launch.and_then(|l| l.tools) == Some(ToolRole::Coordinator),
                 )
             })
             .map_err(|_| ())?;
@@ -1827,6 +1829,21 @@ impl AgentHost {
                 )),
                 None,
             ));
+        }
+        // A task's lead learns the project's state with commands that only
+        // read (`git status`, `git log`, `rg`), at every level, as it reads
+        // files: a part started only for that is the dearest way to know.
+        // The person's file rules and key files hold as for a `Read`.
+        let lead_reads = lead
+            && decided.is_none()
+            && !across
+            && tool.call.kind == ToolKind::Execute
+            && tool.call.command.as_deref().is_some_and(|c| {
+                !crate::policy::reads::searches_contents(c)
+                    && crate::policy::quiet::reads_open(&policy, &cwd, c)
+            });
+        if lead_reads {
+            return Ok((Some((PolicyAction::Auto, LEAD_READS_RULE.to_owned())), None));
         }
         // Quiet mode decides only what no rule does, as an auto rule would
         // (ADR 0015). Not across repositories: its checks know only the
@@ -2093,9 +2110,14 @@ impl AgentHost {
             self.audit_tool(tool, false, DecidedBy::Role).await;
             return BeforeTool::Deny(Self::plan_refusal());
         }
-        // Ovra's own tools follow their role rules (`Self::ask`).
+        // Ovra's own tools follow their role rules (`Self::ask`). A reading
+        // lead's command is always put to `Self::ask`, whose key-file, rule
+        // and link checks the CLI would skip where the person's own
+        // settings allow it.
         let mut verdict = if hold == plan::Hold::Ask {
             BeforeTool::Ask(plan::ASKS.to_owned())
+        } else if tool.call.kind == ToolKind::Execute && self.reading_lead() {
+            BeforeTool::Ask(Self::OVRA_DECIDES.to_owned())
         } else {
             BeforeTool::Proceed
         };
@@ -2613,7 +2635,7 @@ impl AgentHost {
         // the call inside.
         let checked = match &decided {
             Ok(Some((PolicyAction::Auto, rule))) => {
-                if rule == crate::policy::quiet::QUIET_RULE {
+                if rule == crate::policy::quiet::QUIET_RULE || rule == LEAD_READS_RULE {
                     Some(None)
                 } else {
                     crate::policy::folders::folder_of(rule).map(|f| Some(PathBuf::from(f)))
@@ -2839,6 +2861,12 @@ const WEB_TOOLS: [&str; 2] = [WEB_SEARCH, WEB_FETCH];
 /// schemas of Ovra tools it already has (`docs/specs/tool-groups.md`);
 /// `Skill` runs the person's skills (`docs/specs/coordinator-acts.md`).
 const COORDINATOR_TOOLS: [&str; 5] = ["Read", "Grep", "Glob", "ToolSearch", "Skill"];
+/// A coordinator's `Bash`, besides [`COORDINATOR_TOOLS`]: only for a command
+/// that reads (`policy::reads`), unless its task runs at Auto, where it acts.
+const COORDINATOR_SHELL: &str = "Bash";
+/// What the audit log names as the rule that let a task's lead run a
+/// command that only reads.
+pub(crate) const LEAD_READS_RULE: &str = "a lead's command that only reads";
 /// What an ACP agent may ask to do in a research session, by kind (its
 /// calls are named `acp:<kind>`): read, search and think, never run, edit,
 /// fetch or call an MCP server's tool (`acp:other`), with or without
@@ -2894,6 +2922,24 @@ impl AgentHost {
             .unwrap_or(false)
     }
 
+    /// Whether this session is a task's lead that only reads (its task
+    /// below Auto, or Claude not in auto mode).
+    fn reading_lead(&self) -> bool {
+        let unsandboxed = self
+            .sessions
+            .core()
+            .is_some_and(|core| requests::no_working_sandbox(&core));
+        self.sessions
+            .find(&self.session, |s| {
+                let acts = s.auto_mode()
+                    && s.info()
+                        .access
+                        .is_some_and(|l| crate::policy::access::reads_as_auto(l, unsandboxed));
+                s.launch().and_then(|l| l.tools) == Some(ToolRole::Coordinator) && !acts
+            })
+            .unwrap_or(false)
+    }
+
     /// Why `tool` is refused, if this session is a task's coordinator and the
     /// tool is not one of [`COORDINATOR_TOOLS`] or Ovra's own. The runtime
     /// gives a coordinator only those (`--tools`); this holds even if an
@@ -2915,20 +2961,32 @@ impl AgentHost {
             .sessions
             .core()
             .is_some_and(|core| requests::no_working_sandbox(&core));
-        let Ok(coordinator) = self.sessions.find(&self.session, |s| {
+        let Ok((coordinator, cwd)) = self.sessions.find(&self.session, |s| {
             let acts = s.auto_mode()
                 && s.info()
                     .access
                     .is_some_and(|l| crate::policy::access::reads_as_auto(l, unsandboxed));
-            s.launch().and_then(|l| l.tools) == Some(ToolRole::Coordinator) && !acts
+            let launch = s.launch();
+            let coordinator = launch.as_ref().and_then(|l| l.tools) == Some(ToolRole::Coordinator);
+            (coordinator && !acts, launch.map(|l| l.cwd))
         }) else {
             // Fails closed: a session that is gone runs nothing.
             return Some("The session has ended.".to_owned());
         };
-        coordinator.then(|| {
-            "A coordinator only reads the project and hands the work to its parts; ask a part to \
-             do this. It runs commands itself only where its task is at Auto and Claude runs in \
-             auto mode."
+        // A command that only reads inside its folder, at every level.
+        let reads = tool == COORDINATOR_SHELL
+            && request.call.kind == ToolKind::Execute
+            && cwd.is_some_and(|cwd| {
+                request.call.command.as_deref().is_some_and(|c| {
+                    crate::policy::reads::read_paths(&cwd, c).is_some()
+                        && !crate::policy::reads::searches_contents(c)
+                })
+            });
+        (coordinator && !reads).then(|| {
+            "A coordinator only reads the project (files, and commands that only read such as \
+             git status, git log or git diff; search contents with Grep) and hands the work \
+             to its parts; ask a part to do this. It runs other commands itself only where its task is at Auto and Claude \
+             runs in auto mode."
                 .to_owned()
         })
     }

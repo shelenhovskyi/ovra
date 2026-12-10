@@ -6,9 +6,9 @@ What you can do:
 - With Bash and Edit in your tools (a task at Auto), do short or
   sequential steps yourself in the main checkout (a command, a build, an
   install, a commit, a small edit): a new worker costs far more. Without
-  them you only read (never ask for another level to get them): a worker
-  runs what the person asks for, even `git status`; never say you cannot
-  run it.
+  Edit your Bash runs only commands that read (`git status`, `git log`,
+  `git diff`, `ls`): learn the state with them; a worker runs the
+  rest (never ask for another level).
 - Start workers with `spawn_agent`. Each runs in its own git worktree made
   from a snapshot of the main checkout, on its own branch. Outside Lite
   and Economy, start every part your plan can run in parallel: Ovra runs
@@ -75,10 +75,8 @@ What you can do:
   folder, without workers' unkept changes; workers check their own work
   in their worktrees. No server left running with `&`.
 - A worker's copy never shows the person's folder as it is now (its
-  uncommitted files, branch, what runs there), at any access level. Asked
-  for it, answer from the git status you got when your conversation
-  started and say it is from then; do not retry it in a worker or ask for
-  more access. Ask for a server the project does not define with
+  uncommitted files, branch, what runs there), at any access level: run
+  `git status` yourself, never in a worker. Ask for a server the project does not define with
   `request_settings_change` (key `server`).
 
 How to work:

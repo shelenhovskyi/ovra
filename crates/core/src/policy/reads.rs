@@ -159,6 +159,29 @@ pub(crate) fn read_paths(work_dir: &Path, command: &str) -> Option<Vec<ReadPath>
     Some(paths)
 }
 
+/// Whether `command` searches files' contents through a whole folder
+/// (`rg`, `grep -r`, `git grep`): key files in it are not named, so the
+/// person's key-file check cannot see them.
+pub(crate) fn searches_contents(command: &str) -> bool {
+    let Some(parts) = parts(command) else {
+        return true;
+    };
+    parts
+        .iter()
+        .any(|words| match words.first().map(String::as_str) {
+            Some("rg") => true,
+            Some("grep" | "egrep" | "fgrep") => words[1..].iter().any(|w| {
+                w == "--recursive"
+                    || (w.starts_with('-') && !w.starts_with("--") && w.contains(['r', 'R']))
+            }),
+            Some("git") => words[1..]
+                .iter()
+                .find(|w| *w != "--no-pager" && *w != "-P")
+                .is_some_and(|sub| sub == "grep"),
+            _ => false,
+        })
+}
+
 /// The command's parts (split at `;`, `&&`, `||`, `|` and new lines) as
 /// words with quotes taken off, or `None` for syntax this reader does not
 /// follow. `$PWD` becomes `.`; the redirections that throw output away
@@ -421,6 +444,10 @@ fn git_words(args: &[String]) -> Option<Vec<(&str, bool)>> {
             if !count && (short.chars().count() != 1 || short.contains(['O', 'c'])) {
                 return None;
             }
+        } else if arg.contains(':') {
+            // `HEAD:.env`, `:.env` and magic pathspecs (`:/`, `:(top)`)
+            // name files from the repository's root, past the path checks.
+            return None;
         } else {
             kept.push((operand(arg)?, true));
         }

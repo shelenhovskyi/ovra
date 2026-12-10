@@ -47,9 +47,14 @@ but a reply to their idle session (`agents.send`) is not.
 The runtime appends a role prompt to Claude Code's system prompt
 (`--append-system-prompt`): `agents/roles/coordinator.md` for a coordinator,
 `agents/roles/worker.md` for a worker. A coordinator also gets
-`--tools Read,Grep,Glob,ToolSearch,Skill`: it reads the project and directs
-workers. Where its task runs in Claude's auto mode it also writes and runs
-commands in the main checkout, for short steps (`coordinator-acts.md`). In the UI, "Split among agents" + Start in the agents
+`--tools Read,Grep,Glob,Bash,ToolSearch,Skill`: it reads the project and
+directs workers. Its `Bash` runs only commands that read inside the folder
+(`policy/reads.rs`: `git status`, `git log`, `git diff`, `ls`, ...), unasked
+at every level as a `Read` is, with the person's file rules and key files
+still asking; the core refuses any other command (and searches through a
+whole folder's contents: it uses `Grep`). Where its task runs in Claude's
+auto mode it also writes and runs commands in the main checkout, for short
+steps (`coordinator-acts.md`). In the UI, "Split among agents" + Start in the agents
 panel starts a coordinator (`orchestration.start`); "In this folder" starts a single
 direct session.
 

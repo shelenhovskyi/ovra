@@ -287,10 +287,11 @@ pub(crate) fn session_args(
     ];
     match ide {
         // The person's skills too (owner 2026-12-07,
-        // `docs/specs/coordinator-acts.md`).
+        // `docs/specs/coordinator-acts.md`); `Bash` for commands that only
+        // read (`git status`, `git log`): the core refuses any other.
         Some(ToolRole::Coordinator) => args.extend([
             "--tools",
-            "Read,Grep,Glob,ToolSearch,Skill",
+            LEAD_READING_TOOLS,
             "--append-system-prompt",
             COORDINATOR_PROMPT,
         ]),
@@ -338,6 +339,10 @@ pub(crate) fn session_args(
         .chain(level_args(level))
         .collect()
 }
+
+/// The built-in tools of a task's lead below Auto: it reads, and runs only
+/// the commands that read (the core's `AgentHost::outside_coordinator`).
+pub(crate) const LEAD_READING_TOOLS: &str = "Read,Grep,Glob,Bash,ToolSearch,Skill";
 
 /// The built-in tools of a task's lead that acts: what Claude Code has in
 /// the person's own sessions, but its question tool (the lead asks with
@@ -810,7 +815,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             after(ToolRole::Coordinator, "--tools").as_deref(),
-            Some("Read,Grep,Glob,ToolSearch,Skill")
+            Some(LEAD_READING_TOOLS)
         );
     }
 
@@ -1032,10 +1037,7 @@ pub(crate) mod tests {
             auto_mode: false,
             ..lead.clone()
         };
-        assert_eq!(
-            tools(&reads).as_deref(),
-            Some("Read,Grep,Glob,ToolSearch,Skill")
-        );
+        assert_eq!(tools(&reads).as_deref(), Some(LEAD_READING_TOOLS));
         // A worker keeps all of Claude Code's tools: no list of its own.
         let worker = AgentSpec {
             tools: Some(ToolRole::Worker),

@@ -221,3 +221,14 @@ classifier decides:
   `gh`/`hub`/`glab`, `git clean -x`, Ovra's rules and agents' settings, a
   command that leaves the folder, Perl's `<>`, shell startup files). A
   folder rule keeps its own offer and points to Settings.
+
+## Amended 2026-12-10: a task's lead reads with commands
+
+The owner asked (2026-12-10) that a task's lead learn the project's state
+with commands that only read at every level, not by starting a part. Below
+Auto the lead's `Bash` runs only commands `policy/reads.rs` takes as
+reads inside its folder, never a search through a whole folder's contents
+(`rg`, `grep -r`, `git grep`) nor a `rev:path`. Each goes through Ovra's
+own check, whatever the person's Claude settings allow, and runs unasked
+as a `Read` does, with or without a sandbox: a key file, a path the
+person's file rules hold and a link out of the folder still ask.

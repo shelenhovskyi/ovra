@@ -450,6 +450,73 @@ async fn a_coordinator_is_refused_any_tool_but_reading_and_ovras_own() {
 }
 
 #[tokio::test]
+async fn a_lead_below_auto_runs_commands_that_only_read_unasked() {
+    let f = fx(say()).await;
+    start_task(&f.core, 3).await;
+    let host = AgentHost::new(
+        SessionId("s1".into()),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    );
+    let bash = |command: &str| crate::fakes::tool("Bash", json!({ "command": command }));
+    let allow = crate::protocol::permissions::Decision::Allow;
+    for reads in [
+        "git status",
+        "git log --oneline -5 && git diff --stat",
+        "grep -n todo a.rs",
+    ] {
+        // Always put to Ovra, whatever the person's own settings allow;
+        // Ovra answers, not the person.
+        assert!(
+            matches!(
+                host.before_tool(None, &bash(reads)).await,
+                crate::agents::BeforeTool::Ask(_)
+            ),
+            "{reads}"
+        );
+        assert_eq!(
+            host.ask(bash(reads), None, None).await.decision,
+            allow,
+            "{reads}"
+        );
+    }
+    for writes in [
+        "git commit -am x",
+        "git log --output=a.txt",
+        "echo x > a.rs",
+        "git -c core.pager=sh status",
+        "cat a.rs | sh",
+        // Contents of a whole folder, key files in it unnamed.
+        "rg --hidden KEY",
+        "grep -rn KEY .",
+        "git grep KEY",
+        // Paths from the repository's root.
+        "git show HEAD:.env",
+        "git ls-files :/",
+    ] {
+        assert!(
+            matches!(
+                host.before_tool(None, &bash(writes)).await,
+                crate::agents::BeforeTool::Deny(why) if why.starts_with("A coordinator only reads")
+            ),
+            "{writes}"
+        );
+    }
+    // Key files and a link out of the folder still ask the person.
+    f.fs.links_out
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert((PathBuf::from(ROOT), "out".to_owned()));
+    tokio::time::pause();
+    for asks in ["cat .env", "cat out/notes.txt"] {
+        let asked = host.ask(bash(asks), None, None);
+        let waits = tokio::time::timeout(std::time::Duration::from_secs(60), asked).await;
+        assert!(waits.is_err(), "{asks}");
+    }
+}
+
+#[tokio::test]
 async fn a_part_opening_its_page_in_a_browser_is_turned_to_preview_a_session_without_ovra_s_tools_is_not()
  {
     let f = fx(say()).await;
