@@ -39,27 +39,27 @@ Marks live in the window's memory, per file, until it closes.
 Found with the tree-sitter grammars Ovra already loads, by a `tests.scm`
 query per language beside its `highlights.scm`, in the highlight worker:
 
-| language | a test | scopes (they name it) |
-| -------- | ------ | --------------------- |
-| Rust | a `fn` with an attribute `#[test]` or `#[<path>::test]` (`tokio::test`) | `mod` |
-| JavaScript, TypeScript | `test(`, `it(` (with `.only`, `.skip`, ...) and a string name | `describe(` |
-| Python, in `test_*.py` / `*_test.py` | `def test…` | `class Test…` |
-| Go, in `*_test.go` | `func TestX(` | none |
-| Swift | `func test…` in a class | the class |
+| language                             | a test                                                                  | scopes (they name it) |
+| ------------------------------------ | ----------------------------------------------------------------------- | --------------------- |
+| Rust                                 | a `fn` with an attribute `#[test]` or `#[<path>::test]` (`tokio::test`) | `mod`                 |
+| JavaScript, TypeScript               | `test(`, `it(` (with `.only`, `.skip`, ...) and a string name           | `describe(`           |
+| Python, in `test_*.py` / `*_test.py` | `def test…`                                                             | `class Test…`         |
+| Go, in `*_test.go`                   | `func TestX(`                                                           | none                  |
+| Swift                                | `func test…` in a class                                                 | the class             |
 
 ## The runner
 
 Found from the files above the test's file, the nearest first, read with
 `fs.read_file`; a file with no runner shows no ▶.
 
-| project file | runs (in that file's folder) |
-| ------------ | ---------------------------- |
+| project file                    | runs (in that file's folder)                                        |
+| ------------------------------- | ------------------------------------------------------------------- |
 | `Cargo.toml` with a `[package]` | `cargo test -p <name> [--test <stem>] <mod::path::name> -- --exact` |
-| `package.json` naming `vitest` | `npx vitest run <file> -t <^names$>` |
-| `package.json` naming `jest` | `npx jest <file> -t <^names$>` |
-| `go.mod` | `go test ./<dir> -run ^TestX$` |
-| `Package.swift` | `swift test --filter <Target>.<Class>/<name>` |
-| a Python file (pytest) | `python3 -m pytest <file>::<Class>::<name>` from the project root |
+| `package.json` naming `vitest`  | `npx vitest run <file> -t <^names$>`                                |
+| `package.json` naming `jest`    | `npx jest <file> -t <^names$>`                                      |
+| `go.mod`                        | `go test ./<dir> -run ^TestX$`                                      |
+| `Package.swift`                 | `swift test --filter <Target>.<Class>/<name>`                       |
+| a Python file (pytest)          | `python3 -m pytest <file>::<Class>::<name>` from the project root   |
 
 - `cargo nextest run` instead of `cargo test` when the project shows it uses
   nextest: a `.config/nextest.toml`, or `nextest` in `.ovra/check.json`'s
