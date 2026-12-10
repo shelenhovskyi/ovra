@@ -7,7 +7,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::caller::main_only;
 
@@ -81,14 +80,31 @@ fn command(tool: Tool, file: &Path, area: Option<&str>) -> Command {
 
 /// Lets the person pick a part of the screen; its PNG, or empty when they
 /// cancelled.
-fn take(tool: Tool) -> Result<Vec<u8>, String> {
+/// A fresh folder for one capture that only this user may enter (0700 on
+/// Unix). It must not exist yet, so no other user can have placed it or a
+/// file in it beforehand.
+fn private_dir() -> std::io::Result<PathBuf> {
+    use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
-    let file: PathBuf = std::env::temp_dir().join(format!(
-        "ovra-capture-{}-{}.png",
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let dir = std::env::temp_dir().join(format!(
+        "ovra-capture-{}-{}-{nanos}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(&dir)?;
+    Ok(dir)
+}
+
+fn take(tool: Tool) -> Result<Vec<u8>, String> {
     let fail = |err: std::io::Error| format!("The screenshot failed: {err}");
+    let dir = private_dir().map_err(fail)?;
+    let file: PathBuf = dir.join("shot.png");
     let area = if tool == Tool::Grim {
         let picked = Command::new("slurp").output().map_err(fail)?;
         if !picked.status.success() {
@@ -103,7 +119,7 @@ fn take(tool: Tool) -> Result<Vec<u8>, String> {
         .status()
         .map_err(fail)?;
     let bytes = std::fs::read(&file).unwrap_or_default();
-    let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_dir_all(&dir);
     Ok(bytes)
 }
 
@@ -122,6 +138,21 @@ pub(crate) async fn ovra_capture(webview: tauri::Webview) -> Result<tauri::ipc::
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_capture_gets_its_own_private_folder() {
+        let a = private_dir().unwrap_or_else(|e| panic!("{e}"));
+        let b = private_dir().unwrap_or_else(|e| panic!("{e}"));
+        assert_ne!(a, b);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&a).map(|m| m.permissions().mode() & 0o777);
+            assert_eq!(mode.ok(), Some(0o700));
+        }
+        let _ = std::fs::remove_dir_all(a);
+        let _ = std::fs::remove_dir_all(b);
+    }
 
     #[cfg(target_os = "linux")]
     #[test]
