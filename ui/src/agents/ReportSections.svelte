@@ -27,9 +27,16 @@ let {
   onreply,
   settled = false,
   toLead = false,
+  asksOnBoard = false,
   fold = false,
 }: {
   report: Report;
+  /**
+   * Its agent's Needs you is the core's: it put each item on the task's board, where the cards at the end
+   * of the conversation ask it and answer it by its id (docs/specs/flow-state.md, D). The report then
+   * draws no cards of its own: a Needs you that waits is left out, an older one folds read only.
+   */
+  asksOnBoard?: boolean;
   /** Every section but Needs you and the first after it starts folded, its title a quiet label (`AgentText`). */
   fold?: boolean;
   /**
@@ -61,7 +68,9 @@ let {
 
 const READY = /^ready to start$/i;
 /** A Needs you list as cards; none for one question in prose. */
-const cardsOf = (section: Section) => (section.needs ? needsItems(section.text) : []);
+const cardsOf = (section: Section) => (section.needs && !asksOnBoard ? needsItems(section.text) : []);
+/** The sections drawn: a Needs you the board's cards ask is not drawn twice. */
+const sections = $derived(asksOnBoard && !settled ? report.sections.filter((s) => !s.needs) : report.sections);
 /** A Needs you that still waits for the person. */
 const waits = (section: Section | undefined) => !!section?.needs && !settled && !toLead;
 /** A Needs you its lead has now: the person may still answer it, quietly. */
@@ -91,11 +100,10 @@ const REFERENCE = /^(all\b|details$|reference|appendix|sources$)/i;
 const foldsByDefault = (section: Section | undefined) =>
   !waits(section) && (!!section?.needs || REFERENCE.test(section?.title ?? ""));
 /** In a folded report, the one section that starts open: the first after Needs you. */
-const firstOpen = $derived(report.sections.findIndex((s) => !s.needs));
+const firstOpen = $derived(sections.findIndex((s) => !s.needs));
 /** Sections the person opened, and the open ones they closed, by place. */
 const toggled = new SvelteSet<number>();
-const startsOpen = (n: number) =>
-  fold ? waits(report.sections[n]) || n === firstOpen : !foldsByDefault(report.sections[n]);
+const startsOpen = (n: number) => (fold ? waits(sections[n]) || n === firstOpen : !foldsByDefault(sections[n]));
 const isOpen = (n: number) => startsOpen(n) !== toggled.has(n);
 const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(n));
 </script>
@@ -131,8 +139,8 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
   {#if section.line}<span class="line">{plainChat(section.line)}</span>{/if}
 {/snippet}
 
-{#if report.sections.length > 0}<div class="sections" class:fold data-testid="report-sections">
-  {#each report.sections as section, n (n)}
+{#if sections.length > 0}<div class="sections" class:fold data-testid="report-sections">
+  {#each sections as section, n (n)}
     {@const action = actionOf(section)}
     <section class="section" class:needs={waits(section)}>
       <div class="head-row">

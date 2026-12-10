@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { review } from "../inbox/fake-review";
 import type { PermissionRequest } from "../lib/protocol/permissions";
-import { askedInAnswer, type FooterKind, type FooterState, footerBox, RESULT_MS } from "./footer";
+import { type FooterKind, type FooterState, footerBox, RESULT_MS } from "./footer";
 
 const request: PermissionRequest = { id: "q1", session: "s1", project: "p1", tool: "Bash", input: {}, title: null };
 const site = { page: "pg1", session: "s1", origin: "https://www.example.com" };
@@ -81,31 +81,5 @@ describe("footer", () => {
     // Nothing else waits: the line stays until the task moves on.
     expect(kind({ answered, now: 99_000 })).toBe("result");
     expect(kind({ answered, moved: true, now: 99_000 })).toBe("composer");
-  });
-});
-
-describe("askedInAnswer", () => {
-  const report = "Done the parser.\n\n## Needs you\n\n1. Keep the old flag or drop it?\n\n## Checked\n\n- tests pass";
-  const ask = (text: string, kind: "coordinator" | "ovra" = "coordinator") => ({
-    ...question,
-    author: { kind },
-    body: { ...question.body, text },
-  });
-
-  it("is the lead's question its report's Needs you asks already", () => {
-    expect(askedInAnswer(ask("Keep the old flag or drop it?"), report)).toBe(true);
-  });
-
-  it("is not another question, nor one without that report", () => {
-    expect(askedInAnswer(ask("Which port?"), report)).toBe(false);
-    expect(askedInAnswer(ask("Keep the old flag or drop it?"), null)).toBe(false);
-    expect(askedInAnswer(ask("Keep the old flag or drop it?", "ovra"), report)).toBe(false);
-    expect(askedInAnswer(ask("Keep the old flag or drop it?"), "Done.")).toBe(false);
-  });
-
-  it("is never a question with options: the answer leaves that card out, so the footer asks it", () => {
-    const carded = ask("Keep the old flag or drop it?");
-    const options = ["Keep", "Drop"];
-    expect(askedInAnswer({ ...carded, body: { ...carded.body, options } }, report)).toBe(false);
   });
 });

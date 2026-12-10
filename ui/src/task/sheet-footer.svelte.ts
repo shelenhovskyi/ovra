@@ -9,7 +9,7 @@ import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import type { SessionBrowsers } from "../browser/browser.svelte";
 import type { ReviewInbox } from "../inbox/reviews.svelte";
-import { askedInAnswer, type FooterBox, footerBox, RESULT_MS } from "./footer";
+import { type FooterBox, footerBox, RESULT_MS } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
 
 type Stores = {
@@ -53,8 +53,8 @@ export class SheetFooter {
   readonly questions = $derived.by(() => {
     const task = this.#task;
     if (!task.current || !task.board) return [];
-    // The lead's report asks its Needs you in the conversation already, with answer boxes.
-    return this.#s.boards.openForPerson(task.board).filter((q) => !askedInAnswer(q, task.lastAnswer));
+    // The lead's report draws no cards of its own: the board's are its Needs you (docs/specs/flow-state.md, D).
+    return this.#s.boards.openForPerson(task.board);
   });
 
   readonly box = $derived.by((): FooterBox => {

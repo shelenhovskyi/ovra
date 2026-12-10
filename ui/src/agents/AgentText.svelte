@@ -34,6 +34,7 @@ let {
   asks = [],
   settled = false,
   toLead = false,
+  asksOnBoard = false,
   fold = false,
   tasks,
 }: {
@@ -58,6 +59,8 @@ let {
   settled?: boolean;
   /** Its report's Needs you went to the agent's lead, not the person (`ReportSections`). */
   toLead?: boolean;
+  /** Its Needs you is on the task's board, asked by the cards there (`ReportSections`). */
+  asksOnBoard?: boolean;
   /**
    * A Coordinator's status answer: any two `##` groups make a report, and
    * each group but the first folds to its line (owner picked "folded
@@ -135,7 +138,7 @@ function onclick(event: MouseEvent): void {
   }}
 >
   {#if report}
-    <ReportSections {report} {fold} {onanswer} {onstart} {answered} {typed} {onsend} {onreply} {settled} {toLead} />
+    <ReportSections {report} {fold} {onanswer} {onstart} {answered} {typed} {onsend} {onreply} {settled} {toLead} {asksOnBoard} />
   {:else}
     <!-- Safe: renderChat escapes raw HTML and keeps only an allowlist of tags and attributes. -->
     {@html html}

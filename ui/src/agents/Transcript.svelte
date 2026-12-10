@@ -128,6 +128,7 @@ let {
   onstartitems,
   settled = false,
   toLead = false,
+  asksOnBoard = false,
   bursts = false,
   live = true,
   shot,
@@ -175,6 +176,11 @@ let {
    * question (ADR 0027), so it shows quietly as sent to the lead, still answerable.
    */
   toLead?: boolean;
+  /**
+   * The core put its Needs you on the task's board, whose cards ask it at the end of the conversation
+   * (docs/specs/flow-state.md, D): its reports draw no Needs you cards of their own.
+   */
+  asksOnBoard?: boolean;
   bursts?: boolean;
   live?: boolean;
   shot?: (id: number) => Promise<string>;
@@ -1188,6 +1194,7 @@ const LITERAL: ReadonlySet<string> = new Set([
             onsend={sub ? undefined : onsendanswers}
             settled={settled || message !== latestAnswer}
             {toLead}
+            asksOnBoard={asksOnBoard && !sub && !toLead}
             onreply={sub || !onreply ? undefined : replyTo}
           />
           {@const pictures = shownWith.get(i)}

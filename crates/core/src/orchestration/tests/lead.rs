@@ -1383,6 +1383,28 @@ async fn a_lead_s_report_that_needs_the_person_asks_on_the_board_until_they_repl
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_needs_you_item_too_long_for_the_board_is_cut_not_left_out() {
+    let long = format!("Which one? {}", "detail ".repeat(400));
+    let report =
+        format!("Two ways.\n\n## Needs you\n- Keep it?\n- {long}\n\n## Status\ndone: read it");
+    let (core, _) = core_with(vec![(
+        vec!["flag"],
+        vec![vec![Step::Say(Box::leak(report.into_boxed_str()))]],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    start(&core, "Tidy the flag").await;
+    next_report(&mut rx).await;
+    let asks = open_asks(&core);
+    assert_eq!(
+        asks.len(),
+        2,
+        "the window shows the lead's Needs you only from the board"
+    );
+    assert!(asks[1].starts_with("Which one?") && asks[1].ends_with('…'));
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_answer_on_one_card_leaves_the_report_s_other_questions_waiting() {
     let (core, _) = core_with(vec![(
         vec!["paywall"],

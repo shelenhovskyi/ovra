@@ -278,3 +278,20 @@ it("folds a Coordinator's status answer: groups by any name, only the first open
   flushSync();
   expect(document.querySelector("[data-testid=report-sections]")).toBeNull();
 });
+
+it("leaves a Needs you the task's board asks to the board's cards, and folds an older one read only", () => {
+  const text = "Two things.\n\n## Needs you\n- Full flow or creation only?\n\n## Checked\nTests pass.";
+  const props = $state({ text, asksOnBoard: true, settled: false, onsend: vi.fn() });
+  const app = mount(AgentText, { target: document.body, props });
+  flushSync();
+  const heads = () =>
+    [...document.querySelectorAll("[data-testid=report-sections] h5")].map((h) => h.textContent?.trim());
+  expect(heads()).toEqual(["Checked Tests pass."]);
+  expect(document.querySelector("[data-testid=needs-card]")).toBeNull();
+  // A later answer came: what it asked shows read only, with no cards of its own.
+  props.settled = true;
+  flushSync();
+  expect(heads()[0]).toMatch(/^Asked/);
+  expect(document.querySelector("[data-testid=needs-card]")).toBeNull();
+  unmount(app);
+});

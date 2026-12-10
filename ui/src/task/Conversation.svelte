@@ -222,6 +222,7 @@ const ready = $derived(
     onsendanswers={(text) => void task.sendAnswers(text)}
     settled={partEnded}
     toLead={isPart}
+    asksOnBoard={!isPart && task.board !== null}
     onstartitems={task.items.length > 0 && !task.itemsStarted ? () => picker?.pickAll() : undefined}
     bursts
     live={false}

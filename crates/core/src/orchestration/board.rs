@@ -2756,11 +2756,16 @@ pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
     let Ok(transcript) = core.sessions().find(lead, |s| s.transcript()) else {
         return;
     };
-    let Some((at, asked)) = report_needs(&transcript) else {
+    let Some((at, mut asked)) = report_needs(&transcript) else {
         return;
     };
-    if asked.iter().any(|a| check_text(&a.text, false).is_err()) {
-        return;
+    // The window draws a lead's Needs you only from the board
+    // (`docs/specs/flow-state.md`, D): an item too long for a board entry
+    // is cut, never left out.
+    for item in &mut asked {
+        if item.text.chars().count() > MAX_TEXT {
+            item.text = item.text.chars().take(MAX_TEXT - 1).collect::<String>() + "…";
+        }
     }
     let seat = Seat {
         task,

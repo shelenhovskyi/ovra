@@ -591,35 +591,13 @@ export class OpenTask {
     return role?.kind === "coordinator" ? role.task : null;
   });
   /**
-   * What the open lead asked on cards with buttons: its open settings requests
-   * and questions with options or an action, the ones the person answered on a
-   * card (a Needs you item about one is that card again, answered), the sites
-   * of the ones answered, and the sites its browser waits to open. Its
-   * answers' Needs you leaves these out. An open plain question is not one:
-   * the core puts the lead's own Needs you on the board as one.
+   * The sites the open session's browser waits to open, which their own cards ask: its answers' Needs you
+   * leaves out an item about one. A lead's Needs you is on its board anyway (docs/specs/flow-state.md, D).
    */
   readonly asks = $derived.by((): string[] => {
     const id = this.current?.id;
     if (!id) return [];
-    const sites = this.#d.browsers.asks.filter((a) => a.session === id).map((a) => a.origin);
-    const { boards } = this.#d;
-    const entries = this.board ? (boards.entries.get(this.board) ?? []) : [];
-    const open = new Set(this.board ? boards.openForPerson(this.board).map((e) => e.id) : []);
-    /** Questions the person answered on a card (never Ovra, which only says they answered in the conversation). */
-    const onCard = new Set(
-      entries.flatMap((e) => (e.body.kind === "answer" && e.author.kind === "person" ? [e.body.question] : [])),
-    );
-    const carded = entries.flatMap((e) => {
-      if (e.author.kind !== "coordinator" || e.body.kind !== "question") return [];
-      const { text, title, options, done, settings } = e.body;
-      const hosts = (settings ?? []).flatMap((c) => (c.key === "site" ? [c.site.host] : []));
-      const buttons = !!settings?.length || !!options?.length || !!done;
-      // A card answered stays answered: its answer shows once, as the answered card in the conversation, and
-      // the Needs you item it came from never asks it again (owner, 2026-12-08).
-      if (!buttons && (open.has(e.id) || !onCard.has(e.id))) return hosts;
-      return [[title ?? "", text, ...hosts].join(" ")];
-    });
-    return [...carded, ...sites];
+    return this.#d.browsers.asks.filter((a) => a.session === id).map((a) => a.origin);
   });
   /** A question on the open task's board in its words, by its id; null when the board does not hold it. */
   askedWords(id: string): string | null {

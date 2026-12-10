@@ -153,18 +153,18 @@ async function startTodo(page: import("@playwright/test").Page, prefix: string) 
   return page.getByRole("main", { name: "Task" });
 }
 
-// A lead's report asks under Needs you; the core puts each item on the board.
-// One asked in words waits on its card in the report; one with buttons is a
-// card at the end of the conversation (owner, 2026-12-08: a press on one sent
-// the answer twice, and the report then asked the same question again; an
-// answer typed in the reply box left its card asking). With --fake-agent a
-// task that starts with "Todo" reports one of each kind.
+// A lead's report asks under Needs you; the core puts each item on the board,
+// and the cards at the end of the conversation ask them all: the report draws
+// none of its own (docs/specs/flow-state.md, D; owner, 2026-12-08: a press on
+// one sent the answer twice, and the report then asked the same question
+// again; an answer typed in the reply box left its card asking). With
+// --fake-agent a task that starts with "Todo" reports one of each kind.
 test("an answer on a report's question card goes once, shows once, and the report never asks it again", async ({
   page,
 }) => {
   const task = await startTodo(page, "ovra-questions-todo-");
   const asks = task.getByTestId("task-ask");
-  await expect(asks).toHaveCount(2);
+  await expect(asks).toHaveCount(3);
   // A long option wraps inside its card, its lines from the left (owner, 2026-12-09: the
   // suggested one ran past the card's left edge on one line).
   const which = asks.filter({ hasText: "Which system" });
@@ -180,28 +180,24 @@ test("an answer on a report's question card goes once, shows once, and the repor
     expect(box.height, "a long option takes more lines").toBeGreaterThan(40);
     expect(await option.evaluate((el) => getComputedStyle(el).textAlign)).toBe("start");
   }
-  // Each is asked once: the ones with buttons on their cards, not again in the report above.
-  await expect(task.getByTestId("needs-card")).toHaveCount(1);
-  await expect(task.getByTestId("needs-card")).toContainText("How should the cause be proven?");
+  // Each is asked once, on the board's cards, never again in the report above.
+  await expect(task.getByTestId("needs-card")).toHaveCount(0);
 
-  await asks.first().getByRole("button", { name: "Done" }).click();
+  await asks.filter({ hasText: "Sign in" }).getByRole("button", { name: "Done" }).click();
   const answers = task.getByTestId("board-answer");
   await expect(answers).toHaveCount(1);
   await expect(answers).toContainText("Sign in to the dev account");
   await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks: the check goes on." })).toHaveCount(1);
-  // The step is gone; the question in words waits at the end now that a newer answer stands below the report.
+  // The step is gone; the others still wait.
   await expect(asks).toHaveCount(2);
   await expect(asks.filter({ hasText: "Sign in" })).toHaveCount(0);
-  // The answered step never comes back as a card in the report.
-  await expect(task.getByTestId("needs-card").filter({ hasText: "Sign in" })).toHaveCount(0);
-  await expect(task.getByTestId("needs-answered")).toHaveCount(0);
 
   await asks.filter({ hasText: "Which system" }).getByRole("button", { name: "iOS 27.2" }).click();
   await expect(answers).toHaveCount(2);
   await expect(answers.nth(1)).toContainText("Which system should the next check run on?");
   await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks again" })).toHaveCount(1);
   await expect(asks).toHaveCount(1);
-  await expect(task.getByTestId("needs-card").filter({ hasText: /Sign in|Which system/ })).toHaveCount(0);
+  await expect(task.getByTestId("needs-card")).toHaveCount(0);
   // Two answers, two turns of the lead: none went to it twice, and none shows as the person's own message.
   await expect(task.locator("li.mine")).toHaveCount(1);
   await expect(task.getByTestId("agent-text").filter({ hasText: "A third answer." })).toHaveCount(0);
@@ -209,17 +205,15 @@ test("an answer on a report's question card goes once, shows once, and the repor
 
 test("words typed in the reply box answer the report's card they were on, and it stops asking", async ({ page }) => {
   const task = await startTodo(page, "ovra-questions-words-");
-  await expect(task.getByTestId("needs-card")).toHaveCount(1);
+  const asks = task.getByTestId("task-ask");
+  await expect(asks).toHaveCount(3);
   const field = page.getByRole("textbox", { name: "Message to Claude" });
   await field.fill("Build it with Xcode 26");
   await field.press("Enter");
-  const chip = task.getByTestId("needs-answered");
-  await expect(chip).toContainText("How should the cause be proven?");
-  await expect(chip).toContainText("Build it with Xcode 26");
-  await expect(task.getByTestId("needs-card")).toHaveCount(0);
+  await expect(task.locator("li.mine").filter({ hasText: "Build it with Xcode 26" })).toHaveCount(1);
   await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks: the check goes on." })).toHaveCount(1);
   // The lead went on: what it did not get an answer to, it asks again if it still needs it.
-  await expect(task.getByTestId("task-ask")).toHaveCount(0);
+  await expect(asks).toHaveCount(0);
   await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks again" })).toHaveCount(0);
 });
 
@@ -229,7 +223,7 @@ test("Skip takes a question that no longer matters off, with Undo, and its asker
   await page.clock.install();
   const task = await startTodo(page, "ovra-questions-skip-");
   const asks = task.getByTestId("task-ask");
-  await expect(asks).toHaveCount(2);
+  await expect(asks).toHaveCount(3);
   const which = asks.filter({ hasText: "Which system" });
   // Off at once, with Undo while it waits to go (round 13, 5A).
   await which.getByTestId("task-ask-skip").click();
@@ -248,7 +242,7 @@ test("Skip takes a question that no longer matters off, with Undo, and its asker
 // question card stayed on the Coordinator page. Archive from its row takes both away.
 test("a task that asks the person archives from its row, and its questions leave with it", async ({ page }) => {
   const task = await startTodo(page, "ovra-questions-archive-");
-  await expect(task.getByTestId("task-ask")).toHaveCount(2);
+  await expect(task.getByTestId("task-ask")).toHaveCount(3);
   const row = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Todo check/ });
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Archive" }).click();

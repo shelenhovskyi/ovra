@@ -65,16 +65,19 @@ were text, matched by quotes, and worked out in several places.
   in `board.list` and in every `board.changed`. The window, Needs you, the
   task list and the phone show that list and work out none of it; parts
   asking for the very same settings are listed once, by the core.
-- A reply the person writes to one question (Answer in reply) carries that
-  question's id (`agents.send`, `answers`): the core answers it on the board
-  with those words. Quotes still settle a question only for words typed
-  without it.
-- A lead report's `## Needs you` is read once, by the core, which puts each
-  item on the board as a question that names the report it came from
-  (`report`, the message's place in the lead's transcript). The window draws
-  that report's cards from those questions.
+- A lead's (or a solo task's agent's) report `## Needs you` is read once,
+  by the core, which puts each item on the board as a question (an item too
+  long for an entry is cut, never left out). The window draws that Needs you
+  only from the board: the cards at the end of the conversation ask each
+  item and answer it by its id. The report draws no cards of its own; an
+  older one folds read only under "Asked". A part's report, whose Needs you
+  goes to its lead, keeps its own quiet cards.
 
-## E. The core sends a task's phase
+Not built yet (owner 2026-12-10: wait for the task graph ADR, which owns
+the orchestration data model): typed words without a quote still settle the
+question the person was on by the rule in B; E and F below are the plan.
+
+## E. The core sends a task's phase (planned)
 
 Each task in `orchestration.list` carries its `phase`, and
 `orchestration.phase` says when it changes:
@@ -88,7 +91,7 @@ The window takes "the task still works" from it (`AgentSessions.taskWorks`,
 `taskStatus`). The core sends a change only when the phase changes, not on
 each session state, so it costs one event per real change.
 
-## F. What orchestration knows survives a restart
+## F. What orchestration knows survives a restart (planned)
 
 The orchestration state is saved in parts on each change already; what got
 lost after a restart were fields kept only in memory. The lead's own state
