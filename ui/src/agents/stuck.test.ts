@@ -23,6 +23,7 @@ it("names what the agent repeats, how often, and why it may be stuck", () => {
     }),
     stuckLine({ kind: "failing", times: 5 }),
     stuckLine({ kind: "silent", minutes: 10 }),
+    stuckLine({ kind: "spinning", steps: 60, tokens: 0 }),
     stuckLine(null),
   ];
   expect(lines).toEqual([
@@ -31,6 +32,7 @@ it("names what the agent repeats, how often, and why it may be stuck", () => {
     "It may be going in circles: it used mcp__x__y 3 times with the same result.",
     "It may be stuck: its last 5 steps failed.",
     "No progress for 10 min",
+    "It may be going in circles: 60 steps and no file changed.",
     null,
   ]);
   expect(

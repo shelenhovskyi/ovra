@@ -12,7 +12,7 @@ silent, and work that is simply gone after the app closes or crashes.
 
 The core watches each working session's current turn
 (`crates/core/src/agents/stuck.rs`) and keeps `SessionInfo.stuck`; changes
-go out as `agents.stuck { session, stuck }`. Three hints, first match wins:
+go out as `agents.stuck { session, stuck }`. Four hints, first match wins:
 
 - **Silent**: nothing from the agent (no message, no streamed text, no
   change of state) for 10 minutes while it works. A long build looks the
@@ -21,6 +21,16 @@ go out as `agents.stuck { session, stuck }`. Three hints, first match wins:
   (tool and input) got the same result (output and error flag) 3 times.
   A rerun that gets a new result is progress, not a loop.
 - **Failing**: the last 5 tool calls in a row failed.
+- **Spinning** (owner 2026-12-10, "tokens go, the diff does not grow"):
+  a session whose work is to change files (not a research session, not a
+  task's lead) made 60 tool calls, its helpers' included, or its finished
+  turns read and wrote 8 million tokens, since a file of its last changed.
+  A file changes when an edit, delete or move call succeeds, or, for a
+  worker in its own copy, when the copy's watch sees any change (a command
+  that writes too). This count goes across turns and a message, so a lead
+  that sends a worker back again and again is seen; the person reads "It
+  may be going in circles: N steps and no file changed." and the lead
+  hears it as the other hints.
 
 Ovra's own IDE tools (`mcp__ovra__*`, a coordinator asking about its
 workers while it waits) and subagents' calls (parallel helpers may run the

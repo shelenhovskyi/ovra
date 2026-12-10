@@ -1,7 +1,9 @@
 //! Hints that a working session may be stuck (`docs/specs/stuck-and-resume.md`):
 //! the same tool call with the same result again and again, a run of
-//! failed tool calls, or nothing from the agent for a long time. Only
-//! hints: Ovra never stops an agent for them, the person decides.
+//! failed tool calls, nothing from the agent for a long time, or many
+//! steps and tokens while its files stay as they were (owner 2026-12-10:
+//! "tokens go, the diff does not grow"). Only hints: Ovra never stops an
+//! agent for them; a task's lead hears them, the person decides.
 
 use std::collections::{HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -21,6 +23,13 @@ const FAILURES: u32 = 5;
 const WINDOW: usize = 12;
 /// Nothing from a working agent for this long.
 pub(crate) const SILENT: Duration = Duration::from_secs(10 * 60);
+/// Steps (tool calls of its own, Ovra's aside) since its files last
+/// changed that make a session that should change them look spinning.
+const QUIET_STEPS: u32 = 60;
+/// Tokens of its finished turns since its files last changed, as the agent
+/// counts them (context read again included), that do the same across
+/// turns: a lead that sends a worker back again and again.
+const QUIET_TOKENS: u64 = 8_000_000;
 /// Ovra's own IDE tools: a coordinator that asks about its workers again
 /// while it waits for them is not stuck.
 const IDE_TOOLS: &str = "mcp__ovra__";
@@ -39,6 +48,16 @@ pub(crate) struct Watch {
     silent: bool,
     /// The hint clients were last told of.
     shown: Option<Stuck>,
+    /// Whether its work is to change files: not a research session's, nor
+    /// a lead's, which reads and directs.
+    changes_files: bool,
+    /// Calls of its own or its helpers' that change a file and have not
+    /// finished, by id.
+    edits: std::collections::HashSet<String>,
+    /// Steps since its files last changed, across turns.
+    quiet_steps: u32,
+    /// Tokens of finished turns since its files last changed.
+    quiet_tokens: u64,
 }
 
 impl Default for Watch {
@@ -50,6 +69,10 @@ impl Default for Watch {
             last: Instant::now(),
             silent: false,
             shown: None,
+            changes_files: false,
+            edits: std::collections::HashSet::new(),
+            quiet_steps: 0,
+            quiet_tokens: 0,
         }
     }
 }
@@ -62,11 +85,33 @@ impl Watch {
                 minutes: u32::try_from(SILENT.as_secs() / 60).unwrap_or(u32::MAX),
             });
         }
-        self.repeating().or_else(|| {
-            (self.failing >= FAILURES).then_some(Stuck::Failing {
-                times: self.failing,
+        self.repeating()
+            .or_else(|| {
+                (self.failing >= FAILURES).then_some(Stuck::Failing {
+                    times: self.failing,
+                })
             })
-        })
+            .or_else(|| self.spinning())
+    }
+
+    fn spinning(&self) -> Option<Stuck> {
+        (self.changes_files
+            && (self.quiet_steps >= QUIET_STEPS || self.quiet_tokens >= QUIET_TOKENS))
+            .then_some(Stuck::Spinning {
+                steps: self.quiet_steps,
+                tokens: self.quiet_tokens,
+            })
+    }
+
+    /// Whether the session's work is to change files ([`Self::spinning`]).
+    pub(crate) fn changes_files(&mut self, changes: bool) {
+        self.changes_files = changes;
+    }
+
+    /// Its files changed: the work moves on.
+    pub(crate) fn files_changed(&mut self) {
+        self.quiet_steps = 0;
+        self.quiet_tokens = 0;
     }
 
     fn repeating(&self) -> Option<Stuck> {
@@ -106,6 +151,7 @@ impl Watch {
     /// Takes in a message of the transcript.
     pub(crate) fn see(&mut self, message: &AgentMessage) {
         self.active();
+        self.see_changes(message);
         match message {
             // The person's message starts a new turn.
             AgentMessage::UserText { .. } => self.reset(),
@@ -143,6 +189,41 @@ impl Watch {
                 if self.done.len() > WINDOW {
                     self.done.pop_front();
                 }
+            }
+            _ => {}
+        }
+    }
+
+    /// Counts steps and tokens until a call that changes a file succeeds,
+    /// its own or a helper's.
+    fn see_changes(&mut self, message: &AgentMessage) {
+        use crate::protocol::agents::ToolKind;
+        match message {
+            AgentMessage::ToolUse { id, name, call, .. } => {
+                if matches!(
+                    call.kind,
+                    ToolKind::Edit | ToolKind::Delete | ToolKind::Move
+                ) {
+                    self.edits.insert(id.clone());
+                }
+                if !name.starts_with(IDE_TOOLS) {
+                    self.quiet_steps = self.quiet_steps.saturating_add(1);
+                }
+            }
+            AgentMessage::ToolResult {
+                tool_use_id,
+                is_error,
+                ..
+            } => {
+                if self.edits.remove(tool_use_id) && !is_error {
+                    self.files_changed();
+                }
+            }
+            AgentMessage::TurnEnd { usage, .. } => {
+                self.edits.clear();
+                self.quiet_tokens = self
+                    .quiet_tokens
+                    .saturating_add(usage.input_tokens.saturating_add(usage.output_tokens));
             }
             _ => {}
         }
@@ -195,6 +276,22 @@ pub(crate) fn wake(core: &Core) {
         *running = true;
     }
     runtime.spawn(watch(core.downgrade()));
+}
+
+/// The files of `session`'s copy changed, by any means (a command too):
+/// its watch counts afresh, and clients hear a hint that went.
+pub(crate) fn files_changed(core: &Core, session: &crate::protocol::agents::SessionId) {
+    let changed = core
+        .sessions()
+        .find(session, |s| s.files_changed())
+        .ok()
+        .flatten();
+    if let Some(stuck) = changed {
+        core.sink().emit(AgentsEvent::Stuck {
+            session: session.clone(),
+            stuck,
+        });
+    }
 }
 
 async fn watch(core: WeakCore) {

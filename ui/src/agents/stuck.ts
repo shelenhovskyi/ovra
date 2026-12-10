@@ -30,6 +30,8 @@ export function stuckLine(stuck: Stuck | null | undefined): string | null {
       return `It may be stuck: its last ${stuck.times} steps failed.`;
     case "silent":
       return `No progress for ${stuck.minutes} min`;
+    case "spinning":
+      return `It may be going in circles: ${stuck.steps} steps and no file changed.`;
   }
 }
 

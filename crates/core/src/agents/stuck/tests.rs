@@ -150,3 +150,72 @@ async fn silence_while_working_until_the_agent_shows_something() {
     watch.status(&AgentStatus::Idle);
     assert_eq!(watch.hint(), None);
 }
+
+fn edit(id: &str) -> AgentMessage {
+    AgentMessage::ToolUse {
+        id: id.into(),
+        name: "Edit".into(),
+        input: json!({"file_path": "a.rs"}),
+        call: ToolCall {
+            kind: ToolKind::Edit,
+            paths: vec!["a.rs".into()],
+            ..ToolCall::default()
+        },
+        parent: None,
+    }
+}
+
+fn turn_end(tokens: u64) -> AgentMessage {
+    AgentMessage::TurnEnd {
+        usage: crate::protocol::agents::TurnUsage {
+            input_tokens: tokens,
+            ..Default::default()
+        },
+        point: None,
+    }
+}
+
+#[tokio::test]
+async fn many_steps_and_tokens_with_files_as_they_were_look_like_circles() {
+    let mut watch = Watch::default();
+    watch.changes_files(true);
+    // Different reads, each its own result: no repeat, only no progress.
+    for n in 0..QUIET_STEPS - 1 {
+        run(&mut watch, n, &format!("cat f{n}"), &format!("{n}"), false);
+    }
+    assert_eq!(watch.hint(), None);
+    run(&mut watch, 999, "cat last", "x", false);
+    assert_eq!(
+        watch.hint(),
+        Some(Stuck::Spinning {
+            steps: QUIET_STEPS,
+            tokens: 0
+        })
+    );
+    // A file it changed moves the work on; a failed edit does not.
+    watch.see(&edit("e1"));
+    watch.see(&result("e1", "no match", true));
+    assert!(watch.hint().is_some());
+    watch.see(&edit("e2"));
+    watch.see(&result("e2", "ok", false));
+    assert_eq!(watch.hint(), None);
+    // Across turns, by tokens: a worker sent back again and again.
+    watch.see(&turn_end(QUIET_TOKENS / 2));
+    watch.status(&AgentStatus::Idle);
+    assert_eq!(watch.hint(), None);
+    watch.see(&turn_end(QUIET_TOKENS / 2));
+    assert!(matches!(watch.hint(), Some(Stuck::Spinning { tokens, .. }) if tokens == QUIET_TOKENS));
+    // A command changed its files (the copy's watch saw it).
+    watch.files_changed();
+    assert_eq!(watch.hint(), None);
+}
+
+#[tokio::test]
+async fn a_lead_or_a_research_session_never_spins_for_files_it_leaves_alone() {
+    let mut watch = Watch::default();
+    for n in 0..QUIET_STEPS * 2 {
+        run(&mut watch, n, &format!("cat f{n}"), &format!("{n}"), false);
+    }
+    watch.see(&turn_end(QUIET_TOKENS * 2));
+    assert_eq!(watch.hint(), None);
+}

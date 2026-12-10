@@ -442,6 +442,10 @@ pub(crate) fn on_stuck(core: &Core, session: &SessionId, stuck: &crate::protocol
         Stuck::Silent { minutes } => {
             format!("has shown nothing for {minutes} minutes while it works")
         }
+        Stuck::Spinning { steps, .. } => format!(
+            "may be going in circles: {steps} steps since it last changed a file, and its \
+             files are as they were"
+        ),
     };
     tasks::tell_coordinator(
         core,

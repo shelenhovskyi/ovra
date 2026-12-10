@@ -106,6 +106,8 @@ async fn forward(
         let Some(core) = core.upgrade() else {
             return;
         };
+        // Its files moved on: not spinning (`agents::stuck`).
+        crate::agents::stuck::files_changed(&core, &session);
         if let Some(entry) = review::of_session(&core, &session) {
             core.emit(ReviewEvent::Changed {
                 project: entry.project,

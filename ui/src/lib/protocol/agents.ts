@@ -307,7 +307,9 @@ export type Stuck =
   /** The last `times` tool calls all failed. */
   | { kind: "failing"; times: number }
   /** Nothing came from the agent for `minutes` minutes while it worked. */
-  | { kind: "silent"; minutes: number };
+  | { kind: "silent"; minutes: number }
+  /** `steps` tool calls, and `tokens` tokens of finished turns, since a session whose work is to change files last changed one. */
+  | { kind: "spinning"; steps: number; tokens: number };
 
 /** A session `agents.resume_interrupted` could not continue, and why. */
 export type NotResumed = { session: SessionId; reason: string };

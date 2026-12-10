@@ -41,7 +41,7 @@ mod rewind;
 mod screen;
 pub(crate) mod sleep;
 mod state;
-mod stuck;
+pub(crate) mod stuck;
 pub(crate) mod term_tools;
 mod terminal;
 mod transcript;
@@ -1120,6 +1120,11 @@ impl SessionView<'_> {
         self.session.keys.insert(key.clone(), allowed);
     }
     pub(crate) fn set_launch(&mut self, launch: Launch) {
+        // A research session only reads and a lead directs: neither is
+        // spinning while its files stay as they were.
+        let changes = self.session.info.mode != SessionMode::Research
+            && launch.tools != Some(ToolRole::Coordinator);
+        self.session.watch.changes_files(changes);
         self.session.launch = Some(launch);
     }
     pub(crate) fn network(&self) -> Option<ProfileNetwork> {
@@ -1430,6 +1435,12 @@ impl SessionView<'_> {
     }
     /// The stuck hint, if it changed since clients were last told.
     fn stuck_changed(&mut self) -> Option<Option<crate::protocol::agents::Stuck>> {
+        self.session.watch.changed()
+    }
+    /// Its files changed ([`stuck::files_changed`]): the stuck hint, if
+    /// that changed it.
+    pub(crate) fn files_changed(&mut self) -> Option<Option<crate::protocol::agents::Stuck>> {
+        self.session.watch.files_changed();
         self.session.watch.changed()
     }
     /// What a session in a terminal showed, and the last `seq` in it.
