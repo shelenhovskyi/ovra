@@ -8,8 +8,9 @@
 // file text; `wordWrap`, `tabSize` and `insertSpaces` shape editing
 // (buffers.svelte.ts, indent.ts); `autoSave` drives autosave.svelte.ts;
 // `formatOnSave` has a buffer's language server format it before a save;
-// `autoCloseBrackets` adds closing brackets and quotes (brackets.ts).
-// Settings > Editor changes them.
+// `autoCloseBrackets` adds closing brackets and quotes (brackets.ts);
+// `runTests` shows run marks beside tests (run-tests/). Settings > Editor
+// changes them, Settings > Extras `runTests`.
 
 const KEY = "ovra.editor.prefs";
 
@@ -38,6 +39,7 @@ type Stored = {
   autoSave: AutoSave;
   formatOnSave: boolean;
   autoCloseBrackets: boolean;
+  runTests: boolean;
 };
 
 const clamp = (value: number, limits: { min: number; max: number }) =>
@@ -51,6 +53,7 @@ export class EditorPrefs {
   #autoSave = $state<AutoSave>("off");
   #formatOnSave = $state(false);
   #autoCloseBrackets = $state(true);
+  #runTests = $state(false);
 
   constructor(private readonly storage: Store | null) {
     try {
@@ -63,6 +66,7 @@ export class EditorPrefs {
       if (AUTO_SAVE.includes(stored.autoSave as AutoSave)) this.#autoSave = stored.autoSave as AutoSave;
       if (typeof stored.formatOnSave === "boolean") this.#formatOnSave = stored.formatOnSave;
       if (typeof stored.autoCloseBrackets === "boolean") this.#autoCloseBrackets = stored.autoCloseBrackets;
+      if (typeof stored.runTests === "boolean") this.#runTests = stored.runTests;
     } catch {
       // Unreadable or unavailable: the defaults.
     }
@@ -134,6 +138,15 @@ export class EditorPrefs {
     this.save();
   }
 
+  /** Whether a run mark shows beside each test the editor finds (docs/specs/editor-tests.md); off by default. */
+  get runTests(): boolean {
+    return this.#runTests;
+  }
+  set runTests(value: boolean) {
+    this.#runTests = value;
+    this.save();
+  }
+
   /** One pixel larger (`1`), smaller (`-1`), or back to the default (`0`). */
   zoom(step: -1 | 0 | 1): void {
     this.fontSize = step === 0 ? FONT_SIZE.default : this.#fontSize + step;
@@ -148,6 +161,7 @@ export class EditorPrefs {
       autoSave: this.#autoSave,
       formatOnSave: this.#formatOnSave,
       autoCloseBrackets: this.#autoCloseBrackets,
+      runTests: this.#runTests,
     };
     try {
       this.storage?.setItem(KEY, JSON.stringify(stored));

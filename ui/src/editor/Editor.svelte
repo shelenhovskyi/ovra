@@ -26,6 +26,10 @@ import { indentLabel } from "./indent";
 import { noteCursor } from "./navigation.svelte";
 import { answerClose, tabs } from "./open-files.svelte";
 import { editorPrefs } from "./prefs.svelte";
+import { type Found, findTests } from "./run-tests/found";
+import { setTestMarks, type TestMarks } from "./run-tests/marks";
+import { command } from "./run-tests/runner";
+import { testKey, testRuns } from "./run-tests/runs.svelte";
 import { hideView, showView } from "./shown-view";
 import { clearFacts, cursorOf, type FileFacts, publishFacts } from "./status.svelte";
 
@@ -195,6 +199,58 @@ $effect(() => {
   const marks = path ? marksOf(debugMarks, path) : [];
   untrack(() => target?.dispatch({ effects: setDebugMarks.of(marks) }));
 });
+
+// Run marks beside the shown file's tests while Settings > Extras turns them
+// on (run-tests/, docs/specs/editor-tests.md): found again a moment after each edit.
+const runs = testRuns(transport);
+let found = $state.raw<Found | null>(null);
+$effect(() => {
+  const next = shown;
+  const project = tabs.current?.project ?? null;
+  void revision;
+  if (!editorPrefs.runTests || !next || !project) {
+    found = null;
+    return;
+  }
+  let live = true;
+  const timer = setTimeout(() => {
+    void findTests(transport, project, next).then((tests) => {
+      if (live) found = tests;
+    });
+  }, 300);
+  return () => {
+    live = false;
+    clearTimeout(timer);
+  };
+});
+$effect(() => {
+  const target = shownView;
+  const project = tabs.current?.project ?? null;
+  const tests = found && found.path === shown?.path ? found : null;
+  const marks: TestMarks | null =
+    target && project && tests
+      ? {
+          tests: tests.tests.map((test) => ({ test, result: runs.result(project, tests.path, testKey(test)) })),
+          file: runs.result(project, tests.path, ""),
+          run: (target) => {
+            const line = command(tests.runner, tests.path, target);
+            if (!line) return;
+            // The Code sheet's terminal drawer, under this editor, shows it.
+            void runs.run(project, tests.path, target, line);
+          },
+          fix: (test) => {
+            void runs.fix(project, tests.path, test).then(
+              () => announce("Fix started a task."),
+              (err) => announce(`Fix did not start: ${err instanceof Error ? err.message : String(err)}`),
+            );
+          },
+        }
+      : null;
+  untrack(() => target?.dispatch({ effects: setTestMarks.of(marks) }));
+});
+function announce(text: string): void {
+  shownView?.dispatch({ effects: EditorView.announce.of(text) });
+}
 
 /** The cursor and a count of changes of the shown text, for the breadcrumbs. */
 let cursor = $state(0);

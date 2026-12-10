@@ -18,10 +18,10 @@ Off until **Settings > Extras > Run tests from the editor** is on.
 - A ▶ in the gutter beside each test the editor can see, and one on line 1
   for every test of the file. Tooltip: "Run `<name>`" or "Run the tests
   in this file".
-- Pressing it runs the test in a new tab of the side's Terminal, which
-  opens; the tab's title is the command. It runs with the person's own
-  rights, as a command they type in the Terminal does (not in an agent's
-  sandbox).
+- Pressing it runs the test in a new tab of the terminal drawer under the
+  editor, which opens; the tab's title is the command. It runs with the
+  person's own rights, as a command they type in the Terminal does (not in
+  an agent's sandbox).
 - While it runs the ▶ is dimmed. When it ends the mark turns green (passed)
   or red (failed) from the exit code; a run of the whole file marks the
   file's ▶, and each test whose own result the runner printed (cargo test,

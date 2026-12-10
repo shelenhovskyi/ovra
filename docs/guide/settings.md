@@ -160,7 +160,7 @@ use it.
   agents at once.
 - **Reviewing and watching**: Resource usage, Context meter, Plan limits,
   What each session ran with, Frame rate, Web Inspector, Start in a
-  terminal.
+  terminal, Run tests from the editor.
 - **Task templates**: saved tasks you start by typing `/` in a message box.
 - Links to the pages under it: Schedules, Extensions.
 

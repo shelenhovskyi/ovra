@@ -86,3 +86,8 @@ tabs you do not use.
   computer), **Monitor** (with Resource usage on in Settings > Extras).
 - The project's: **Files**, **Git** (commit, push, branches), **Terminal**
   (your own shells), **Simulator** (iOS projects on a Mac).
+- With **Run tests from the editor** on (Settings > Extras), a ▶ beside
+  each test in the editor, and one on line 1 for the file, runs it with
+  the project's runner in a new terminal tab under the editor. It turns
+  green or red when the run ends; a red test offers **Fix**, which starts
+  a task with the test's output.

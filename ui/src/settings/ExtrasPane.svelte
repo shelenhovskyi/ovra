@@ -17,6 +17,7 @@ import PassportField from "./PassportField.svelte";
 import PlanFirstField from "./PlanFirstField.svelte";
 import PlanLimitsField from "./PlanLimitsField.svelte";
 import ResourcesField from "./ResourcesField.svelte";
+import RunTestsField from "./RunTestsField.svelte";
 import TakeRecommendedField from "./TakeRecommendedField.svelte";
 import TemplatesField from "./TemplatesField.svelte";
 import TerminalStartField from "./TerminalStartField.svelte";
@@ -75,6 +76,7 @@ const review = ROWS.filter((r) => r.group === "review" && !on.has(r.pref));
   <div class="box">
     {#each review as row (row.pref)}<row.field />{/each}
     <TerminalStartField />
+    <RunTestsField />
   </div>
 </section>
 <!-- The list is the region; this heading names it. -->

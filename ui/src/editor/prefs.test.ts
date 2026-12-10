@@ -10,10 +10,16 @@ test("preferences start at the defaults and survive a reload", () => {
   prefs.wordWrap = false;
   prefs.tabSize = 2;
   prefs.autoSave = "after_delay";
-  expect([prefs.insertSpaces, prefs.formatOnSave, prefs.autoCloseBrackets]).toEqual([true, false, true]);
+  expect([prefs.insertSpaces, prefs.formatOnSave, prefs.autoCloseBrackets, prefs.runTests]).toEqual([
+    true,
+    false,
+    true,
+    false,
+  ]);
   prefs.insertSpaces = false;
   prefs.formatOnSave = true;
   prefs.autoCloseBrackets = false;
+  prefs.runTests = true;
   const again = new EditorPrefs(storage);
   expect([again.fontSize, again.wordWrap, again.tabSize, again.insertSpaces, again.autoSave]).toEqual([
     14.5,
@@ -22,7 +28,7 @@ test("preferences start at the defaults and survive a reload", () => {
     false,
     "after_delay",
   ]);
-  expect([again.formatOnSave, again.autoCloseBrackets]).toEqual([true, false]);
+  expect([again.formatOnSave, again.autoCloseBrackets, again.runTests]).toEqual([true, false, true]);
   again.zoom(0);
   expect(new EditorPrefs(storage).fontSize).toBe(13.5);
 });

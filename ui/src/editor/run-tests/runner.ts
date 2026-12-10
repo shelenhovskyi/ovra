@@ -14,7 +14,7 @@ export type Target = { test: FoundTest } | { file: true; tests: readonly FoundTe
 /** What runs: the program and its words, in the project-relative folder `cwd` ("" is the root). */
 export type Command = { cwd: string; run: string[] };
 
-type Runner =
+export type Runner =
   | { kind: "cargo"; dir: string; name: string; nextest: boolean }
   | { kind: "vitest" | "jest"; dir: string }
   | { kind: "go"; dir: string }
@@ -144,7 +144,8 @@ export function command(runner: Runner, path: string, target: Target): Command |
     case "go": {
       if (tests.length === 0) return null;
       const folder = inside(runner.dir, path).split("/").slice(0, -1).join("/");
-      const pattern = tests.length === 1 ? tests[0].name : `(${tests.map((t) => t.name).join("|")})`;
+      const names = tests.map((t) => t.name);
+      const pattern = names.length === 1 ? names[0] : `(${names.join("|")})`;
       return { cwd: runner.dir, run: ["go", "test", folder ? `./${folder}` : ".", "-run", `^${pattern}$`, "-v"] };
     }
     case "swift": {
@@ -166,10 +167,11 @@ export function command(runner: Runner, path: string, target: Target): Command |
 
 function cargo(runner: Extract<Runner, { kind: "cargo" }>, path: string, target: Target): Command | null {
   const parts = inside(runner.dir, path).replace(/\.rs$/, "").split("/");
+  const last = parts.at(-1) ?? "";
   let only: string[];
   let modules: string[];
   if (parts[0] === "src" && parts[1] === "bin" && parts.length === 3) {
-    only = ["--bin", parts[2]];
+    only = ["--bin", last];
     modules = [];
   } else if (parts[0] === "src") {
     only = [];
@@ -177,7 +179,7 @@ function cargo(runner: Extract<Runner, { kind: "cargo" }>, path: string, target:
     if (modules.at(-1) === "mod") modules.pop();
     if (modules.length === 1 && (modules[0] === "lib" || modules[0] === "main")) modules = [];
   } else if (parts[0] === "tests" && parts.length === 2) {
-    only = ["--test", parts[1]];
+    only = ["--test", last];
     modules = [];
   } else return null;
   const head = runner.nextest ? ["cargo", "nextest", "run"] : ["cargo", "test"];

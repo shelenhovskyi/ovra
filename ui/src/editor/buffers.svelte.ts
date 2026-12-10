@@ -52,7 +52,7 @@ import { GitFile } from "./git/file";
 import type { TaskOf } from "./git/task-of";
 import type { HighlightClient, HighlightedDoc } from "./highlight/client";
 import { treeSitterHighlighting } from "./highlight/extension";
-import type { LanguageSource } from "./highlight/protocol";
+import type { FoundTest, LanguageSource } from "./highlight/protocol";
 import { dedentLines, fileIndentation, indentLines, indentTab, newlineKeepIndent, smartIndent } from "./indent";
 import { type EditHost, inlineEditExtension } from "./inline-edit";
 import { commentTokens, type Language, languageFor, languageSource } from "./languages";
@@ -61,6 +61,7 @@ import { formatBeforeSave, formatterFor } from "./lsp/format";
 import { diagnosticsIn, hasLinted, linted, setLinted } from "./lsp/lint";
 import { problems } from "./lsp/problems.svelte";
 import { editorPrefs } from "./prefs.svelte";
+import { testMarksExtension } from "./run-tests/marks";
 import { goToLine, runSearch, searchPhrases } from "./search";
 import { detectIndent, lineEndingOf } from "./status.svelte";
 import { theme } from "./theme";
@@ -236,6 +237,11 @@ export class Buffer {
   /** The current document, or null before the file is loaded. */
   get doc(): Text | null {
     return this.current?.doc ?? null;
+  }
+
+  /** The tests the language's tests query finds in the text (docs/specs/editor-tests.md); none without highlighting. */
+  tests(): Promise<FoundTest[]> {
+    return this.highlight?.tests().catch(() => []) ?? Promise.resolve([]);
   }
 
   /** The current text, or null before the file is loaded. */
@@ -625,6 +631,7 @@ export class Buffer {
       }),
       agentPartsExtension(),
       debugMarksExtension(),
+      testMarksExtension(),
       inlineEditExtension(this.askEdit),
     ];
   }
