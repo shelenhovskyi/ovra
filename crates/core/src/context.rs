@@ -284,7 +284,14 @@ pub(crate) async fn message(
         }
     }
     Ok(Some(Context {
-        text: render_after(core, Some(project), items, sees_images, PERSON_ADDED, &tasks),
+        text: render_after(
+            core,
+            Some(project),
+            items,
+            sees_images,
+            PERSON_ADDED,
+            &tasks,
+        ),
         images,
     }))
 }
