@@ -32,6 +32,7 @@ import ArchiveField from "./ArchiveField.svelte";
 import BackupsField from "./BackupsField.svelte";
 import CopiesPane from "./CopiesPane.svelte";
 import EditorPane from "./EditorPane.svelte";
+import ExportImportField from "./ExportImportField.svelte";
 import ExtrasPane from "./ExtrasPane.svelte";
 import FoldersPane from "./FoldersPane.svelte";
 import GeneralPane from "./GeneralPane.svelte";
@@ -405,6 +406,7 @@ function onListKeydown(event: KeyboardEvent): void {
           </p>
           {#if info}<p class="field"><span>Mode</span><strong>{info.mode}</strong></p>{/if}
           <BackupsField />
+          <ExportImportField {transport} />
           <p class="note">Icons from Lucide, under the ISC license.</p>
           </div>
         {/if}

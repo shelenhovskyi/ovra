@@ -39,6 +39,18 @@ export interface Transport {
    * (headless mode in a browser).
    */
   pickFolder?(): Promise<string | null>;
+  /**
+   * Saves the export `name` (`info.export`) where the person picks with the
+   * system's Save dialog: that place, or null when they cancel. Absent where
+   * there is no such dialog; the exports folder is shown instead.
+   */
+  saveExport?(name: string): Promise<string | null>;
+  /**
+   * Asks for an export with the system's Open dialog and keeps it to
+   * import: the name `info.import` takes and the file's own name, or null
+   * when they cancel. Absent where there is no such dialog.
+   */
+  pickImport?(): Promise<{ name: string; file: string } | null>;
   /** What the person drops onto the window. Absent where a page cannot see dropped paths. */
   onDrop?(listener: (drop: WindowDrop) => void): () => void;
   /** Where files dragged in from outside the window are, while they are over it; null once they leave or drop. */
