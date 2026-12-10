@@ -42,6 +42,10 @@ fn anything_that_writes_runs_or_reaches_out_is_not() {
     for command in [
         "",
         "rm -rf src",
+        // Folder diffs print files no path names.
+        "diff -rN . src",
+        "git diff --no-index src .",
+        "git diff --no-i src .",
         "cat a > b",
         "cat a >> b",
         "cat < /etc/passwd",

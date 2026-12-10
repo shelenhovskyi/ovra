@@ -59,7 +59,8 @@ fn options(program: &str) -> Option<Options> {
         "sort" => opts("nruhVfbs", "kt"),
         "diff" => Options {
             long: &["--brief", "--unified"],
-            ..opts("urqNwbi", "U")
+            // No `-r`: a folder diff prints files no path names.
+            ..opts("uqNwbi", "U")
         },
         "cmp" => opts("sl", ""),
         "grep" | "egrep" | "fgrep" => Options {
@@ -105,8 +106,10 @@ const FIND_TESTS: [(&str, bool); 15] = [
 ];
 
 /// Long options git must never see, in any shortened form: they write a
-/// file or run a program.
-const GIT_REFUSED: [&str; 5] = [
+/// file, run a program or print files no path names.
+const GIT_REFUSED: [&str; 6] = [
+    // Diffs whole folders, untracked and ignored files too.
+    "--no-index",
     "--output",
     "--open-files-in-pager",
     "--ext-diff",
