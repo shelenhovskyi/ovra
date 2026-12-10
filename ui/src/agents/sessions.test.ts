@@ -217,3 +217,19 @@ it("drops an answer to a watch that its message overtook", async () => {
 
 /** Once the fake core's answers in flight have arrived. */
 const answered = () => new Promise((resolve) => setTimeout(resolve));
+
+it("says why a queued session has not started: the limit and its place in line, or the computer's load", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix sync", { state: "working" });
+  core.addSession("p1", "Guest sign-in", { state: "queued" });
+  const sessions = new AgentSessions(core);
+  await sessions.load("p1");
+  expect(sessions.whyQueued("s1")).toBeNull();
+  const room = { working: 1, limit: 1, queued: 1, research_working: 0, research_limit: 2, waiting: ["s2"] };
+  sessions.capacity.set("p1", room);
+  expect(sessions.whyQueued("s2")).toBe(
+    "1 agent already works, the most Settings allow; it starts when one finishes. It is 1st in line.",
+  );
+  sessions.pressure.set("p1", "low_memory");
+  expect(sessions.whyQueued("s2")).toBe("The computer is low on memory; it starts when some frees up.");
+});

@@ -109,7 +109,7 @@ function same(a: Card, b: Card): boolean {
     a.parts.length === b.parts.length &&
     a.parts.every((p, i) => {
       const q = b.parts[i];
-      return q !== undefined && p.id === q.id && p.name === q.name && p.word === q.word;
+      return q !== undefined && p.id === q.id && p.name === q.name && p.word === q.word && p.why === q.why;
     })
   );
 }

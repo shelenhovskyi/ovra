@@ -52,7 +52,13 @@ const COLUMNS: { key: Column; name: string; empty: string }[] = [
 ];
 
 /** One part of a task: a worker of its Coordinator, or one of several attempts. */
-type Part = { id: SessionId; name: string; word: Word };
+type Part = {
+  id: SessionId;
+  name: string;
+  word: Word;
+  /** Why it has not started yet, while it is queued (`AgentSessions.whyQueued`). */
+  why?: string;
+};
 
 export type Card = {
   /** The task's session: its Coordinator, or the one agent that does it. */
@@ -100,6 +106,8 @@ export type Facts = {
   setupFailed: (id: SessionId) => boolean;
   /** What a session does now, in words (`AgentSessions.status`). */
   label: (id: SessionId) => string;
+  /** Why a queued session has not started (`AgentSessions.whyQueued`); left out, nothing is said. */
+  whyQueued?: (id: SessionId) => string | null;
   /** What of a task waits, as the one "needs you" list says (`needs/queue.ts` `needsOf`); left out, the card works it out. */
   waits?: (lead: SessionId) => Needs | null;
 };
@@ -125,6 +133,7 @@ export function factsOf(
     waitsForReview: (id) => sessions.waitsForReview(id),
     setupFailed: (id) => sessions.setupFailed(id),
     label: (id) => sessions.status(id),
+    whyQueued: (id) => sessions.whyQueued(id),
     waits: (lead) => needsOf(list, lead),
   };
 }
@@ -312,7 +321,8 @@ function part(facts: Facts, s: SessionInfo): Part {
   const item = facts.reviews.get(s.id);
   const review = item && counts(facts, item) ? item.state : null;
   const shown = word(wordStatus(s), review, needs, setupOnly(facts, s), Boolean(s.plan_wait_ms), inBackground(s));
-  return { id: s.id, name, word: shown };
+  const why = shown === "queued" ? facts.whyQueued?.(s.id) : null;
+  return why ? { id: s.id, name, word: shown, why } : { id: s.id, name, word: shown };
 }
 
 /**

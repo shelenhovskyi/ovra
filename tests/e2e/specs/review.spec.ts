@@ -126,7 +126,7 @@ async function allowParts(page: Page, count: number): Promise<void> {
 async function openPart(page: Page, name: string): Promise<Locator> {
   const list = page.getByRole("navigation", { name: "Tasks" });
   const agent = list.getByTestId("agent-row").filter({ hasText: new RegExp(`^${name},`) });
-  // Agents in their task's own state fold into one line ("3 agents ready for review"): it shows them. A part
+  // A very large team's agents in their task's own state fold into one line: it shows them. A part
   // that just finished may fold there a moment after its row showed, so the press is tried until it lands.
   const alike = list.locator("[data-testid=agents-alike]:not([aria-expanded=true])");
   await expect(async () => {

@@ -548,6 +548,29 @@ export class AgentSessions {
     return failedLabel(info.status, transcript) ?? statusLabel(info.status);
   }
 
+  /**
+   * Why a queued session has not started, as one sentence for its tooltip (owner, 2026-12-10: a queued agent
+   * must say why it waits); null unless it is queued.
+   */
+  whyQueued(id: SessionId): string | null {
+    const info = this.byId.get(id);
+    if (info?.status.state !== "queued") return null;
+    const role = this.roles.get(id);
+    if (role?.kind === "worker" && role.after?.state === "waits")
+      return "It starts once the task it builds on is kept.";
+    if (role?.kind === "worker" && role.after?.state === "discarded") return "The task it builds on was discarded.";
+    if (role?.kind === "worker" && role.waiting) return `${waitingReason(role.waiting)}.`;
+    const pressure = this.pressure.get(info.project);
+    if (pressure === "low_memory") return "The computer is low on memory; it starts when some frees up.";
+    if (pressure === "busy_cpu") return "The computer is busy; it starts when the load drops.";
+    const capacity = this.capacity.get(info.project);
+    const place = capacity?.waiting.indexOf(id) ?? -1;
+    const line = place >= 0 ? ` It is ${ordinal(place + 1)} in line.` : "";
+    if (capacity && capacity.working >= capacity.limit)
+      return `${capacity.limit === 1 ? "1 agent already works" : `${capacity.limit} agents already work`}, the most Settings allow; it starts when one finishes.${line}`;
+    return `It starts when a place for an agent frees up.${line}`;
+  }
+
   /** Whether `id` is a worker whose setup failed: it waits for Retry or Start anyway. */
   setupFailed(id: SessionId): boolean {
     const role = this.roles.get(id);

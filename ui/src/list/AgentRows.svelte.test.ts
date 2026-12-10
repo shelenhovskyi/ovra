@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import AgentRows from "./AgentRows.svelte";
 import { agentFold } from "./agent-fold.svelte";
+import { FOLD_ALIKE_FROM } from "./branch";
 
 let app: Record<string, unknown> | null = null;
 const target = document.body.appendChild(document.createElement("div"));
@@ -87,12 +88,48 @@ it("fills the agent open in the centre", () => {
   expect(rows()[0]?.getAttribute("aria-current")).toBeNull();
 });
 
-it("folds the agents in their task's own state into one quiet line that shows them on a press", () => {
+it("names each agent on its own row when two work as their task does (owner, 2026-12-10)", () => {
   const team = [
-    { id: "a", name: "Docs", word: "ready-for-review" as const },
+    { id: "a", name: "Review today's commits", word: "working" as const },
+    { id: "b", name: "Check the release notes", word: "working" as const },
+  ];
+  app = mount(AgentRows, {
+    target,
+    props: { task: "t1", parts: team, like: "working", waits: () => false, selected: "t1", onopen: () => {} },
+  });
+  flushSync();
+  const rows = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=agent-row]")];
+  expect(rows.map((r) => r.querySelector(".name")?.textContent)).toEqual([
+    "Review today's commits",
+    "Check the release notes",
+  ]);
+  expect(target.querySelector("[data-testid=agents-alike]")).toBeNull();
+});
+
+it("draws a queued agent apart and says in its tooltip why it has not started", () => {
+  const team = [
+    { id: "a", name: "Docs", word: "working" as const },
+    { id: "b", name: "Guest sign-in", word: "queued" as const, why: "It starts when a place for an agent frees up." },
+  ];
+  app = mount(AgentRows, {
+    target,
+    props: { task: "t1", parts: team, waits: () => false, selected: "t1", onopen: () => {} },
+  });
+  flushSync();
+  const [working, queued] = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=agent-row]")];
+  expect(working?.parentElement?.classList.contains("queued")).toBe(false);
+  expect(queued?.parentElement?.classList.contains("queued")).toBe(true);
+  expect(queued?.title).toBe("Guest sign-in · Queued, not started yet. It starts when a place for an agent frees up.");
+});
+
+it("folds a very large team's agents in their task's own state into one quiet line that shows them on a press", () => {
+  const team = [
     { id: "b", name: "Tests", word: "wants-approval" as const },
-    { id: "c", name: "Lint", word: "ready-for-review" as const },
-    { id: "d", name: "Icons", word: "ready-for-review" as const },
+    ...Array.from({ length: FOLD_ALIKE_FROM }, (_, i) => ({
+      id: `r${i}`,
+      name: `Part ${i}`,
+      word: "ready-for-review" as const,
+    })),
   ];
   app = mount(AgentRows, {
     target,
@@ -110,9 +147,9 @@ it("folds the agents in their task's own state into one quiet line that shows th
     [...target.querySelectorAll<HTMLButtonElement>("[data-testid=agent-row]")].map((r) => r.dataset.row);
   const line = () => target.querySelector<HTMLButtonElement>("[data-testid=agents-alike]");
   expect(rows()).toEqual(["b"]);
-  expect(line()?.textContent).toBe("+3 agents ready for review");
+  expect(line()?.textContent).toBe(`+${FOLD_ALIKE_FROM} agents ready for review`);
   line()?.click();
   flushSync();
-  expect(rows()).toEqual(["b", "a", "c", "d"]);
+  expect(rows()).toEqual(["b", ...team.slice(1).map((p) => p.id)]);
   expect([line()?.textContent, line()?.getAttribute("aria-expanded")]).toEqual(["Show less", "true"]);
 });

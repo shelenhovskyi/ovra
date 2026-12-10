@@ -3,7 +3,8 @@
 // them, until the person folds them with the chevron on the task's row; folded,
 // only the one open stays (the task's glyph and Needs you say what waits). The fold is
 // the person's, per task, and never changes by itself (agent-fold.svelte.ts). The glyph alone says each one's state (the word is in the tooltip
-// and read to screen readers). Finished ones step back (owner, 2026-12-08,
+// and read to screen readers). A queued agent has not started: its row is drawn faint with a dashed tick, and
+// its tooltip says why it waits (owner, 2026-12-10). Finished ones step back (owner, 2026-12-08,
 // variant D+): no glyph, small grey names, only the latest three, and
 // "+N more" shows the rest in place ("Show less" puts them back), so no second
 // "N done" fold stands over the project's own.
@@ -14,7 +15,7 @@ import { WORD, WORD_GLYPH, type Word } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor } from "../menu/context-menu.svelte";
 import { agentFold } from "./agent-fold.svelte";
-import { branchOf } from "./branch";
+import { agentTitle, branchOf, type AgentPart as Part } from "./branch";
 
 let {
   task,
@@ -27,14 +28,14 @@ let {
 }: {
   /** The task whose agents these are: its fold and its "N done" are kept by its id. */
   task: SessionId;
-  parts: readonly { id: SessionId; name: string; word: Word }[];
+  parts: readonly Part[];
   /** Something of this agent waits for the person (Needs you). */
   waits: (id: SessionId) => boolean;
   selected: string;
   onopen: (id: SessionId) => void;
   /** The agent's row menu, from a right click or the menu key. */
   onmenu?: (at: MenuAnchor, id: SessionId) => void;
-  /** The task's own state: two or more agents in it fold into one quiet line (round 13, 1A). */
+  /** The task's own state: a very large team's agents in it fold into one quiet line (round 13, 1A; `branchOf`). */
   like?: Word | null;
 } = $props();
 
@@ -86,9 +87,9 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
   </ul>
 {/if}
 
-{#snippet row(part: { id: SessionId; name: string; word: Word }, finished = false)}
+{#snippet row(part: Part, finished = false)}
   {@const glyph = WORD_GLYPH[part.word]}
-  <li>
+  <li class:queued={part.word === "queued"}>
     <button
       type="button"
       class="agent"
@@ -97,14 +98,14 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
       data-testid="agent-row"
       tabindex="-1"
       aria-current={selected === part.id ? "page" : undefined}
-      title="{part.name} · {WORD[part.word]}"
+      title={agentTitle(part)}
       onclick={() => onopen(part.id)}
       oncontextmenu={(event) => onmenu?.(event, part.id)}
       onkeydown={(event) => {
         if (isMenuKey(event)) onmenu?.(event, part.id);
       }}
       >{#if !finished}<StatusGlyph kind={glyph.kind} still={glyph.still} />{/if}<span class="name">{part.name}</span><span
-        class="visually-hidden">, {WORD[part.word]}</span
+        class="visually-hidden">, {part.word === "queued" && part.why ? `${WORD[part.word]}. ${part.why}` : WORD[part.word]}</span
       ></button
     >
   </li>
@@ -187,6 +188,16 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
   li:has(> .finished)::before,
   li:has(> .more)::before {
     top: calc(var(--short) / 2);
+  }
+  /* Queued: not started yet, so it steps back from the agents that work; a dashed tick, a faint name. */
+  .queued::before {
+    border-top-style: dashed;
+  }
+  .queued > .agent:not(:hover, [aria-current="page"]) {
+    color: var(--text-3);
+  }
+  .queued > .agent > :global([data-status]) {
+    opacity: 0.6;
   }
   .more {
     width: auto;
