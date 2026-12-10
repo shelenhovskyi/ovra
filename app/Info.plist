@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Merged into the bundle's Info.plist by the Tauri CLI. Folders open with
-     Ovra: dropped on the Dock icon or Finder's Open With (`src/launch.rs`). -->
+     Ovra: dropped on the Dock icon or Finder's Open With (`src/launch.rs`).
+     The microphone and speech lines are what macOS shows when dictation
+     (`crates/ondevice`) first asks; without them macOS stops the helper. -->
 <plist version="1.0">
 <dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Ovra listens only while you dictate into a message box. Speech is turned into text on this Mac.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Ovra turns your dictation into text on this Mac.</string>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

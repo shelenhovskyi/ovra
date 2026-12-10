@@ -616,6 +616,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .forge(Arc::new(GhForge::new()))
         .resources(Arc::new(SysResources::new()))
         .keep_awake(Arc::new(ovra_power::SystemKeepAwake::default()))
+        .on_device(Arc::new(ovra_ondevice::SwiftOnDevice::new(&data_dir)))
         .power_source(Arc::new(ovra_power::SystemPowerSource))
         .extensions(Arc::new(ovra_ext_host::ExtHost::open(&data_dir)?))
         .simulators(Arc::new(ovra_simulator::XcodeSimulators::new()))

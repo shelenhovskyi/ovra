@@ -233,6 +233,7 @@ async fn serve() -> anyhow::Result<()> {
     )
     .opener(Arc::new(SystemOpener::new()))
     .keep_awake(keep_awake(&args))
+    .on_device(on_device(&args))
     .extensions(Arc::new(
         ovra_ext_host::ExtHost::open(&args.data_dir).context("opening the extensions folder")?,
     ))
@@ -770,6 +771,23 @@ fn keep_awake(args: &Args) -> Arc<dyn KeepAwake> {
         return Arc::new(ovra_core::fakes::FakeKeepAwake::default());
     }
     Arc::new(ovra_power::SystemKeepAwake::default())
+}
+
+#[cfg(not(feature = "fake-agent"))]
+fn on_device(args: &Args) -> Arc<dyn ovra_core::services::OnDevice> {
+    Arc::new(ovra_ondevice::SwiftOnDevice::new(&args.data_dir))
+}
+
+/// With the fake agent, a microphone that hears the same words each time
+/// and no model of its own, so tasks are named as before.
+#[cfg(feature = "fake-agent")]
+fn on_device(args: &Args) -> Arc<dyn ovra_core::services::OnDevice> {
+    if args.fake_agent {
+        let mut fake = ovra_core::fakes::FakeOnDevice::hearing("Fix the export button");
+        fake.can.model = false;
+        return Arc::new(fake);
+    }
+    Arc::new(ovra_ondevice::SwiftOnDevice::new(&args.data_dir))
 }
 
 #[cfg(not(feature = "fake-agent"))]

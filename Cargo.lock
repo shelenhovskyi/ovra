@@ -4064,6 +4064,7 @@ dependencies = [
  "ovra-lsp",
  "ovra-mcp-server",
  "ovra-netproxy",
+ "ovra-ondevice",
  "ovra-opener",
  "ovra-power",
  "ovra-pty",
@@ -4162,6 +4163,7 @@ dependencies = [
  "ovra-lsp",
  "ovra-mcp-server",
  "ovra-netproxy",
+ "ovra-ondevice",
  "ovra-opener",
  "ovra-power",
  "ovra-pty",
@@ -4291,6 +4293,17 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "zeroize",
+]
+
+[[package]]
+name = "ovra-ondevice"
+version = "0.1.0"
+dependencies = [
+ "ovra-core",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
