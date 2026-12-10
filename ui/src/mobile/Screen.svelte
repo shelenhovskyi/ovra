@@ -5,7 +5,7 @@
 // follows new ones while the person is at the bottom, unless something in it
 // waits for the person (`start`): then it opens there (round 13, 4A).
 import type { Snippet } from "svelte";
-import { followEnd } from "../kit/follow-end";
+import { endBox } from "../kit/end-box";
 
 let {
   top,
@@ -27,13 +27,10 @@ let inner = $state<HTMLElement>();
 $effect(() => {
   if (!stick || !body || !inner) return;
   const box = body;
-  // Follows the end until the person moves up (a finger, wheel or keys), again once back at the end.
-  const follower = followEnd(box);
+  // Keeps the end in view while the person is there; away from it, what they read stays put.
+  const follower = endBox(box);
   const first = start?.(inner);
-  if (first) {
-    follower.stop();
-    box.scrollTop += first.getBoundingClientRect().top - box.getBoundingClientRect().top;
-  } else follower.toEnd();
+  if (!first || !follower.showAtTop(first, 0)) follower.toEnd();
   if (typeof ResizeObserver === "undefined") return () => follower.destroy();
   const follow = new ResizeObserver(() => follower.keep());
   follow.observe(inner);

@@ -20,18 +20,20 @@ it("opens a conversation at the first card that waits for the person, else at it
     const card = document.querySelector<HTMLElement>("[data-testid=question]") as HTMLElement;
     return { app, body, card };
   };
-  // jsdom lays nothing out: the card stands 900 px down the log.
+  // jsdom lays nothing out: from the end, where the log opens, the card stands 900 px up.
+  // The log scrolls from its end (kit/end-box.ts): 0 at the end, negative above it.
   const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    return { top: this.matches("[data-testid=question]") ? 900 : 0 } as DOMRect;
+    return { top: this.matches("[data-testid=question]") ? -900 : 0 } as DOMRect;
   });
   try {
     const waits = open((inner) => inner.querySelector("[data-testid=question]"));
     expect(waits.card).not.toBeNull();
-    expect(waits.body.scrollTop).toBe(900);
+    expect(waits.body.scrollTop).toBe(-900);
     unmount(waits.app);
     // Nothing waits: it opens at its end, as before.
     const none = open((inner) => inner.querySelector("[data-testid=approval]"));
-    expect(none.body.scrollTop).toBe(none.body.scrollHeight);
+    expect(none.body.scrollTop).toBe(0);
+    expect(getComputedStyle(none.body).flexDirection).toBe("column-reverse");
     unmount(none.app);
   } finally {
     rect.mockRestore();
