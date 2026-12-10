@@ -11,7 +11,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { describeTool } from "../approvals/describe";
 import { plainError } from "../kit/plain-error";
-import { worksInBackground } from "../kit/status";
+import { atWork, worksInBackground } from "../kit/status";
 import type { AgentStatus, PermissionId, PermissionRequest, ProjectId, SessionId, Task, TaskId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Notifier } from "./notifier.svelte";
@@ -133,8 +133,10 @@ export function watchAgents(
     const setupFailed = task.workers.filter((w) => state(w.session) === "preparing" && w.setup?.failed);
     const stuck = new Set(setupFailed.map((w) => w.session));
     // A worker waiting for a free agent, or being prepared, has not started: the task is not done.
-    const unfinished = (id: SessionId) =>
-      busy(id) || behind(id) || state(id) === "queued" || (state(id) === "preparing" && !stuck.has(id));
+    const unfinished = (id: SessionId) => {
+      const info = sessions.byId.get(id);
+      return info !== undefined && atWork(info, stuck.has(id));
+    };
     if (members.some(unfinished)) return;
     await sessions.loadReviews(project);
     if (members.some(unfinished)) return;

@@ -151,6 +151,36 @@ export function waitingFor(all: readonly Pick<SessionInfo, "status" | "backgroun
   return jobs.length === 1 ? first : `${first} and ${jobs.length - 1} more`;
 }
 
+/**
+ * Whether an agent is still at work: the one rule the window goes by for "the task still works"
+ * (docs/specs/flow-state.md, A). On a turn or waiting to start or go on with one (its copy being
+ * prepared, an approval), idle with work left in the background, or waiting for its plan's limit
+ * or a passing failure, after which it goes on by itself. A copy that could not be set up
+ * (`setupFailed`) waits for the person, not for work. The core's twin is `orchestration/state.rs`;
+ * both meet docs/specs/flow-state.cases.json.
+ */
+export function atWork(
+  info: Pick<SessionInfo, "status" | "background" | "plan_wait_ms">,
+  setupFailed = false,
+): boolean {
+  const { state } = info.status;
+  if (state === "stopped") return false;
+  if (info.plan_wait_ms != null) return true;
+  switch (state) {
+    case "queued":
+    case "starting":
+    case "working":
+    case "waiting_for_approval":
+      return true;
+    case "preparing":
+      return !setupFailed;
+    case "idle":
+      return worksInBackground(info);
+    case "failed":
+      return false;
+  }
+}
+
 /** When the oldest work it left in the background started (watches aside), or null. */
 export function backgroundSince(info: Pick<SessionInfo, "background">): number | null {
   const times = (info.background ?? []).filter((j) => j.kind !== "watch").map((j) => j.started_ms);
