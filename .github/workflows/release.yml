@@ -1,0 +1,168 @@
+name: Release
+
+# A version tag releases Ovra (docs/specs/updates.md, ADR 0043): `v0.3.0`
+# goes to Stable, `v0.3.0-beta.1` to Beta. The builds carry their channel
+# and the key in app/updater.pub; their updater artifacts are signed with
+# the owner's minisign key. Assets go to the version's own release first,
+# and only then does the channel's feed (an asset of the fixed release
+# `channels`) point at them.
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  check:
+    name: Check the tag, notes and keys
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      channel: ${{ steps.check.outputs.channel }}
+      notes: ${{ steps.check.outputs.notes }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The tag is on main
+        # Only code that passed CI and reached main is released.
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - id: check
+        run: python3 scripts/release.py check "$TAG" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ github.ref_name }}
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: check
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: macOS
+            os: macos-14
+            args: --target universal-apple-darwin --bundles app,dmg
+            out: target/universal-apple-darwin/release/bundle
+          - name: Windows
+            os: windows-2022
+            args: --bundles nsis
+            out: target/release/bundle
+          - name: Linux
+            os: ubuntu-22.04
+            args: --bundles appimage
+            out: target/release/bundle
+    runs-on: ${{ matrix.os }}
+    # The signing secrets live in this environment, which the owner limits
+    # to v* tags (docs/specs/updates.md, Owner's hands).
+    environment: release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: The signing key is set
+        shell: bash
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Set the release environment's secret TAURI_SIGNING_PRIVATE_KEY (docs/specs/updates.md, Owner's hands)."
+            exit 1
+          fi
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: ${{ matrix.name == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.23.5
+      - name: System packages
+        if: matrix.name == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
+      - run: pnpm install --frozen-lockfile
+      - name: Build and sign
+        shell: bash
+        # Without Apple's secrets the macOS build stays ad-hoc signed
+        # (bundle.macOS.signingIdentity "-") and is not notarized.
+        # The bundler checks each signature against plugins.updater.pubkey,
+        # which tauri.conf.json leaves empty: the key comes from app/updater.pub.
+        run: |
+          config=$(node -e 'const key = require("fs").readFileSync("app/updater.pub", "utf8").trim(); console.log(JSON.stringify({ bundle: { createUpdaterArtifacts: true }, plugins: { updater: { pubkey: key } } }))')
+          # shellcheck disable=SC2086
+          pnpm exec tauri build --ci $ARGS --config "$config"
+        env:
+          ARGS: ${{ matrix.args }}
+          OVRA_RELEASE_CHANNEL: ${{ needs.check.outputs.channel }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ovra-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            ${{ matrix.out }}/macos/*.app.tar.gz
+            ${{ matrix.out }}/macos/*.app.tar.gz.sig
+            ${{ matrix.out }}/dmg/*.dmg
+            ${{ matrix.out }}/nsis/*-setup.exe
+            ${{ matrix.out }}/nsis/*-setup.exe.sig
+            ${{ matrix.out }}/appimage/*.AppImage
+            ${{ matrix.out }}/appimage/*.AppImage.sig
+
+  publish:
+    name: Publish and move the feed
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.check.outputs.version }}
+      CHANNEL: ${{ needs.check.outputs.channel }}
+      NOTES: ${{ needs.check.outputs.notes }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Fetch the builds
+        run: gh run download "$GITHUB_RUN_ID" --dir assets
+      - name: The version's release
+        run: |
+          beta=()
+          if [ "$CHANNEL" = beta ]; then beta=(--prerelease); fi
+          gh release create "$TAG" --verify-tag --title "Ovra $VERSION" --notes-file "$NOTES" "${beta[@]}" $(find assets -type f)
+      - name: The channel's feed
+        run: |
+          python3 scripts/release.py feed "$VERSION" assets "$NOTES" "$CHANNEL.json"
+          # The fixed release that holds the feeds; a prerelease, so it is
+          # never the repository's "latest".
+          gh release view channels >/dev/null 2>&1 || gh release create channels --prerelease \
+            --title "Update feeds" --notes "Ovra's update feeds. Written by the release job only."
+          gh release upload channels "$CHANNEL.json" --clobber
+          # Beta never stays behind Stable.
+          if [ "$CHANNEL" = stable ]; then
+            gh release download channels --pattern beta.json --dir old 2>/dev/null || true
+            if python3 scripts/release.py newer "$VERSION" old/beta.json; then
+              cp stable.json beta.json
+              gh release upload channels beta.json --clobber
+            fi
+          fi
