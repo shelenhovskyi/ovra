@@ -143,6 +143,7 @@ mod tests {
         doing.see(&used("t3", "sleep 1"));
         doing.see(&AgentMessage::TurnEnd {
             usage: TurnUsage::default(),
+            point: None,
         });
         step("a turn that ended in a call", &mut doing, &working);
         doing.see(&used("t4", "make"));

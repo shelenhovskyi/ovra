@@ -449,6 +449,7 @@ fn turn_end(part: &Shared, question: Option<String>) {
     });
     part.host.message(AgentMessage::TurnEnd {
         usage: TurnUsage::default(),
+        point: None,
     });
     part.host.status(AgentStatus::Idle);
 }

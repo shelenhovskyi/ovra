@@ -1022,6 +1022,7 @@ pub(crate) mod tests {
             config_dir: None,
             trusted: false,
             resume: None,
+            resume_at: None,
             no_web: false,
             level: Default::default(),
             images: Vec::new(),

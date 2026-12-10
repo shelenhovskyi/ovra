@@ -1914,6 +1914,7 @@ impl AgentRuntime for ScriptedAgent {
                 }
                 host.message(AgentMessage::TurnEnd {
                     usage: TurnUsage::default(),
+                    point: None,
                 });
                 host.status(AgentStatus::Idle);
                 match rx.recv().await {

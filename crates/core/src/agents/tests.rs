@@ -616,6 +616,7 @@ async fn sessions_add_up_their_usage() {
                 cost_micro_usd: cost,
                 ..TurnUsage::default()
             },
+            point: None,
         });
     }
     insta::assert_json_snapshot!(sessions(&core).await[0].usage, @r#"
@@ -1031,6 +1032,7 @@ async fn sessions_survive_a_restart_and_resume() {
             cost_micro_usd: Some(40),
             ..TurnUsage::default()
         },
+        point: None,
     });
     // A status change saves the summed usage, as after every real turn.
     host(&first).status(AgentStatus::Working);

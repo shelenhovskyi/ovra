@@ -2050,6 +2050,7 @@ async fn run(
         config_dir,
         trusted: target.trusted,
         resume,
+        resume_at: None,
         sandbox,
         // An agent whose policy Ovra cannot enforce is in the folder only
         // by the project's switch (`check_can`), as the person.

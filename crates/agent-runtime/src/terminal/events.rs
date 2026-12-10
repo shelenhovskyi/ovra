@@ -147,6 +147,7 @@ impl State {
                 }
                 host.message(AgentMessage::TurnEnd {
                     usage: TurnUsage::default(),
+                    point: None,
                 });
                 host.status(AgentStatus::Idle);
             }

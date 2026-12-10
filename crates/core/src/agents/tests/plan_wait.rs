@@ -151,6 +151,7 @@ fn failed_turn(core: &Core, error: &str) {
     });
     host.message(AgentMessage::TurnEnd {
         usage: Default::default(),
+        point: None,
     });
 }
 
@@ -222,6 +223,7 @@ async fn tries_wait_longer_each_time_and_stop_after_the_last() {
     // A turn that ends well starts the count over.
     host(&core).message(AgentMessage::TurnEnd {
         usage: Default::default(),
+        point: None,
     });
     failed_turn(&core, BUSY);
     assert!(retry_event(&mut rx).await.1);

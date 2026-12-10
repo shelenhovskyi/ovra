@@ -404,6 +404,12 @@ export type ToolCall = {
 export type SessionTranscript = { messages: AgentMessage[]; seq: number };
 
 /** `parent` is set when a subagent produced the message: the tool call that started it. */
+/** A place in the agent's own conversation a run can continue from. */
+export interface ResumePoint {
+  conversation: string;
+  message: string;
+}
+
 export type AgentMessage =
   /** `at_ms`: when Ovra got it, ms since the Unix epoch; absent in transcripts saved before. */
   | { kind: "user_text"; text: string; from: MessageFrom; at_ms?: number }
@@ -411,7 +417,15 @@ export type AgentMessage =
   /** `name` and `input` are the agent's own; `call` is what the call does in shared terms (absent from a core before it: read as `other`). */
   | { kind: "tool_use"; id: string; name: string; input: unknown; call?: ToolCall; parent?: string }
   | { kind: "tool_result"; tool_use_id: string; output: string; is_error: boolean; parent?: string }
-  | { kind: "turn_end"; usage: TurnUsage }
+  /** `point`: where the agent's conversation stood at the turn's end (docs/specs/rewind.md). */
+  | { kind: "turn_end"; usage: TurnUsage; point?: ResumePoint }
+  /**
+   * The person went back to before turn `turn`: the files were set back and the conversation continues from `point`
+   * (none: anew); `kept`: only the files went back (docs/specs/rewind.md).
+   */
+  | { kind: "went_back"; turn: number; point?: ResumePoint; kept?: boolean }
+  /** The person undid the last go-back. */
+  | { kind: "went_back_undone" }
   /** The person stopped the turn before it finished; no failure. */
   | { kind: "interrupted" }
   /** The agent summarized the conversation to make room in its context: details from before may be gone. */

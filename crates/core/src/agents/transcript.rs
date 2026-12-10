@@ -55,7 +55,7 @@ impl Transcript {
             self.turns += 1;
             self.turn_from = self.seq;
         }
-        if let AgentMessage::TurnEnd { usage } = &message {
+        if let AgentMessage::TurnEnd { usage, .. } = &message {
             add(&mut self.usage, usage);
         }
         self.messages.push_back(message.clone());
@@ -210,6 +210,8 @@ fn clip(mut message: AgentMessage) -> AgentMessage {
         | AgentMessage::Cleared
         | AgentMessage::CommandStopped { .. }
         | AgentMessage::Reacted { .. }
+        | AgentMessage::WentBack { .. }
+        | AgentMessage::WentBackUndone
         | AgentMessage::Started { .. } => {}
     }
     message
@@ -349,6 +351,7 @@ mod tests {
                 cost_micro_usd: cost,
                 ..TurnUsage::default()
             },
+            point: None,
         };
         transcript.push(turn(None));
         assert_eq!(transcript.usage().cost_micro_usd, None);

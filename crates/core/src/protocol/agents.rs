@@ -727,6 +727,11 @@ pub enum AgentMessage {
     /// The end of a turn.
     TurnEnd {
         usage: TurnUsage,
+        /// Where the agent's conversation stood at the turn's end, so a
+        /// later go-back can continue from it (`docs/specs/rewind.md`);
+        /// none from runtimes that cannot, and in transcripts saved before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        point: Option<ResumePoint>,
     },
     /// The person stopped the turn before it finished (an interrupt); no
     /// failure. The turn's end follows.
@@ -774,6 +779,21 @@ pub enum AgentMessage {
         back: u32,
         text: String,
     },
+    /// The person went back to before turn `turn` (`docs/specs/rewind.md`):
+    /// its files were set back, and the next run of the agent continues
+    /// its conversation from `point` (none: a new conversation). `kept`:
+    /// no point was known, so the conversation goes on as it was, with a
+    /// note.
+    WentBack {
+        turn: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        point: Option<ResumePoint>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        kept: bool,
+    },
+    /// The person undid the last go-back: its files came back, and the
+    /// conversation goes on as it was before it.
+    WentBackUndone,
     /// A reaction to the message `back` places before this one: the
     /// person's to the agent's text, or the agent's to a message it got
     /// (`docs/specs/reactions.md`). `off`: the reaction was taken back.
@@ -785,6 +805,15 @@ pub enum AgentMessage {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         off: bool,
     },
+}
+
+/// A place in the agent's own conversation: its id and the id of its
+/// reply there, which a run can be continued from (`claude --resume
+/// <conversation> --resume-session-at <message>`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResumePoint {
+    pub conversation: String,
+    pub message: String,
 }
 
 /// Who reacted to a message.

@@ -836,6 +836,11 @@ pub struct AgentSpec {
     /// The agent's own id of a conversation to continue, as the runtime
     /// reported it through [`AgentHost::agent_session`]; `None` starts anew.
     pub resume: Option<String>,
+    /// With `resume`: continue a copy of that conversation (a fork) that
+    /// keeps it only up to this reply, as a go-back left it
+    /// (`docs/specs/rewind.md`): set only from a point the runtime reported
+    /// ([`AgentMessage::TurnEnd`]).
+    pub resume_at: Option<String>,
     /// What the session may touch if the runtime sandboxes it.
     pub sandbox: SandboxProfile,
     /// Full access (ADR 0019): run as the person, outside the sandbox.

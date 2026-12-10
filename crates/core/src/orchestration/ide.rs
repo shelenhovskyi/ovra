@@ -639,7 +639,9 @@ fn is_text(message: &AgentMessage) -> bool {
         | AgentMessage::Interrupted
         | AgentMessage::Compacted { .. }
         | AgentMessage::Cleared
-        | AgentMessage::CommandStopped { .. } => true,
+        | AgentMessage::CommandStopped { .. }
+        | AgentMessage::WentBack { .. }
+        | AgentMessage::WentBackUndone => true,
         AgentMessage::ToolResult { is_error, .. } => *is_error,
         AgentMessage::ToolUse { .. }
         | AgentMessage::TurnEnd { .. }
@@ -721,6 +723,7 @@ mod tests {
             },
             AgentMessage::TurnEnd {
                 usage: TurnUsage::default(),
+                point: None,
             },
         ]
     }

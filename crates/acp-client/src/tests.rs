@@ -788,6 +788,7 @@ fn spec() -> AgentSpec {
         tools: None,
         trusted: true,
         resume: None,
+        resume_at: None,
         terminal: false,
         policy: None,
         person_env: Default::default(),

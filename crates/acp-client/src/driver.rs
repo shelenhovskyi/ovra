@@ -191,6 +191,7 @@ impl Driver {
                 self.host.message(AgentMessage::Interrupted);
                 self.host.message(AgentMessage::TurnEnd {
                     usage: TurnUsage::default(),
+                    point: None,
                 });
                 self.host.status(AgentStatus::Idle);
             }
@@ -291,6 +292,7 @@ impl Driver {
         }
         self.host.message(AgentMessage::TurnEnd {
             usage: TurnUsage::default(),
+            point: None,
         });
         self.host.status(AgentStatus::Idle);
         self.prompt();

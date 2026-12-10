@@ -173,6 +173,7 @@ pub(super) async fn once_spec(
         // Only the person's own settings: the project's hooks never run.
         trusted: false,
         resume: None,
+        resume_at: None,
         sandbox,
         outside_sandbox: false,
         contain_commands: false,

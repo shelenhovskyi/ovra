@@ -541,6 +541,7 @@ async fn the_budget_stops_new_workers() {
             cost_micro_usd: Some(1_250_000),
             ..TurnUsage::default()
         },
+        point: None,
     };
     let pushed = f.core.sessions().find(&sid("s1"), |s| s.push(spent));
     assert!(pushed.is_ok());
@@ -4395,6 +4396,7 @@ fn a_turns_senders_are_those_since_the_turn_before_it() {
     };
     let end = || AgentMessage::TurnEnd {
         usage: Default::default(),
+        point: None,
     };
     use MessageFrom::{Coordinator, Ovra};
     let mid_turn = [said(Coordinator), reply(), said(Ovra), reply(), end()];

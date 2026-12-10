@@ -311,7 +311,8 @@ impl Driver {
                         None => AgentMessage::Error { message },
                     });
                 }
-                self.host.message(AgentMessage::TurnEnd { usage });
+                self.host
+                    .message(AgentMessage::TurnEnd { usage, point: None });
                 self.host.status(AgentStatus::Idle);
             }
             Incoming::CanUseTool {
