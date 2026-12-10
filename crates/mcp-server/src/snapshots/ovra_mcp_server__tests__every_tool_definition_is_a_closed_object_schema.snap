@@ -358,6 +358,11 @@ expression: tools
           "description": "true: not part of your task, no answer back.",
           "type": "boolean"
         },
+        "summary": {
+          "description": "A sentence or two in the person's language, no ids: what it changes and why. The card shows it first.",
+          "maxLength": 600,
+          "type": "string"
+        },
         "task": {
           "description": "The new agent's whole prompt, shown on the card: what to do, why, how to check it and what to answer. It does not see this conversation.",
           "maxLength": 20000,
@@ -367,7 +372,8 @@ expression: tools
       },
       "required": [
         "project",
-        "task"
+        "task",
+        "summary"
       ],
       "type": "object"
     },

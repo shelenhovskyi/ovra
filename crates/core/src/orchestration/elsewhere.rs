@@ -26,6 +26,8 @@ use std::path::{Path, PathBuf};
 
 /// The longest task an agent hands to another project.
 const MAX_PROMPT: usize = 20_000;
+/// The longest `summary`: a sentence or two the card shows first.
+const MAX_SUMMARY: usize = 600;
 /// The most of the started task's last answer the asking session reads.
 const MAX_REPORT: usize = 8_000;
 /// How many project names a refusal lists.
@@ -54,6 +56,7 @@ impl Core {
         caller: &ToolCaller,
         project: &str,
         prompt: &str,
+        summary: &str,
         separate: bool,
     ) -> Result<Started> {
         let planning = self
@@ -77,6 +80,19 @@ impl Core {
         // What the card shows must be what the new agent reads.
         if prompt.chars().any(crate::untrusted::hides_text) {
             return Err(bad("the task holds control or text-direction characters"));
+        }
+        // The card's first words, in the person's language; empty: the card
+        // falls back to the task's own first line.
+        let summary = summary.trim();
+        if summary.len() > MAX_SUMMARY {
+            return Err(bad(
+                "the summary is longer than 600 bytes: say it in a sentence or two",
+            ));
+        }
+        if summary.chars().any(crate::untrusted::hides_text) {
+            return Err(bad(
+                "the summary holds control or text-direction characters",
+            ));
         }
         let from = self.project_store().get(&caller.project)?.name;
         // The asking task's level, so the person meets in the new task no
@@ -104,6 +120,7 @@ impl Core {
                 "root": root,
                 "from": from,
                 "prompt": prompt,
+                "summary": summary,
                 "new_project": matches!(target, Target::Folder(_)),
                 "access": access,
             }),

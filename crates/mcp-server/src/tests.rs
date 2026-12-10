@@ -877,7 +877,7 @@ async fn start_task_starts_a_task_in_another_project_by_the_persons_rule() {
         core.handle(request).await.unwrap_or_else(|e| panic!("{e}"));
     }
     let lead = caller(ToolRole::Coordinator);
-    let args = json!({"project": "product-docs", "task": "Add a row."});
+    let args = json!({"project": "product-docs", "task": "Add a row.", "summary": "Adds a row."});
     let (text, error) = tool(&core, lead.clone(), "start_task", args.clone()).await;
     assert!(!error, "{text}");
     assert!(

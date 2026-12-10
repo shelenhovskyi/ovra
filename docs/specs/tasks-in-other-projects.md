@@ -15,15 +15,20 @@ to start that work itself.
 
 ## What Ovra does
 
-1. **The tool.** `start_task {project, task}` (Ovra's MCP tools, every
+1. **The tool.** `start_task {project, task, summary}` (Ovra's MCP tools, every
    role). `project` is another project of the person's list, by its name
    or folder name in any case; the task's own project, an unknown name
    (the refusal lists the person's other projects, at most 20) or a name
    two projects share are refused. `task` is the new agent's whole prompt,
    at most 20 000 bytes, without control or text-direction characters.
+   `summary` is a sentence or two in the person's language, at most 600
+   bytes, under the same rule: what the task will change and why.
 2. **The card.** Unless a rule decides, the person gets an approval card:
-   "Start a task in product-docs" with the prompt whole, Allow, Deny and
-   "Always allow tasks in product-docs". The call waits for the answer,
+   "Wants to start a task in product-docs", the summary in plain text
+   (without one, the prompt's first line), the level it works at, the
+   prompt folded under "Show brief" as Markdown, Allow, Deny and
+   "Always allow tasks in product-docs" (owner, 2026-12-10: the whole
+   brief in mono did not say what the task would do). The call waits for the answer,
    like `push`. A denial's words go back to the agent.
 3. **The rule.** "Always allow" saves `StartTask(<that project's folder>)`
    `auto` in the asking project's policy, shown and removed in Settings >

@@ -22,6 +22,7 @@ const DOCS: &str = if cfg!(windows) {
     "/work/product-docs"
 };
 const TASK: &str = "Add the row subscription_see_other_plans to strings.csv.";
+const SUMMARY: &str = "Adds the other-plans row to strings.csv: the subscription screen shows it.";
 
 /// The lead of the task in `p1`, and a second project `product-docs`
 /// (`p2`) that is a git repository.
@@ -60,7 +61,7 @@ async fn answered(f: &Fx, answer: &str) -> (PermissionRequest, Result<Started, P
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
     let start = tokio::spawn(async move {
-        core.start_task_elsewhere(&lead(), "product-docs", TASK, false)
+        core.start_task_elsewhere(&lead(), "product-docs", TASK, SUMMARY, false)
             .await
     });
     let request = asked(&mut rx).await;
@@ -104,6 +105,7 @@ async fn the_person_allows_a_task_in_another_project_on_a_card() {
         Some("Start a task in product-docs")
     );
     assert_eq!(request.input["prompt"], TASK);
+    assert_eq!(request.input["summary"], SUMMARY);
     assert_eq!(request.input["root"], DOCS);
     assert_eq!(
         request.always.as_ref().map(crate::policy::text),
@@ -147,7 +149,7 @@ async fn a_separate_task_is_that_project_s_own_and_reports_nothing_back() {
     .await;
     let started = f
         .core
-        .start_task_elsewhere(&lead(), "product-docs", TASK, true)
+        .start_task_elsewhere(&lead(), "product-docs", TASK, "", true)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(started.task.serves, None);
@@ -185,7 +187,7 @@ async fn always_allow_saves_a_rule_for_that_project_only() {
     for _ in 0..2 {
         let again = f
             .core
-            .start_task_elsewhere(&lead(), "Product-Docs", "Fix a typo.", false)
+            .start_task_elsewhere(&lead(), "Product-Docs", "Fix a typo.", "", false)
             .await;
         assert_eq!(again.map(|s| s.task.project), Ok(ProjectId("p2".into())));
     }
@@ -216,7 +218,7 @@ async fn a_task_started_elsewhere_asks_before_it_starts_another() {
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
     let start = tokio::spawn(async move {
-        core.start_task_elsewhere(&child, "a", "Go on.", false)
+        core.start_task_elsewhere(&child, "a", "Go on.", "", false)
             .await
     });
     let request = asked(&mut rx).await;
@@ -239,7 +241,7 @@ async fn a_session_that_plans_first_starts_nothing_elsewhere() {
     };
     let refused = f
         .core
-        .start_task_elsewhere(&planner, "product-docs", TASK, false)
+        .start_task_elsewhere(&planner, "product-docs", TASK, "", false)
         .await
         .err()
         .unwrap_or_else(|| panic!("started"));
@@ -262,7 +264,7 @@ async fn a_deny_rule_refuses_without_a_card() {
     .await;
     let refused = f
         .core
-        .start_task_elsewhere(&lead(), "product-docs", TASK, false)
+        .start_task_elsewhere(&lead(), "product-docs", TASK, "", false)
         .await
         .err()
         .unwrap_or_else(|| panic!("started"));
@@ -280,7 +282,7 @@ async fn only_another_known_project_can_be_named() {
     let f = fx().await;
     let core = &f.core;
     let missing = core
-        .start_task_elsewhere(&lead(), "backend", TASK, false)
+        .start_task_elsewhere(&lead(), "backend", TASK, "", false)
         .await;
     let missing = missing.err().unwrap_or_else(|| panic!("started"));
     assert_eq!(missing.code, ErrorCode::NotFound);
@@ -289,12 +291,21 @@ async fn only_another_known_project_can_be_named() {
         "{}",
         missing.message
     );
-    let own = core.start_task_elsewhere(&lead(), "a", TASK, false).await;
+    let own = core
+        .start_task_elsewhere(&lead(), "a", TASK, "", false)
+        .await;
     assert_eq!(own.err().map(|e| e.code), Some(ErrorCode::BadRequest));
     let hidden = core
-        .start_task_elsewhere(&lead(), "product-docs", "Add \u{202e}this", false)
+        .start_task_elsewhere(&lead(), "product-docs", "Add \u{202e}this", "", false)
         .await;
     assert_eq!(hidden.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+    let long = "a".repeat(601);
+    for summary in ["Adds \u{202e}this", long.as_str()] {
+        let refused = core
+            .start_task_elsewhere(&lead(), "product-docs", TASK, summary, false)
+            .await;
+        assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+    }
 }
 
 const BACKEND: &str = if cfg!(windows) {
@@ -312,7 +323,7 @@ async fn allowed_in(
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
     let start = tokio::spawn(async move {
-        core.start_task_elsewhere(&lead(), project, TASK, false)
+        core.start_task_elsewhere(&lead(), project, TASK, "", false)
             .await
     });
     let request = asked(&mut rx).await;
@@ -369,7 +380,7 @@ async fn a_denied_folder_is_not_opened() {
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
     let start = tokio::spawn(async move {
-        core.start_task_elsewhere(&lead(), BACKEND, TASK, false)
+        core.start_task_elsewhere(&lead(), BACKEND, TASK, "", false)
             .await
     });
     let request = asked(&mut rx).await;
@@ -416,7 +427,7 @@ async fn folders_that_cannot_become_a_project_are_refused_without_a_card() {
     for folder in refused {
         let result = f
             .core
-            .start_task_elsewhere(&lead(), folder, TASK, false)
+            .start_task_elsewhere(&lead(), folder, TASK, "", false)
             .await;
         assert_eq!(
             result.err().map(|e| e.code),
@@ -541,7 +552,7 @@ async fn at_bypass_a_task_starts_elsewhere_without_a_card() {
     };
     let first = f
         .core
-        .start_task_elsewhere(&boss, BACKEND, "Check the menu endpoints.", false)
+        .start_task_elsewhere(&boss, BACKEND, "Check the menu endpoints.", "", false)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(level(&first), Ok(Some(AccessLevel::EditFiles)));
@@ -560,15 +571,17 @@ async fn at_bypass_a_task_starts_elsewhere_without_a_card() {
         .unwrap_or_else(|e| panic!("{e}"));
     let second = f
         .core
-        .start_task_elsewhere(&boss, BACKEND, "Check /app/user.", false)
+        .start_task_elsewhere(&boss, BACKEND, "Check /app/user.", "", false)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(level(&second), Ok(Some(AccessLevel::Auto)));
     // ...and then the person sees a card, so no loop queues tasks unseen.
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
-    let third =
-        tokio::spawn(async move { core.start_task_elsewhere(&boss, BACKEND, TASK, false).await });
+    let third = tokio::spawn(async move {
+        core.start_task_elsewhere(&boss, BACKEND, TASK, "", false)
+            .await
+    });
     let request = asked(&mut rx).await;
     assert_eq!(request.title.as_deref(), Some("Start a task in backend"));
     third.abort();
@@ -601,7 +614,7 @@ async fn a_stopped_asking_agent_is_never_started_again_by_the_answer() {
     .await;
     let started = f
         .core
-        .start_task_elsewhere(&lead(), "product-docs", TASK, false)
+        .start_task_elsewhere(&lead(), "product-docs", TASK, "", false)
         .await;
     assert!(started.is_ok(), "{started:?}");
     tokio::task::yield_now().await;
@@ -639,7 +652,7 @@ async fn an_allowed_task_runs_at_the_asking_task_s_level_and_the_card_says_which
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
     let start = tokio::spawn(async move {
-        core.start_task_elsewhere(&boss, "product-docs", TASK, false)
+        core.start_task_elsewhere(&boss, "product-docs", TASK, "", false)
             .await
     });
     let request = asked(&mut rx).await;
@@ -695,7 +708,7 @@ async fn a_project_set_to_ask_first_keeps_its_level_for_a_task_another_starts() 
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
     let start = tokio::spawn(async move {
-        core.start_task_elsewhere(&boss, "product-docs", TASK, false)
+        core.start_task_elsewhere(&boss, "product-docs", TASK, "", false)
             .await
     });
     let request = asked(&mut rx).await;
@@ -726,7 +739,7 @@ async fn a_folder_the_person_adds_while_the_card_waits_keeps_its_level() {
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
     let start = tokio::spawn(async move {
-        core.start_task_elsewhere(&lead(), BACKEND, TASK, false)
+        core.start_task_elsewhere(&lead(), BACKEND, TASK, "", false)
             .await
     });
     let request = asked(&mut rx).await;

@@ -118,6 +118,8 @@ struct StartTask {
     project: String,
     task: String,
     #[serde(default)]
+    summary: String,
+    #[serde(default)]
     separate: bool,
 }
 
@@ -546,10 +548,11 @@ pub(crate) async fn call(
             let StartTask {
                 project,
                 task,
+                summary,
                 separate,
             } = parse(arguments)?;
             let started = core
-                .start_task_elsewhere(caller, &project, &task, separate)
+                .start_task_elsewhere(caller, &project, &task, &summary, separate)
                 .await
                 .map_err(failed)?;
             let told = if separate {
