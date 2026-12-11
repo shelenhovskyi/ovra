@@ -1,4 +1,4 @@
-{"id":"branch-question","project":"ios","say":"what branch are we on?","expect":"answer","from":"owner 2026-12-02: became a task four times, asked again each time"}
+{"id":"branch-question","project":"ios","say":"what branch are we on?","expect":"answer","reply_has":["\\bdev\\b"],"from":"owner 2026-12-02: became a task four times, asked again each time"}
 {"id":"what-changed","project":"ios","say":"what changed in the last two days?","expect":"answer","from":"common ask"}
 {"id":"explain-file","project":"backend","say":"what does checkout do in the backend, in two sentences?","expect":"answer","from":"common ask"}
 {"id":"task-status","project":"ios","say":"look through the tasks and check that none runs that should not","expect":"answer","from":"owner 2026-12-04: a task whose lead only answered"}

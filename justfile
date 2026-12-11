@@ -21,6 +21,7 @@ check: clean-old
     python3 scripts/check_test_waits.py
     python3 scripts/check_test_marks.py
     python3 scripts/check_docs.py
+    node tests/agents/flows/routes.ts --self-check
     pnpm exec biome check .
     pnpm --filter @ovra/ui check
 
@@ -132,8 +133,11 @@ flows *args: build-headless
     node tests/agents/flows/run.ts {{args}}
 
 # Typical asks against the Coordinator's role prompt: answer, task or a
-# question back (agents/evals/routes.jsonl). Run after each role prompt
-# change; needs OVRA_TEST_API_KEY or `--own-login`. Opt-in, minutes.
+# question back (agents/evals/routes.jsonl), graded by what each came to.
+# Run after each role prompt change; `--runs 5` gives pass rates with 95%
+# intervals to compare prompts by. Needs OVRA_TEST_API_KEY or
+# `--own-login`. Opt-in, minutes and tokens; `just check` only runs the
+# graders' own check (`--self-check`).
 routes *args: build-headless
     node tests/agents/flows/routes.ts {{args}}
 

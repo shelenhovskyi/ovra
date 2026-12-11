@@ -37,3 +37,20 @@ press; a press that an agent could have avoided is a finding.
 
 On Linux the sandbox (bubblewrap) is used when installed; to see what a Mac
 with the sandbox off sees, run where `bwrap` is not installed.
+
+## Routes
+
+`just routes` plays the typical asks of `agents/evals/routes.jsonl` against
+the Coordinator, through the protocol only, and grades what each came to
+(`grade.ts`), never the steps taken: its route (answer, task, question back,
+passed on to a task), words the reply must not hold (`without`) and facts
+of the sample world it must state (`reply_has`, regular expressions). A
+model answers differently each time, so `--runs 5` plays each case five
+times and prints its pass rate with a 95% Wilson interval, and one for all;
+two prompts differ only where their intervals do not overlap.
+
+The graders are checked too: `agents/evals/graders.jsonl` holds recorded
+Coordinator lines, right ones and deliberately wrong ones, each with the
+verdict the graders must give it; `--self-check` (part of `just check`, no
+daemon or key) fails when a grader passes a wrong one or fails a right one.
+Add a line there with every new grader or field.

@@ -2,7 +2,16 @@
 // answer, a task or a question back, as it should (agents/evals/routes.jsonl,
 // docs/specs/task-numbers.md)? Run it after each change to a role prompt.
 //
-//   node tests/agents/flows/routes.ts [--only id,id] [--cases file] [--own-login] [--out dir]
+//   node tests/agents/flows/routes.ts [--only id,id] [--cases file] [--runs n] [--own-login] [--out dir]
+//   node tests/agents/flows/routes.ts --self-check
+//
+// Each case is graded by what it came to (grade.ts): the route, words the
+// reply must not hold, facts of the sample world it must state. A model
+// answers differently each time, so `--runs n` plays every case n times and
+// gives each case and the whole its pass rate with a 95% Wilson interval:
+// compare two prompts by whether their intervals overlap, not by one run.
+// `--self-check` grades recorded traces, right and deliberately wrong ones
+// (agents/evals/graders.jsonl), without the daemon or a key.
 //
 // The sample projects of the real-flow runs (fixtures.ts), the headless
 // daemon with the real `claude`, and nothing but the protocol: no browser.
@@ -15,48 +24,16 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeWorld, type World } from "./fixtures.ts";
+import { type Case, type Entry, type GraderCheck, grade, rate, routeOf, selfCheck, traceOf } from "./grade.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..");
 
-type Route = "answer" | "task" | "ask_back" | "to_task";
-
-interface Case {
-  id: string;
-  project: "ios" | "backend" | "docs";
-  /** Lines said first, in the same conversation; what they become does not count. */
-  before?: string[];
-  say: string;
-  expect: Route;
-  from?: string;
-  /** Words the reply must not hold, any letter case (internal terms the person never needs, owner 2026-12-11). */
-  without?: string[];
-  /** Why the runner cannot play it yet; it is skipped. */
-  pending?: string;
-}
-
-interface Entry {
-  id: number;
-  kind: string;
-  reply_to?: number;
-  text?: string;
-  task?: string;
-}
-
-/** What the Coordinator's lines for the person's line became. */
-function routeOf(lines: Entry[]): Route | null {
-  if (lines.some((l) => l.kind === "started" || l.kind === "not_started" || l.kind === "proposed")) return "task";
-  if (lines.some((l) => l.kind === "forwarded")) return "to_task";
-  const reply = lines.find((l) => l.kind === "reply");
-  if (!reply) return null;
-  return (reply.text ?? "").trim().endsWith("?") ? "ask_back" : "answer";
-}
-
-function readCases(file: string): Case[] {
+function readLines<T>(file: string): T[] {
   return readFileSync(file, "utf8")
     .split("\n")
     .filter((l) => l.trim())
-    .map((l) => JSON.parse(l) as Case);
+    .map((l) => JSON.parse(l) as T);
 }
 
 function args() {
@@ -72,6 +49,8 @@ function args() {
     ownLogin: a.includes("--own-login"),
     out: resolve(get("out") ?? join(root, "target", "routes", stamp)),
     minutes: Number(get("minutes") ?? 4),
+    runs: Math.max(1, Number(get("runs") ?? 1)),
+    selfCheck: a.includes("--self-check"),
   };
 }
 
@@ -96,10 +75,11 @@ class Daemon {
   private waiting = new Map<number, (v: unknown) => void>();
   /** Coordinator lines by project, as they arrive. */
   lines = new Map<string, Entry[]>();
-  private constructor(
-    readonly proc: ChildProcess,
-    private ws: WebSocket,
-  ) {
+  readonly proc: ChildProcess;
+  private ws: WebSocket;
+  private constructor(proc: ChildProcess, ws: WebSocket) {
+    this.proc = proc;
+    this.ws = ws;
     ws.addEventListener("message", (e) => {
       const frame = JSON.parse(String(e.data));
       if (typeof frame.id === "number" && this.waiting.has(frame.id)) {
@@ -168,8 +148,15 @@ async function say(d: Daemon, project: string, text: string, minutes: number): P
 
 async function main(): Promise<void> {
   const a = args();
+  if (a.selfCheck) {
+    const wrong = selfCheck(readLines<GraderCheck>(join(root, "agents", "evals", "graders.jsonl")));
+    for (const w of wrong) console.log(`FAIL ${w}`);
+    if (wrong.length > 0) process.exit(1);
+    console.log("graders give every recorded trace its verdict");
+    return;
+  }
   if (!existsSync(join(root, "target", "debug", "ovra-daemon"))) throw new Error("run `just build-headless` first");
-  const cases = readCases(a.cases).filter((c) => !c.pending && (a.only.length === 0 || a.only.includes(c.id)));
+  const cases = readLines<Case>(a.cases).filter((c) => !c.pending && (a.only.length === 0 || a.only.includes(c.id)));
   mkdirSync(a.out, { recursive: true });
   const base = mkdtempSync(join(tmpdir(), "ovra-routes-"));
   const world = makeWorld(base);
@@ -182,22 +169,28 @@ async function main(): Promise<void> {
   const results = [];
   for (const c of cases) {
     const project = ids[c.project];
-    await d.call("coordinator.start_over", { project });
-    for (const line of c.before ?? []) await say(d, project, line, a.minutes);
-    const lines = await say(d, project, c.say, a.minutes);
-    const got = routeOf(lines) ?? "none";
-    for (const l of lines) if (l.task) await d.call("orchestration.stop", { task: l.task });
-    const reply = lines.find((l) => l.kind === "reply")?.text ?? "";
-    const said = (c.without ?? []).filter((w) => new RegExp(`\\b${w}\\b`, "i").test(reply));
-    const pass = got === c.expect && said.length === 0;
-    results.push({ id: c.id, expect: c.expect, got, said, pass, reply: reply.slice(0, 300) });
-    const words = said.length > 0 ? `, said ${said.join(", ")}` : "";
-    console.log(`${pass ? "PASS" : "FAIL"} ${c.id}: expected ${c.expect}, got ${got}${words}`);
+    const plays = [];
+    for (let run = 0; run < a.runs; run++) {
+      await d.call("coordinator.start_over", { project });
+      for (const line of c.before ?? []) await say(d, project, line, a.minutes);
+      const lines = await say(d, project, c.say, a.minutes);
+      for (const l of lines) if (l.task) await d.call("orchestration.stop", { task: l.task });
+      const trace = traceOf(lines);
+      const why = grade(c, trace);
+      plays.push({ pass: why.length === 0, why, route: trace.route, reply: trace.reply.slice(0, 300) });
+      console.log(
+        `${why.length === 0 ? "PASS" : "FAIL"} ${c.id}${a.runs > 1 ? ` #${run + 1}` : ""}${why.length ? `: ${why.join("; ")}` : ""}`,
+      );
+    }
+    const passed = plays.filter((p) => p.pass).length;
+    if (a.runs > 1) console.log(`     ${c.id}: ${rate(passed, a.runs)}`);
+    results.push({ id: c.id, expect: c.expect, passed, runs: a.runs, plays });
   }
   d.stop();
-  const passed = results.filter((r) => r.pass).length;
-  writeFileSync(join(a.out, "routes.json"), JSON.stringify({ passed, total: results.length, results }, null, 1));
-  console.log(`${passed}/${results.length} as expected -> ${a.out}`);
+  const passed = results.reduce((n, r) => n + r.passed, 0);
+  const plays = results.length * a.runs;
+  writeFileSync(join(a.out, "routes.json"), JSON.stringify({ passed, plays, results }, null, 1));
+  console.log(`${rate(passed, plays)} as expected -> ${a.out}`);
 }
 
 await main();
