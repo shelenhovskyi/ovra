@@ -805,6 +805,8 @@ function appNotices(
 /** The part of `WebSocket` the transport uses, so tests can pass a fake. */
 export interface SocketLike {
   send(data: string): void;
+  /** Ends the socket; one already dropped by `Link.restart` is never heard from again. */
+  close?(): void;
   addEventListener(type: "open" | "close", listener: () => void): void;
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
 }
@@ -813,6 +815,18 @@ const RECONNECT_INITIAL_MS = 250;
 const RECONNECT_MAX_MS = 10_000;
 /** Failed opens in a row before asking whether the server is refusing us. */
 const REFUSED_AFTER = 2;
+
+/** A router over sockets that can be told to start over. */
+export type Link = FrameRouter & {
+  /**
+   * Drops the socket in hand, whatever its state, and opens a new one at
+   * once with the retry delay reset. For when the caller knows the socket
+   * may be dead without having closed: a phone's socket stays "open" for
+   * many seconds after its network went away or the app was put away
+   * (`mobile/socket.ts`). Does nothing once `refused`.
+   */
+  restart(): void;
+};
 
 /**
  * Runs the router over sockets from `openSocket`. Frames wait in a queue only
@@ -825,16 +839,22 @@ const REFUSED_AFTER = 2;
  * `serverUp` says the server answers, the server is refusing the token (the
  * core restarted with a new one): the status becomes `refused` and retrying
  * stops.
+ *
+ * Only the newest socket counts: one dropped by `restart` may still close
+ * or deliver later, and is ignored.
  */
-export function connectSocket(openSocket: () => SocketLike, serverUp: () => Promise<boolean>): FrameRouter {
-  let socket: SocketLike;
+export function connectSocket(openSocket: () => SocketLike, serverUp: () => Promise<boolean>): Link {
+  let socket: SocketLike | null = null;
+  /** Which socket is the newest: each open counts one up. */
+  let current = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
   let queue: string[] = [];
   let delay = RECONNECT_INITIAL_MS;
   let status: ConnectionStatus = "connecting";
   let everOpen = false;
   let failedOpens = 0;
   const router = new FrameRouter((frame) => {
-    if (status === "open") socket.send(frame);
+    if (status === "open") socket?.send(frame);
     else queue.push(frame);
   }, status);
   const setStatus = (next: ConnectionStatus) => {
@@ -843,25 +863,34 @@ export function connectSocket(openSocket: () => SocketLike, serverUp: () => Prom
   };
 
   const retry = () => {
-    setTimeout(open, delay);
+    timer = setTimeout(() => {
+      timer = null;
+      open();
+    }, delay);
     delay = Math.min(delay * 2, RECONNECT_MAX_MS);
   };
 
   const open = () => {
     setStatus("connecting");
     let opened = false;
-    socket = openSocket();
-    socket.addEventListener("open", () => {
+    const me = ++current;
+    const mine = openSocket();
+    socket = mine;
+    mine.addEventListener("open", () => {
+      if (me !== current) return;
       opened = true;
       failedOpens = 0;
       delay = RECONNECT_INITIAL_MS;
       setStatus("open");
-      for (const frame of queue.splice(0)) socket.send(frame);
+      for (const frame of queue.splice(0)) mine.send(frame);
       if (everOpen) router.emit({ type: "info.resync", data: { skipped: 0 } });
       everOpen = true;
     });
-    socket.addEventListener("message", (e) => router.deliver(String(e.data)));
-    socket.addEventListener("close", () => {
+    mine.addEventListener("message", (e) => {
+      if (me === current) router.deliver(String(e.data));
+    });
+    mine.addEventListener("close", () => {
+      if (me !== current) return;
       queue = [];
       setStatus("closed");
       if (opened || ++failedOpens < REFUSED_AFTER) {
@@ -869,13 +898,30 @@ export function connectSocket(openSocket: () => SocketLike, serverUp: () => Prom
         return;
       }
       void serverUp().then((up) => {
+        if (me !== current) return;
         if (up) setStatus("refused");
         else retry();
       });
     });
   };
+
+  const restart = () => {
+    if (status === "refused") return;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    delay = RECONNECT_INITIAL_MS;
+    failedOpens = 0;
+    const dropped = socket;
+    current++;
+    dropped?.close?.();
+    // Calls sent on the dropped socket get no reply: they fail now.
+    queue = [];
+    setStatus("closed");
+    open();
+  };
+
   open();
-  return router;
+  return Object.assign(router, { restart });
 }
 
 function connectWebSocket(): Transport {

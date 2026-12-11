@@ -525,6 +525,11 @@ async fn a_phone_subscribes_to_pushes_for_itself_only() {
 async fn a_phone_keeps_its_own_quiet_hours() {
     let s = setup();
     let (mut ws, device) = signed_in(&s).await;
+    // The phone's liveness check: answered by the listener, at once.
+    assert_eq!(
+        ask(&mut ws, json!({"id": 99, "method": "phone.ping"})).await,
+        json!({"id": 99, "result": null})
+    );
     let read = json!({"id": 1, "method": "phone.quiet"});
     assert_eq!(
         ask(&mut ws, read.clone()).await,

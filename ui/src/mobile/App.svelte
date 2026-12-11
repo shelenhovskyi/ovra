@@ -17,7 +17,7 @@ import { Phone } from "./phone.svelte";
 import { homeScreen as browserHomeScreen } from "./push";
 import Review from "./Review.svelte";
 import { parseRoute, tabOf } from "./route";
-import { connectPhone, type RawSocket, socketUrl } from "./socket";
+import { connectPhone, type RawSocket, socketUrl, watchLink } from "./socket";
 import TabBar from "./TabBar.svelte";
 import Task from "./Task.svelte";
 import Tasks from "./Tasks.svelte";
@@ -102,6 +102,23 @@ $effect(() => {
   );
 });
 
+// The phone's socket can die without a word when the phone sleeps or
+// changes network: it is checked whenever the app comes back to the screen.
+$effect(() => {
+  const current = phone;
+  if (!current) return;
+  return watchLink(
+    { check: () => current.retry() },
+    {
+      addEventListener: (type, listener) =>
+        (type === "visibilitychange" ? document : window).addEventListener(type, listener),
+      removeEventListener: (type, listener) =>
+        (type === "visibilitychange" ? document : window).removeEventListener(type, listener),
+      visible: () => document.visibilityState === "visible",
+    },
+  );
+});
+
 async function forgotten(): Promise<void> {
   await store.clear().catch(() => {});
   phone = null;
@@ -182,7 +199,7 @@ $effect(() => {
       {/if}
     </section>
   {:else if phone && phone.unreachable && !phone.loaded}
-    <Offline />
+    <Offline retry={() => phone?.retry()} />
   {:else if phone}
     {#if route.screen === "task"}
       <Task {phone} session={route.session} />

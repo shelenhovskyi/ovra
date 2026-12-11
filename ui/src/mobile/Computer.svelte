@@ -106,7 +106,7 @@ async function forget(): Promise<void> {
 </script>
 
 {#snippet top()}
-  <Header title="Computer" status={phone.status} />
+  <Header title="Computer" status={phone.status} retry={() => phone.retry()} />
 {/snippet}
 
 <Screen {top}>

@@ -3,6 +3,8 @@
 //! on an id the phone sends.
 //!
 //! - `phone.forget`: forgets this phone; the session closes after the reply.
+//! - `phone.ping`: answers `null` at once, so the phone can tell a live
+//!   socket from one its network dropped without a close.
 //! - `phone.push_key`: `{"key"}`, the VAPID public key for `subscribe()`.
 //! - `phone.push_subscribe {subscription}`: keeps the browser's
 //!   `PushSubscription` (or with `null` drops it).
@@ -65,6 +67,7 @@ pub(crate) fn handle(shared: &Shared, device: &str, text: &str) -> Option<Reply>
             },
             Err(e) => error(Some(id), e.code, e.message),
         },
+        "phone.ping" => result(id, Value::Null),
         "phone.push_key" => {
             let key = shared.lock().running.as_ref().map(|r| r.vapid.public());
             match key {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type ConnectionStatus, CoreError, connectSocket, FrameRouter, type SocketLike } from "./transport";
+import { type ConnectionStatus, CoreError, connectSocket, FrameRouter, type Link, type SocketLike } from "./transport";
 
 describe("FrameRouter", () => {
   it("matches replies to calls by id", async () => {
@@ -51,9 +51,13 @@ describe("FrameRouter", () => {
 /** A socket the test opens, feeds and closes by hand. */
 class FakeSocket implements SocketLike {
   sent: string[] = [];
+  closed = false;
   private handlers = new Map<string, ((event: { data: unknown }) => void)[]>();
   send(data: string) {
     this.sent.push(data);
+  }
+  close() {
+    this.closed = true;
   }
   addEventListener(type: string, listener: (event: { data: unknown }) => void) {
     this.handlers.set(type, [...(this.handlers.get(type) ?? []), listener]);
@@ -68,7 +72,7 @@ const INFO = { type: "info", data: { name: "ovra", version: "0.1.0", mode: "test
 describe("connectSocket", () => {
   let sockets: FakeSocket[];
   let statuses: ConnectionStatus[];
-  let router: FrameRouter;
+  let router: Link;
   let serverUp: boolean;
   const last = () => sockets[sockets.length - 1] as FakeSocket;
 
@@ -160,6 +164,45 @@ describe("connectSocket", () => {
       await nextDelay(sockets.length);
     }
     expect(statuses).not.toContain("refused");
+  });
+
+  it("restarts at once, without the retry delay, and never hears from the dropped socket again", async () => {
+    last().emit("open");
+    const pending = router.call({ method: "info.get" });
+    const dropped = last();
+    router.restart();
+    await expect(pending).rejects.toThrow("connection to core closed");
+    expect(dropped.closed).toBe(true);
+    expect(sockets).toHaveLength(2);
+    expect(statuses).toEqual(["connecting", "open", "closed", "connecting"]);
+    // The dropped socket's late close and frames change nothing.
+    dropped.emit("message", JSON.stringify({ event: { type: "info.ready" } }));
+    dropped.emit("close");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sockets).toHaveLength(2);
+    expect(statuses.at(-1)).toBe("connecting");
+
+    // Waiting out a long delay: a restart cancels it.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      last().emit("close");
+      await nextDelay(sockets.length);
+    }
+    last().emit("close");
+    const count = sockets.length;
+    router.restart();
+    expect(sockets).toHaveLength(count + 1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sockets).toHaveLength(count + 1);
+  });
+
+  it("does not restart once refused", async () => {
+    serverUp = true;
+    last().emit("close");
+    await nextDelay(sockets.length);
+    last().emit("close");
+    await vi.waitFor(() => expect(statuses.at(-1)).toBe("refused"));
+    router.restart();
+    expect(sockets).toHaveLength(2);
   });
 
   /** Advances the clock until a new socket opens and returns how long that took. */

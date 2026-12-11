@@ -40,6 +40,8 @@ export type PushSubscriptionJson = { endpoint: string; keys: { p256dh: string; a
  */
 type PhoneRequest =
   | { method: "phone.forget" }
+  /** Answers at once: how `socket.ts` tells a live socket from a dead one. */
+  | { method: "phone.ping" }
   | { method: "phone.push_key" }
   | { method: "phone.push_subscribe"; params: { subscription: PushSubscriptionJson | null } }
   | { method: "phone.quiet"; params?: { quiet: QuietHours | null } };
@@ -105,7 +107,8 @@ export class Phone {
   /** "Change access from the phone", turned on at the computer (ADR 0014, amendment 2026-12-07). */
   changeAccess = $state(false);
 
-  constructor(readonly transport: Transport) {
+  /** `check` is the phone link's own (`socket.ts`); tests pass a plain transport. */
+  constructor(readonly transport: Transport & { check?: () => void }) {
     this.approvals = new ApprovalQueue(transport);
     this.coordinator = coordinatorThread(transport);
     transport.onEvent((event) => this.apply(event));
@@ -123,6 +126,11 @@ export class Phone {
       this.status = "open";
       void this.load();
     }
+  }
+
+  /** Makes sure the phone is connected now, instead of waiting for the next retry. */
+  retry(): void {
+    this.transport.check?.();
   }
 
   /** Sends a request only the phone listener knows. */

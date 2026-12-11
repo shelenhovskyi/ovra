@@ -110,7 +110,7 @@ let picking = $state<number | null>(null);
 </script>
 
 {#snippet top()}
-  <Header title="Coordinator" status={phone.status}>
+  <Header title="Coordinator" status={phone.status} retry={() => phone.retry()}>
     {#snippet sub()}
       {#if phone.projects.length > 1}
         {#if !over}<Mark projects={phone.projects} id={project} />{/if}

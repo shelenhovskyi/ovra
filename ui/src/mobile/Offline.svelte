@@ -1,9 +1,10 @@
 <script lang="ts">
 // The computer does not answer and nothing was loaded yet: say so, and keep
-// trying underneath (the transport retries; the app opens once it answers).
+// trying underneath (the transport retries; the app opens once it answers);
+// Try again tries at once.
 import { loadReached, reachedWords } from "./offline";
 
-let { reload = () => location.reload() }: { reload?: () => void } = $props();
+let { retry }: { retry: () => void } = $props();
 
 const reached = reachedWords(loadReached(), Date.now());
 </script>
@@ -12,7 +13,7 @@ const reached = reachedWords(loadReached(), Date.now());
   <h1 id="offline-title">Can't reach your computer</h1>
   <p>It may be off, asleep or on another network. Ovra opens here once it answers.</p>
   {#if reached}<p class="hint">{reached}</p>{/if}
-  <button type="button" class="btn" onclick={reload}>Try again</button>
+  <button type="button" class="btn" onclick={retry}>Try again</button>
 </section>
 
 <style>

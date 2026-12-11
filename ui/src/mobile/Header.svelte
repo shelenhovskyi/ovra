@@ -12,6 +12,7 @@ import { goBack } from "./nav";
 let {
   title,
   status,
+  retry,
   back,
   backLabel,
   sub,
@@ -19,6 +20,8 @@ let {
 }: {
   title: string;
   status: ConnectionStatus;
+  /** Tries to reach the computer now. */
+  retry?: () => void;
   /** Where Back goes; none on a tab's own screen. */
   back?: string;
   backLabel?: Snippet;
@@ -26,9 +29,10 @@ let {
   end?: Snippet;
 } = $props();
 
-// A phone keeps trying (socket.ts): it is never refused.
+// A phone keeps trying (socket.ts): it is never refused. Not connected, a
+// tap tries at once instead of waiting for the next try.
 const offline = $derived(
-  status === "open" ? null : status === "connecting" ? "Connecting…" : "Not connected. Trying again…",
+  status === "open" ? null : status === "connecting" ? "Connecting…" : "Not connected. Tap to try now",
 );
 </script>
 
@@ -47,7 +51,9 @@ const offline = $derived(
   {/if}
   {#if sub}<p class="sub">{@render sub()}</p>{/if}
 </header>
-{#if offline}<p class="offline" role="status" data-testid="connection">{offline}</p>{/if}
+{#if offline && retry && status !== "connecting"}
+  <button type="button" class="offline" data-testid="connection" onclick={retry}>{offline}</button>
+{:else if offline}<p class="offline" role="status" data-testid="connection">{offline}</p>{/if}
 
 <style>
   header {
@@ -118,5 +124,13 @@ const offline = $derived(
     border-radius: var(--r-control);
     font: var(--t-small);
     margin: var(--sp-2) 0 0;
+  }
+  button.offline {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    text-align: start;
+    cursor: pointer;
   }
 </style>

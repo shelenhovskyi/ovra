@@ -40,11 +40,11 @@ it("is unreachable after a failed try until the computer answers, which it remem
   expect(loadReached()).not.toBeNull();
 
   const target = document.body.appendChild(document.createElement("div"));
-  let reloaded = false;
-  const app = mount(Offline, { target, props: { reload: () => (reloaded = true) } });
+  let retried = false;
+  const app = mount(Offline, { target, props: { retry: () => (retried = true) } });
   expect(target.textContent).toContain("Last reached just now");
   target.querySelector("button")?.click();
-  expect(reloaded).toBe(true);
+  expect(retried).toBe(true);
   unmount(app);
   target.remove();
 });

@@ -135,7 +135,7 @@ function who(requestSession: string): string | undefined {
 {/snippet}
 
 {#snippet top()}
-  <Header title={session?.title ?? "Task"} status={phone.status} {back} backLabel={where} end={stop}>
+  <Header title={session?.title ?? "Task"} status={phone.status} retry={() => phone.retry()} {back} backLabel={where} end={stop}>
     {#snippet sub()}
       {#if session && task}
         <span class="state" data-testid="agent-state">

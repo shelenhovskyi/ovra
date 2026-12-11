@@ -45,7 +45,7 @@ async function decide(work: () => Promise<boolean>): Promise<void> {
 </script>
 
 {#snippet top()}
-  <Header title={task?.title ?? "Review"} status={phone.status} back={href({ screen: "home" })}>
+  <Header title={task?.title ?? "Review"} status={phone.status} retry={() => phone.retry()} back={href({ screen: "home" })}>
     {#snippet backLabel()}Needs you{/snippet}
     {#snippet sub()}
       {#if project}<Mark projects={phone.projects} id={project.id} />{project.name}{" · "}{/if}

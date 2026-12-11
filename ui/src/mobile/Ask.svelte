@@ -27,7 +27,7 @@ $effect(() => {
 </script>
 
 {#snippet top()}
-  <Header title="Permission" status={phone.status} back={href({ screen: "home" })}>
+  <Header title="Permission" status={phone.status} retry={() => phone.retry()} back={href({ screen: "home" })}>
     {#snippet backLabel()}Needs you{/snippet}
     {#snippet sub()}
       {#if request}{at + 1} of {pending.length}{/if}

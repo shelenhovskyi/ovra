@@ -90,6 +90,16 @@ it has under 10 days or the address changes.
   signature over `ovra-companion-v1\n<origin>\n<challenge>`. Then frames
   as in `crates/transport`, through a companion client. The server closes
   the socket after 15 minutes; the phone reconnects and signs again.
+- Never stuck reconnecting (2026-12-11, from Orca's findings: a phone's
+  socket stays "open" for about half a minute after its network went
+  away). The phone checks its link whenever the app comes back on screen
+  or from the back-forward cache, the network returns, and every 25 s
+  while shown: a link that is not open is replaced at once, with the
+  retry delay reset; an open one must answer `phone.ping` within 4 s, or
+  it is dropped and replaced (`Link.restart`, `ui/src/lib/transport.ts`;
+  the dropped socket is never heard from again). After the new socket
+  opens the app reads everything again. "Not connected. Tap to try now"
+  and Try again do the same check by hand.
 - Rate limits: 10 pairing attempts and 30 handshakes a minute per address.
 
 **Desktop methods (`remote.*`).** `remote.status`, `remote.enable
@@ -149,7 +159,8 @@ Done (2026-11-26): `mobile.html` and `ui/src/mobile`, `ui/public/sw.js`
 and `mobile.webmanifest`. The phone's own requests are answered by the
 listener and never reach the core, so they live in `crates/remote`
 (`src/phone.rs`) and `ui/src/mobile/phone.svelte.ts`, not in the protocol:
-`phone.forget` (this device only, then the socket closes), `phone.push_key`
+`phone.forget` (this device only, then the socket closes), `phone.ping`
+(`null` at once: the liveness check), `phone.push_key`
 (`{key}`, the VAPID public key), `phone.push_subscribe {subscription |
 null}` and `phone.quiet {quiet?}` (quiet hours, section 6). After an answer the phone shows the same agent's next request,
 never another agent's. Home does not use Focus's view model yet

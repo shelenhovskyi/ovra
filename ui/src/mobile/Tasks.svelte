@@ -72,7 +72,7 @@ const byProject = $derived(
 {/snippet}
 
 {#snippet top()}
-  <Header title="Tasks" status={phone.status} end={newTask} />
+  <Header title="Tasks" status={phone.status} retry={() => phone.retry()} end={newTask} />
   {#if all.length > 0}
     <div class="chips" role="group" aria-label="Show">
       {#each chips as chip (chip.id)}

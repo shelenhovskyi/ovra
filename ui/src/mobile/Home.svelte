@@ -31,7 +31,7 @@ async function keep(items: Parameters<Phone["keep"]>[0]): Promise<void> {
 </script>
 
 {#snippet top()}
-  <Header title="Needs you" status={phone.status}>
+  <Header title="Needs you" status={phone.status} retry={() => phone.retry()}>
     {#snippet sub()}{count} waiting{projects > 1 ? ` · ${projects} projects` : ""}{/snippet}
   </Header>
 {/snippet}
