@@ -329,3 +329,97 @@ async fn a_second_part_lands_its_own_changes_on_the_same_pull_request() {
     assert_eq!(lock(&f.forge.created).len(), 1);
     assert_eq!(folder(&f), [("a.rs".into(), "one\n".into())]);
 }
+
+/// Ovra's own lines on the task's board.
+fn board(core: &Core) -> Vec<String> {
+    use crate::protocol::projects::ProjectId;
+    use crate::services::{ToolCaller, ToolRole};
+    let boss = ToolCaller {
+        session: SessionId("s1".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    let (entries, _) = core.board_read(&boss, 0).unwrap_or_else(|e| panic!("{e}"));
+    entries
+        .into_iter()
+        .filter_map(|e| match e.body {
+            crate::protocol::board::EntryBody::Ovra { text } => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn auto_says_on_the_board_why_the_task_is_kept_here() {
+    let f = fx("auto").await;
+    lock(&f.forge.gh).signed_in = false;
+    assert!(keep(&f.core).await.is_ok());
+    let lines = board(&f.core);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Kept here: a pull request needs")),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_forge_call_that_fails_decides_nothing() {
+    let f = fx("auto").await;
+    // The forge cannot read the repository it named.
+    lock(&f.forge.gh).repo = Some("github.com/other/repo".into());
+    assert_eq!(code(keep(&f.core).await), Some(ErrorCode::NotFound));
+    assert_eq!(item(&f.core).await.state, ReviewState::Open);
+    assert!(board(&f.core).iter().all(|l| !l.starts_with("Kept here")));
+
+    lock(&f.forge.gh).repo = Some(crate::fakes::MemoryForge::REPO.into());
+    assert!(keep(&f.core).await.is_ok());
+    assert_eq!(item(&f.core).await.state, ReviewState::Published);
+}
+
+#[tokio::test(start_paused = true)]
+async fn ovras_own_keep_lands_the_part_without_the_persons_folder() {
+    use crate::protocol::projects::ProjectId;
+    use crate::services::{ToolCaller, ToolRole};
+    let f = fx("pull_request").await;
+    ok(
+        &f.core,
+        json!({"method": "review.set_auto_keep", "params": {"on": true}}),
+    )
+    .await;
+    // The person's folder holds its own edit of the part's file.
+    f.wt.put(ROOT, "b.rs", "mine\n");
+    let me = ToolCaller {
+        session: SessionId("s2".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Worker,
+    };
+    let summary = "Done: add b\nChecked: cargo test passed\nLeft: Nothing";
+    let asked = f.core.request_review(&me, None, summary).await;
+    assert!(asked.is_ok(), "{asked:?}");
+    super::super::auto_keep::run(&f.core, &SessionId("s2".into())).await;
+
+    let now = item(&f.core).await;
+    assert_eq!(now.state, ReviewState::Published, "{:?}", now.held);
+    assert!(told(&f.core).contains("kept by Ovra"), "{}", told(&f.core));
+    let pushed = lock(&f.forge.pushed).clone();
+    assert_eq!(pushed.len(), 1);
+    assert_eq!(
+        files_of(&f.wt, &pushed[0].1).await,
+        [
+            ("a.rs".into(), "one\n".into()),
+            ("b.rs".into(), "two\n".into())
+        ],
+        "the folder's edit never reaches the remote"
+    );
+    assert_eq!(
+        f.wt.files(dir()).get("b.rs").map(String::as_str),
+        Some("two\n")
+    );
+    assert_eq!(
+        f.wt.files(PathBuf::from(ROOT))
+            .get("b.rs")
+            .map(String::as_str),
+        Some("mine\n")
+    );
+}

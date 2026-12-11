@@ -86,9 +86,9 @@ const LANDS: readonly Choice<Lands>[] = [
   [
     "auto",
     "Pull request when possible",
-    "A pull request on GitHub or GitLab when gh or glab is signed in; otherwise Keep.",
+    "A pull request on GitHub or GitLab when gh or glab is signed in and the repository is private; otherwise Keep.",
   ],
-  ["pull_request", "Pull request", "Always a pull request; a task waits with one line when it can't open one."],
+  ["pull_request", "Pull request", "Always a pull request; Keep says why when one can't be opened."],
   ["keep", "Keep here", "Changes land in your project folder, as Keep does."],
 ];
 

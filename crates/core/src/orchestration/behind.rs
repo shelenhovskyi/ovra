@@ -61,9 +61,13 @@ fn paths(deltas: &[Delta]) -> BTreeSet<&str> {
         .collect()
 }
 
-/// Whether `entry` can be behind: an open worker item.
-fn applies(entry: &Entry) -> bool {
-    entry.mode == SessionMode::Isolated && entry.state == ReviewState::Open
+/// Whether `entry` can be behind: an open worker item whose work lands
+/// in the folder. Work that may land on a pull request is built on the
+/// remote's base, never on the person's folder (ADR 0045).
+fn applies(core: &Core, entry: &Entry) -> bool {
+    entry.mode == SessionMode::Isolated
+        && entry.state == ReviewState::Open
+        && !super::land::may_land(core, entry)
 }
 
 /// Fills `item.behind` from `main`, a look of the project's checkout at
@@ -75,7 +79,7 @@ pub(super) async fn fill(
     root: &Path,
     main: &str,
 ) {
-    if !applies(entry) {
+    if !applies(core, entry) {
         return;
     }
     let Ok(moved) = core
@@ -178,7 +182,7 @@ pub(super) async fn merge_for_keep(
     };
     // Only a part of a split task merges (`merges`); anything else keeps
     // as it always did, without a look at the project.
-    if !applies(&entry) || !merges(core, &entry) || review::busy(core, &entry.session) {
+    if !applies(core, &entry) || !merges(core, &entry) || review::busy(core, &entry.session) {
         return held();
     }
     let root = core.root(&entry.project)?;
@@ -344,7 +348,7 @@ const MARKER_READ: u64 = 4 << 20;
 /// Looks at the project's checkout once for all of `entries` that can be
 /// behind, and fills their items.
 pub(super) async fn fill_all(core: &Core, entries: &[Entry], items: &mut [ReviewItem]) {
-    let Some(first) = entries.iter().find(|e| applies(e)) else {
+    let Some(first) = entries.iter().find(|e| applies(core, e)) else {
         return;
     };
     let Ok(root) = core.root(&first.project) else {
@@ -424,6 +428,14 @@ async fn update_checked(
     {
         return Err(conflict(
             "this work was pushed already; update its branch on GitHub instead",
+        ));
+    }
+    // Its task lands on a pull request, built on the remote's base: the
+    // folder's changes would reach it unseen.
+    if super::land::may_land(core, &entry) {
+        return Err(conflict(
+            "this task's work goes to a pull request; it is built on the remote's branch, \
+             not on the project folder",
         ));
     }
     let root = core.root(&entry.project)?;

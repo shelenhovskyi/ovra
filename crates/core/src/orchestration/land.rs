@@ -51,6 +51,11 @@ pub(super) async fn wanted(core: &Core, entry: &review::Entry) -> Result<Option<
     let Some(task) = super::tasks::of_worker(core, &entry.session) else {
         return Ok(None);
     };
+    // A linked repository's work never goes on the task's pull request
+    // (multi-repository landing is step P8).
+    if entry.project != task.project {
+        return Ok(None);
+    }
     if let Some(decided) = task.lands {
         return Ok(match decided {
             Decided::Keep => None,
@@ -70,6 +75,33 @@ pub(super) async fn wanted(core: &Core, entry: &review::Entry) -> Result<Option<
         Decided::Keep => None,
         Decided::PullRequest(landing) => Some(landing),
     })
+}
+
+/// Whether a Keep of `entry` may land on a pull request: its task
+/// decided so, or has not decided and its project does not keep. Its copy
+/// then never takes in the person's folder (`behind`), which would reach
+/// the remote unseen.
+pub(super) fn may_land(core: &Core, entry: &review::Entry) -> bool {
+    if entry.mode == SessionMode::Direct {
+        return false;
+    }
+    let Some(task) = super::tasks::of_worker(core, &entry.session) else {
+        return false;
+    };
+    if entry.project != task.project {
+        return false;
+    }
+    match task.lands {
+        Some(Decided::PullRequest(_)) => true,
+        Some(Decided::Keep) => false,
+        None => core.project_store().agent_settings().is_ok_and(|s| {
+            s.more
+                .get(&entry.project)
+                .and_then(|m| m.lands)
+                .unwrap_or(DEFAULT)
+                != Lands::Keep
+        }),
+    }
 }
 
 async fn decide(core: &Core, entry: &review::Entry, task: &super::tasks::Entry) -> Result<Decided> {
@@ -135,11 +167,16 @@ async fn landing(
     let (_, worker, root) = publish::worker_item(core, &entry.id)?;
     let forge = core.forge();
     let status = forge.status(root.clone(), REMOTE.to_owned()).await?;
-    let Some(repo) = status.repo.filter(|_| status.installed && status.signed_in) else {
+    if !(status.installed && status.signed_in) {
         return Ok(Err(
             "a pull request needs GitHub CLI (gh) or GitLab CLI (glab) signed in for the \
              project's origin"
                 .to_owned(),
+        ));
+    }
+    let Some(repo) = status.repo else {
+        return Ok(Err(
+            "Ovra could not tell which repository the project's origin is".to_owned(),
         ));
     };
     // A pull request opens at the first kept change only where the

@@ -176,9 +176,11 @@ pub enum AfterKeep {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Lands {
-    /// A pull request where the project's forge can open one, else Keep.
+    /// A pull request where the project's forge can open one for a
+    /// private repository, else Keep.
     Auto,
-    /// Always a pull request; a task waits with one line when it can't.
+    /// Always a pull request; a Keep that cannot open one is refused
+    /// with the reason.
     PullRequest,
     /// Keep into the project, as before.
     Keep,
