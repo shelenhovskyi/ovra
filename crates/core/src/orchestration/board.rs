@@ -1806,7 +1806,7 @@ const MAX_SKILL: usize = 32_000;
 /// steps after the header, a text too long for the card, or a character
 /// that hides or reorders what the person reads (only new lines and tabs
 /// pass, and a variation selector only once, after an emoji).
-fn check_skill(name: &str, text: &str) -> Result<()> {
+pub(super) fn check_skill(name: &str, text: &str) -> Result<()> {
     let named = !name.is_empty()
         && name.len() <= 64
         && name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())

@@ -162,6 +162,37 @@ pub(super) async fn apply(
     time_zone: Option<String>,
 ) -> Result<()> {
     let entries = coordinator::entries(core, project);
+    let applied = |id: u64| {
+        entries
+            .iter()
+            .any(|e| matches!(e.said, Said::Applied { settings } if settings == id))
+    };
+    // A skill drafted by Home's or a group's Coordinator: saved as the
+    // person's own, only as a new one (`docs/specs/settings-requests.md`).
+    let skill = entries.iter().find_map(|e| match &e.said {
+        Said::Skill {
+            project,
+            name,
+            text,
+            ..
+        } if e.id == id => Some((project.clone(), name.clone(), text.clone())),
+        _ => None,
+    });
+    if let Some((account_of, name, text)) = skill {
+        if applied(id) {
+            return Err(conflict("this skill was saved already"));
+        }
+        let write = crate::protocol::catalog::CatalogRequest::WritePersonal {
+            project: account_of,
+            path: format!("skills/{name}/SKILL.md"),
+            text,
+            expected_mtime_ms: None,
+            create: true,
+        };
+        send(core, Request::Catalog(write)).await?;
+        coordinator::say(core, project, Said::Applied { settings: id });
+        return Ok(());
+    }
     let changes = entries
         .iter()
         .find_map(|e| match &e.said {
@@ -169,10 +200,7 @@ pub(super) async fn apply(
             _ => None,
         })
         .ok_or_else(|| not_found("no proposed change on that line"))?;
-    if entries
-        .iter()
-        .any(|e| matches!(e.said, Said::Applied { settings } if settings == id))
-    {
+    if applied(id) {
         return Err(conflict("these changes were applied already"));
     }
     let setup = match send(

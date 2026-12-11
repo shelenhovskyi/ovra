@@ -4280,3 +4280,85 @@ async fn a_line_cut_off_by_a_restart_gets_its_answer_without_a_press() {
             .any(|s| matches!(s, Said::NotStarted { .. }))
     );
 }
+
+#[tokio::test]
+async fn home_drafts_a_personal_skill_that_the_person_saves_once_as_a_new_one() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let account = crate::test_path!("/me/.claude");
+    if let Ok(mut dir) = agent.account.lock() {
+        *dir = Some(PathBuf::from(account));
+    }
+    let fs = Arc::new(crate::fakes::MemoryFs::default());
+    fs.put(std::path::Path::new(account), "skills/old/SKILL.md", "mine");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .fs(fs.clone())
+        .worktrees(Arc::new(MemoryWorktrees::default()))
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let file = "---\nname: teamspace\ndescription: Tasks in Teamspace\n---\nCall the API.\n";
+    let send = |text: String| json!({"method": "coordinator.send", "params": {"project": "home", "text": text}});
+    ok(
+        &core,
+        send(format!(
+            "[Here it is.\nSKILL teamspace\n```markdown\n{file}```\nSKILL old\n{}]",
+            file.replace("teamspace", "old")
+        )),
+    )
+    .await;
+    let mut lines = Vec::new();
+    while lines.len() < 3 {
+        if let Ok(Event::Coordinator(CoordinatorEvent::Message {
+            project,
+            entry: Some(entry),
+            ..
+        })) = events.recv().await
+            && project.0 == "home"
+            && !matches!(entry.said, Said::You { .. })
+        {
+            lines.push(entry);
+        }
+    }
+    assert!(matches!(&lines[0].said, Said::Reply { text, .. } if text == "Here it is."));
+    assert_eq!(
+        lines[1].said,
+        Said::Skill {
+            reply_to: 1,
+            project: ProjectId("p1".into()),
+            name: "teamspace".into(),
+            text: file.into(),
+        }
+    );
+    let apply = |id: u64| json!({"method": "coordinator.apply_settings", "params": {"project": "home", "id": id}});
+    // Saved on the person's press into their own Claude folder, once.
+    ok(&core, apply(lines[1].id)).await;
+    let read = ok(
+        &core,
+        json!({"method": "catalog.read_personal", "params": {"project": "p1", "path": "skills/teamspace/SKILL.md"}}),
+    )
+    .await;
+    assert!(format!("{read:?}").contains("Call the API."), "{read:?}");
+    assert_eq!(
+        code(call(&core, apply(lines[1].id)).await),
+        ErrorCode::Conflict
+    );
+    // A skill already there is never written over.
+    assert!(matches!(&lines[2].said, Said::Skill { name, .. } if name == "old"));
+    assert_eq!(
+        code(call(&core, apply(lines[2].id)).await),
+        ErrorCode::Conflict
+    );
+    let kept = ok(
+        &core,
+        json!({"method": "catalog.read_personal", "params": {"project": "p1", "path": "skills/old/SKILL.md"}}),
+    )
+    .await;
+    assert!(format!("{kept:?}").contains("\"mine\""), "{kept:?}");
+}

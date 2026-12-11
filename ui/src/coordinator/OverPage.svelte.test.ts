@@ -58,3 +58,25 @@ it("talks with a group's Coordinator and shows where it handed each part", async
   expect(workspace.over).toBeNull();
   expect(target.querySelector("section[aria-label='spark Coordinator']")).toBeNull();
 });
+
+it("shows a skill Home drafted with its whole text and saves it on the person's press, once", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  workspace.openOver("home", "Home");
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const text = "---\nname: teamspace\ndescription: Tasks in Teamspace\n---\nCall the API.\n";
+  core.say("home", { kind: "skill", reply_to: 1, project: "p1", name: "teamspace", text });
+  await settle();
+  const card = target.querySelector("[data-testid=over-skill]");
+  expect(card?.querySelector(".title")?.textContent).toBe("Skill teamspace for all your projects: Tasks in Teamspace");
+  expect(card?.querySelector("code")?.textContent).toBe(text);
+  target.querySelector<HTMLButtonElement>("[data-testid=over-skill-save]")?.click();
+  await settle();
+  expect(core.calls.filter((c) => c.method === "coordinator.apply_settings")).toEqual([
+    { method: "coordinator.apply_settings", params: { project: "home", id: 1 } },
+  ]);
+  expect(target.querySelector("[data-testid=over-skill-save]")).toBeNull();
+  expect(target.querySelector("[data-testid=over-skill-saved]")?.textContent).toBe("Saved");
+});

@@ -1192,6 +1192,8 @@ export function focus(): void {
             {:else if entry.kind === "report"}
               <!-- Under the Coordinator's words that follow it, when it said something of them. -->
               {#if !footed.has(entry.id)}{@render report(entry, false)}{/if}
+            {:else if entry.kind === "skill"}
+              <!-- Only Home and groups draft skills (OverPage); a project's conversation never holds one. -->
             {:else if entry.message === NOT_NOW}
               {@const begun = entries.some((e) => e.kind === "started" && e.reply_to === entry.reply_to)}
               <!-- The person said not now: only the way back, until it is started after all. -->

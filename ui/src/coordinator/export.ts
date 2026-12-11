@@ -45,6 +45,11 @@ function blockOf(
       };
     case "settings":
       return { who: "Coordinator", text: entry.changes.map(settingWords).join("; ") };
+    case "skill":
+      return {
+        who: "Coordinator",
+        text: `Skill ${entry.name} for all your projects:\n\n\`\`\`markdown\n${entry.text}\n\`\`\``,
+      };
     case "applied":
       return { who: "You", text: "_Applied the changes._" };
     case "digest":

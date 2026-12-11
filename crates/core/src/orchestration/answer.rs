@@ -2374,6 +2374,9 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
                 changes.len()
             )
         }
+        Said::Skill { name, .. } => format!(
+            "Coordinator: drafted the skill {name} for the person to save in their own Claude"
+        ),
         Said::Applied { .. } => "Person: applied the proposed setup changes".to_owned(),
         Said::Reacted { emoji, .. } => {
             format!(

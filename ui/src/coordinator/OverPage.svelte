@@ -8,6 +8,7 @@ import { MessageHistory } from "../agents/message-history";
 import Pulse from "../kit/Pulse.svelte";
 import type { Project, ProjectId } from "../lib/protocol";
 import { intoProject } from "../needs/project";
+import { skillDescription } from "../requests/changes";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { openProjects, projectMark, projectTitle } from "../shell/open-projects.svelte";
@@ -40,6 +41,23 @@ async function send(): Promise<void> {
     error = err instanceof Error ? err.message : String(err);
   } finally {
     sending = false;
+  }
+}
+
+/** Skills the person saved, by their line. */
+const saved = $derived(new Set(entries.flatMap((e) => (e.kind === "applied" ? [e.settings] : []))));
+let saving = $state<number | null>(null);
+
+/** Saves the skill drafted on line `id` in the person's own Claude folder: their press, never the Coordinator's. */
+async function saveSkill(id: number): Promise<void> {
+  saving = id;
+  error = null;
+  try {
+    await transport.call({ method: "coordinator.apply_settings", params: { project: over, id } });
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    saving = null;
   }
 }
 
@@ -88,6 +106,28 @@ async function openProject(id: ProjectId): Promise<void> {
             {to ? projectTitle(to) : "a project"}
           </button>
           <p>{entry.text}</p>
+        </li>
+      {:else if entry.kind === "skill"}
+        {@const about = skillDescription(entry.text)}
+        <li class="said skill" data-entry={entry.id} data-testid="over-skill">
+          <p class="title">Skill {entry.name} for all your projects{about ? `: ${about}` : ""}</p>
+          <p class="why">Your Claude loads it in every project, outside Ovra too.</p>
+          <!-- The whole file Save writes: what the person agrees to is exactly this text. -->
+          <details open>
+            <summary>Skill text</summary>
+            <code>{entry.text}</code>
+          </details>
+          {#if saved.has(entry.id)}
+            <p class="why" data-testid="over-skill-saved">Saved</p>
+          {:else}
+            <button
+              type="button"
+              class="btn primary sm"
+              disabled={saving !== null}
+              data-testid="over-skill-save"
+              onclick={() => void saveSkill(entry.id)}>Save</button
+            >
+          {/if}
         </li>
       {:else if entry.kind === "not_started"}
         <li class="said error" data-entry={entry.id}>{entry.message}</li>
@@ -192,6 +232,38 @@ async function openProject(id: ProjectId): Promise<void> {
   }
   .error {
     color: var(--danger);
+  }
+  .skill {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-lg);
+  }
+  .skill p {
+    margin: 0;
+  }
+  .skill .why,
+  .skill details {
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+  }
+  .skill summary {
+    width: max-content;
+  }
+  /* Open, as it holds what every later session of the person's Claude reads; a long one scrolls. */
+  .skill code {
+    display: block;
+    max-height: 16em;
+    margin-top: var(--sp-1);
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  .skill .btn {
+    align-self: flex-end;
   }
   .msg-field {
     flex: none;

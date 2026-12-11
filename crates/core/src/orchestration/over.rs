@@ -23,6 +23,12 @@ const GROUP: &str = "group:";
 /// The answer's label that hands what follows to a project's Coordinator.
 const HAND: &str = "HAND";
 
+/// The answer's label of a skill it drafts for the person's own Claude.
+const SKILL: &str = "SKILL";
+
+/// The most skills one answer drafts.
+const SKILLS: usize = 2;
+
 /// How many of each project's latest agents the facts list.
 const TASKS: usize = 5;
 
@@ -144,7 +150,7 @@ pub(super) async fn answer(
     for (kind, subject, text) in notes {
         coordinator::remember(core, &key, kind, subject.as_deref(), &text, reply_to);
     }
-    let (reply, hands) = hands(&said);
+    let (reply, blocks) = blocks(&said);
     // The person's own words in the line, not Ovra's note about it (a yes
     // quotes the Coordinator's answer).
     let person = match (&message.task_words, &message.words) {
@@ -155,7 +161,31 @@ pub(super) async fn answer(
     if let Some(text) = reply.as_deref().and_then(answer::parsed) {
         coordinator::say(core, &key, Said::Reply { reply_to, text });
     }
-    for (to, text) in hands {
+    // The skill goes to the folder of the account the answer ran with.
+    let account_of = first.id.clone();
+    for (label, text) in blocks {
+        let to = match label {
+            Label::Hand(to) => to,
+            Label::Skill(name) => {
+                let said = match super::board::check_skill(&name, &text) {
+                    Ok(()) => Said::Skill {
+                        reply_to,
+                        project: account_of.clone(),
+                        name,
+                        text,
+                    },
+                    Err(error) => Said::NotStarted {
+                        reply_to,
+                        message: format!(
+                            "the skill {name} could not be drafted: {}",
+                            error.message
+                        ),
+                    },
+                };
+                coordinator::say(core, &key, said);
+                continue;
+            }
+        };
         let project = match target(&projects, &to) {
             Ok(project) => project,
             Err(message) => {
@@ -254,25 +284,42 @@ fn target<'a>(projects: &'a [Project], to: &str) -> Result<&'a Project, String> 
     }
 }
 
-/// The answer split into what it says to the person and the asks it hands
-/// on, by project name, at most [`HANDS`] of them.
-fn hands(answer: &str) -> (Option<String>, Vec<(String, String)>) {
+/// A block of the answer after its label line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Label {
+    /// `HAND <project>`: an ask for that project's Coordinator.
+    Hand(String),
+    /// `SKILL <name>`: the whole `SKILL.md` of a skill for the person's
+    /// own Claude.
+    Skill(String),
+}
+
+/// The answer split into what it says to the person and its labelled
+/// blocks: asks it hands on, at most [`HANDS`], and skills, at most
+/// [`SKILLS`]. A label quoted in a code block is text.
+fn blocks(answer: &str) -> (Option<String>, Vec<(Label, String)>) {
     let mut reply = String::new();
-    let mut hands: Vec<(String, String)> = Vec::new();
+    let mut blocks: Vec<(Label, String)> = Vec::new();
     let mut fenced = false;
     for line in answer.lines() {
+        let bare = line.trim().trim_matches('`');
+        let label = |name: &str| {
+            (!fenced)
+                .then(|| bare.strip_prefix(name))
+                .flatten()
+                .filter(|rest| rest.starts_with(' '))
+                .map(str::trim)
+                .filter(|to| !to.is_empty())
+                .map(str::to_owned)
+        };
+        let label = label(HAND)
+            .map(Label::Hand)
+            .or_else(|| label(SKILL).map(Label::Skill));
         if line.trim_start().starts_with("```") {
             fenced = !fenced;
         }
-        let bare = line.trim().trim_matches('`');
-        let to = (!fenced)
-            .then(|| bare.strip_prefix(HAND))
-            .flatten()
-            .filter(|rest| rest.starts_with(' '))
-            .map(str::trim)
-            .filter(|to| !to.is_empty());
-        match (to, hands.last_mut()) {
-            (Some(to), _) => hands.push((to.to_owned(), String::new())),
+        match (label, blocks.last_mut()) {
+            (Some(label), _) => blocks.push((label, String::new())),
             (None, Some((_, text))) => {
                 text.push_str(line);
                 text.push('\n');
@@ -283,16 +330,42 @@ fn hands(answer: &str) -> (Option<String>, Vec<(String, String)>) {
             }
         }
     }
-    let hands = hands
+    let (mut hands, mut skills) = (0, 0);
+    let blocks = blocks
         .into_iter()
-        .filter_map(|(to, text)| {
-            let text = text.trim();
-            (!text.is_empty()).then(|| (to, text.chars().take(HANDED).collect()))
+        .filter_map(|(label, text)| {
+            let text = match &label {
+                Label::Hand(_) => text.trim().chars().take(HANDED).collect::<String>(),
+                Label::Skill(_) => skill_text(&text),
+            };
+            let room = match label {
+                Label::Hand(_) => {
+                    hands += 1;
+                    hands <= HANDS
+                }
+                Label::Skill(_) => {
+                    skills += 1;
+                    skills <= SKILLS
+                }
+            };
+            (room && !text.trim().is_empty()).then_some((label, text))
         })
-        .take(HANDS)
         .collect();
     let reply = reply.trim();
-    ((!reply.is_empty()).then(|| reply.to_owned()), hands)
+    ((!reply.is_empty()).then(|| reply.to_owned()), blocks)
+}
+
+/// A skill's `SKILL.md` as the answer wrote it: without a code fence
+/// around the whole of it, ending in one new line.
+fn skill_text(block: &str) -> String {
+    let text = block.trim();
+    // A skill starts with its `---` header: a fence first wraps it whole.
+    let unfenced = text
+        .strip_prefix("```")
+        .and_then(|rest| rest.split_once('\n'))
+        .and_then(|(_, rest)| rest.trim_end().strip_suffix("```"));
+    let text = unfenced.unwrap_or(text).trim();
+    format!("{text}\n")
 }
 
 /// The whole prompt: instructions, each project's facts, its notes, the
@@ -395,30 +468,46 @@ mod tests {
 
     #[test]
     fn hands_split_the_answer_by_project() {
-        let (reply, handed) = hands(
+        let hand = |to: &str, text: &str| (Label::Hand(to.into()), text.to_owned());
+        let (reply, handed) = blocks(
             "Two parts.\nHAND ios\nAdd the button.\n\nHAND backend\nAdd the endpoint.\n```\nHAND x\n```\n",
         );
         assert_eq!(reply.as_deref(), Some("Two parts."));
         assert_eq!(
             handed,
             [
-                ("ios".to_owned(), "Add the button.".to_owned()),
-                (
-                    "backend".to_owned(),
-                    "Add the endpoint.\n```\nHAND x\n```".to_owned()
-                ),
+                hand("ios", "Add the button."),
+                hand("backend", "Add the endpoint.\n```\nHAND x\n```"),
             ]
         );
-        let (reply, handed) = hands("Just an answer.\nHANDLE it.");
+        let (reply, handed) = blocks("Just an answer.\nHANDLE it.");
         assert_eq!(
             (reply.as_deref(), handed.len()),
             (Some("Just an answer.\nHANDLE it."), 0)
         );
-        assert!(hands_of("HAND ios\n").is_empty());
+        assert!(blocks("HAND ios\n").1.is_empty());
     }
 
-    fn hands_of(answer: &str) -> Vec<(String, String)> {
-        hands(answer).1
+    #[test]
+    fn a_skill_block_is_its_whole_file_without_a_fence_around_it() {
+        let file =
+            "---\nname: teamspace\ndescription: Tasks in Teamspace\n---\nRun:\n```\ncurl $URL\n```";
+        let fenced =
+            format!("Here it is.\nSKILL teamspace\n```markdown\n{file}\n```\nHAND web\nUse it.");
+        let (reply, found) = blocks(&fenced);
+        assert_eq!(reply.as_deref(), Some("Here it is."));
+        assert_eq!(
+            found,
+            [
+                (Label::Skill("teamspace".into()), format!("{file}\n")),
+                (Label::Hand("web".into()), "Use it.".into()),
+            ]
+        );
+        let (_, found) = blocks(&format!("SKILL teamspace\n{file}\n"));
+        assert_eq!(found[0].1, format!("{file}\n"));
+        assert!(super::super::board::check_skill("teamspace", &found[0].1).is_ok());
+        let many = "SKILL a\nx\nSKILL b\ny\nSKILL c\nz\n";
+        assert_eq!(blocks(many).1.len(), SKILLS);
     }
 
     #[test]

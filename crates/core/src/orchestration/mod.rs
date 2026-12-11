@@ -288,7 +288,10 @@ pub(crate) async fn coordinator(
             id,
             time_zone,
         } => {
-            core.project_store().get(&project)?;
+            // Home's and a group's lines save skills (ADR 0038).
+            if !over::is_over(&project) {
+                core.project_store().get(&project)?;
+            }
             setting::apply(core, &project, id, time_zone).await?;
             Ok(Response::Ok(crate::protocol::OkResponse::Ok))
         }
