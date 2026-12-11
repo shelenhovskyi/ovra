@@ -22,6 +22,7 @@ mod copies;
 pub(crate) mod copy_turns;
 pub(crate) mod direct;
 mod elsewhere;
+mod fair_diff;
 mod follow;
 mod git_facts;
 mod graph;

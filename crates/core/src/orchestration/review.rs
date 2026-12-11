@@ -2827,27 +2827,15 @@ fn rejected_note(comment_len: usize, diff: &str) -> String {
     let room = agents::MAX_TEXT_BYTES.saturating_sub(comment_len + WRAPPER_BYTES);
     // The diff is the agent's own text, so it goes inside `untrusted`,
     // whose escaping makes `&`, `<` and `>` longer.
-    let mut size = 0;
-    let mut cut = diff.len();
-    for (at, c) in diff.char_indices() {
-        size += match c {
-            '&' => 5,
-            '<' | '>' => 4,
-            c => c.len_utf8(),
-        };
-        if size > room {
-            cut = at;
-            break;
-        }
-    }
-    let more = if cut < diff.len() {
-        "\n(diff cut short)"
-    } else {
-        ""
+    let cost = |c: char| match c {
+        '&' => 5,
+        '<' | '>' => 4,
+        c => c.len_utf8(),
     };
+    let cut = super::fair_diff::cut(diff, room, cost);
     format!(
-        "Ovra: the person rejected your changes, and they were reverted. This was the rejected diff:\n{}{more}",
-        crate::untrusted::untrusted("rejected diff", &diff[..cut])
+        "Ovra: the person rejected your changes, and they were reverted. This was the rejected diff:\n{}",
+        crate::untrusted::untrusted("rejected diff", &cut)
     )
 }
 
