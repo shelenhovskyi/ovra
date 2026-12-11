@@ -68,6 +68,21 @@ from 49152 to 65535). Each connection's first byte decides: TLS
 `GET /ca.crt` (and `/ca.mobileconfig` for iOS) while a pairing window is
 open, and otherwise redirects to `https://`.
 
+**Where a connection comes from** (2026-12-11). One table in `crates/remote/src/net.rs` says which kind of
+network an address is on: this computer, the local network (RFC 1918,
+IPv6 unique-local), the same link (`169.254/16`, `fe80::/10`), the
+person's tailnet (`100.64/10`, `fd7a:115c:a1e0::/48`) or the public
+internet (anything else; IPv4 carried in IPv6 counts as itself). The
+listener binds only a local-network or tailnet address, the CA's name
+constraints are those same ranges, and a connection whose source address
+is public is closed at once, before TLS. This goes by the source address
+only: a router that rewrites it on a forwarded port, or a tunnel run on
+this computer (ssh -R, a tunnel app), looks local and gets in; pairing and
+the signed handshake still guard those. `100.64/10` is also the range
+providers use for carrier-grade NAT, so on a computer with such an
+address and no Tailscale, other customers of that provider count as the
+tailnet (known limit).
+
 **Certificates.** `rcgen`: an EC P-256 CA, 10 years, name-constrained to
 `iPAddress` ranges of private networks and to `<host>.local`. Its key is
 kept in the keychain through `Secrets` when available, else in

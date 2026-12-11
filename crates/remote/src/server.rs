@@ -165,6 +165,27 @@ impl Slots {
     }
 }
 
+impl Slots {
+    /// Whether a connection from `ip` goes on, and its slots: one from a
+    /// public source address or over the cap is closed at once, before
+    /// any work.
+    fn admit(
+        all: &Arc<Semaphore>,
+        by_ip: &Arc<StdMutex<HashMap<IpAddr, usize>>>,
+        ip: IpAddr,
+    ) -> Option<Self> {
+        if !crate::net::admits(ip) {
+            tracing::debug!(%ip, "phone connection dropped: from a public address");
+            return None;
+        }
+        let slots = Self::take(all, by_ip, ip);
+        if slots.is_none() {
+            tracing::debug!(%ip, "phone connection dropped: over the cap");
+        }
+        slots
+    }
+}
+
 impl Drop for Slots {
     fn drop(&mut self) {
         let mut counts = self.by_ip.lock().unwrap_or_else(PoisonError::into_inner);
@@ -307,9 +328,7 @@ async fn accept_loop(
                 }
             },
         };
-        // Over the limit: closed at once, before any work.
-        let Some(slots) = Slots::take(&all, &by_ip, addr.ip()) else {
-            tracing::debug!(ip = %addr.ip(), "phone connection dropped: over the cap");
+        let Some(slots) = Slots::admit(&all, &by_ip, addr.ip()) else {
             continue;
         };
         // A reply that follows an event frame must not wait for the
@@ -869,6 +888,19 @@ mod tests {
         assert!(!limits.take(ip, true));
         assert!(limits.take(ip, false), "handshakes count apart");
         assert!(limits.take("192.168.1.6".parse().expect("ip"), true));
+    }
+
+    #[test]
+    fn a_connection_from_a_public_address_takes_no_slot() {
+        let all = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+        let by_ip = Arc::new(StdMutex::new(HashMap::new()));
+        for public in ["8.8.8.8", "::ffff:1.1.1.1", "2606:4700::1111"] {
+            let ip: IpAddr = public.parse().expect("ip");
+            assert!(Slots::admit(&all, &by_ip, ip).is_none(), "{public}");
+        }
+        assert_eq!(all.available_permits(), MAX_CONNECTIONS);
+        let lan: IpAddr = "192.168.1.5".parse().expect("ip");
+        assert!(Slots::admit(&all, &by_ip, lan).is_some());
     }
 
     #[test]

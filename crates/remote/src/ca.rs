@@ -29,19 +29,22 @@ const SKEW: Duration = Duration::hours(1);
 /// (RFC 6761), so in practice it signs for IP addresses only.
 const ONLY_NAME: &str = "ovra.invalid";
 
-/// The address ranges a phone-access leaf may name: private IPv4, the
-/// shared range Tailscale uses and IPv6 unique-local, as `net::is_private`.
+/// The address ranges a phone-access leaf may name: those phone access
+/// listens on (`net::listen_ranges`), as masks.
 pub(crate) fn private_ranges() -> Vec<CidrSubnet> {
-    vec![
-        CidrSubnet::V4([10, 0, 0, 0], [255, 0, 0, 0]),
-        CidrSubnet::V4([172, 16, 0, 0], [255, 240, 0, 0]),
-        CidrSubnet::V4([192, 168, 0, 0], [255, 255, 0, 0]),
-        CidrSubnet::V4([100, 64, 0, 0], [255, 192, 0, 0]),
-        CidrSubnet::V6(
-            [0xfc, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            [0xfe, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        ),
-    ]
+    fn mask<const N: usize>(prefix: u8) -> [u8; N] {
+        std::array::from_fn(|i| {
+            let bits = usize::from(prefix).saturating_sub(i * 8).min(8);
+            (0xffu16 << (8 - bits)) as u8
+        })
+    }
+    crate::net::listen_ranges()
+        .into_iter()
+        .map(|net| match net {
+            crate::net::Net::V4(address, prefix) => CidrSubnet::V4(address, mask(prefix)),
+            crate::net::Net::V6(address, prefix) => CidrSubnet::V6(address, mask(prefix)),
+        })
+        .collect()
 }
 
 pub(crate) struct Ca {
@@ -183,6 +186,24 @@ pub(crate) fn write_private(path: &PathBuf, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_certificate_ranges_are_the_ones_it_always_named() {
+        // A CA made before keeps signing: its constraints never change.
+        assert_eq!(
+            private_ranges(),
+            vec![
+                CidrSubnet::V4([10, 0, 0, 0], [255, 0, 0, 0]),
+                CidrSubnet::V4([172, 16, 0, 0], [255, 240, 0, 0]),
+                CidrSubnet::V4([192, 168, 0, 0], [255, 255, 0, 0]),
+                CidrSubnet::V4([100, 64, 0, 0], [255, 192, 0, 0]),
+                CidrSubnet::V6(
+                    [0xfc, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                    [0xfe, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                ),
+            ]
+        );
+    }
 
     #[test]
     fn the_ca_is_kept_and_signs_a_leaf_for_a_private_address() {

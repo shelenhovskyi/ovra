@@ -21,7 +21,8 @@ has none and keeps code on the person's computer.
   connecting.
 - It binds to **one private address** of this computer (RFC 1918, IPv6
   ULA, or `100.64.0.0/10` for Tailscale), never `0.0.0.0`, and refuses
-  every other address.
+  every other address. A connection from a public address is closed
+  before TLS (2026-12-11; `docs/specs/companion.md`, section 3).
 - **TLS only** for everything but the CA download. Ovra makes its own CA
   per install, limited by X.509 name constraints to this computer's
   private addresses, and a short-lived leaf certificate for the bound
