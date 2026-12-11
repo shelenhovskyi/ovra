@@ -44,8 +44,9 @@ impl Updates {
         if !self.conflicts.is_empty() {
             let list: Vec<&str> = self.conflicts.iter().map(String::as_str).collect();
             note.push_str(&format!(
-                " Where your changes and the project's met, these files now hold git conflict markers (<<<<<<<, =======, >>>>>>>); resolve them:\n{}",
-                crate::untrusted::untrusted("file names", &list.join("\n"))
+                " Where your changes and the project's met, these files now hold git conflict markers (<<<<<<<, =======, >>>>>>>):\n{}\n{}",
+                crate::untrusted::untrusted("file names", &list.join("\n")),
+                super::resolve::RULES
             ));
         }
         note
@@ -265,7 +266,7 @@ pub(super) async fn merge_for_keep(
 }
 
 /// What a part's agent hears when its files and the project's met.
-const COMBINE: &str = "Combine both sides in each of these files, keeping the project's changes and yours, remove the markers, check the result, then call `request_review` again; Ovra keeps it after that.";
+const COMBINE: &str = "Keep the project's changes and yours, then call `request_review` again; Ovra keeps it after that.";
 
 /// Brings the project's changes into the part's copy with git's conflict
 /// markers where both sides changed the same lines, and has its agent

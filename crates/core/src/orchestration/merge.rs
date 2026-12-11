@@ -58,6 +58,17 @@ pub enum MergeDone {
     Conflicts { files: Vec<String> },
 }
 
+impl MergeDone {
+    /// What the worker is told of a merge of `from` into `into` that left
+    /// conflicts; `None` for the other endings, which the caller words.
+    pub fn conflicts_note(&self, from: &str, into: &str) -> Option<String> {
+        match self {
+            Self::Conflicts { files } => Some(super::resolve::merge_note(files, from, into)),
+            Self::UpToDate | Self::Merged { .. } => None,
+        }
+    }
+}
+
 impl Core {
     /// `merge`: `from` into the local branch `into`. Workers only.
     pub async fn merge_branches(&self, caller: &ToolCaller, args: MergeArgs) -> Result<MergeDone> {

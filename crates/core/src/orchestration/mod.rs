@@ -49,6 +49,7 @@ mod push;
 mod ready;
 mod reports;
 mod repos;
+mod resolve;
 mod restart;
 mod results;
 mod review;

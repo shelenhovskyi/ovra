@@ -486,7 +486,7 @@ pub(crate) async fn call(
                 resolved,
             };
             let done = core.merge_branches(caller, args).await.map_err(failed)?;
-            Ok(match done {
+            Ok(match &done {
                 ovra_core::MergeDone::UpToDate => {
                     format!("{from} is in {into} already: nothing to merge.")
                 }
@@ -497,13 +497,9 @@ pub(crate) async fn call(
                     )
                 }
                 // File names come from the repository.
-                ovra_core::MergeDone::Conflicts { files } => escaped(&format!(
-                    "Conflicts in {} file(s), now in your worktree with git's markers: {}. \
-                     Resolve them, then call merge with from {from:?}, into {into:?} and \
-                     resolved: true.",
-                    files.len(),
-                    files.join(", ")
-                )),
+                ovra_core::MergeDone::Conflicts { .. } => {
+                    escaped(&done.conflicts_note(&from, &into).unwrap_or_default())
+                }
             })
         }
         "run_long" => {

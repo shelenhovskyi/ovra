@@ -130,6 +130,12 @@ async fn conflicts_are_written_only_when_the_person_asks_and_the_agent_hears_of_
         note.1
     );
     assert!(note.1.contains("conflict markers"), "{}", note.1);
+    // The same bans as every other way markers reach an agent.
+    assert!(
+        note.1.contains(crate::orchestration::resolve::RULES),
+        "{}",
+        note.1
+    );
     assert!(
         note.1.contains("<untrusted origin=\"file names\">b.rs<"),
         "{}",
@@ -369,7 +375,7 @@ async fn an_agents_keep_of_clashing_lines_hands_them_to_the_parts_agent() {
         Some("worker b\n")
     );
     let told = transcript(&f.core, "s3").await.into_iter().any(|m| {
-        matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("Combine both sides"))
+        matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains(crate::orchestration::resolve::RULES))
     });
     assert!(told, "the part's agent hears to combine them");
 }

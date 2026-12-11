@@ -135,11 +135,20 @@ async fn conflicts_wait_in_the_worktree_until_the_worker_resolves_them() {
         whole: Vec::new(),
     });
     let done = merge(&f, false).await;
+    let done = done.ok();
     assert_eq!(
-        done.ok(),
+        done,
         Some(MergeDone::Conflicts {
             files: vec!["a.rs".into()]
         })
+    );
+    // What the worker reads carries the bans every conflict note does.
+    let note = done
+        .and_then(|d| d.conflicts_note("dev", "main"))
+        .unwrap_or_default();
+    assert!(
+        note.contains(crate::orchestration::resolve::RULES),
+        "{note}"
     );
     assert_eq!(
         f.wt.files(dir()).get("a.rs").map(String::as_str),

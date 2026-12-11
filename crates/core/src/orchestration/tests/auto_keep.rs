@@ -240,7 +240,7 @@ async fn a_parts_clashing_lines_go_to_its_agent_not_the_person() {
             .is_some_and(|a| a.contains("<<<<<<<"))
     );
     let told = transcript(&f.core, "s2").await.into_iter().any(|m| {
-        matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("Combine both sides"))
+        matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains(crate::orchestration::resolve::RULES))
     });
     assert!(told);
     until(&mut rx, "s2", AgentStatus::Idle).await;
