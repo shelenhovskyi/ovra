@@ -134,6 +134,28 @@ class Docs(unittest.TestCase):
             ],
         )
 
+    def test_journeys_are_the_tagged_tests_and_the_listed_ones(self):
+        self.mark()
+        (self.root / "tests/e2e/specs").mkdir(parents=True)
+        self.write(
+            "tests/e2e/specs/a.spec.ts",
+            'test("opens a folder", { tag: "@journey" }, async () => {});\n'
+            'test(\n  "keeps a task",\n  {\n    tag: "@journey",\n  },\n  async () => {},\n);\n'
+            'test("not a journey", { tag: "@extra" }, async () => {});\n',
+        )
+        self.write(
+            "docs/testing.md",
+            '# Testing\n\n## Journeys\n\n- `tests/e2e/specs/a.spec.ts`: "opens a folder"\n'
+            '- `tests/e2e/specs/a.spec.ts`: "was renamed"\n\n## Next\n',
+        )
+        self.assertEqual(
+            docs.check(self.root),
+            [
+                'tests/e2e/specs/a.spec.ts: the journey "keeps a task" is not listed under ## Journeys in docs/testing.md',
+                'docs/testing.md: the journey "was renamed" is not a test tagged @journey in tests/e2e/specs/a.spec.ts',
+            ],
+        )
+
     def test_the_repository_passes(self):
         self.assertEqual(docs.check(docs.ROOT), [])
 

@@ -75,7 +75,9 @@ function approval(page: Page, head: string): Locator {
   return page.getByTestId("centre-dock").getByRole("group", { name: `Approval: ${head}` });
 }
 
-test("a task in your folder is answered from the keyboard, and its steps fold once the turn ends", async ({ page }) => {
+test("a task in your folder is answered from the keyboard, and its steps fold once the turn ends", {
+  tag: "@journey",
+}, async ({ page }) => {
   const dir = await openProject(page, "ovra-tasks-keys-");
   // A click on the Coordinator's words gives its conversation the focus, so select all takes the conversation.
   const talk = page.getByRole("log", { name: "Conversation with the Coordinator" });
@@ -160,9 +162,9 @@ test("over code on the whole window, Needs you opens the tasks: a task's request
   await expect(over).toBeVisible();
 });
 
-test("a Coordinator task's parts wait in Needs you, and Next walks the person through their requests", async ({
-  page,
-}) => {
+test("a Coordinator task's parts wait in Needs you, and Next walks the person through their requests", {
+  tag: "@journey",
+}, async ({ page }) => {
   await openProject(page, "ovra-tasks-parts-", { git: true });
   // A quick question gets the Coordinator's own answer, no task (the fake answers questions this way).
   await box(page).fill("Which branch are we on?");

@@ -19,6 +19,7 @@ check: clean-old
     python3 scripts/check_drag.py
     python3 scripts/check_markup_escapes.py
     python3 scripts/check_test_waits.py
+    python3 scripts/check_test_marks.py
     python3 scripts/check_docs.py
     pnpm exec biome check .
     pnpm --filter @ovra/ui check
@@ -86,6 +87,11 @@ e2e-webkit: build-headless
 # CI runs them without failing the build.
 e2e-extra: build-headless
     pnpm --filter @ovra/e2e test --grep @extra
+
+# The journeys (tagged @journey): the few flows that must never break,
+# listed in docs/testing.md.
+e2e-journeys: build-headless
+    pnpm --filter @ovra/e2e test --grep @journey
 
 # Phase 1 speed gate: release daemon against a generated 100k-file repository.
 # Separate from `just test` / `just e2e`; CI runs it in its own job.

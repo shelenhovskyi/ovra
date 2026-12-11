@@ -276,6 +276,7 @@ def steps(p: dict, base: str) -> list[list[str]]:
         ["python3", "scripts/check_drag.py"],
         ["python3", "scripts/check_markup_escapes.py"],
         ["python3", "scripts/check_test_waits.py"],
+        ["python3", "scripts/check_test_marks.py"],
         ["python3", "scripts/check_docs.py"],
     ]
     if p["fmt"]:

@@ -30,6 +30,25 @@ earn its place:
 Test logic at the lowest level that can catch the bug: unit tests first,
 integration tests for crate seams, e2e only for user-visible flows.
 
+## Journeys
+
+Eight e2e tests walk the flows a person cannot do without: connect and
+open a folder, give a task, answer it, keep its result, edit a file and
+commit. They are tagged `@journey` and run with every other test; `just
+e2e-journeys` runs only them (about half a minute) for a quick look after
+a wide change. A failing journey is the first thing to fix. The list below
+and the tags must agree (`scripts/check_docs.py`); add a journey only for a
+flow a new person meets on their first day, and keep the list short.
+
+- `tests/e2e/specs/shell.spec.ts`: "UI connects to the headless core, shows the first run and refuses a wrong token"
+- `tests/e2e/specs/shell.spec.ts`: "Choose folder shows the folder browser in a browser tab, which opens the chosen folder on the Coordinator"
+- `tests/e2e/specs/tasks.spec.ts`: "a task in your folder is answered from the keyboard, and its steps fold once the turn ends"
+- `tests/e2e/specs/tasks.spec.ts`: "a Coordinator task's parts wait in Needs you, and Next walks the person through their requests"
+- `tests/e2e/specs/deferred-questions.spec.ts`: "an agent's questions wait on the Coordinator page under a footnote, and an option answers each at once"
+- `tests/e2e/specs/review.spec.ts`: "a task's parts are kept with Undo after the Keep, and sent back for changes"
+- `tests/e2e/specs/editor.spec.ts`: "edit a file with highlighting and save it to disk"
+- `tests/e2e/specs/git.spec.ts`: "stage a file and one hunk, commit, and switch to a new branch"
+
 ## Test speed
 
 The suite must stay fast; slow tests are bugs.
@@ -57,7 +76,10 @@ The suite must stay fast; slow tests are bugs.
 A test that sometimes fails on the same code is a bug, in the test or in
 Ovra. Find the cause and fix it. Never skip, ignore, quarantine or loosen a
 test to make CI green, and never add a sleep or a longer timeout to hide a
-race.
+race. `just check` fails on `.only(`, `.fixme(`, a `.skip(` without a
+condition, and a Rust `#[ignore]` whose reason does not say where the test
+does run (a `just` recipe, a CI job, `--ignored` by hand, or a helper
+process): `scripts/check_test_marks.py`.
 
 A Rust test waits through `ovra_services::fakes::wait` (in `ovra-core`
 tests, `crate::fakes::wait`), never by a count of scheduler turns: `until`

@@ -51,7 +51,7 @@ async function open(page: Page, dir: string): Promise<void> {
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
 }
 
-test("stage a file and one hunk, commit, and switch to a new branch", async ({ page }) => {
+test("stage a file and one hunk, commit, and switch to a new branch", { tag: "@journey" }, async ({ page }) => {
   const dir = repo();
   const lines = readFileSync(join(dir, "notes.txt"), "utf8").split("\n");
   lines[1] = "line 2 changed";

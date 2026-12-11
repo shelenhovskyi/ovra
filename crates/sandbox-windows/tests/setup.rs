@@ -22,7 +22,7 @@ fn text(path: &Path) -> String {
 }
 
 #[test]
-#[ignore = "creates a Windows account; needs an administrator"]
+#[ignore = "creates a Windows account; needs an administrator: the Windows CI job runs it"]
 fn the_sandbox_user_writes_its_project_only_and_reaches_nothing() {
     let root = std::env::temp_dir().join(format!("ovra-win-setup-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);

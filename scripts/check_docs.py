@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when the documents every agent reads point at things that moved.
 
-Five checks, all on text only (well under a second):
+Six checks, all on text only (well under a second):
 
 1. Amendments link back. An ADR that amends or supersedes another ADR or a
    spec (an `- Amends:` or `- Supersedes:` field in its header, or an
@@ -18,6 +18,9 @@ Five checks, all on text only (well under a second):
    `crates/`. The pages under `docs/agents/` count as agent-read.
 5. No orphan agent page. Every page under `docs/agents/` is named in
    `CLAUDE.md`, the only file every agent is sure to read.
+6. The journey list is the tagged tests. The e2e tests tagged `@journey`
+   are exactly the ones listed under `## Journeys` in `docs/testing.md`,
+   so the few flows that must never break are named in one place.
 
 Usage: check_docs.py
 """
@@ -239,6 +242,27 @@ def check_agent_pages(root):
     ]
 
 
+TESTING = "docs/testing.md"
+E2E_SPECS = "tests/e2e/specs"
+JOURNEY_TEST = re.compile(r'\btest\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*\{[^}]*"@journey"')
+JOURNEY_LINE = re.compile(r'^- `([^`]+)`: "((?:[^"\\]|\\.)*)"')
+
+
+def check_journeys(root):
+    """The `@journey` e2e tests and the list in docs/testing.md agree."""
+    tagged = set()
+    for spec in sorted((root / E2E_SPECS).glob("*.spec.ts")):
+        rel = spec.relative_to(root).as_posix()
+        tagged |= {(rel, title) for title in JOURNEY_TEST.findall(spec.read_text(encoding="utf-8"))}
+    page = root / TESTING
+    text = page.read_text(encoding="utf-8") if page.is_file() else ""
+    section = text.split("\n## Journeys\n", 1)[1].split("\n## ", 1)[0] if "\n## Journeys\n" in text else ""
+    listed = {m.groups() for m in map(JOURNEY_LINE.match, section.splitlines()) if m}
+    return [f"{rel}: the journey \"{t}\" is not listed under ## Journeys in {TESTING}" for rel, t in sorted(tagged - listed)] + [
+        f"{TESTING}: the journey \"{t}\" is not a test tagged @journey in {rel}" for rel, t in sorted(listed - tagged)
+    ]
+
+
 def check(root):
     adrs = adr_files(root)
     agent_read = [rel for rel in AGENT_READ if (root / rel).is_file()]
@@ -252,6 +276,7 @@ def check(root):
         + check_paths(root, agent_read)
         + check_crate_map(root)
         + check_agent_pages(root)
+        + check_journeys(root)
     )
 
 

@@ -11,9 +11,9 @@ import { expect, loadProject, stopAgents, test } from "../test";
 // an option answers it.
 test.afterEach(({ page }) => stopAgents(page));
 
-test("an agent's questions wait on the Coordinator page under a footnote, and an option answers each at once", async ({
-  page,
-}) => {
+test("an agent's questions wait on the Coordinator page under a footnote, and an option answers each at once", {
+  tag: "@journey",
+}, async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-questions-"));
   writeFileSync(join(dir, "README.md"), "app\n");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });

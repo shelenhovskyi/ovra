@@ -10,7 +10,9 @@ function daemonUrl(): URL {
   return new URL(raw);
 }
 
-test("UI connects to the headless core, shows the first run and refuses a wrong token", async ({ page }) => {
+test("UI connects to the headless core, shows the first run and refuses a wrong token", { tag: "@journey" }, async ({
+  page,
+}) => {
   await page.goto(daemonUrl().href);
   const first = page.getByTestId("first-run");
   await expect(first.getByRole("heading", { name: "Welcome to Ovra" })).toBeVisible();
@@ -42,9 +44,9 @@ test("UI connects to the headless core, shows the first run and refuses a wrong 
   await expect(page.getByRole("alert")).toContainText("Ovra was restarted");
 });
 
-test("Choose folder shows the folder browser in a browser tab, which opens the chosen folder on the Coordinator", async ({
-  page,
-}) => {
+test("Choose folder shows the folder browser in a browser tab, which opens the chosen folder on the Coordinator", {
+  tag: "@journey",
+}, async ({ page }) => {
   const base = mkdtempSync(join(tmpdir(), "ovra-choose-"));
   for (const dir of ["app", "docs", ".hidden"]) mkdirSync(join(base, dir));
   writeFileSync(join(base, "app", "main.rs"), "fn main() {}\n");

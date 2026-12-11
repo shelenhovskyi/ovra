@@ -33,7 +33,8 @@ Use `just`; do not invent other commands.
 - `just gate` - the check before a push: only what the change reaches
   (`docs/testing.md`); `just gate --plan` prints what it would run.
 - `just e2e` - builds headless mode and runs Playwright against it (without
-  `@extra`); `just e2e-extra` runs the optional timing-dependent specs.
+  `@extra`); `just e2e-extra` runs the optional timing-dependent specs,
+  `just e2e-journeys` only the flows that must never break.
 - `just e2e-webkit` - the same e2e specs in WebKit, the macOS app's engine
   (CI runs it); run it when a change touches scrolling, selection, keys or
   the clipboard.

@@ -212,7 +212,9 @@ test("a task's part shows its changes beside it, over a narrow window, and its D
   expect(readIfThere(join(dir, "NOTES.md"))).toBeNull();
 });
 
-test("a task's parts are kept with Undo after the Keep, and sent back for changes", async ({ page }) => {
+test("a task's parts are kept with Undo after the Keep, and sent back for changes", { tag: "@journey" }, async ({
+  page,
+}) => {
   const dir = await openGitProject(page, "ovra-review-parts-");
   await start(page, "Write the notes");
   await allowParts(page, 3);

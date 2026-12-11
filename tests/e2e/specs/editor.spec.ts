@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
-test("edit a file with highlighting and save it to disk", async ({ page }) => {
+test("edit a file with highlighting and save it to disk", { tag: "@journey" }, async ({ page }) => {
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
   const dir = mkdtempSync(join(tmpdir(), "ovra-editor-"));
