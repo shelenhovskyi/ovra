@@ -165,6 +165,7 @@ its changes on approve.
 - **Deny by default.** Everything else in the home folder is hidden,
   including:
   - secret stores: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh`,
+    `~/.config/glab-cli`,
     `~/.netrc`, `~/.docker/config.json` and browser profiles;
   - Ovra's own data folder (store, trust, policies, audit), except the
     session's own worktree;

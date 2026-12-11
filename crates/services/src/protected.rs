@@ -30,7 +30,7 @@ pub const AGENT_STATE_IN_HOME: [&str; 6] = [
 /// (`docs/specs/task-boundary.md`, "Grants") reaches them, to read or
 /// write, nor a folder that holds one. Each sandbox also keeps them out
 /// whatever its profile says.
-pub const KEYS_IN_HOME: [&str; 26] = [
+pub const KEYS_IN_HOME: [&str; 30] = [
     ".ssh",
     ".aws",
     ".gnupg",
@@ -43,6 +43,12 @@ pub const KEYS_IN_HOME: [&str; 26] = [
     ".password-store",
     ".vault-token",
     ".config/gh",
+    // GitLab CLI (`glab`): its token, where XDG and macOS put it.
+    ".config/glab-cli",
+    "Library/Application Support/glab-cli",
+    // Both CLIs on Windows.
+    "AppData/Roaming/GitHub CLI",
+    "AppData/Roaming/glab-cli",
     ".config/git",
     ".config/gcloud",
     ".local/share/keyrings",

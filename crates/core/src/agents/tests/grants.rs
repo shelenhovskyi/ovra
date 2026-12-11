@@ -98,6 +98,8 @@ async fn keys_the_whole_disk_and_vague_paths_are_never_given() {
         ("/home/me/.ssh", false),
         ("/home/me/.aws/x", false),
         ("/home/me/.config/gh", false),
+        ("/home/me/.config/glab-cli/config.yml", false),
+        ("/home/me/Library/Application Support/glab-cli", false),
         ("/home/me/.claude-work", false),
         ("/home/me/.claude.json", false),
         ("/home/me/Library/Application Support/Google/Chrome", false),
