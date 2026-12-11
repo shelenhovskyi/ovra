@@ -204,6 +204,12 @@ Ask the owner only before:
 
 - Keep `ui/src/lib/protocol/` in sync with `crates/protocol/src/`;
   method and event names are namespaced `<domain>.<name>`.
+- Fix a bug at its root cause, even when that costs more time than a spot
+  fix (owner, 2026-12-11). Find why the wrong state can happen at all and
+  fix it where it is made (one source of truth, a structured value instead
+  of re-parsed text, one rule instead of two copies); never patch only the
+  place the symptom shows. Say the root cause in the commit message, and
+  add a test that fails on the cause, not only on the symptom.
 - Every behaviour change comes with a test; use fake agents and fake sandboxes,
   never real ones, in tests. Use `insta` snapshots for structured output.
 - `pub(crate)` by default (`unreachable_pub` is on). No speculative
