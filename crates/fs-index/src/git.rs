@@ -43,17 +43,22 @@ const INHERITED: &[&str] = &[
     "GIT_ICASE_PATHSPECS",
 ];
 
-/// `git` on the `PATH` it gets, by its path: a program the child's own
-/// `PATH` must find is started with a slower fork.
-fn program() -> &'static Path {
-    static PROGRAM: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    PROGRAM.get_or_init(|| {
-        let path = ovra_services::child_path::absolute(std::env::var_os("PATH"));
-        let name = if cfg!(windows) { "git.exe" } else { "git" };
-        let mut dirs = std::env::split_paths(&path);
-        let found = dirs.find_map(|dir| Some(dir.join(name)).filter(|git| git.is_file()));
-        found.unwrap_or_else(|| PathBuf::from("git"))
-    })
+/// `git` on the `PATH` it gets (else where git is usually installed), by
+/// its path: a program the child's own `PATH` must find is started with a
+/// slower fork. One gone since it was found (an upgrade removed it) is
+/// looked for again.
+fn program() -> PathBuf {
+    static PROGRAM: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+    let mut found = PROGRAM
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(git) = found.as_ref().filter(|git| git.is_file()) {
+        return git.clone();
+    }
+    let name = if cfg!(windows) { "git.exe" } else { "git" };
+    let git = ovra_services::child_path::find(name, std::env::var_os("PATH"));
+    *found = git.clone();
+    git.unwrap_or_else(|| PathBuf::from("git"))
 }
 
 /// `git <args>` in `dir`: no prompt, no file monitor, no submodules, and

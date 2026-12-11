@@ -44,25 +44,53 @@ pub(crate) fn internal(what: impl std::fmt::Display) -> ProtocolError {
 /// first (26 ms a call instead of 11 ms on a CI Mac); with dozens of git
 /// calls per review that adds up, so the real one is used if it works.
 /// Elsewhere the one on the `PATH` git gets, by its path: a program the
-/// child's own `PATH` must find is started with a slower fork.
-pub(crate) fn program() -> &'static OsStr {
-    static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
-    PROGRAM
-        .get_or_init(|| {
-            let launcher = PathBuf::from("git");
-            if cfg!(windows) {
-                real_git().unwrap_or(launcher)
-            } else if let Some(real) = cfg!(target_os = "macos").then(real_git).flatten() {
-                real
-            } else {
-                let path = ovra_services::child_path::absolute(std::env::var_os("PATH"));
-                let dirs = std::env::split_paths(&path);
-                dirs.map(|dir| dir.join("git"))
-                    .find(|git| git.is_file())
-                    .unwrap_or(launcher)
-            }
-        })
-        .as_os_str()
+/// child's own `PATH` must find is started with a slower fork. Not on that
+/// `PATH` (an app `launchd` started), it is looked for where git is usually
+/// installed. The core outlives its windows, and the real git of a
+/// Homebrew install lies in a versioned folder an upgrade removes: a git
+/// gone since it was found is looked for again.
+pub(crate) fn program() -> PathBuf {
+    static PROGRAM: Mutex<Option<PathBuf>> = Mutex::new(None);
+    cached(
+        &mut PROGRAM.lock().unwrap_or_else(PoisonError::into_inner),
+        find,
+    )
+}
+
+/// The git in `slot`, unless it was found by its path and is gone.
+fn cached(slot: &mut Option<PathBuf>, find: impl FnOnce() -> PathBuf) -> PathBuf {
+    match &*slot {
+        Some(git) if !git.is_absolute() || git.is_file() => git.clone(),
+        _ => slot.insert(find()).clone(),
+    }
+}
+
+fn find() -> PathBuf {
+    let name = if cfg!(windows) { "git.exe" } else { "git" };
+    let on_path = ovra_services::child_path::find(name, std::env::var_os("PATH"));
+    if cfg!(windows) {
+        let launcher = on_path.unwrap_or_else(|| PathBuf::from("git"));
+        return real_git(&launcher).unwrap_or(launcher);
+    }
+    let Some(git) = on_path else {
+        return PathBuf::from("git");
+    };
+    if cfg!(target_os = "macos") {
+        return real_git(&git).unwrap_or(git);
+    }
+    git
+}
+
+/// Why `command` (git) did not start, in words: a missing folder or a git
+/// not found rather than the system's "No such file or directory".
+fn not_started(command: &Command, e: &std::io::Error) -> ProtocolError {
+    if e.kind() == std::io::ErrorKind::NotFound {
+        if let Some(dir) = command.get_current_dir().filter(|dir| !dir.is_dir()) {
+            return internal(format!("The folder {} is missing.", dir.display()));
+        }
+        return internal("Git was not found on this computer.");
+    }
+    internal(format!("Git could not start: {e}"))
 }
 
 /// The version `git --version` prints, such as `2.47.1`; `None` when
@@ -100,7 +128,7 @@ fn version_of(text: &str) -> String {
 
 /// `<prefix>/bin/git` (`git.exe` on Windows) next to its libraries, found from the exec path
 /// `<prefix>/libexec/git-core`, if it runs.
-fn real_git() -> Option<PathBuf> {
+fn real_git(launcher: &Path) -> Option<PathBuf> {
     let ok = |program: &OsStr, arg: &str| {
         Command::new(program)
             .arg(arg)
@@ -111,7 +139,7 @@ fn real_git() -> Option<PathBuf> {
             .filter(|out| out.status.success())
     };
     let name = if cfg!(windows) { "git.exe" } else { "git" };
-    let exec_path = ok(OsStr::new("git"), "--exec-path")?;
+    let exec_path = ok(launcher.as_os_str(), "--exec-path")?;
     let exec_path = PathBuf::from(String::from_utf8_lossy(&exec_path.stdout).trim());
     let real = exec_path.parent()?.parent()?.join("bin").join(name);
     ok(real.as_os_str(), "--version").map(|_| real)
@@ -267,7 +295,7 @@ impl Git {
         let mut child = self
             .command
             .spawn()
-            .map_err(|e| internal(format!("cannot run git: {e}")))?;
+            .map_err(|e| not_started(&self.command, &e))?;
         if let (Some(input), Some(mut stdin)) = (self.input.take(), child.stdin.take()) {
             // A git that exits early closes the pipe; its status says why.
             let _ = stdin.write_all(&input);
@@ -291,7 +319,7 @@ impl Git {
         let mut child = self
             .command
             .spawn()
-            .map_err(|e| internal(format!("cannot run git: {e}")))?;
+            .map_err(|e| not_started(&self.command, &e))?;
         if let (Some(input), Some(mut stdin)) = (self.input.take(), child.stdin.take()) {
             // Off this thread: a git stuck in a hook may never read it.
             thread::spawn(move || stdin.write_all(&input));
@@ -938,6 +966,37 @@ mod tests {
             assert_eq!(entries, Some(0));
             assert_eq!(empty_dir(), dir);
         }
+    }
+
+    #[test]
+    fn a_git_removed_since_it_was_found_is_looked_for_again() {
+        let dir = std::env::temp_dir().join(format!("ovra-git-gone-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let old = dir.join("git-2.47.0");
+        std::fs::write(&old, "").unwrap_or_else(|e| panic!("{e}"));
+        let mut slot = None;
+        assert_eq!(cached(&mut slot, || old.clone()), old);
+        assert_eq!(cached(&mut slot, || unreachable!()), old);
+        // `brew upgrade git` removed the versioned folder.
+        std::fs::remove_file(&old).unwrap_or_else(|e| panic!("{e}"));
+        let new = dir.join("git-2.47.1");
+        assert_eq!(cached(&mut slot, || new.clone()), new);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn git_that_cannot_start_says_why_in_words() {
+        let gone = std::env::temp_dir().join("ovra-no-such-folder-for-git");
+        let err = Git::new(&gone, "status").output().err();
+        let text = err.map(|e| e.message).unwrap_or_default();
+        assert_eq!(text, format!("The folder {} is missing.", gone.display()));
+        let mut command = Command::new("ovra-no-such-git");
+        command.current_dir(std::env::temp_dir());
+        let e = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert_eq!(
+            not_started(&command, &e).message,
+            "Git was not found on this computer."
+        );
     }
 
     #[test]

@@ -201,8 +201,9 @@ export class Phone {
       this.sessions = [...this.sessions.filter((s) => s.project !== project), ...sessions];
       this.tasks = [...this.tasks.filter((t) => t.project !== project), ...tasks];
       this.reviews = [...this.reviews.filter((r) => r.project !== project), ...reviews];
-    } catch (err) {
-      this.error = `Could not load from the computer: ${errorText(err)}`;
+    } catch {
+      // As on the first load, one project that cannot load hides nothing
+      // else: what it showed stays until a reading succeeds.
     }
   }
 

@@ -246,6 +246,24 @@ it("a project that cannot load hides only itself", async () => {
   expect(phoneTasks(phone).map((t) => t.lead)).toEqual(["a"]);
 });
 
+it("a project that fails to read again keeps what it showed, with no error over every screen", async () => {
+  const { transport, emit } = fake([session("a", "working")]);
+  const call = transport.call as (request: Request) => Promise<unknown>;
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.loaded).toBe(true));
+  const reads = { failed: 0 };
+  transport.call = ((request: Request) => {
+    if (request.method !== "review.list") return call(request);
+    reads.failed++;
+    return Promise.reject(new Error("Git was not found on this computer."));
+  }) as unknown as Transport["call"];
+  emit({ type: "review.changed", data: { project: "p1" } } as never);
+  await vi.waitFor(() => expect(reads.failed).toBe(1));
+  await Promise.resolve();
+  expect(phone.error).toBeNull();
+  expect(phoneTasks(phone).map((t) => t.lead)).toEqual(["a"]);
+});
+
 it("arms Allow only after 500 ms and offers no Always allow where the request has no rule", async () => {
   vi.useFakeTimers();
   const { transport, sent } = fake([session("a", "waiting_for_approval")], [ask("r1", "a")]);

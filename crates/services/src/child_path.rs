@@ -6,6 +6,7 @@
 //! is taken from the shell, no other variable. The core only holds it.
 
 use std::ffi::{OsStr, OsString};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 static LOGIN: OnceLock<OsString> = OnceLock::new();
@@ -50,6 +51,24 @@ pub fn absolute(inherited: Option<OsString>) -> OsString {
     std::env::join_paths(dirs).unwrap_or_default()
 }
 
+/// Where a program is usually installed when the `PATH` Ovra got lacks it
+/// (an app started by `launchd` gets `/usr/bin:/bin:/usr/sbin:/sbin`, and
+/// no login shell `PATH` when `SHELL` is unset or the shell failed).
+#[cfg(unix)]
+const USUAL_DIRS: [&str; 4] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
+#[cfg(not(unix))]
+const USUAL_DIRS: [&str; 0] = [];
+
+/// `name` by its absolute path: the first file of that name on
+/// [`absolute`]`(inherited)`, else in the usual install folders.
+pub fn find(name: &str, inherited: Option<OsString>) -> Option<PathBuf> {
+    let path = absolute(inherited);
+    std::env::split_paths(&path)
+        .chain(USUAL_DIRS.iter().map(PathBuf::from))
+        .map(|dir| dir.join(name))
+        .find(|file| file.is_file())
+}
+
 /// The variables to set on a program started from a (possibly wrapped)
 /// command line: `PATH` from the login shell first, then the line's own,
 /// so a sandbox's `PATH` in the line wins.
@@ -75,6 +94,28 @@ mod tests {
         assert_eq!(absolute(Some(path)), want);
         assert_eq!(absolute(Some(".".into())), OsString::new());
         assert_eq!(absolute(None), OsString::new());
+    }
+
+    #[test]
+    fn a_program_is_found_on_the_path_first_and_only_as_a_file() {
+        let dir = std::env::temp_dir().join(format!("ovra-find-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(dir.join("tool-dir"));
+        std::fs::write(dir.join("tool"), "").unwrap_or_else(|e| panic!("{e}"));
+        let path = Some(dir.clone().into_os_string());
+        assert_eq!(find("tool", path.clone()), Some(dir.join("tool")));
+        // A folder of that name is not the program; nothing found is `None`.
+        assert_eq!(find("tool-dir", path.clone()), None);
+        // A relative entry is never searched.
+        assert_eq!(find("tool", Some(".".into())), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_missing_from_a_bare_path_is_found_where_it_is_usually_installed() {
+        // `sh` is in `/bin` or `/usr/bin` on every Unix this runs on.
+        let found = find("sh", Some("/nowhere".into()));
+        assert!(found.is_some_and(|sh| sh.is_absolute()));
     }
 
     // Each test runs in its own process (nextest), so the global starts empty.

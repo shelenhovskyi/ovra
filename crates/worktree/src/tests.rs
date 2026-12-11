@@ -95,7 +95,7 @@ pub(crate) fn init(root: &Path) {
 /// copied.
 fn from_template(key: &str, root: &Path, make: impl FnOnce(&Path)) -> bool {
     let temp = std::env::temp_dir();
-    let (Some(git), Some(build)) = (stamp(Path::new(crate::git::program())), this_build()) else {
+    let (Some(git), Some(build)) = (stamp(&crate::git::program()), this_build()) else {
         return false;
     };
     let template = temp.join(format!("ovra-wt-git-{key}-{git}-{build}"));
