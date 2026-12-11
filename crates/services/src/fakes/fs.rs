@@ -27,6 +27,8 @@ pub struct MemoryFs {
     clock: Mutex<u64>,
     /// Projects currently watched, with the sink they emit to.
     pub watched: Mutex<Vec<(ProjectId, EventSink)>>,
+    /// Project roots whose folder is gone: `watch` answers `NotFound`.
+    pub gone: Mutex<BTreeSet<PathBuf>>,
     /// The cancel flag of every search started, for tests that cancel.
     pub searches: Mutex<Vec<SearchCancel>>,
     /// Paths under a root that are links leading out of it.
@@ -545,7 +547,13 @@ impl FsService for MemoryFs {
         Ok(())
     }
 
-    fn watch(&self, project: ProjectId, _root: PathBuf, sink: EventSink) -> Result<()> {
+    fn watch(&self, project: ProjectId, root: PathBuf, sink: EventSink) -> Result<()> {
+        if lock(&self.gone).contains(&root) {
+            return Err(ProtocolError::new(
+                ErrorCode::NotFound,
+                format!("{}: No such file or directory", root.display()),
+            ));
+        }
         lock(&self.watched).push((project, sink));
         Ok(())
     }

@@ -1323,6 +1323,41 @@ async fn a_running_session_holds_its_project() {
 }
 
 #[tokio::test]
+async fn a_project_whose_folder_is_gone_still_opens_to_its_tasks() {
+    // An agent's `git worktree remove` took the folder of a listed project
+    // away (2026-12-11): its tasks live in their own copies, so opening it
+    // must not fail, or their rows in the list open nothing.
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    ok(
+        &f.core,
+        json!({"method": "orchestration.stop", "params": {"task": "t1"}}),
+    )
+    .await;
+    until(&mut rx, "s1", AgentStatus::Stopped).await;
+    f.fs.gone
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(PathBuf::from(ROOT));
+    let client = f.core.connect();
+    let open = serde_json::from_value(json!({"method": "projects.open", "params": {"id": "p1"}}));
+    let open: Request = open.unwrap_or_else(|e| panic!("{e}"));
+    assert!(client.handle(open).await.is_ok());
+    assert!(f.fs.watched_ids().is_empty(), "nothing to watch");
+    let tasks = ok(
+        &f.core,
+        json!({"method": "orchestration.list", "params": {"project": "p1"}}),
+    )
+    .await;
+    assert!(
+        serde_json::to_string(&tasks)
+            .unwrap_or_default()
+            .contains("\"t1\"")
+    );
+}
+
+#[tokio::test]
 async fn ide_calls_reach_only_the_callers_own_workers() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();

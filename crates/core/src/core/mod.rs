@@ -1288,9 +1288,16 @@ impl Core {
         if !open.contains_key(id) {
             let looks = self.orchestration_state().looks();
             looks.watching(root.clone(), id.clone(), self.subscribe());
-            if let Err(e) = self.inner.fs.watch(id.clone(), root, self.sink()) {
-                looks.unwatched(id);
-                return Err(e);
+            // A folder that is gone (moved, or taken away by an agent's
+            // `git worktree remove`) still opens, unwatched: the project's
+            // tasks, their copies and reviews live outside it and must stay
+            // reachable, or its rows in the list open nothing.
+            match self.inner.fs.watch(id.clone(), root, self.sink()) {
+                Err(e) if e.code != ErrorCode::NotFound => {
+                    looks.unwatched(id);
+                    return Err(e);
+                }
+                _ => {}
             }
         }
         *open.entry(id.clone()).or_insert(0) += 1;

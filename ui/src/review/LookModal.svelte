@@ -50,7 +50,7 @@ $effect(() => {
 // task read as having no summary, no changes and nothing to press.
 $effect(() => {
   const task = lead;
-  if (task !== null) untrack(() => void intoProjectOf(transport, workspace, task).catch(() => {}));
+  if (task !== null) untrack(() => void intoProjectOf(transport, workspace, task));
 });
 // Each task opens on its Summary.
 $effect(() => {
@@ -138,11 +138,7 @@ async function askForChanges(words = ""): Promise<void> {
   before = null;
   queue.close();
   if (task === null) return;
-  try {
-    await intoProjectOf(transport, workspace, task);
-  } catch {
-    // Its project could not open: the task stays where it is.
-  }
+  await intoProjectOf(transport, workspace, task);
   workspace.openTask(task);
   // Words from the Summary (a second opinion's problem) wait in the reply box, for the person to send.
   draftReply(task, words);

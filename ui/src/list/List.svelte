@@ -199,15 +199,10 @@ async function openCoordinatorOf(project: ProjectId): Promise<void> {
   workspace.openCoordinator();
 }
 
-/** Opens a task; one of another block first makes its project the window's. */
+/** Opens a task; one of another block first makes its project the window's, or opens here when that project does not open. */
 async function open(id: SessionId): Promise<void> {
   if (flashIfOpen(workspace, id)) return;
-  try {
-    await intoProjectOf(transport, workspace, id);
-  } catch (err) {
-    announce(`Could not open its project: ${err instanceof Error ? err.message : String(err)}`);
-    return;
-  }
+  await intoProjectOf(transport, workspace, id);
   workspace.openTask(id);
 }
 

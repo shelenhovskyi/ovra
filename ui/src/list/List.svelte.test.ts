@@ -3,6 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { coordinatorBox } from "../coordinator/dock.svelte";
 import { review } from "../inbox/fake-review";
+import { CoreError } from "../lib/transport";
 import { openProjects, resetOpenProjects } from "../shell/open-projects.svelte";
 import { projectGroups as groups } from "../shell/project-groups.svelte";
 import { Workspace } from "../shell/workspace.svelte";
@@ -623,6 +624,13 @@ it("lists a task an agent started in a project the window does not show under it
   expect(text("[data-row] .title")).toEqual(["Coordinator", "Gather the process", "Research the docs"]);
   expect(target.querySelector('[data-row="s2"] .repo')?.textContent).toBe("spark-docs");
 
+  // Its project does not open (its folder was taken away, 2026-12-11): the press still opens the task, here.
+  core.failNext.set("projects.open", new CoreError({ code: "not_found", message: "/Users/h/spark/spark-docs: gone" }));
+  target.querySelector<HTMLElement>('[data-row="s2"]')?.click();
+  await settle();
+  expect([workspace.project?.id, workspace.selected]).toEqual(["p1", "s2"]);
+
+  workspace.openCoordinator();
   target.querySelector<HTMLElement>('[data-row="s2"]')?.click();
   await settle();
   expect(workspace.project?.id).toBe("p2");

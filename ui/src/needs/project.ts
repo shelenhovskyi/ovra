@@ -32,11 +32,30 @@ export async function intoProject(
   await tick();
 }
 
-/** `intoProject` for the project of `session`. */
+/**
+ * `intoProject` that never fails, for something of a session the person
+ * pressed (a row, a toast, a Needs you entry): it always opens. When its
+ * project does not open, the window stays where it is and the thing opens
+ * there; the answer says whether the window moved.
+ */
+export async function towardProject(
+  transport: Transport,
+  workspace: Pick<Workspace, "project" | "openPath" | "mode">,
+  project: ProjectId | null,
+): Promise<boolean> {
+  try {
+    await intoProject(transport, workspace, project);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** `towardProject` for the project of `session`. */
 export function intoProjectOf(
   transport: Transport,
   workspace: Pick<Workspace, "project" | "openPath" | "mode">,
   session: SessionId,
-): Promise<void> {
-  return intoProject(transport, workspace, agentSessions(transport).byId.get(session)?.project ?? null);
+): Promise<boolean> {
+  return towardProject(transport, workspace, agentSessions(transport).byId.get(session)?.project ?? null);
 }

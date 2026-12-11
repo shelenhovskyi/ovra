@@ -12,7 +12,7 @@ import { unowned } from "../kit/unowned.svelte";
 import type { Transport } from "../lib/transport";
 import type { TaskTab, Workspace } from "../shell/workspace.svelte";
 import { type LiveNeeds, liveNeeds } from "./live.svelte";
-import { intoProject, projectOfNeed } from "./project";
+import { projectOfNeed, towardProject } from "./project";
 import { type Need, nextPart, nextTask } from "./queue";
 
 /** The sheet tab an entry is shown in. */
@@ -22,7 +22,7 @@ export function tabFor(need: Need): TaskTab {
 
 /** Opens `need`'s task in the sheet, on the part and tab that show it: in its own project. */
 async function openNeed(transport: Transport, workspace: Workspace, need: Need): Promise<void> {
-  await intoProject(transport, workspace, projectOfNeed(transport, need));
+  await towardProject(transport, workspace, projectOfNeed(transport, need));
   workspace.openSheet({
     kind: "task",
     session: need.lead,
