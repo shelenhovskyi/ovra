@@ -29,18 +29,6 @@ function memoryStorage(): Storage {
 }
 
 describe("open projects", () => {
-  it("keeps the sort, and a drag under a sort takes the shown order as the manual one", () => {
-    const store = memoryStorage();
-    const open = new OpenProjects(store);
-    for (const p of [shop, ios, aidt]) open.join(p);
-    open.setSort("name");
-    expect(new OpenProjects(store).sort).toBe("name");
-    open.keep(["p3", "p1", "p2"]);
-    expect(open.sort).toBe("manual");
-    expect(open.list.map((p) => p.id)).toEqual(["p3", "p1", "p2"]);
-    expect(new OpenProjects(store).sort).toBe("manual");
-  });
-
   it("joins in the order opened, once each", () => {
     const open = new OpenProjects(memoryStorage());
     open.join(shop);

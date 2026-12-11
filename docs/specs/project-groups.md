@@ -44,16 +44,6 @@ folder yet. Agents also need to read a backend they must not change.
    change the order; a group moves as a whole. A group left with no
    project goes away. Ungroup (group ⋯) puts its projects back in place
    and keeps their tasks; Undo brings the group back.
-   Dragging follows the pointer (`ui/src/kit/press-drag.ts`), not HTML
-   drag and drop: in the app the web view hands every drag to the file-drop
-   handler, so a page drop never comes (`scripts/check_drag.py`).
-   **Order** (owner, 2026-12-11): "Sort projects…" in a project's or
-   group's ⋯ picks Manually (drag to reorder, the default), By recent
-   activity (newest status change or start of a project's tasks; a group
-   by its newest project; held while the pointer or keyboard is in the
-   list) or By name. It orders the list's blocks only; a group keeps its
-   projects' order. A drag under a sort takes the shown order as the
-   manual one. Kept per window in the page's storage.
 5. **Read only.** A project in a group can be set to Read only (group
    Projects menu, or the project's ⋯). Its row shows only a quiet eye
    beside a muted name; the tooltip says "Read only: agents only read it".
