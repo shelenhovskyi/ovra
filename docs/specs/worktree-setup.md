@@ -142,7 +142,8 @@ The same file Claude Code and Codex read, so one file serves all three.
   are the bytes hashed) and every path of the copy a step names
   (`sh .ovra/setup.sh`, `./scripts/setup`, the value of
   `--config=conf/a.toml`; `setup::named_paths`, the one rule): a file's
-  whole bytes however large (a file that fails part way runs nothing),
+  whole bytes however large (a file that cannot be read whole runs
+  nothing),
   a folder or link inside the copy by where it leads in the copy (so
   every copy of a commit agrees), a link out of the copy by its target
   and the target's bytes; each part length-prefixed
@@ -164,7 +165,8 @@ The same file Claude Code and Codex read, so one file serves all three.
   reaches without naming its file (`npm run setup` reads `package.json`,
   `pnpm install` runs lifecycle scripts, `make` reads `Makefile`, `sh -c
   "sh x.sh"`), paths outside the copy a step names directly (`../x`,
-  `/abs/x`), and an allowed step that rewrites a later step's script
+  `/abs/x`), what a named folder holds (`node scripts` runs
+  `scripts/index.js`; the folder counts by its path), and an allowed step that rewrites a later step's script
   between the hash and its run; those run as the project's code does in
   the agent's own commands.
 - Without the file nothing runs, as today. A broken file is an error the

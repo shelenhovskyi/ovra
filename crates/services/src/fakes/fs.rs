@@ -41,6 +41,8 @@ pub struct MemoryFs {
     /// Paths `real_path` finds neither a folder nor a plain file (a device,
     /// a pipe).
     pub specials: Mutex<BTreeSet<PathBuf>>,
+    /// Paths under a root that `read_part` cannot read (no read permission).
+    pub unreadable: Mutex<BTreeSet<(PathBuf, String)>>,
     /// A link added to `leads` by the next `read_file` or `read_part`: a file swapped while
     /// it is read.
     pub swap_on_read: Mutex<Option<(PathBuf, PathBuf)>>,
@@ -341,6 +343,12 @@ impl FsService for MemoryFs {
                 return Err(ProtocolError::new(
                     ErrorCode::Forbidden,
                     format!("{path} points outside the project"),
+                ));
+            }
+            if lock(&self.unreadable).contains(&(root.clone(), path.to_string())) {
+                return Err(ProtocolError::new(
+                    ErrorCode::Internal,
+                    format!("{path}: permission denied"),
                 ));
             }
             let key = (root, path.to_string());

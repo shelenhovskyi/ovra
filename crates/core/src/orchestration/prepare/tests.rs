@@ -872,3 +872,25 @@ async fn steps_to_allow_read_as_they_run() {
         ]
     );
 }
+
+/// A named file that cannot be read is never allowed by its name: the
+/// setup is unreadable and runs nothing.
+#[tokio::test]
+async fn a_named_file_that_cannot_be_read_runs_nothing() {
+    let f = fx().await;
+    setup_file(&f, "w", SETUP).await;
+    f.fs.put(&dir("w"), ".ovra/setup.sh", "make deps\n");
+    f.fs.unreadable
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert((dir("w"), ".ovra/setup.sh".into()));
+    let gate = super::gate(&f.core, &ProjectId("p1".into()), &dir("w")).await;
+    assert!(matches!(gate, super::Gate::Broken(why) if why.contains("could not be read whole")));
+    assert!(
+        f.core
+            .spawn_agent(&boss(), "w", "do it", false)
+            .await
+            .is_ok()
+    );
+    assert_eq!(setups(&f), 0);
+}

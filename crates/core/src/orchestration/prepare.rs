@@ -698,6 +698,11 @@ pub(super) async fn setup_fingerprint(
         field(&mut hash, path.as_str().as_bytes());
         let flags = [u8::from(to.folder), u8::from(to.file)];
         if let Ok(inside) = to.path.strip_prefix(&base) {
+            // A file of the copy is read through its links; one that was
+            // not is not allowed by its name.
+            if to.file {
+                return None;
+            }
             hash.update(b"inside\0");
             field(&mut hash, inside.to_string_lossy().as_bytes());
             hash.update(flags);
@@ -740,7 +745,12 @@ async fn file_digest(core: &Core, root: &Path, path: &RelPath) -> Read {
     let (mut bytes, size) = match part(0).await {
         Ok(first) => first,
         Err(e) if e.code == ErrorCode::NotFound => return Read::Missing,
-        Err(_) => return Read::NotFile,
+        // Not a plain file, or a link out of the root: counted by where it
+        // leads. Any other failure is a file that was not read.
+        Err(e) if matches!(e.code, ErrorCode::BadRequest | ErrorCode::Forbidden) => {
+            return Read::NotFile;
+        }
+        Err(_) => return Read::Broken,
     };
     let mut hash = Sha256::new();
     hash.update(size.to_le_bytes());
