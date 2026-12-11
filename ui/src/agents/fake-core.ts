@@ -2,6 +2,7 @@
 // them like the core and lets a test push events.
 
 import { claudeCall } from "../approvals/claude-calls";
+import { isNews } from "../coordinator/news";
 import type {
   AccountState,
   AccountsOverview,
@@ -265,7 +266,7 @@ export class FakeAgentCore implements Transport {
 
   private unread(project: ProjectId): number {
     const log = this.coordinator.get(project);
-    return log ? log.entries.filter((e) => e.id > log.read && e.kind !== "you" && e.kind !== "fresh").length : 0;
+    return log ? log.entries.filter((e) => e.id > log.read && isNews(e)).length : 0;
   }
 
   /** Ends run `id` with `end`, after it printed `lines`. */

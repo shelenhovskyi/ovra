@@ -3,7 +3,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { listCommands } from "../keys/commands";
-import type { ReviewItem } from "../lib/protocol";
+import type { ReviewItem, Said } from "../lib/protocol";
+import newsCases from "../lib/protocol/coordinator-news.json";
 import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { handleOpenTerminalIn, type OpenIn } from "../terminal/open-in";
@@ -1624,3 +1625,31 @@ it("gives each Needs you item of a status its press: Open the task, Archive with
   act(1)?.click();
   expect(workspace.selected).toBe(polish.id);
 });
+
+// Every kind's case is checked against firstUnread in thread.test.ts; here the page, one case of each sort.
+it.each([
+  { said: { kind: "reply", reply_to: 1, text: "Pushed." }, news: true },
+  { said: { kind: "next", reply_to: 1, steps: ["Show the diff"] }, news: false },
+  { said: newsCases.cases.find((c) => c.said.kind === "report" && "quiet" in c.said)?.said, news: false },
+] as { said: Said; news: boolean }[])(
+  "draws New over a $said.kind that comes meanwhile only when it is news",
+  async ({ said, news }) => {
+    const core = new FakeAgentCore();
+    core.say("p1", { kind: "you", text: "Merge it" });
+    core.say("p1", { kind: "reply", reply_to: 1, text: "Merged." });
+    // Read before: only what comes while the window is behind can be new.
+    const log = core.coordinator.get("p1");
+    if (log) log.read = 2;
+    const workspace = new Workspace();
+    workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+    app = mount(TestHost, { target, props: { transport: core, workspace } });
+    await settle();
+    window.dispatchEvent(new Event("blur"));
+    const came = core.say("p1", said);
+    await settle();
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+    const divider = target.querySelector("[data-testid=new-divider]");
+    expect(divider?.nextElementSibling?.getAttribute("data-entry") ?? null).toBe(news ? String(came.id) : null);
+  },
+);

@@ -10,6 +10,7 @@ import { SvelteMap } from "svelte/reactivity";
 import type { Activity, CoordinatorEntry, CoreEvent, Decides, ProjectId, SessionId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Workspace } from "../shell/workspace.svelte";
+import { isNews } from "./news";
 
 /** The answer to `reply_to` so far: its words and the tool call it runs now (`coordinator.partial`). */
 export type Streamed = { reply_to: number; text: string; doing: Activity | null };
@@ -31,12 +32,6 @@ export function rowStatus(unread: number, draft: string, proposed = 0, working =
   if (proposed > 0) return { text: "Waits to start", fresh: true, replies: unread };
   if (working) return { text: "Working", fresh: false, replies: unread };
   return { text: draft.trim() ? "Draft kept" : "", fresh: false, replies: unread };
-}
-
-/** Whether the person has news in `entry`, as the core counts unread lines (`Said::is_news`). */
-function isNews(entry: CoordinatorEntry): boolean {
-  if (entry.kind === "report") return !entry.items.every((i) => i.by_you);
-  return !["you", "reacted", "edited", "fresh", "remembered", "lesson", "planned"].includes(entry.kind);
 }
 
 /** The first of the `unread` lines the person has not read, for the conversation's "New" line; null for none. */

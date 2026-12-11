@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import type { CoordinatorEntry } from "../lib/protocol";
+import newsCases from "../lib/protocol/coordinator-news.json";
 import type { Need } from "../needs/queue";
 import { CoordinatorThreads, Drafts, firstUnread, openProposals, rowStatus, startedBy } from "./thread.svelte";
 import { awayWords, waits } from "./waits";
@@ -201,5 +202,16 @@ describe("the Coordinator's New line", () => {
       { id: 5, at_ms: 4, kind: "report", items: [] },
     ];
     expect([firstUnread(entries, 0), firstUnread(entries, 1), firstUnread(entries, 2)]).toEqual([null, 4, 2]);
+  });
+
+  it("stands over the line that came only when it is news, for every kind of line", () => {
+    const read: CoordinatorEntry[] = [
+      { id: 1, at_ms: 0, kind: "you", text: "Fix it" },
+      { id: 2, at_ms: 1, kind: "reply", reply_to: 1, text: "Done" },
+    ];
+    for (const { said, news } of newsCases.cases) {
+      const entries = [...read, { id: 3, at_ms: 2, ...said } as CoordinatorEntry];
+      expect(firstUnread(entries, news ? 1 : 0), said.kind).toBe(news ? 3 : null);
+    }
   });
 });
