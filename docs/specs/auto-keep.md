@@ -26,7 +26,13 @@ when all of these hold:
   folder task, and no change to git hooks or config (or one that could
   not be compared; at Auto and above only for an agent a sandbox held);
 - no file clashes with the project, except a part of a split task whose
-  files merge cleanly (Keep merges them, as Keep all does);
+  files merge cleanly (Keep merges them, as Keep all does). A clean merge
+  never holds it, whatever else the part holds (protected files at Auto
+  and above too) and whether or not the merge brings anything new (a
+  part that already holds the project's changes); only lines both sides
+  changed (which go to the part's agent to combine first), a file one
+  side deleted or a binary file, or a pushed part do. The task's lead
+  keeping a part on its own follows the same rule (2026-12-11);
 - `review.warnings` finds nothing but edited tests that lost no assertion
   (a deleted or skipped test, a removed assertion, a silenced check or
   changed check config hold it; owner, 2026-12-05; so does an added line
@@ -58,6 +64,16 @@ person's Keep needs no look at the changes first (owner, 2026-12-03):
 "Show changes" stands beside it, and Undo takes it back. Keep and commit,
 which cannot be undone, still waits until the changes were on screen. A task in the
 person's folder always waits: its changes are already there.
+
+A part whose every change is already in the project's folder (the lead,
+the person or another part copied it there) closes by itself when a turn
+of its task ends, whatever the setting: nothing is left to decide, so no
+card waits for the person. Only a part that asked for review and that the
+person did not take in hand; one that changed git hooks or config (unless
+it acted as the person) or holds files Ovra never copies still waits.
+Ovra records it as kept without copying or committing anything and the
+lead hears so; with nothing copied there is no Undo for it, and the
+person's Undo stays with their own last Keep (2026-12-11).
 
 Ovra's keep is recorded as `auto_kept` in the audit log, the item carries
 `ReviewItem::auto_kept`, the decided bar says "Kept automatically.", and the

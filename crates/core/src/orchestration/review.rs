@@ -1553,6 +1553,10 @@ pub(super) async fn keep(
             return Err(conflict("the person took this review in hand"));
         }
     }
+    // Read again under the claim, as for Ovra's own keep.
+    if words.as_deref() == Some(IN_PROJECT) && find(core, id)?.manual {
+        return Err(conflict("the person took this review in hand"));
+    }
     // A check still running must not touch files being applied;
     // it runs in the main repository's copy only.
     let entry = find(core, id)?;
@@ -1586,12 +1590,17 @@ pub(super) async fn keep(
     // "After Keep: Commit" in the Coordinator's More settings commits what
     // a Keep without a message of its own takes in.
     let wants = entry.wants.clone();
+    // Work already in the project was put there by someone else: its
+    // close records a decision and commits nothing in the part's name.
+    let landed = words.as_deref() == Some(IN_PROJECT);
     let commit = commit
         .or_else(|| wants.as_ref().map(|w| w.commit.clone()))
-        .or_else(|| after_keep_commit(core, &entry));
+        .or_else(|| after_keep_commit(core, &entry))
+        .filter(|_| !landed);
     let push_after = commit.is_some() && wants.is_some_and(|w| w.push);
-    let reviewed =
-        super::behind::merge_for_keep(core, id, fingerprint, include_protected, false).await?;
+    let reviewed = super::behind::merge_for_keep(core, id, fingerprint, include_protected, false)
+        .await?
+        .fingerprint();
     let choice = Approval {
         commit,
         reviewed,
@@ -1603,12 +1612,22 @@ pub(super) async fn keep(
         let entry = update(core, id, |e| e.auto_kept = auto)?;
         item = self::item(core, &entry).await?;
     }
+    // A close that copied nothing has nothing to take back: the person's
+    // Undo stays with their own last Keep.
+    if landed && !partly {
+        let entry = update(core, id, |e| e.kept = None)?;
+        item = self::item(core, &entry).await?;
+    }
     let action = match (auto, partly) {
         (_, true) => ReviewAction::PartlyApproved,
         (true, false) => ReviewAction::AutoKept,
         (false, false) => ReviewAction::Approved,
     };
     let by = match &words {
+        Some(words) if words == IN_PROJECT => {
+            audit(core, &item, action_if_whole(partly));
+            "closed by Ovra: every change of it was already in the project, so nothing was copied"
+        }
         Some(words) if words == LEAD_ALONE => {
             audit(core, &item, ReviewAction::CoordinatorKept);
             "kept by you, as the task's level lets you decide (the person can undo it)"
@@ -1629,7 +1648,10 @@ pub(super) async fn keep(
     // "After Keep: Push" or "Pull request", from the worker's copy while
     // it is still there: only a full Keep, of work in a copy of its own.
     // An item with a pull request already is the person's to update.
-    let own_copy = entry.mode != SessionMode::Direct && item.pull_request.is_none();
+    // Work that was in the project already was published there, if at all.
+    let own_copy = entry.mode != SessionMode::Direct
+        && item.pull_request.is_none()
+        && words.as_deref() != Some(IN_PROJECT);
     let mut sent = None;
     if let Some(open) = after_keep_publish(core, &entry).filter(|_| !partly && own_copy) {
         sent = Some(super::publish::after_keep(core, id, open, include_protected).await);
@@ -2511,6 +2533,19 @@ pub(super) async fn discard(
 /// at Auto and above (`super::settle`): recorded as the lead's, with none
 /// of the person's words.
 pub(super) const LEAD_ALONE: &str = "";
+
+/// What Ovra's own keep records: partly kept when some files stayed out.
+fn action_if_whole(partly: bool) -> ReviewAction {
+    if partly {
+        ReviewAction::PartlyApproved
+    } else {
+        ReviewAction::AutoKept
+    }
+}
+
+/// The `words` of a keep Ovra made because every change of the item was
+/// already in the project (`super::landed`): nobody decided anything.
+pub(super) const IN_PROJECT: &str = "\u{0}in the project";
 
 /// Records that the task's coordinator decided `item` on the person's
 /// `words`, kept with the entry as they are redacted.

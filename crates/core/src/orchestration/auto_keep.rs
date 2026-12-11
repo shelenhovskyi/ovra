@@ -212,19 +212,20 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
         if !behind.merges {
             return Ok(clash);
         }
-        // A protected file never lands in a merged version (`behind`).
-        let merged = behind::merge_for_keep(
+        // Held only for what did not merge, never because the fingerprint
+        // stayed: a part that already holds the project's changes is ready.
+        match behind::merge_for_keep(
             core,
             &entry.id,
             fingerprint.clone(),
             include_protected,
             true,
         )
-        .await?;
-        if merged == fingerprint {
-            return Ok(clash);
+        .await?
+        {
+            behind::ForKeep::Ready(merged) => fingerprint = merged,
+            behind::ForKeep::Held(_) => return Ok(clash),
         }
-        fingerprint = merged;
     }
     // Work its agent says it did not check goes back to it once, so a
     // fix is seen to work before it is kept; kept after that either way.

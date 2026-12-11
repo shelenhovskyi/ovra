@@ -430,11 +430,11 @@ async fn merged(
     if !look.merge {
         return Ok(Ok(look.fingerprint));
     }
-    // A protected file never lands in a merged version (`behind`).
-    let merged =
-        behind::merge_for_keep(core, id, look.fingerprint.clone(), look.protected, true).await?;
-    if merged == look.fingerprint {
-        return Ok(Err(CLASH));
+    // Held only for what did not merge (the same lines go to the part's
+    // agent to combine first), never because the fingerprint stayed: a
+    // part that already holds the project's changes is the lead's to keep.
+    match behind::merge_for_keep(core, id, look.fingerprint.clone(), look.protected, true).await? {
+        behind::ForKeep::Ready(merged) => Ok(Ok(merged)),
+        behind::ForKeep::Held(_) => Ok(Err(CLASH)),
     }
-    Ok(Ok(merged))
 }

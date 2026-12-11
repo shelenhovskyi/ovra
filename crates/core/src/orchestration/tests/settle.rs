@@ -435,9 +435,10 @@ async fn a_keep_waits_for_what_holds_ovras_own_keep() {
 async fn a_refused_call_leaves_every_parts_copy_as_it_was() {
     let f = fx(say()).await;
     let copy = ready(&f).await;
-    // The project wrote the same file the same way: it merges cleanly.
-    f.wt.put(&copy, "b.rs", "same\n");
-    f.wt.put(ROOT, "b.rs", "same\n");
+    // The project changed a file of w's apart from w's lines: it merges
+    // cleanly, and w's b.rs is not in the project yet.
+    f.wt.put(&copy, "a.rs", "part\none\n");
+    f.wt.put(ROOT, "a.rs", "one\nlead\n");
     let mut rx = f.core.subscribe();
     let lead = caller("s1", ToolRole::Coordinator);
     let other = f.core.spawn_agent(&lead, "v", "y", false).await;
@@ -512,4 +513,217 @@ async fn a_lead_keeps_once_the_check_before_keep_passed() {
     lead_hears(&f, "keep w", MessageFrom::Person).await;
     let kept = settle(&f, "s2", Settle::Keep).await;
     assert_eq!(kept.map(|i| i[0].state), Ok(ReviewState::Approved));
+}
+
+/// The lead at Auto, with its parts.
+async fn at_auto(f: &Fx) {
+    ok(
+        &f.core,
+        json!({"method": "agents.set_access", "params": {"session": "s1", "level": "auto"}}),
+    )
+    .await;
+}
+
+/// A file's path and text.
+type Written = (&'static str, &'static str);
+
+/// The whole class (2026-12-11): a file the project changed too never
+/// holds the lead's Keep when both sides merge cleanly, whatever else the
+/// part holds, and whether or not the merge brings anything new. Before,
+/// a merge that moved no fingerprint, or any protected file in the part,
+/// read as a clash and went to the person.
+#[tokio::test]
+async fn an_overlap_that_merges_cleanly_never_holds_the_lead() {
+    // (what, the part's files, the project's files, a.rs in the end)
+    let cases: [(&str, &[Written], &[Written], &str); 4] = [
+        (
+            "lines apart",
+            &[("a.rs", "part\none\n")],
+            &[("a.rs", "one\nlead\n")],
+            "part\none\nlead\n",
+        ),
+        (
+            "lines apart, with a protected file",
+            &[("a.rs", "part\none\n"), ("AGENTS.md", "rules\n")],
+            &[("a.rs", "one\nlead\n")],
+            "part\none\nlead\n",
+        ),
+        (
+            "the part already holds the project's change",
+            &[("a.rs", "both\n")],
+            &[("a.rs", "both\n")],
+            "both\n",
+        ),
+        (
+            "the project changed other files",
+            &[("a.rs", "part\n")],
+            &[("c.rs", "lead\n")],
+            "part\n",
+        ),
+    ];
+    for (what, part, project, end) in cases {
+        let f = fx(say()).await;
+        let copy = ready(&f).await;
+        for (path, text) in part {
+            f.wt.put(&copy, path, text);
+        }
+        for (path, text) in project {
+            f.wt.put(ROOT, path, text);
+        }
+        at_auto(&f).await;
+        let items = settle(&f, "s2", Settle::Keep)
+            .await
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(items[0].state, ReviewState::Approved, "{what}");
+        let main = f.wt.files(ROOT);
+        assert_eq!(main.get("a.rs").map(String::as_str), Some(end), "{what}");
+        assert_eq!(
+            main.get("b.rs").map(String::as_str),
+            Some("new\n"),
+            "{what}"
+        );
+    }
+}
+
+/// What does not merge stays: lines both sides changed go to the part's
+/// agent first (`clashing_lines_go_to_the_parts_agent_not_the_person`),
+/// and a file one side deleted, which no merge can combine, waits.
+#[tokio::test]
+async fn an_overlap_that_does_not_merge_still_holds_the_lead() {
+    let f = fx(say()).await;
+    let copy = ready(&f).await;
+    f.wt.put(&copy, "a.rs", "part\n");
+    f.wt.delete(ROOT, "a.rs");
+    at_auto(&f).await;
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Forbidden: w: files it changed changed in the project too; the person settles that in Review");
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+    assert_eq!(
+        f.wt.files(&copy).get("a.rs").map(String::as_str),
+        Some("part\n")
+    );
+}
+
+/// Work someone already brought into the project by hand closes by itself
+/// once a turn of its task ends: no card is left for the person
+/// (2026-12-11), and nothing is copied over the project's files.
+#[tokio::test]
+async fn a_parts_work_already_in_the_project_closes_by_itself() {
+    let f = fx(say()).await;
+    let copy = ready(&f).await;
+    f.wt.put(&copy, "a.rs", "moved\n");
+    // The lead copies the part's work by hand, then adds its own line.
+    f.wt.put(ROOT, "a.rs", "moved\n");
+    f.wt.put(ROOT, "b.rs", "new\n");
+    f.wt.put(ROOT, "c.rs", "lead\n");
+    let mut rx = f.core.subscribe();
+    lead_hears(&f, "how is it going?", MessageFrom::Person).await;
+    loop {
+        let item = reviews(&f.core).await.remove(0);
+        if item.state != ReviewState::Open {
+            assert_eq!(item.state, ReviewState::Approved);
+            break;
+        }
+        if Core::next_event(&mut rx).await.is_none() {
+            panic!("core closed");
+        }
+    }
+    assert_eq!(
+        f.wt.files(ROOT).get("c.rs").map(String::as_str),
+        Some("lead\n")
+    );
+    let told = transcript(&f.core, "s1").await.into_iter().any(|m| {
+        matches!(m, AgentMessage::UserText { text, .. }
+            if text.contains("every change of it was already in the project"))
+    });
+    assert!(told, "the lead hears it closed");
+    // Nothing was copied, so nothing is offered to take back: the person's
+    // Undo stays with their own last Keep.
+    assert!(!reviews(&f.core).await[0].can_undo_keep);
+}
+
+/// Work the person took in hand stays theirs, though it is in the project.
+#[tokio::test]
+async fn a_part_the_person_took_in_hand_is_not_closed_as_in_the_project() {
+    let f = fx(say()).await;
+    ready(&f).await;
+    ok(
+        &f.core,
+        json!({"method": "review.comment", "params": {"id": "r1", "text": "why?"}}),
+    )
+    .await;
+    f.wt.put(ROOT, "b.rs", "new\n");
+    crate::orchestration::landed::close(&f.core, &sid("s1")).await;
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+}
+
+/// Work only partly in the project stays open for its Keep.
+#[tokio::test]
+async fn a_parts_work_partly_in_the_project_stays_open() {
+    let f = fx(say()).await;
+    ready(&f).await;
+    f.wt.put(ROOT, "b.rs", "other\n");
+    lead_hears(&f, "how is it going?", MessageFrom::Person).await;
+    crate::orchestration::landed::close(&f.core, &sid("s1")).await;
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+}
+
+/// A protected file that itself clashes lands only as someone saw it: a
+/// clean merge of it still waits for the person.
+#[tokio::test]
+async fn a_clashing_protected_file_still_holds_the_lead() {
+    let f = fx(say()).await;
+    f.wt.put(ROOT, "AGENTS.md", "rules\n");
+    let copy = ready(&f).await;
+    f.wt.put(&copy, "AGENTS.md", "part\nrules\n");
+    f.wt.put(ROOT, "AGENTS.md", "rules\nlead\n");
+    at_auto(&f).await;
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Forbidden: w: files it changed changed in the project too; the person settles that in Review");
+    assert_eq!(
+        f.wt.files(&copy).get("AGENTS.md").map(String::as_str),
+        Some("part\nrules\n")
+    );
+}
+
+/// A part that has not handed its work over may match the project only
+/// so far: it stays open.
+#[tokio::test]
+async fn a_part_still_at_work_is_not_closed_as_in_the_project() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let lead = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&lead, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.put(&worker.worktree, "b.rs", "new\n");
+    f.wt.put(ROOT, "b.rs", "new\n");
+    crate::orchestration::landed::close(&f.core, &sid("s1")).await;
+    let items = reviews(&f.core).await;
+    assert!(!items.is_empty(), "the part's work is listed");
+    assert!(
+        items.iter().all(|i| i.state == ReviewState::Open),
+        "{items:?}"
+    );
+}
+
+/// A part that also changed the project's git hooks or config is never
+/// closed as in the project: the card shows the person what changed.
+#[tokio::test]
+async fn a_part_with_git_changes_is_not_closed_as_in_the_project() {
+    let f = fx(say()).await;
+    ready(&f).await;
+    f.wt.git_files
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(
+            PathBuf::from(ROOT),
+            crate::services::GitFiles {
+                hooks_in_tree: None,
+                files: [(".git/hooks/pre-commit".to_owned(), "exec 1".to_owned())].into(),
+            },
+        );
+    f.wt.put(ROOT, "b.rs", "new\n");
+    crate::orchestration::landed::close(&f.core, &sid("s1")).await;
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
 }

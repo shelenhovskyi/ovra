@@ -119,6 +119,33 @@ fn pushed(entry: &Entry) -> bool {
     entry.pull_request.is_some() || entry.pending_push.is_some() || entry.agent_pushed.is_some()
 }
 
+/// What [`merge_for_keep`] found, with the fingerprint Keep then checks.
+/// `Ready` and `Held` are told apart by what happened, never by whether
+/// the fingerprint moved: a part that clashes with nothing, or already
+/// holds the project's changes, is ready with the very fingerprint the
+/// person or the lead read (an earlier answer by fingerprint alone held
+/// such parts as clashing, 2026-12-11).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ForKeep {
+    /// Every file Keep copies lands whole: none clashes with the
+    /// project, or the project's changes merged in cleanly.
+    Ready(Option<String>),
+    /// Files the project changed too could not be merged here (the same
+    /// lines, a binary file, a pushed part, a protected file the person
+    /// ticked, a copy that changed meanwhile): the person's Keep leaves
+    /// them out for the person; Ovra's and the lead's wait.
+    Held(Option<String>),
+}
+
+impl ForKeep {
+    /// The fingerprint Keep checks, whatever was found.
+    pub(crate) fn fingerprint(self) -> Option<String> {
+        match self {
+            Self::Ready(f) | Self::Held(f) => f,
+        }
+    }
+}
+
 /// Before a part's Keep: when the project moved on in files the part
 /// changed, brings the project's changes in (`update`) if they merge
 /// cleanly, so Keep copies every file the person reviewed. Answers the
@@ -141,20 +168,23 @@ pub(super) async fn merge_for_keep(
     reviewed: Option<String>,
     include_protected: bool,
     combine_by_agent: bool,
-) -> Result<Option<String>> {
+) -> Result<ForKeep> {
     let entry = review::find(core, id)?;
+    let held = || Ok(ForKeep::Held(reviewed.clone()));
     // Whatever Keep itself refuses, it refuses with its own words.
     let Some(expected) = reviewed.clone() else {
-        return Ok(reviewed);
+        return held();
     };
+    // Only a part of a split task merges (`merges`); anything else keeps
+    // as it always did, without a look at the project.
     if !applies(&entry) || !merges(core, &entry) || review::busy(core, &entry.session) {
-        return Ok(reviewed);
+        return held();
     }
     let root = core.root(&entry.project)?;
     let worktrees = core.worktrees();
     let (files, now, _) = review::listed(core, &entry, None).await?;
     if now.as_ref() != Some(&expected) {
-        return Ok(reviewed);
+        return held();
     }
     let main = worktrees.look(root.clone()).await?;
     let moved = worktrees
@@ -170,14 +200,31 @@ pub(super) async fn merge_for_keep(
         })
         .collect();
     if clashing.is_empty() {
-        return Ok(reviewed);
+        return Ok(ForKeep::Ready(reviewed));
     }
-    // A protected file lands only as the person saw it: merged, it would
-    // be a version nobody looked at. Keep then leaves it out, as before.
+    // A protected file lands only as it was seen: merged, it would be a
+    // version nobody looked at. Keep then leaves it out, as before.
     // Ticked, any file may be one (the hooks folder is marked only by
-    // approve), so a ticked Keep never merges.
+    // approve), so the person's ticked Keep never merges. Ovra's and the
+    // lead's Keep hold only when a protected file itself clashes: a merge
+    // rewrites only clashing files, so any other lands as written.
     if include_protected {
-        return Ok(reviewed);
+        if !combine_by_agent {
+            return held();
+        }
+        let item = review::item(core, &entry).await?;
+        let protected = |path: &str| {
+            files
+                .iter()
+                .chain(&item.files)
+                .any(|f| f.protected && (f.path == path || f.from.as_deref() == Some(path)))
+        };
+        let names = |f: &&crate::protocol::review::FileChange| {
+            std::iter::once(f.path.clone()).chain(f.from.clone())
+        };
+        if clashing.iter().flat_map(names).any(|p| protected(&p)) {
+            return held();
+        }
     }
     match update_checked(core, id, false, Some(&expected)).await {
         Ok(Outcome {
@@ -186,7 +233,9 @@ pub(super) async fn merge_for_keep(
             ..
         }) if conflicts.is_empty() => {
             let entry = review::find(core, id)?;
-            Ok(review::listed(core, &entry, Some(&merged)).await?.1)
+            Ok(ForKeep::Ready(
+                review::listed(core, &entry, Some(&merged)).await?.1,
+            ))
         }
         // The same lines changed on both sides, and no person is at Keep:
         // the part's agent combines them, rather than the person later
@@ -198,13 +247,19 @@ pub(super) async fn merge_for_keep(
             ..
         }) if combine_by_agent && !conflicts.is_empty() => {
             combine(core, id, &expected, conflicts).await?;
-            Ok(reviewed)
+            held()
         }
+        // Nothing came in after all: the project is where the part began.
+        Ok(Outcome {
+            written: false,
+            ref conflicts,
+            ..
+        }) if conflicts.is_empty() => Ok(ForKeep::Ready(reviewed)),
         // Nothing was written: Keep checks and copies as it always did.
-        Ok(_) => Ok(reviewed),
+        Ok(_) => held(),
         Err(e) => {
             tracing::debug!(review = %id.0, "a part's Keep did not merge: {e}");
-            Ok(reviewed)
+            held()
         }
     }
 }

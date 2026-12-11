@@ -873,6 +873,32 @@ async fn at_auto_protected_files_are_kept_with_the_rest() {
     );
 }
 
+/// At Auto a part with a protected file whose other file the project
+/// changed apart from its lines is merged and kept: a clean merge never
+/// holds Ovra's Keep (2026-12-11).
+#[tokio::test]
+async fn at_auto_a_clean_merge_with_protected_files_is_kept() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    worker(&f, &[("a.rs", "part\none\n"), ("AGENTS.md", "rules\n")]).await;
+    f.wt.put(ROOT, "a.rs", "one\nlead\n");
+    ok(
+        &f.core,
+        json!({"method": "agents.set_access", "params": {"session": "s1", "level": "auto"}}),
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    let item = decided(&f.core, &mut rx).await;
+    assert_eq!(item.state, ReviewState::Approved, "{item:?}");
+    let main = f.wt.files(ROOT);
+    assert_eq!(
+        main.get("a.rs").map(String::as_str),
+        Some("part\none\nlead\n")
+    );
+    assert_eq!(main.get("AGENTS.md").map(String::as_str), Some("rules\n"));
+}
+
 #[tokio::test]
 async fn ovra_keeps_nothing_into_a_read_only_project() {
     let f = fx(say()).await;

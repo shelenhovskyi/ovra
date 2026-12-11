@@ -27,6 +27,7 @@ mod git_facts;
 mod graph;
 mod hunks;
 mod ide;
+mod landed;
 mod later;
 mod lead;
 mod leaks;
@@ -551,6 +552,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
             lead::review_what_parts_left(core, session);
             tasks::turn_ended(core, session);
             numbers::refresh(core, session);
+            landed::consider(core, session);
             auto_keep::consider(core, session);
         }
         // A stop its lead made itself is no news to the lead.

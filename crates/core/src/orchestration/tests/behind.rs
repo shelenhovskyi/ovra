@@ -461,6 +461,9 @@ async fn a_write_to_the_part_after_its_merge_makes_keep_refuse() {
     )
     .await
     .unwrap_or_else(|e| panic!("{e}"));
+    let crate::orchestration::behind::ForKeep::Ready(merged) = merged else {
+        panic!("held {merged:?}")
+    };
     assert_ne!(merged, second.fingerprint, "the merge moved the base");
     f.wt.put(&dir, "z.rs", "unseen\n");
     let refused = call(

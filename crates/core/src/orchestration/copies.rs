@@ -147,6 +147,18 @@ pub(super) async fn in_project(
     root: &Path,
     worker: &crate::protocol::orchestration::Worker,
 ) -> Option<String> {
+    in_project_at(core, root, worker)
+        .await
+        .map(|(base, _)| base)
+}
+
+/// [`in_project`], with the look of the copy it compared, so what acts on
+/// the answer reads that very look.
+pub(super) async fn in_project_at(
+    core: &Core,
+    root: &Path,
+    worker: &crate::protocol::orchestration::Worker,
+) -> Option<(String, String)> {
     if !worker.repos.is_empty() {
         return None;
     }
@@ -163,7 +175,10 @@ pub(super) async fn in_project(
     let copy = worktrees.look(dir.clone()).await.ok()?;
     let changed = worktrees.diff(dir, base.clone(), copy.clone()).await.ok()?;
     let project = worktrees.look(root.to_owned()).await.ok()?;
-    let differs = worktrees.diff(root.to_owned(), copy, project).await.ok()?;
+    let differs = worktrees
+        .diff(root.to_owned(), copy.clone(), project)
+        .await
+        .ok()?;
     let names = |deltas: &[crate::services::Delta]| -> std::collections::BTreeSet<String> {
         deltas
             .iter()
@@ -171,7 +186,7 @@ pub(super) async fn in_project(
             .collect()
     };
     // A copy without a change may be one its part still goes on in.
-    (!changed.is_empty() && names(&changed).is_disjoint(&names(&differs))).then_some(base)
+    (!changed.is_empty() && names(&changed).is_disjoint(&names(&differs))).then_some((base, copy))
 }
 
 /// What `clean_up_copies` did.
