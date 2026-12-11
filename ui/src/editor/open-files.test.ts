@@ -6,7 +6,16 @@ import { Buffers } from "./buffers.svelte";
 import { Drafts } from "./drafts.svelte";
 import { FakeCore, MemoryStorage } from "./fake-core";
 import { modeMemory } from "./mode-memory";
-import { answerClose, modeOf, OpenFiles, persistOpenFiles, requestClose, show, tabs } from "./open-files.svelte";
+import {
+  answerClose,
+  modeOf,
+  OpenFiles,
+  persistOpenFiles,
+  requestClose,
+  show,
+  splitRight,
+  tabs,
+} from "./open-files.svelte";
 
 const project: Project = { id: "p1", name: "p", root: "/p", last_opened_ms: null, trusted: false };
 
@@ -168,6 +177,48 @@ test("each tab keeps its own mode; a file without a tab opens in View", async ()
   expect(workspace.mode).toBe("edit");
   show(workspace, "lib.rs");
   expect(workspace.mode).toBe("view");
+  stop();
+});
+
+test("a double-click that comes before the project's tabs are there keeps its file", async () => {
+  const core = new FakeCore();
+  core.state = { open_files: [], active_file: null, expanded_dirs: [] };
+  const workspace = new Workspace();
+  const stop = persistOpenFiles(core, workspace);
+  workspace.project = project;
+  // The row's click and double-click, while the tabs still load.
+  workspace.openFile("main.rs");
+  tabs.keep("main.rs");
+  flushSync();
+  await vi.waitFor(() => expect(tabs.current?.files).toEqual(["main.rs"]));
+  expect(tabs.current?.preview).toBeNull();
+  workspace.openFile("lib.rs");
+  flushSync();
+  expect([tabs.current?.files, tabs.current?.preview]).toEqual([["main.rs", "lib.rs"], "lib.rs"]);
+  stop();
+});
+
+test("typing in a preview tab's file in the other group keeps that tab too", async () => {
+  const core = new FakeCore();
+  core.put("a.ts", "alpha");
+  core.state = { open_files: [], active_file: null, expanded_dirs: [] };
+  const workspace = new Workspace();
+  tabs.focused = () => workspace.group;
+  const stop = persistOpenFiles(core, workspace);
+  workspace.project = project;
+  flushSync();
+  await vi.waitFor(() => expect(tabs.current).not.toBeNull());
+  workspace.openFile("a.ts");
+  flushSync();
+  const left = tabs.groups[0];
+  expect(left?.preview).toBe("a.ts");
+  splitRight(workspace);
+  const buffer = left?.buffers.open("a.ts");
+  await buffer?.loaded;
+  buffer?.edit({ changes: { from: 5, insert: " gamma" } });
+  flushSync();
+  expect([left?.preview, tabs.groups[1]?.preview]).toEqual([null, null]);
+  tabs.focused = () => 0;
   stop();
 });
 

@@ -77,7 +77,7 @@ $effect(() => {
       openPath={workspace.openPath}
       root={workspace.project.root}
       onopen={(path, mode) => workspace.openFile(path, mode ?? modeOf(path))}
-      onkeep={(path) => tabs.current?.makePermanent(path)}
+      onkeep={(path) => tabs.keep(path)}
       onreveal={() => (workspace.sidebar = "files")}
       onmoved={(from, to) => renameTabs(workspace, from, to)}
       ontrashed={(paths) => forgetTabs(workspace, paths)}

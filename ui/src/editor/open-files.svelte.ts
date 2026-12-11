@@ -112,7 +112,8 @@ export class OpenFiles {
         files.splice(at, 1, path);
         this.forget(old);
       } else files.push(path);
-      this.preview = path;
+      // Kept at once when the person asked for that before it opened (a double-click on its row).
+      this.preview = tabs.takeKeep(path) ? null : path;
       for (let i = 0; files.length > MAX_OPEN_FILES && i < files.length; ) {
         const candidate = files[i] as string;
         if (candidate === path || this.isPinned(candidate) || this.buffers.isDirty(candidate)) {
@@ -365,6 +366,27 @@ class Tabs {
   trustNotice = $state<string | null>(null);
   /** The focused group, as the workspace says; `persistOpenFiles` connects it. */
   focused: () => GroupIndex = () => 0;
+
+  /** A file the person asked to keep before its tab was there; the open that comes for it keeps it. */
+  #kept: string | null = null;
+
+  /**
+   * Keeps `path`'s tab (a double-click on its row). The click before it may
+   * not have opened the file yet (the project's tabs still load, or the
+   * open waits for a frame): then its open keeps it.
+   */
+  keep(path: string): void {
+    const current = this.current;
+    if (current?.preview === path) current.makePermanent(path);
+    else if (!current?.files.includes(path)) this.#kept = path;
+  }
+
+  /** Whether the file now opening without a tab was asked to be kept; asks are used once. */
+  takeKeep(path: string): boolean {
+    const kept = this.#kept === path;
+    this.#kept = null;
+    return kept;
+  }
 
   /** The focused group's tabs, which commands act on. */
   get current(): OpenFiles | null {
@@ -781,11 +803,13 @@ export function persistOpenFiles(transport: Transport, workspace: Workspace): ()
       if (path && current) untrack(() => current.modes.set(path, mode));
     });
 
-    // Typing in the preview tab keeps it.
+    // Typing in a preview tab keeps it, in whichever group it was typed: the
+    // groups share one buffer, so text typed on the right is the left tab's too.
     $effect(() => {
-      const current = tabs.current;
-      const preview = current?.preview;
-      if (current && preview && current.buffers.isDirty(preview)) untrack(() => current.makePermanent(preview));
+      for (const group of tabs.groups) {
+        const preview = group.preview;
+        if (preview && group.buffers.isDirty(preview)) untrack(() => group.makePermanent(preview));
+      }
     });
   });
 }
