@@ -638,16 +638,21 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         None => in_process(app, &data_dir, crashes.clone(), safe_start, events_tx)?,
     };
     app.manage(link.clone());
-    // Maintenance agents of the person drive this window without presses.
-    #[cfg(unix)]
-    control::start(app.handle(), link.clone(), &data_dir);
     app.manage(QuitGuard {
         link: link.clone(),
         confirmed: std::sync::atomic::AtomicBool::new(false),
     });
-    app.manage(screens::Screens::start(app.handle(), link, &data_dir));
+    app.manage(screens::Screens::start(
+        app.handle(),
+        link.clone(),
+        &data_dir,
+    ));
     app.manage(remote::Remotes::new(ssh));
     app.manage(mailbox::Mailboxes::default());
+    // Maintenance agents of the person drive this window without presses;
+    // after the mailboxes, which the window's presses go through.
+    #[cfg(unix)]
+    control::start(app.handle(), link.clone(), &data_dir);
     // The folders and files Ovra was started with.
     if let Ok(cwd) = std::env::current_dir() {
         let args: Vec<String> = std::env::args().skip(1).collect();

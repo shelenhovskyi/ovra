@@ -83,22 +83,33 @@ fn only_reading_stopping_and_listing_requests_pass() {
     ] {
         assert!(allowed(&request(passes.clone())), "{passes}");
     }
+}
+
+#[tokio::test]
+async fn guarded_requests_are_refused_and_never_reach_the_core() {
+    let fake = Fake::default();
     for refused in [
         // Forgetting a project drops its keys from the keychain.
         json!({"method": "projects.remove", "params": {"id": "p1"}}),
         json!({"method": "projects.add", "params": {"root": "/x"}}),
+        // What the window shows is the window's to say: archive reads it.
+        json!({"method": "projects.set_shown", "params": {"shown": {"projects": [], "hidden": []}}}),
         json!({"method": "agents.send", "params": {"session": "s1", "text": "go"}}),
         json!({"method": "agents.transcript", "params": {"session": "s1"}}),
-        json!({"method": "agents.set_level", "params": {"session": "s1", "level": "bypass"}}),
-        json!({"method": "permissions.list"}),
-        json!({"method": "secrets.list", "params": {"project": "p1"}}),
-        json!({"method": "info.export", "params": {}}),
+        json!({"method": "agents.revoke", "params": {"session": "s1", "path": "/x"}}),
+        json!({"method": "info.backups"}),
+        // Approvals waiting for the person are theirs to read and answer.
+        json!({"method": "permissions.pending"}),
     ] {
-        // A request this build cannot read is refused before it is checked.
-        if let Ok(read) = serde_json::from_value::<Request>(refused.clone()) {
-            assert!(!allowed(&read), "{refused}");
-        }
+        // Each must be a request this build reads, so the test checks the allowlist.
+        let read: Request = ok(serde_json::from_value(refused.clone()));
+        assert!(!allowed(&read), "{refused}");
+        let said: Value = ok(serde_json::from_str(
+            &answer(&fake, &refused.to_string()).await,
+        ));
+        assert_eq!(said["error"]["code"], "forbidden", "{refused}");
     }
+    assert!(fake.frames().is_empty());
 }
 
 #[tokio::test]

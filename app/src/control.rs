@@ -132,7 +132,9 @@ impl AppControl {
     /// Hands `what` to the main page and waits until what it shows passes
     /// `done`.
     async fn by_page(&self, what: Value, done: impl Fn(&Value) -> bool) -> Result<Value, ()> {
-        let mailboxes = self.app.state::<Mailboxes>();
+        let Some(mailboxes) = self.app.try_state::<Mailboxes>() else {
+            return Err(());
+        };
         if !mailboxes.has("main") {
             return Err(());
         }
@@ -172,4 +174,21 @@ fn listed(shown: &Value, list: &str, id: &str) -> bool {
         .get(list)
         .and_then(Value::as_array)
         .is_some_and(|ids| ids.iter().any(|v| v.as_str() == Some(id)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{hidden, listed};
+    use serde_json::json;
+
+    #[test]
+    fn what_the_window_shows_is_read_by_list_and_id() {
+        let shown = json!({"projects": ["p1", "p2"], "hidden": ["s3"]});
+        assert!(hidden(&shown, "s3"));
+        assert!(!hidden(&shown, "s1"));
+        assert!(listed(&shown, "projects", "p2"));
+        assert!(!listed(&shown, "projects", "s3"));
+        // A window that said nothing hides nothing.
+        assert!(!hidden(&json!({}), "s3"));
+    }
 }

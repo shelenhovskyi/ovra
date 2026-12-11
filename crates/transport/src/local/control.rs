@@ -156,11 +156,13 @@ async fn serve_client(stream: UnixStream, control: &dyn Control) {
     let (read, mut write) = stream.into_split();
     let mut read = BufReader::new(read);
     let mut line = Vec::new();
+    // Blank lines do not count as speaking.
+    let mut quiet_until = tokio::time::Instant::now() + QUIET_MAX;
     loop {
         line.clear();
         let limit = u64::try_from(LINE_MAX + 1).unwrap_or(u64::MAX);
-        let got = tokio::time::timeout(
-            QUIET_MAX,
+        let got = tokio::time::timeout_at(
+            quiet_until,
             (&mut read).take(limit).read_until(b'\n', &mut line),
         )
         .await;
@@ -177,7 +179,13 @@ async fn serve_client(stream: UnixStream, control: &dyn Control) {
         if text.trim().is_empty() {
             continue;
         }
-        let said = answer(control, text.trim()).await;
+        // A core that does not answer frees the place too.
+        let said = tokio::time::timeout(QUIET_MAX, answer(control, text.trim()))
+            .await
+            .unwrap_or_else(|_| {
+                error(None, ErrorCode::Unavailable, "Ovra did not answer in time.")
+            });
+        quiet_until = tokio::time::Instant::now() + QUIET_MAX;
         if write
             .write_all(format!("{said}\n").as_bytes())
             .await

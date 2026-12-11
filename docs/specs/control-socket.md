@@ -64,9 +64,13 @@ settings, trust, exports, adding or forgetting projects.
 
 Every action is one the same user's process can already bring about
 without the socket (stop Ovra's processes, read its database), and none
-reaches what Ovra guards: approvals, access, secrets, agents' work. Reads
-show task titles, states and project folders, which the data folder
-already holds.
+changes what Ovra guards: approvals, access, secrets, agents' work. Reads
+return what the list itself knows, which the data folder and Claude's own
+session files already hold for the same user: project folders, and for each
+session (`agents.list`) its title (the first line of its first message),
+state, the step it runs now with its input (a Bash command, say), the
+messages queued for it, its access level and what the person allowed it.
+Whole transcripts are not offered.
 
 ## Not yet
 

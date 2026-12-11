@@ -66,8 +66,8 @@ archived marked; `--all`, `--json`), `just ctl archive <session>...`,
 `unarchive`, `close-project <project>`, `stop <session>` (a lead stops its
 whole task), `restart` (after a rebuild; `--even-if-working` only when
 stopping their agents is fine), `call <method> [json]`. It reaches only a
-short list (`docs/specs/control-socket.md`); approvals, access, secrets and
-starting agents are not on it and stay with the person. Ovra's own agents
+short list (`docs/specs/control-socket.md`); answering approvals, changing
+access, secrets and starting agents are not on it and stay with the person. Ovra's own agents
 are refused.
 
 ## Layout and boundaries
