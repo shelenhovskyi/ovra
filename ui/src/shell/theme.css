@@ -917,3 +917,11 @@ label:hover > :is(input[type="checkbox"], input[type="radio"]):not(:disabled) {
   --accent-soft: rgba(142, 53, 137, 0.1);
   --accent-ink: #ffffff;
 }
+
+/* While the pointer carries something within the window (kit/press-drag.ts): a closed hand, no text selection. */
+:root.press-dragging,
+:root.press-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}

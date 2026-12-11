@@ -2,10 +2,10 @@
 // One editor group of the main area (docs/specs/split-editor.md): its tab
 // strip or its file. Panels inside see the workspace as this group's
 // (`groupView`). Focus or a click inside focuses the group, and a tab
-// dragged from the other group can be dropped here.
+// dragged from the other group can be dropped here (`tabDrops`).
 
 import { engine, loadEngine } from "../editor/load-engine";
-import { dragging, moveTab } from "../editor/open-files.svelte";
+import { dragging, moveTab, tabDrops } from "../editor/open-files.svelte";
 import Tabs from "../editor/Tabs.svelte";
 import Viewer from "../viewers/Viewer.svelte";
 import { provideOvra, useOvra } from "./context";
@@ -18,25 +18,13 @@ const { transport, workspace } = useOvra();
 const own = groupView(workspace, group);
 provideOvra({ transport, workspace: own });
 
-/** A tab from the other group is dragged over this one. */
-let over = $state(false);
+/** A tab from the other group is dragged over this one (the strip it came from follows the drag). */
+const over = $derived(dragging.over === group);
 
-function ondragover(event: DragEvent): void {
-  const tab = dragging.tab;
-  if (!tab || tab.group === group) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-  over = true;
-}
-
-function ondrop(event: DragEvent): void {
-  const tab = dragging.tab;
-  over = false;
-  if (!tab || tab.group === group) return;
-  event.preventDefault();
-  dragging.tab = null;
-  moveTab(workspace, tab.path, group);
-}
+$effect(() => {
+  tabDrops.set(group, (path) => moveTab(workspace, path, group));
+  return () => tabDrops.delete(group);
+});
 
 function focus(): void {
   workspace.focusGroup(group);
@@ -49,9 +37,6 @@ function focus(): void {
   class:over
   data-group={group}
   data-focused={own.focused || undefined}
-  {ondragover}
-  ondragleave={() => (over = false)}
-  {ondrop}
   onfocusin={focus}
   onpointerdown={focus}
 >

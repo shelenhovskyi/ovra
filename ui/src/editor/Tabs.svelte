@@ -33,6 +33,7 @@ registerContextKeys(
 import { tick } from "svelte";
 import { listCommands } from "../keys/commands";
 import { runCommand } from "../keys/keybindings";
+import { pressDrag } from "../kit/press-drag";
 import type { ProjectId } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { isMenuKey, openContextMenu } from "../menu/context-menu.svelte";
@@ -50,6 +51,7 @@ import {
   closeSavedTabs,
   closeTabsToTheRight,
   dragging,
+  tabDrops,
   moveTab,
   requestClose,
   show,
@@ -94,31 +96,44 @@ $effect(() => {
 /** Where a tab dragged within this strip would land: before the tab at this index; null while none is. */
 let dropAt = $state<number | null>(null);
 
-/** A tab of this strip is dragged over it: it would land before the first tab whose middle is right of the pointer. */
-function ondragover(event: DragEvent): void {
-  if (dragging.tab?.group !== group) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+/**
+ * A press on a tab may drag it (`kit/press-drag.ts`: the app's web view takes
+ * HTML drag and drop for files): over this strip it lands before the first tab
+ * whose middle is right of the pointer; over the other group, in that group.
+ */
+function dragFrom(event: PointerEvent, path: string): void {
+  pressDrag(event, {
+    start: () => (dragging.tab = { group, path }),
+    move: (at, moved) => {
+      dropAt = strip && at && strip.contains(at) ? landing(moved.clientX) : null;
+      dragging.over = dropAt === null ? otherGroup(at) : null;
+    },
+    drop: () => {
+      if (dropAt !== null) own?.moveTo(path, dropAt);
+      else if (dragging.over !== null) tabDrops.get(dragging.over)?.(path);
+    },
+    end: () => {
+      dragging.tab = null;
+      dragging.over = null;
+      dropAt = null;
+    },
+  });
+}
+
+function landing(x: number): number {
   const tabs = [...(strip?.querySelectorAll<HTMLElement>('[role="tab"][data-path]') ?? [])];
   const at = tabs.findIndex((tab) => {
     const box = (tab.parentElement ?? tab).getBoundingClientRect();
-    return event.clientX < box.left + box.width / 2;
+    return x < box.left + box.width / 2;
   });
-  dropAt = at < 0 ? tabs.length : at;
+  return at < 0 ? tabs.length : at;
 }
 
-function ondropHere(event: DragEvent): void {
-  const tab = dragging.tab;
-  const at = dropAt;
-  dropAt = null;
-  if (tab?.group !== group || at === null) return;
-  event.preventDefault();
-  dragging.tab = null;
-  own?.moveTo(tab.path, at);
-}
-
-function onstripdragleave(event: DragEvent): void {
-  if (!(event.relatedTarget instanceof Node && strip?.contains(event.relatedTarget))) dropAt = null;
+/** The other editor group under the pointer, if any. */
+function otherGroup(at: Element | null): GroupIndex | null {
+  const index = at?.closest<HTMLElement>(".group[data-group]")?.dataset.group;
+  const other = index === undefined ? null : (Number(index) as GroupIndex);
+  return other !== null && other !== group && tabDrops.has(other) ? other : null;
 }
 
 function label(path: string): string {
@@ -344,9 +359,6 @@ function scrollToActive(): void {
     data-testid="tabs"
     bind:this={strip}
     onscroll={measure}
-    {ondragover}
-    ondragleave={onstripdragleave}
-    ondrop={ondropHere}
   >
     {#each files as path, index (path)}
       {@const active = path === selected}
@@ -373,18 +385,7 @@ function scrollToActive(): void {
           onclick={() => select(path)}
           oncontextmenu={(event) => menu(event, path)}
           ondblclick={() => own?.makePermanent(path)}
-          draggable="true"
-          ondragstart={(event) => {
-            dragging.tab = { group, path };
-            if (event.dataTransfer) {
-              event.dataTransfer.effectAllowed = "move";
-              event.dataTransfer.setData("text/plain", path);
-            }
-          }}
-          ondragend={() => {
-            dragging.tab = null;
-            dropAt = null;
-          }}
+          onpointerdown={(event) => dragFrom(event, path)}
           onkeydown={(event) => onkeydown(event, path)}
         >
           <FileIcon name={path.slice(path.lastIndexOf("/") + 1)} />

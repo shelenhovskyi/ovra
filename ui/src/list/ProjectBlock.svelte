@@ -31,7 +31,6 @@ import { shortPath } from "../tree/start";
 import AgentRows from "./AgentRows.svelte";
 import { agentFold } from "./agent-fold.svelte";
 import { doneRows } from "./done-rows.svelte";
-import { carriesProject, dragProject, droppedProject } from "./drag";
 import { folderOf } from "./folder";
 import { type Arrangement, arrange, foldDone, nest, type Place, placeOf, toEarlier } from "./groups";
 import LaterRows from "./LaterRows.svelte";
@@ -65,7 +64,7 @@ let {
   onrename,
   onstartrename,
   ondrag,
-  ondropon,
+  over = false,
 }: {
   project: Project;
   /** The project's tasks, as the list draws them. */
@@ -104,13 +103,11 @@ let {
   onrename?: (name: string | null) => void;
   /** Double-click on the name. */
   onstartrename?: () => void;
-  /** The head is dragged (its id), or the drag ended (null). */
-  ondrag?: (id: string | null) => void;
-  /** A dragged project was dropped on this block. */
-  ondropon?: (id: string) => void;
+  /** The head is pressed: it may become a drag (`kit/press-drag.ts`); the list follows it. */
+  ondrag?: (event: PointerEvent) => void;
+  /** A dragged project would land here. */
+  over?: boolean;
 } = $props();
-
-let over = $state(false);
 
 const { transport, workspace } = useOvra();
 /** The Coordinator's unread replies in words (tooltip, screen readers): a dot on the mark says it; none while its page is open. */
@@ -372,21 +369,7 @@ $effect(() => {
   class:quiet
   class:over
   style:--hue={openProjects().hue(project.id)}
-  bind:this={block} aria-label={head ? projectTitle(project) : undefined} data-project={project.id}
-  ondragover={(event) => {
-    if (!head || !ondropon || !carriesProject(event)) return;
-    event.preventDefault();
-    over = true;
-  }}
-  ondragleave={() => (over = false)}
-  ondrop={(event) => {
-    over = false;
-    const id = droppedProject(event);
-    if (!id || !ondropon) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (id !== project.id) ondropon(id);
-  }}>
+  bind:this={block} aria-label={head ? projectTitle(project) : undefined} data-project={project.id}>
   {#if head && renaming}
     <div class="head renaming">
       <span class="badge"><ProjectMark {project} /></span>
@@ -411,12 +394,7 @@ $effect(() => {
             onstartrename();
           }
         }}
-        draggable={ondrag ? "true" : undefined}
-        ondragstart={(event) => {
-          dragProject(event, project.id);
-          ondrag?.(project.id);
-        }}
-        ondragend={() => ondrag?.(null)}
+        onpointerdown={(event) => ondrag?.(event)}
       >
         <!-- No Coordinator icon on the mark (owner, 2026-12-11): every head opens its Coordinator, the tooltip says so. -->
         <span class="badge"><ProjectMark {project} />{#if replies}<span class="new"></span>{/if}</span>

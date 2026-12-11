@@ -6,6 +6,7 @@
 // (Start, Rename, Move to top, Drop). Drop needs no confirmation: an Undo
 // line stands where the row was. Rows drag to a new order.
 import { announce } from "../kit/announce.svelte";
+import { pressDrag } from "../kit/press-drag";
 import UndoLine from "../kit/UndoLine.svelte";
 import type { LaterItem, ProjectId } from "../lib/protocol";
 import { type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
@@ -66,6 +67,30 @@ function rename(item: LaterItem, title: string | null): void {
   if (title?.trim() && title.trim() !== item.title) void tried(store.rename(project, item, title));
 }
 
+/** A press on a row may drag it (`kit/press-drag.ts`: the app's web view takes HTML drag and drop for files). */
+function dragFrom(event: PointerEvent, id: number): void {
+  pressDrag(event, {
+    start: () => (dragging = id),
+    move: (at) => (over = landing(at)?.id ?? null),
+    drop: (at) => {
+      const where = landing(at);
+      if (where) dropOn(where.id);
+    },
+    end: () => {
+      dragging = null;
+      over = null;
+    },
+  });
+}
+
+/** The row under the pointer (before it), or the strip under the rows (the end); none elsewhere. */
+function landing(at: Element | null): { id: number | null } | null {
+  const row = at?.closest<HTMLElement>(`[data-later-of="${CSS.escape(project)}"]`);
+  if (!row) return null;
+  const id = row.dataset.later;
+  return { id: id ? Number(id) : null };
+}
+
 function dropOn(target: number | null): void {
   const id = dragging;
   dragging = null;
@@ -108,24 +133,9 @@ function tip(item: LaterItem): string {
           <div
             class="row"
             class:over={over === item.id}
-            draggable="true"
-            ondragstart={(event) => {
-              dragging = item.id;
-              event.dataTransfer?.setData("text/plain", item.title);
-            }}
-            ondragend={() => {
-              dragging = null;
-              over = null;
-            }}
-            ondragover={(event) => {
-              if (dragging === null) return;
-              event.preventDefault();
-              over = item.id;
-            }}
-            ondrop={(event) => {
-              event.preventDefault();
-              dropOn(item.id);
-            }}
+            data-later-of={project}
+            data-later={item.id}
+            onpointerdown={(event) => dragFrom(event, item.id)}
           >
             <button
               type="button"
@@ -148,15 +158,7 @@ function tip(item: LaterItem): string {
         {/if}
       {/each}
       {#if dragging !== null}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="end"
-          ondragover={(event) => event.preventDefault()}
-          ondrop={(event) => {
-            event.preventDefault();
-            dropOn(null);
-          }}
-        ></div>
+        <div class="end" data-later-of={project}></div>
       {/if}
     {/if}
     {#if dropped}

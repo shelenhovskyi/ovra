@@ -384,8 +384,14 @@ type Target = Pick<
   "openPath" | "mode" | "openFile" | "other" | "group" | "focusGroup" | "split" | "closeGroup"
 >;
 
-/** The tab being dragged, so the other group can take it (an HTML drag does not say what it carries until the drop). */
-export const dragging = $state<{ tab: { group: GroupIndex; path: string } | null }>({ tab: null });
+/** The tab being dragged and the other group it is over, which shows it would take it. */
+export const dragging = $state<{ tab: { group: GroupIndex; path: string } | null; over: GroupIndex | null }>({
+  tab: null,
+  over: null,
+});
+
+/** Each editor group's way to take a tab dropped on it from the other (`EditorGroup.svelte`). */
+export const tabDrops = new Map<GroupIndex, (path: string) => void>();
 
 /** Connects a new group to the others, so a tab both have keeps its buffer when one closes it. */
 function joined(files: OpenFiles): OpenFiles {

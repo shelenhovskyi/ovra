@@ -3,14 +3,13 @@
 // heading, then its projects' blocks as ever. The heading never takes a
 // project's shape (no mark, no card, no second line; owner, 2026-12-11), so a
 // group reads as a place projects sit in. A group has no tasks of its own.
-// Drop a project on it to put it in the group.
+// Drop a project on it to put it in the group (the list follows the drag).
 import type { Snippet } from "svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, type Word } from "../kit/status";
 import type { Group } from "../lib/protocol";
 import type { MenuAnchor } from "../menu/context-menu.svelte";
 import Icon from "../shell/Icon.svelte";
-import { carriesProject, dragProject, droppedProject } from "./drag";
 import NameField from "./NameField.svelte";
 
 let {
@@ -25,7 +24,7 @@ let {
   onmenu,
   onrename,
   onstartrename,
-  ondropon,
+  over = false,
   ondrag,
   children,
 }: {
@@ -44,13 +43,12 @@ let {
   onmenu: (at: MenuAnchor) => void;
   onrename: (name: string | null) => void;
   onstartrename: () => void;
-  ondropon: (id: string) => void;
-  /** The head is dragged (the group's first project stands for it), or the drag ended. */
-  ondrag: (id: string | null) => void;
+  /** A dragged project would land in it. */
+  over?: boolean;
+  /** The heading is pressed: it may become a drag of the whole group (`kit/press-drag.ts`). */
+  ondrag: (event: PointerEvent) => void;
   children: Snippet;
 } = $props();
-
-let over = $state(false);
 </script>
 
 <section
@@ -58,19 +56,6 @@ let over = $state(false);
   class:over
   aria-label="{group.name}, group"
   data-group={group.id}
-  ondragover={(event) => {
-    if (!carriesProject(event)) return;
-    event.preventDefault();
-    over = true;
-  }}
-  ondragleave={() => (over = false)}
-  ondrop={(event) => {
-    over = false;
-    const id = droppedProject(event);
-    if (!id) return;
-    event.preventDefault();
-    ondropon(id);
-  }}
 >
   <div class="ghead">
     <button
@@ -100,12 +85,7 @@ let over = $state(false);
             onstartrename();
           }
         }}
-        draggable="true"
-        ondragstart={(event) => {
-          dragProject(event, group.projects[0] ?? "");
-          ondrag(group.id);
-        }}
-        ondragend={() => ondrag(null)}
+        onpointerdown={ondrag}
       >
         <span class="name">{group.name}</span>{#if folded && top}<span class="visually-hidden">, {WORD[top]}</span>{/if}
       </button>

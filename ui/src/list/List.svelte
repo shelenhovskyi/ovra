@@ -20,6 +20,7 @@ import { shownKeys } from "../keys/keybindings";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
+import { pressDrag } from "../kit/press-drag";
 import UndoLine from "../kit/UndoLine.svelte";
 import type { Project, ProjectId, SessionId, TaskKind } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
@@ -89,6 +90,8 @@ const offered = $derived(several ? offer(projects, groups.list, groups.declined)
 let renaming = $state<string | null>(null);
 /** What is being dragged: a project, or a group as a whole. */
 let dragging = $state<{ kind: "project" | "group"; id: string } | null>(null);
+/** Where the drag would land now: a project's block, a group, or the strip under the blocks. */
+let target = $state<{ kind: "project" | "group" | "end"; id: string } | null>(null);
 /** The group just ungrouped, for Undo. */
 let ungrouped = $state<{ name: string; projects: ProjectId[] } | null>(null);
 /** The cards last drawn, by project and task: a card that did not change keeps its object, and its row stays as it is. */
@@ -419,6 +422,38 @@ function carried(): ProjectId[] {
   return projects.filter((p) => groups.list.find((g) => g.id === id)?.projects.includes(p.id)).map((p) => p.id);
 }
 
+/**
+ * A press on a block's head or a group's heading: past a few pixels it drags
+ * the block. The pointer carries it (`kit/press-drag.ts`): the app's web view
+ * gives HTML drag and drop to its file-drop handler, so a page drop never came.
+ */
+function dragFrom(event: PointerEvent, what: { kind: "project" | "group"; id: string }): void {
+  pressDrag(event, {
+    start: () => (dragging = what),
+    move: (at) => (target = dropTarget(at)),
+    drop: (at) => {
+      const where = dropTarget(at);
+      if (where?.kind === "project") void dropOnProject(where.id);
+      else if (where?.kind === "group") void dropOnGroup(where.id);
+      else if (where?.kind === "end") void dropAtEnd();
+    },
+    end: () => {
+      dragging = null;
+      target = null;
+    },
+  });
+}
+
+/** What the dragged block would land on under the pointer: none outside the list or on itself. */
+function dropTarget(at: Element | null): { kind: "project" | "group" | "end"; id: string } | null {
+  if (!dragging || !at || !nav?.contains(at)) return null;
+  if (at.closest("[data-drop-end]")) return { kind: "end", id: "" };
+  const project = at.closest<HTMLElement>("[data-project]")?.dataset.project;
+  if (project) return carried().includes(project) ? null : { kind: "project", id: project };
+  const group = at.closest<HTMLElement>("[data-group]")?.dataset.group;
+  return group && dragging.kind === "project" ? { kind: "group", id: group } : null;
+}
+
 /** Dropped on a project's block: into its group before it, or before it at the top. */
 async function dropOnProject(target: ProjectId): Promise<void> {
   const what = dragging;
@@ -550,8 +585,8 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     grouped={groups.of(project.id) !== undefined}
     onrename={(name) => void renameProject(project, name)}
     onstartrename={several ? () => (renaming = project.id) : undefined}
-    ondrag={several ? (id) => (dragging = id ? { kind: "project", id } : null) : undefined}
-    ondropon={several ? () => void dropOnProject(project.id) : undefined}
+    ondrag={several ? (event) => dragFrom(event, { kind: "project", id: project.id }) : undefined}
+    over={target?.kind === "project" && target.id === project.id}
   />
 {/snippet}
 
@@ -634,8 +669,8 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
           onmenu={(at) => groupMenu(at, group.id)}
           onrename={(name) => void renameGroup(group.id, name)}
           onstartrename={() => (renaming = group.id)}
-          ondropon={() => void dropOnGroup(group.id)}
-          ondrag={(id) => (dragging = id ? { kind: "group", id } : null)}
+          over={target?.kind === "group" && target.id === group.id}
+          ondrag={(event) => dragFrom(event, { kind: "group", id: group.id })}
           >{#each item.projects as project (project.id)}{@render block(project)}{/each}</GroupBlock
         >
       {:else}
@@ -643,15 +678,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       {/if}
     {/each}
     {#if dragging?.kind === "project" && groups.of(dragging.id)}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        class="drop-end"
-        ondragover={(event) => event.preventDefault()}
-        ondrop={(event) => {
-          event.preventDefault();
-          void dropAtEnd();
-        }}
-      >
+      <div class="drop-end" class:over={target?.kind === "end"} data-drop-end>
         Drop here to take it out of the group
       </div>
     {/if}
@@ -840,6 +867,9 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     text-align: center;
     border: 1px dashed var(--separator);
     border-radius: var(--r-md);
+  }
+  .drop-end.over {
+    border-color: var(--accent);
   }
   .foot {
     display: flex;

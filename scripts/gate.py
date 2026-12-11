@@ -273,6 +273,7 @@ def steps(p: dict, base: str) -> list[list[str]]:
         ["python3", "scripts/check_spacing.py"],
         ["python3", "scripts/check_hover_steady.py"],
         ["python3", "scripts/check_first_script.py"],
+        ["python3", "scripts/check_drag.py"],
         ["python3", "scripts/check_markup_escapes.py"],
         ["python3", "scripts/check_docs.py"],
     ]

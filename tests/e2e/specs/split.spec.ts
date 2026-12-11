@@ -51,6 +51,15 @@ test("split right shows one text in two groups; an edit on the right saves, a re
   await expect(strips.first().getByRole("tab")).toHaveText(["a.txt", "b.txt"]);
   await expect(strips.nth(1).getByRole("tab")).toHaveText(["a.txt"]);
 
+  // A tab dragged by the pointer onto the other group moves there (kit/press-drag.ts: no HTML drag).
+  await strips
+    .first()
+    .getByRole("tab", { name: /b\.txt/ })
+    .dragTo(right.locator(".cm-content"));
+  await expect(strips.nth(1).getByRole("tab")).toHaveText(["a.txt", "b.txt"]);
+  await expect(strips.first().getByRole("tab")).toHaveText(["a.txt"]);
+  await strips.nth(1).getByRole("button", { name: "Close b.txt", includeHidden: true }).click();
+
   // Closing the right group's only tab closes the group.
   await strips.nth(1).getByRole("button", { name: "Close a.txt", includeHidden: true }).click();
   await expect(strips).toHaveCount(1);
