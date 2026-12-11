@@ -33,6 +33,7 @@ import Icon from "../shell/Icon.svelte";
 import { openAnotherFolder } from "../shell/open-folder";
 import { closeBlock, openProjects } from "../shell/open-projects.svelte";
 import { type Arranged, arrange, offer, projectGroups } from "../shell/project-groups.svelte";
+import { runControl } from "./control";
 import GroupBlock from "./GroupBlock.svelte";
 import { keepSame, underServed } from "./groups";
 import KindPicker from "./KindPicker.svelte";
@@ -516,6 +517,24 @@ async function closeProject(project: Project): Promise<void> {
   await closeBlock(transport, workspace, project.id, () => run("palette.close_project"), blocks);
   announce(`Closed ${project.name}.`);
 }
+
+// The person's maintenance agent presses Archive, Unarchive or Close project
+// over the app's control socket, as the person would here.
+$effect(() =>
+  transport.onControl?.((message) => {
+    void runControl(message, {
+      archive: async (id) => {
+        await sessions.close(id);
+        if (workspace.selected === id && sessions.closed.has(id)) workspace.openCoordinator();
+      },
+      unarchive: (id) => sessions.reopen(id),
+      closeProject: async (id) => {
+        const project = blocks.list.find((p) => p.id === id);
+        if (project) await closeProject(project);
+      },
+    }).catch(() => {});
+  }),
+);
 
 // "Search or run" finds the tasks by name, and hands the typed text to the
 // Coordinator as a new task, or to the open task while it runs.

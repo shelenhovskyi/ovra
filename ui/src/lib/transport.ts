@@ -151,11 +151,16 @@ export interface Transport {
   onReplyNeed?(listener: (key: string, text: string) => void): () => void;
   /** What the person told a project's Coordinator in the menu-bar panel. Laptop's app window only. */
   onTell?(listener: (project: ProjectId, text: string) => void): () => void;
+  /** A press asked over the app's control socket (`app/src/control.rs`). Laptop's app window only. */
+  onControl?(listener: (message: ControlMessage) => void): () => void;
   /** How far an install's upload is, in bytes. Laptop's app window only. */
   onInstallProgress?(listener: (id: string, sent: number, total: number) => void): () => void;
   /** Extensions' screens, each a webview of its own laid over a place of this page (`app/src/screens.rs`). Laptop's app window only. */
   screens?: AppScreens;
 }
+
+/** A press the person's maintenance agent asked for over the control socket (`docs/specs/control-socket.md`). */
+export type ControlMessage = { archive: SessionId } | { unarchive: SessionId } | { close_project: ProjectId };
 
 /** A place on the page, in the window's pixels (CSS pixels times the window's zoom). */
 export type ScreenPlace = { x: number; y: number; width: number; height: number };
@@ -443,6 +448,7 @@ type AppMessage =
   | { answer: { key: string; allow: boolean } }
   | { reply: { key: string; text: string } }
   | { tell: { project: ProjectId; text: string } }
+  | { control: ControlMessage }
   | { notice: NoticePressed }
   | { drop: WindowDrop }
   | { open: OpenTarget[] }
@@ -523,6 +529,7 @@ export function connectTauri(): Transport {
   const answerListeners = new Set<(key: string, allow: boolean) => void>();
   const replyListeners = new Set<(key: string, text: string) => void>();
   const tellListeners = new Set<(project: ProjectId, text: string) => void>();
+  const controlListeners = new Set<(message: ControlMessage) => void>();
   const noticeListeners = new Set<(pressed: NoticePressed) => void>();
   const screenListeners = new Set<(message: ScreenMessage) => void>();
   const openListeners = new Set<(targets: OpenTarget[]) => void>();
@@ -543,6 +550,7 @@ export function connectTauri(): Transport {
         for (const listener of replyListeners) listener(message.reply.key, String(message.reply.text));
       else if ("tell" in message && !machine)
         for (const listener of tellListeners) listener(message.tell.project, String(message.tell.text));
+      else if ("control" in message && !machine) for (const listener of controlListeners) listener(message.control);
       else if ("notice" in message && !machine) for (const listener of noticeListeners) listener(message.notice);
       else if ("link" in message && !machine) {
         if (outsideLinkListeners.size === 0) linksWaiting.push(message.link);
@@ -702,6 +710,10 @@ export function connectTauri(): Transport {
     onTell: (listener: (project: ProjectId, text: string) => void) => {
       tellListeners.add(listener);
       return () => tellListeners.delete(listener);
+    },
+    onControl: (listener: (message: ControlMessage) => void) => {
+      controlListeners.add(listener);
+      return () => controlListeners.delete(listener);
     },
     notices: appNotices(ready, noticeListeners),
     screens: appScreens(ready, screenListeners),

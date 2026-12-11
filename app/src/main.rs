@@ -9,6 +9,8 @@ mod capture;
 mod cli;
 #[cfg(target_os = "macos")]
 mod command_keys;
+#[cfg(unix)]
+mod control;
 mod core_calls;
 mod core_link;
 mod core_main;
@@ -636,6 +638,9 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         None => in_process(app, &data_dir, crashes.clone(), safe_start, events_tx)?,
     };
     app.manage(link.clone());
+    // Maintenance agents of the person drive this window without presses.
+    #[cfg(unix)]
+    control::start(app.handle(), link.clone(), &data_dir);
     app.manage(QuitGuard {
         link: link.clone(),
         confirmed: std::sync::atomic::AtomicBool::new(false),
