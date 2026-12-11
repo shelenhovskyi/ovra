@@ -1886,24 +1886,39 @@ pub(super) async fn clean_up(core: &Core, project: &ProjectId) {
 /// review was never decided (`copies::in_project`; owner, 2026-12-08),
 /// and so do such copies of the stopped parts of the caller's own task.
 pub(super) async fn clean_up_as(core: &Core, project: &ProjectId, by: Option<&SessionId>) {
+    clean_up_at(core, project, by, agents::now_ms()).await;
+}
+
+/// [`clean_up_as`] at `now`, in ms since the Unix epoch.
+pub(super) async fn clean_up_at(
+    core: &Core,
+    project: &ProjectId,
+    by: Option<&SessionId>,
+    now: u64,
+) {
     let in_project = by.is_some();
     let state = core.orchestration_state();
-    let candidates: Vec<(TaskId, Worker, Vec<IncludedFile>)> = state
-        .lock()
-        .tasks
-        .iter()
-        .filter(|t| &t.project == project && (t.ended || by.is_some_and(|s| t.has_session(s))))
-        .flat_map(|t| {
-            t.workers
-                .iter()
-                .filter(|w| !t.cleaned.contains(&w.session))
-                .map(|w| {
-                    let prep = t.prep.iter().find(|p| p.session == w.session);
-                    let included = prep.map(|p| p.included.clone()).unwrap_or_default();
-                    (t.id.clone(), w.clone(), included)
-                })
-        })
-        .collect();
+    let candidates: Vec<(TaskId, Worker, Vec<IncludedFile>)> = {
+        let guard = state.lock();
+        guard
+            .tasks
+            .iter()
+            .filter(|t| {
+                &t.project == project
+                    && (over(core, &guard.go_on, t, now) || by.is_some_and(|s| t.has_session(s)))
+            })
+            .flat_map(|t| {
+                t.workers
+                    .iter()
+                    .filter(|w| !t.cleaned.contains(&w.session))
+                    .map(|w| {
+                        let prep = t.prep.iter().find(|p| p.session == w.session);
+                        let included = prep.map(|p| p.included.clone()).unwrap_or_default();
+                        (t.id.clone(), w.clone(), included)
+                    })
+            })
+            .collect()
+    };
     if candidates.is_empty() {
         return;
     }
@@ -1998,6 +2013,49 @@ pub(super) async fn clean_up_as(core: &Core, project: &ProjectId, by: Option<&Se
     }
 }
 
+/// How often [`tidy`] runs while Ovra is open.
+const TIDY_EVERY: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// Every project's [`clean_up`] at `now`, in ms since the Unix epoch: what
+/// only time made ready to go (a discard's Undo ran out, a task that
+/// stopped by itself was left alone for [`LEFT_ALONE_MS`]) goes without
+/// anyone opening its project, at the latest [`TIDY_EVERY`] later.
+pub(super) async fn tidy(core: &Core, now: u64) {
+    let projects: std::collections::BTreeSet<ProjectId> = core
+        .orchestration_state()
+        .lock()
+        .tasks
+        .iter()
+        .map(|t| t.project.clone())
+        .collect();
+    for project in projects {
+        clean_up_at(core, &project, None, now).await;
+    }
+}
+
+/// Runs [`tidy`] now and then every [`TIDY_EVERY`] for as long as the
+/// core lives.
+pub(super) async fn tidy_from_now_on(core: &Core) {
+    tidy(core, agents::now_ms()).await;
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let weak = core.downgrade();
+    let every: crate::services::BoxFuture<'static, ()> = Box::pin(async move {
+        let mut tick = tokio::time::interval(TIDY_EVERY);
+        // The first tick is now, and `tidy` just ran.
+        tick.tick().await;
+        loop {
+            tick.tick().await;
+            let Some(core) = weak.upgrade() else {
+                return;
+            };
+            tidy(&core, agents::now_ms()).await;
+        }
+    });
+    runtime.spawn(every);
+}
+
 /// Removes the worktree at `dir`, unlocked just before; locked again if it
 /// stays.
 pub(super) async fn remove(
@@ -2067,6 +2125,35 @@ pub(crate) fn unless_cleaned<T>(
     let restarted = restart();
     drop(guard);
     Ok(restarted)
+}
+
+/// How long a task whose agents all stopped without anyone stopping the
+/// task (Ovra quit or crashed, one turn was stopped, an agent failed)
+/// waits for the person's Continue before it counts as over: as long as a
+/// discard's Undo lasts.
+pub(super) const LEFT_ALONE_MS: u64 = review::UNDO_DISCARD_MS;
+
+/// Whether `entry` is over, so that the copies nothing waits in go: someone
+/// stopped it, or none of its agents runs, is being set up or waits to go
+/// on (`go_on`), and none did anything for [`LEFT_ALONE_MS`] up to `now`.
+/// Without the second a task that only stopped by itself kept its copies
+/// until the person found Clean up.
+fn over(core: &Core, go_on: &[SessionId], entry: &Entry, now: u64) -> bool {
+    if entry.ended {
+        return true;
+    }
+    if !entry.starting.is_empty() || entry.sessions().any(|s| go_on.contains(s)) {
+        return false;
+    }
+    // A session the core no longer knows runs no more.
+    entry.sessions().all(|s| {
+        core.sessions()
+            .find(s, |s| {
+                let since = s.info().active_ms.unwrap_or(0);
+                s.status().is_ended() && now.saturating_sub(since) >= LEFT_ALONE_MS
+            })
+            .unwrap_or(true)
+    })
 }
 
 /// Keeps whether `coordinator`'s task has ended: someone stopped the

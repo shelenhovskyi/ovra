@@ -942,11 +942,21 @@ pub(super) async fn settled(
         (ReviewState::Published, Some(from)) => from.clone(),
         _ => latest.workspace.base.clone(),
     };
-    let changes = core
-        .worktrees()
-        .changes(latest.workspace.dir, base.clone())
-        .await;
-    changes.is_ok_and(|c| c.is_empty()).then_some(base)
+    let worktrees = core.worktrees();
+    match worktrees
+        .changes(latest.workspace.dir.clone(), base.clone())
+        .await
+    {
+        Ok(changes) => changes.is_empty().then_some(base),
+        // A copy that is gone holds nothing to lose: what is left of it
+        // (its record, git's note of it) goes too.
+        Err(_) => {
+            let looked = worktrees.look(latest.workspace.dir).await;
+            looked
+                .is_err_and(|e| e.code == ErrorCode::NotFound)
+                .then_some(base)
+        }
+    }
 }
 
 /// The longest list of files a note or a report names.

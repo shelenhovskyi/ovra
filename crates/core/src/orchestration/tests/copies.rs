@@ -244,3 +244,80 @@ async fn an_agents_clean_up_leaves_a_copy_a_partly_kept_item_still_needs() {
     assert_eq!(done.map(|d| d.removed).ok(), Some(0));
     assert!(removed(&f).is_empty());
 }
+
+// Every copy goes once nothing in it waits for the person, without anyone
+// opening its project (no `orchestration.list`, no Clean up): what only
+// time settles is found by the hourly `tidy`.
+
+fn now() -> u64 {
+    crate::agents::now_ms()
+}
+
+#[tokio::test]
+async fn a_task_that_stopped_by_itself_and_was_left_alone_ends_and_its_copy_goes() {
+    let f = fx(say()).await;
+    let worker = solo_task(&f).await;
+    let items = reviews(&f.core).await;
+    ok(
+        &f.core,
+        approval(&f.core, &items[0].id.0, json!(null)).await,
+    )
+    .await;
+    stopped_on_its_own(&f.core, &worker.session);
+
+    // The person may still press Continue: the copy stays.
+    crate::orchestration::tasks::tidy(&f.core, now()).await;
+    assert!(removed(&f).is_empty());
+
+    crate::orchestration::tasks::tidy(&f.core, now() + crate::orchestration::tasks::LEFT_ALONE_MS)
+        .await;
+    assert_eq!(removed(&f), vec![PathBuf::from(&worker.worktree)]);
+}
+
+#[tokio::test]
+async fn a_left_alone_task_keeps_a_copy_whose_work_waits() {
+    let f = fx(say()).await;
+    let worker = solo_task(&f).await;
+    stopped_on_its_own(&f.core, &worker.session);
+
+    crate::orchestration::tasks::tidy(&f.core, now() + crate::orchestration::tasks::LEFT_ALONE_MS)
+        .await;
+    assert!(removed(&f).is_empty(), "nobody decided on its change");
+}
+
+#[tokio::test]
+async fn a_discarded_copy_goes_once_its_undo_ran_out_without_opening_the_project() {
+    let f = fx(say()).await;
+    let worker = solo_task(&f).await;
+    let items = reviews(&f.core).await;
+    let reject = json!({"method": "review.reject", "params": {"id": items[0].id.0}});
+    ok(&f.core, reject).await;
+    stopped_on_its_own(&f.core, &worker.session);
+    crate::orchestration::tasks::tidy(&f.core, now() + crate::orchestration::tasks::LEFT_ALONE_MS)
+        .await;
+    assert!(removed(&f).is_empty(), "a discard can be undone for a day");
+
+    crate::orchestration::review::age_discards(&f.core);
+    crate::orchestration::tasks::tidy(&f.core, now() + crate::orchestration::tasks::LEFT_ALONE_MS)
+        .await;
+    assert_eq!(removed(&f), vec![PathBuf::from(&worker.worktree)]);
+}
+
+#[tokio::test]
+async fn a_copy_that_is_gone_from_disk_leaves_no_record() {
+    let f = fx(say()).await;
+    let worker = solo_task(&f).await;
+    let stop = json!({"method": "orchestration.stop", "params": {"task": "t1"}});
+    ok(&f.core, stop).await;
+    wait::settle().await;
+    let list = json!({"method": "orchestration.list", "params": {"project": "p1"}});
+    ok(&f.core, list.clone()).await;
+    assert!(removed(&f).is_empty(), "its change waits for the person");
+
+    // Someone removed the folder by hand: nothing in it can wait any more.
+    f.wt.vanish(&worker.worktree);
+    ok(&f.core, list).await;
+    assert_eq!(removed(&f), vec![PathBuf::from(&worker.worktree)]);
+    let after = copies(&f.core, "orchestration.copies").await;
+    assert_eq!(after.stopped, 0, "{after:?}");
+}

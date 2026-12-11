@@ -103,6 +103,11 @@ impl MemoryWorktrees {
             .unwrap_or_default()
     }
 
+    /// The working tree at `dir` disappears, as if removed by hand.
+    pub fn vanish(&self, dir: impl Into<PathBuf>) {
+        lock(&self.dirs).remove(&dir.into());
+    }
+
     /// Whether a working tree exists at `dir`.
     pub fn has(&self, dir: impl Into<PathBuf>) -> bool {
         lock(&self.dirs).contains_key(&dir.into())
@@ -623,9 +628,8 @@ impl Worktrees for MemoryWorktrees {
                     reason,
                 ));
             }
-            lock(&self.dirs)
-                .remove(&dir)
-                .ok_or_else(|| not_found(format!("working tree {}", dir.display())))?;
+            // As git's prune: a copy already gone is removed all the same.
+            lock(&self.dirs).remove(&dir);
             lock(&self.locked).remove(&dir);
             lock(&self.removed).push((dir, included));
             Ok(())

@@ -55,6 +55,8 @@ pub(crate) async fn go_on(core: &Core) {
             state.lock().go_on.push(session);
         }
     }
+    // What goes on is known now: the copies nothing waits in go.
+    tasks::tidy_from_now_on(core).await;
 }
 
 /// A place may have freed in `project`: the oldest session that waits for

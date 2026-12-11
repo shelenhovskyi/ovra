@@ -210,9 +210,21 @@ Added:
   is in the main checkout. A changed one still blocks and is named.
 - Ignored folders (`node_modules`, `target`) go with the worktree; they are
   rebuilt by setup.
-- A task ends only when the person stops or archives it. Archiving a task
+- A task ends when the person stops or archives it. Archiving a task
   whose agents already stopped (with Ovra, or on their own) ends it too, so
   its copies go once settled (2026-12-04: such copies stayed for days).
+  A task whose agents all stopped by themselves (Ovra quit or crashed, a
+  turn was stopped, an agent failed), none waiting to go on, also counts
+  as over once none of them did anything for a day, as long as a
+  discard's Undo: the person's Continue had that day (2026-12-11: eleven
+  settled copies of an interrupted task stayed until Clean up).
+- Removal does not wait for someone to open the project: Ovra looks at
+  every project's tasks when it starts and then hourly (`tasks::tidy`), so
+  a discard whose Undo ran out or a task left alone loses its copies
+  within the hour. A copy whose folder is gone counts as settled and its
+  record goes. A project whose folder is gone (it was itself a worktree of
+  another repository) has its copies removed through the repository they
+  belong to; their branches then stay in that repository.
 - Settings > General > Copies says what the project's task copies and the
   copy made ahead take on disk (`orchestration.copies`, at most 3 s of
   walking). Clean up (`orchestration.clean_up`) ends every task whose agents
