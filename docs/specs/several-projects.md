@@ -6,6 +6,9 @@ asked for a second pass, then said "fix the cut rings and take it into work"
 project's shared files (variants of the first round: `variants.html`).
 Where the prototype and this spec differ, this spec wins.
 
+Amended 2026-12-11 by `project-rail.md`: the list's project blocks and group
+blocks gave way to the project rail; what this spec says of them is history.
+
 ## Why
 
 Today one window shows one project. A person with work going in three

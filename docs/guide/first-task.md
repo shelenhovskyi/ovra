@@ -21,8 +21,9 @@ that coordinates.
 ## 2. Open a project
 
 Choose the folder with your code, or let Ovra make a new one. Later,
-**Open a folder…** at the foot of the task list adds more projects. Each
-open project is a block in the list, and its **Coordinator** comes first.
+**Open a folder…** in the **+** menu at the foot of the project rail adds
+more projects. Each open project is a mark on the rail; beside it, the
+picked project's **Coordinator** comes first, then its tasks.
 In the desktop app you can also start Ovra with a folder or a file, as
 with other editors: `ovra ~/code/app` in a terminal (Settings > General >
 **Command line** installs the `ovra` command), or on a Mac a folder
@@ -160,7 +161,7 @@ Option+Cmd+B on a Mac; Ctrl+B, Shift+Ctrl+C and Alt+Ctrl+B elsewhere).
 Ovra remembers what you hid.
 With the conversation hidden, pressing a task in the list opens its
 conversation in a panel beside that task; drag its corner to resize it.
-Dragging the list's edge narrow folds it to its icons.
+Dragging the list's edge narrow folds it to the rail and the tasks' icons.
 
 To go back to where you were (the Coordinator, a task, a tab of the side),
 swipe right with two fingers on a trackpad, press your mouse's back button,

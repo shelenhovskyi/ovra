@@ -16,10 +16,11 @@ think.
 
 ## How it works
 
-- **One window, every project.** Each open project is a block in the task
-  list, and its **Coordinator** comes first. A project with nothing going on
-  shrinks to one quiet line until work starts there, and a split task shows
-  its agents under it. Tell the Coordinator what you want (Cmd+N or Ctrl+N from anywhere). It answers quick questions itself
+- **One window, every project.** Each open project is a mark on the
+  project rail, with a count only when something waits for you there;
+  projects with nothing going on wait behind **+N**. Beside the rail, the
+  picked project's **Coordinator** comes first, then its tasks, and a split
+  task shows its agents on branches under it. Tell the Coordinator what you want (Cmd+N or Ctrl+N from anywhere). It answers quick questions itself
   and, at Auto and above, does small work itself as Claude Code would. It
   starts tasks, splits big ones among **agents**, follows them, answers their
   questions and asks you only what it cannot decide.
@@ -28,7 +29,7 @@ think.
   on one press when open projects share a folder; drag, rename and Ungroup
   in the list. Each keeps its own Coordinator and tasks. The group's
   Coordinator reads them all and hands each part of an ask to the right
-  project's Coordinator; **Home**, above all blocks, does the same over
+  project's Coordinator; **Home**, on top of the rail, does the same over
   every project, reading the files only of projects in no group. A wall
   keeps groups apart: agents never read or change another group's
   projects. A project of a group can be **Read only**: agents read it,

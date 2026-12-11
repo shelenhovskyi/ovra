@@ -8,6 +8,9 @@ the clickable prototype (`home-coordinator-2026-12-09/prototype.html` in
 the project's shared files). Where the prototype and this spec differ,
 this spec wins. ADR 0038.
 
+Amended 2026-12-11 by `project-rail.md`: the list's project blocks and group
+blocks gave way to the project rail; what this spec says of them is history.
+
 ## Why
 
 Each project has one Coordinator that sees only its folder. A product

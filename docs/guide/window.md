@@ -17,21 +17,34 @@ commands and tasks) and **Settings** (Cmd+,).
 
 ## Task list
 
-- **Home** at the top: the Coordinator over all your projects.
-- One block per open project, its **Coordinator** row first, then its
-  tasks; what waits for you is marked warm. Each project's card has a faint
-  tint of its own colour, and its mark is the app's icon when Ovra finds one
-  in the repository (iOS, Android, Flutter, Tauri, a web favicon), else two
-  letters no other open project has. Finished tasks fold into **N
-  done**; archived ones are under **Earlier tasks**.
+The list has two parts: the **project rail** on the left and the panel of
+tasks beside it.
+
+- The rail: **Home** at the top, then each open project's mark. A
+  number on a mark counts what waits for you there; a dot means a result is
+  ready to review; work going on shows nothing. A project's mark is the
+  app's icon when Ovra finds one in the repository (iOS, Android, Flutter,
+  Tauri, a web favicon), else two letters no other open project has. A
+  group is its name on a grey plate over its projects' marks. Projects with
+  nothing going on wait behind **+N**: press it to find one by name (it
+  also lists projects you opened before). **+** at the foot opens a folder
+  or makes a group.
+- The panel shows what the rail picked: a project's **Coordinator** row,
+  then its tasks, what waits for you first and warm; a group's
+  Coordinator, then each of its projects' tasks under the project's name;
+  or Home, what waits for you in every project.
+- A task with several agents shows them on branches under its row, each
+  branch in its agent's state colour; pressing one opens its conversation
+  in the middle, and its header's arrow goes back to the task. An agent
+  that works in another project shows that project's mark and ↗; there,
+  its task says **from** the project it serves.
+- **Done · N** at the foot holds the last day's finished tasks; **Older**
+  opens the earlier ones.
 - **Later · N** under a project's tasks keeps work for later: the clock
   button beside Start (or Alt+Enter) puts what you typed there instead of
   starting it, and so does **Not now** on a task the Coordinator proposed.
   Press a row for Start, Rename…, Move to top or Drop (with Undo); drag rows
   to reorder. Only you start an item.
-- A task with several agents shows them under its row; pressing one opens
-  its conversation in the middle, and its header's arrow goes back to the
-  task.
 - A task's icon says what kind of work it is (a bug fix, an improvement, a
   review…); hover it to read the kind. Ovra picks it from the task's name.
 - Right-click (or More) on a task: Open, Change icon…, Stop, Undo keep,
@@ -39,14 +52,17 @@ commands and tasks) and **Settings** (Cmd+,).
   Coordinator ("stop the login task", "archive it"). On one of a task's
   agents: Open, Stop; any other row offers what a press on it does.
   Archive takes a task with all its agents, and a task comes back from
-  Earlier tasks with them. On a project:
+  Older with them. On a project's mark, or More beside its name:
   Rename, Icon and colour… (a symbol, an emoji, your own picture, the
-  letters, and the card's colour), Take out of the group, Close project.
-- At the foot: **Open a folder…** adds a project, **New group…** groups
-  projects.
-- Cmd+1 to Cmd+9 open the rows of the open project's block: 1 is its
-  Coordinator, then its tasks in order (Cmd+Alt+1 to 9 in a browser tab).
-- Cmd+B hides the list; dragging its edge narrow folds it to icons.
+  letters, the colour), Read only, Take out of the group, Close project.
+- The magnifier (or Cmd+F with the focus in the list) filters the tasks by
+  words, and by **Needs you**, **Working** or **Ready**; **All projects**
+  looks in every open project. Esc clears it.
+- Cmd+1 to Cmd+9 open the projects on the rail in their order (Cmd+Alt+1
+  to 9 in a browser tab). Left and Right move between the rail and the
+  panel, Up and Down along each.
+- Cmd+B hides the list; dragging its edge narrow folds it to the rail and
+  the tasks' icons.
 
 ## Coordinator page
 
