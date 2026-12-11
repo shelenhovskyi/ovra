@@ -114,10 +114,10 @@ async function allowWrites(page: Page, count: number, rows: RegExp): Promise<voi
 async function allowParts(page: Page, count: number): Promise<void> {
   await row(page, "Write the notes").click();
   const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");
-  for (let left = count; left > 0; left--) {
-    await expect(asks.getByTestId("parts-ask-row")).toHaveCount(left);
+  // Parts ask as they start, not at once: on a busy computer the core holds a part queued until another
+  // ends (soft balancing), so each answer waits for the next ask rather than for all of them.
+  for (let left = count; left > 0; left--)
     await clickWhenArmed(page, asks.getByTestId("parts-ask-row").first().getByRole("button", { name: "Allow once" }));
-  }
   // The last answer's result line stands in the rows' place until the clock moves on.
   await pastResult(page, asks);
 }
