@@ -4,14 +4,14 @@
 // its own, so each project takes the hue of its place in the list. The name
 // beside it says it to screen readers.
 import type { Project } from "../lib/protocol";
-import { HUES, projectMark } from "../shell/open-projects.svelte";
+import { HUES, projectMarks } from "../shell/open-projects.svelte";
 
 let { projects, id, big = false }: { projects: readonly Project[]; id: string | undefined; big?: boolean } = $props();
 const index = $derived(projects.findIndex((p) => p.id === id));
 const hue = $derived(HUES[Math.max(0, index) % HUES.length] ?? 0);
 </script>
 
-{#if index >= 0}<span class="mark" class:big style:--hue={hue} aria-hidden="true">{projectMark(projects[index]?.name ?? "")}</span>{/if}
+{#if index >= 0}<span class="mark" class:big style:--hue={hue} aria-hidden="true">{projectMarks(projects).get(id ?? "")}</span>{/if}
 
 <style>
   .mark {

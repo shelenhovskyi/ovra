@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../lib/protocol";
 import { FakeCore } from "../tree/fake-core";
-import { closeBlock, OpenProjects, projectMark, projectTitle } from "./open-projects.svelte";
+import { closeBlock, OpenProjects, projectMark, projectMarks, projectTitle } from "./open-projects.svelte";
 
 const project = (id: string, name = id): Project => ({
   id,
@@ -112,6 +112,52 @@ describe("project mark", () => {
     expect(projectMark("ai-dev-process-template")).toBe("AD");
     expect(projectMark("x")).toBe("X");
     expect(projectMark("")).toBe("?");
+  });
+});
+
+describe("project marks", () => {
+  it("keeps the first project's letters and gives a later one its own (owner's spark-ios and swishhoop_ios)", () => {
+    const marks = projectMarks([ios, project("p9", "swishhoop_ios"), aidt]);
+    expect([...marks.values()]).toEqual(["SI", "SW", "AD"]);
+  });
+
+  it("never gives two open projects one mark, whatever their names", () => {
+    // Look-alike names, one-letter names, digits, letters outside Latin and names with no letter at all.
+    const names = [
+      "shop",
+      "shop-ios",
+      "shop_ios",
+      "Shop iOS",
+      "s",
+      "s",
+      "s",
+      "sh",
+      "x1",
+      "x-1",
+      "!!",
+      "??",
+      "ω",
+      "ωμέγα",
+      "项目",
+      "a",
+      "aa",
+      "aaa",
+      "ai-slides",
+      "ai-dev",
+      "ai-dev-process-template",
+    ];
+    for (let n = 1; n <= names.length; n++) {
+      const marks = [...projectMarks(names.slice(0, n).map((name, i) => ({ id: `p${i}`, name }))).values()];
+      expect(new Set(marks).size).toBe(marks.length);
+    }
+  });
+
+  it("is what the open projects show", () => {
+    const blocks = new OpenProjects(null);
+    blocks.join(ios);
+    blocks.join(project("p9", "swishhoop_ios"));
+    expect(blocks.mark(project("p9", "swishhoop_ios"))).toBe("SW");
+    expect(blocks.mark(ios)).toBe("SI");
   });
 });
 

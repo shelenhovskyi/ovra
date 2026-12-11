@@ -125,7 +125,7 @@ async function openProject(id: ProjectId): Promise<void> {
         {@const to = projectOf(entry.project)}
         <li class="said handed" data-entry={entry.id} data-testid="over-handed">
           <button type="button" class="to" onclick={() => void openProject(entry.project)}>
-            <span class="mark" aria-hidden="true">{projectMark(to?.name ?? "a project")}</span>
+            <span class="mark" aria-hidden="true">{to ? openProjects().mark(to) : projectMark("a project")}</span>
             <!-- With the repository it sits in, as the task list names it: two projects may share a name. -->
             {to ? projectTitle(to) : "a project"}
           </button>

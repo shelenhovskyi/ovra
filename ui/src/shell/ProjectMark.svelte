@@ -1,15 +1,15 @@
 <script lang="ts">
-// A project's mark (docs/specs/several-projects.md): two letters in the
-// project's own colour, the only place that colour shows. Its name is in the
-// tooltip; the text beside it, or the label of what holds it, says it to screen readers.
+// A project's mark (docs/specs/several-projects.md): two letters unlike any
+// other open project's, in the project's own colour, the only place that
+// colour shows. Its name is in the tooltip; the text beside it, or the label of what holds it, says it to screen readers.
 import type { Project } from "../lib/protocol";
-import { openProjects, projectMark, projectTitle } from "./open-projects.svelte";
+import { openProjects, projectTitle } from "./open-projects.svelte";
 
 let { project, small = false }: { project: Project; small?: boolean } = $props();
 const hue = $derived(openProjects().hue(project.id));
 </script>
 
-<span class="pmark" class:small style:--hue={hue} title={projectTitle(project)} aria-hidden="true">{projectMark(project.name)}</span>
+<span class="pmark" class:small style:--hue={hue} title={projectTitle(project)} aria-hidden="true">{openProjects().mark(project)}</span>
 
 <style>
   .pmark {

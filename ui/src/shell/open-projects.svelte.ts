@@ -37,6 +37,8 @@ export class OpenProjects {
   private hues = $state<Record<ProjectId, number>>({});
   /** While the last session's blocks are being read back: the list waits rather than show half of them. */
   restoring = $state(false);
+  /** Each open project's mark, none the same as another's (`projectMarks`). */
+  private readonly marks = $derived(projectMarks(this.list));
   private readonly store: Storage | null;
   /** The blocks of the last session, read before anything joined. */
   private readonly remembered: ProjectId[];
@@ -59,6 +61,11 @@ export class OpenProjects {
     if (typeof kept === "number") return kept;
     const taken = new Set(this.list.filter((p) => p.id !== id).map((p) => this.hues[p.id]));
     return HUES.find((h) => !taken.has(h)) ?? HUES[this.list.length % HUES.length] ?? 0;
+  }
+
+  /** `project`'s two letters, which no other open project has. */
+  mark(project: { id: ProjectId; name: string }): string {
+    return this.marks.get(project.id) ?? projectMark(project.name);
   }
 
   /** Adds `project` at the end, or refreshes its entry where it is. */
@@ -202,6 +209,28 @@ export function projectMark(name: string): string {
   const [first = "?", second] = words;
   const letters = second ? `${[...first][0]}${[...second][0]}` : [...first].slice(0, 2).join("");
   return letters.toUpperCase();
+}
+
+/**
+ * Each project's mark, different from all the others': in list order, a
+ * project keeps `projectMark` unless one before it took those letters; then
+ * its first letter goes with the next letter or digit of its name that makes
+ * a free pair ("swishhoop_ios" after "spark-ios" is SW), and failing those
+ * with a number (X2).
+ */
+export function projectMarks(projects: readonly { id: string; name: string }[]): Map<string, string> {
+  const taken = new Set<string>();
+  const marks = new Map<string, string>();
+  for (const { id, name } of projects) {
+    const own = projectMark(name);
+    const [first = "?"] = own;
+    const rest = [...name.toUpperCase()].filter((c) => /[\p{L}\p{N}]/u.test(c)).slice(1);
+    const tries = [own, ...rest.map((c) => first + c), ..."23456789".split("").map((n) => first + n)];
+    const mark = tries.find((t) => !taken.has(t)) ?? own;
+    taken.add(mark);
+    marks.set(id, mark);
+  }
+  return marks;
 }
 
 /** The project's name with the repository it sits in, as words: "tgym / ios". */
