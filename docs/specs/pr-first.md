@@ -45,11 +45,11 @@ note).
 
 `More.lands` per project (Coordinator setup, More), one of:
 
-| Value               | Meaning                                                                       |
-| ------------------- | ----------------------------------------------------------------------------- |
-| `auto` (default)    | `pull_request` when the forge check below passes, otherwise `keep`            |
-| `pull_request`      | always a PR; a task waits with one line when the check fails                  |
-| `keep`              | today's Keep (and today's `after_keep`)                                       |
+| Value            | Meaning                                                            |
+| ---------------- | ------------------------------------------------------------------ |
+| `auto` (default) | `pull_request` when the forge check below passes, otherwise `keep` |
+| `pull_request`   | always a PR; a task waits with one line when the check fails       |
+| `keep`           | today's Keep (and today's `after_keep`)                            |
 
 The forge check: `origin` exists, its host is GitHub or GitLab (below),
 and that CLI is installed and signed in for the host. It is read once
@@ -157,11 +157,11 @@ and CI logs are today.
 `More.merge` per project, set by the person's answer or a Coordinator
 SET line they applied:
 
-| Value          | Ovra merges by itself when                                    |
-| -------------- | ------------------------------------------------------------- |
-| `ask` (unset)  | never: Merge waits for the person's press                     |
-| `unless_risky` | ready, green, mergeable, and not risky (below)                |
-| `when_green`   | ready, green and mergeable                                    |
+| Value          | Ovra merges by itself when                     |
+| -------------- | ---------------------------------------------- |
+| `ask` (unset)  | never: Merge waits for the person's press      |
+| `unless_risky` | ready, green, mergeable, and not risky (below) |
+| `when_green`   | ready, green and mergeable                     |
 
 With a flag `replies` (post agents' replies on the server).
 
@@ -213,12 +213,12 @@ person's Merge.
 protected. A mode that needs a line in them starts a normal task, "Run
 CI only for ready pull requests", whose PR the person sees and merges.
 
-| Mode                  | Task branch                     | Ready PR and base | How                                                                                                                       |
-| --------------------- | ------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `ready` (recommended) | the project's checks, locally   | server CI         | GitHub: `if: github.event.pull_request.draft == false` and the `ready_for_review` event; GitLab: a rule on `ovra/` branches with `CI_MERGE_REQUEST_DRAFT` |
-| `base`                | locally                         | server CI only after merge | GitHub `branches-ignore: ['ovra/**']`; GitLab: a rule on the branch name                                         |
-| `all`                 | server CI on every push         | server CI         | nothing (today)                                                                                                           |
-| `agent`               | locally for small changes       | server CI         | small pushes carry `[skip ci]` (GitHub) or `-o ci.skip` (GitLab); the agreement's risky rule decides what is small        |
+| Mode                  | Task branch                   | Ready PR and base          | How                                                                                                                                                       |
+| --------------------- | ----------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ready` (recommended) | the project's checks, locally | server CI                  | GitHub: `if: github.event.pull_request.draft == false` and the `ready_for_review` event; GitLab: a rule on `ovra/` branches with `CI_MERGE_REQUEST_DRAFT` |
+| `base`                | locally                       | server CI only after merge | GitHub `branches-ignore: ['ovra/**']`; GitLab: a rule on the branch name                                                                                  |
+| `all`                 | server CI on every push       | server CI                  | nothing (today)                                                                                                                                           |
+| `agent`               | locally for small changes     | server CI                  | small pushes carry `[skip ci]` (GitHub) or `-o ci.skip` (GitLab); the agreement's risky rule decides what is small                                        |
 
 The setup task also proposes `concurrency: cancel-in-progress` (GitHub)
 or `interruptible: true` (GitLab) when the workflow has none. Required
@@ -235,14 +235,14 @@ forge, so Keep.
 New calls (both CLIs; GitLab through `glab api` with fields as `-f
 key=value`, never a token, never `--show-token`):
 
-| Call              | GitHub                                              | GitLab                                                    |
-| ----------------- | --------------------------------------------------- | --------------------------------------------------------- |
-| `repo`            | `gh repo view --json visibility,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,autoMergeAllowed,deleteBranchOnMerge,viewerPermission` | `projects/:id` (visibility, merge_method, squash_option, remove_source_branch_after_merge, permissions) |
-| `ready`           | `gh pr ready`                                       | `PUT merge_requests/:iid` title without `Draft:`          |
-| `merge`           | `gh pr merge --squash/--merge/--rebase --match-head-commit [--auto] [--delete-branch]` | `PUT merge_requests/:iid/merge` with `sha`, `squash`, `auto_merge` |
-| `comments`        | `gh api` review comments, reviews, issue comments of the PR | `merge_requests/:iid/discussions`                    |
-| `reply`           | `gh api` reply to a review comment, or a PR comment | a note on the discussion                                 |
-| `delete_branch`   | `git push origin --delete ovra/...` (own branches only) | the same                                              |
+| Call            | GitHub                                                                                                                                          | GitLab                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `repo`          | `gh repo view --json visibility,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,autoMergeAllowed,deleteBranchOnMerge,viewerPermission` | `projects/:id` (visibility, merge_method, squash_option, remove_source_branch_after_merge, permissions) |
+| `ready`         | `gh pr ready`                                                                                                                                   | `PUT merge_requests/:iid` title without `Draft:`                                                        |
+| `merge`         | `gh pr merge --squash/--merge/--rebase --match-head-commit [--auto] [--delete-branch]`                                                          | `PUT merge_requests/:iid/merge` with `sha`, `squash`, `auto_merge`                                      |
+| `comments`      | `gh api` review comments, reviews, issue comments of the PR                                                                                     | `merge_requests/:iid/discussions`                                                                       |
+| `reply`         | `gh api` reply to a review comment, or a PR comment                                                                                             | a note on the discussion                                                                                |
+| `delete_branch` | `git push origin --delete ovra/...` (own branches only)                                                                                         | the same                                                                                                |
 
 Existing calls get a GitLab twin: `status` (`glab auth status
 --hostname`, login and state only), `create`, `find`, `view` (pipeline
@@ -279,17 +279,17 @@ Each step lands on `dev` by itself, with tests on fakes (`MemoryForge`,
 fake `gh` and `glab` scripts on `PATH`, a bare local remote). Steps
 marked R need an independent reviewer's verdict.
 
-| Step | Area                          | What                                                                        |
-| ---- | ----------------------------- | --------------------------------------------------------------------------- |
-| P0   | services, protocol            | ADR 0045, this spec, `glab` paths hidden (R), trait calls + fakes, protocol |
-| P1   | `crates/forge` (gh)           | `repo`, `ready`, `merge`, `comments`, `reply`, `delete_branch` (R)          |
-| P2   | `crates/forge` (glab)         | the GitLab twin of every call, host detection (R)                           |
-| P3   | core                          | landing: `More.lands`, task branch, first push + draft PR, updates, hunk reverse, public rule, pending pushes |
-| P4   | core                          | follow-through, ready, merge agreement + question, risk rule, after merge, revert (R for merge) |
-| P5   | `tools.json`, core            | `reply_on_pr` and posting under `replies` (R)                               |
-| P6   | `ui/src`                      | PR bar in the task (Ask for changes, Merge), comments in the diff, Needs you rows, setup More rows, phone without Merge |
-| P7   | core, prompts                 | CI modes and their setup task; README, guide, site                          |
-| P8   | core                          | multi-repository tasks: one PR per repository, merged together              |
+| Step | Area                  | What                                                                                                                    |
+| ---- | --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| P0   | services, protocol    | ADR 0045, this spec, `glab` paths hidden (R), trait calls + fakes, protocol                                             |
+| P1   | `crates/forge` (gh)   | `repo`, `ready`, `merge`, `comments`, `reply`, `delete_branch` (R)                                                      |
+| P2   | `crates/forge` (glab) | the GitLab twin of every call, host detection (R)                                                                       |
+| P3   | core                  | landing: `More.lands`, task branch, first push + draft PR, updates, hunk reverse, public rule, pending pushes           |
+| P4   | core                  | follow-through, ready, merge agreement + question, risk rule, after merge, revert (R for merge)                         |
+| P5   | `tools.json`, core    | `reply_on_pr` and posting under `replies` (R)                                                                           |
+| P6   | `ui/src`              | PR bar in the task (Ask for changes, Merge), comments in the diff, Needs you rows, setup More rows, phone without Merge |
+| P7   | core, prompts         | CI modes and their setup task; README, guide, site                                                                      |
+| P8   | core                  | multi-repository tasks: one PR per repository, merged together                                                          |
 
 ## Walk as the person
 
