@@ -1,6 +1,8 @@
-//! Pushes and pull requests with the person's installed `gh` and `git`
-//! (`docs/specs/pr-flow.md`, ADR 0010): the only place Ovra starts
-//! processes that use the person's GitHub login. It never reads, copies or
+//! Pushes and pull requests with the person's installed `gh`, `glab` and
+//! `git` (`docs/specs/pr-flow.md`, ADR 0010, ADR 0045): the only place
+//! Ovra starts processes that use the person's GitHub or GitLab login. The
+//! remote's host picks the CLI (`kind.rs`); `gitlab.rs` is the GitLab twin
+//! of each call. It never reads, copies or
 //! passes on their credentials (no `gh` config file, keychain or token
 //! variable is read), never calls GitHub's API itself and never passes
 //! `--show-token`. Remotes are passed by name; URLs lose their user part
@@ -16,6 +18,10 @@ mod clone_tests;
 #[cfg(all(test, unix))]
 mod fake;
 mod github;
+mod gitlab;
+#[cfg(all(test, unix))]
+mod gitlab_tests;
+mod kind;
 #[cfg(all(test, unix))]
 mod merge_tests;
 mod parse;
@@ -23,11 +29,14 @@ mod run;
 #[cfg(all(test, unix))]
 mod tests;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ovra_services::protocol::pr::{
-    GhStatus, Issue, IssueSummary, Merged, PrComment, PrDraft, PrInfo, PrMerge, PrStatus, RepoFacts,
+    ForgeKind, GhStatus, Issue, IssueSummary, Merged, PrComment, PrDraft, PrInfo, PrMerge,
+    PrStatus, RepoFacts,
 };
 use ovra_services::protocol::projects::{CloneId, ProjectsEvent};
 use ovra_services::protocol::{ErrorCode, ProtocolError};
@@ -81,22 +90,25 @@ const OWN_BRANCHES: &str = "ovra/";
 /// Numbers this process's fetches, for their private refs.
 static FETCHES: AtomicU64 = AtomicU64::new(0);
 
-/// The forge through the `gh` and `git` on the person's `PATH`.
+/// The forge through the `gh`, `glab` and `git` on the person's `PATH`.
 #[derive(Debug, Default)]
 pub struct GhForge {
     /// Fixed programs for tests; `None` looks them up on every call.
     fixed: Option<Programs>,
+    /// The forge each host was found to be, by its sign-in.
+    kinds: Mutex<HashMap<String, Option<ForgeKind>>>,
 }
 
 impl GhForge {
     pub fn new() -> Self {
-        Self { fixed: None }
+        Self::default()
     }
 
     #[cfg(all(test, unix))]
     fn with(programs: Programs) -> Self {
         Self {
             fixed: Some(programs),
+            ..Self::default()
         }
     }
 
@@ -128,6 +140,11 @@ impl GhForge {
                 .await?
                 .as_deref()
                 .and_then(parse::host);
+        }
+        if let Some(host) = &host
+            && self.kind_of(root, host, true).await == Some(ForgeKind::Gitlab)
+        {
+            return self.glab_status(root, Some(host.clone())).await;
         }
         let Some(gh) = &programs.gh else {
             return Ok(GhStatus {
@@ -576,11 +593,21 @@ impl Forge for GhForge {
     }
 
     fn repo(&self, root: PathBuf, repo: String) -> BoxFuture<'_, Result<RepoFacts>> {
-        Box::pin(async move { self.gh_repo(&root, &repo).await })
+        Box::pin(async move {
+            match self.repo_kind(&root, &repo).await? {
+                ForgeKind::Gitlab => self.glab_repo(&root, &repo).await,
+                ForgeKind::Github => self.gh_repo(&root, &repo).await,
+            }
+        })
     }
 
     fn ready(&self, root: PathBuf, repo: String, number: u64) -> BoxFuture<'_, Result<()>> {
-        Box::pin(async move { self.gh_ready(&root, &repo, number).await })
+        Box::pin(async move {
+            match self.repo_kind(&root, &repo).await? {
+                ForgeKind::Gitlab => self.glab_ready(&root, &repo, number).await,
+                ForgeKind::Github => self.gh_ready(&root, &repo, number).await,
+            }
+        })
     }
 
     fn merge(
@@ -590,7 +617,12 @@ impl Forge for GhForge {
         number: u64,
         merge: PrMerge,
     ) -> BoxFuture<'_, Result<Merged>> {
-        Box::pin(async move { self.gh_merge(&root, &repo, number, &merge).await })
+        Box::pin(async move {
+            match self.repo_kind(&root, &repo).await? {
+                ForgeKind::Gitlab => self.glab_merge(&root, &repo, number, &merge).await,
+                ForgeKind::Github => self.gh_merge(&root, &repo, number, &merge).await,
+            }
+        })
     }
 
     fn comments(
@@ -599,7 +631,12 @@ impl Forge for GhForge {
         repo: String,
         number: u64,
     ) -> BoxFuture<'_, Result<Vec<PrComment>>> {
-        Box::pin(async move { self.gh_comments(&root, &repo, number).await })
+        Box::pin(async move {
+            match self.repo_kind(&root, &repo).await? {
+                ForgeKind::Gitlab => self.glab_comments(&root, &repo, number).await,
+                ForgeKind::Github => self.gh_comments(&root, &repo, number).await,
+            }
+        })
     }
 
     fn reply(
@@ -610,7 +647,12 @@ impl Forge for GhForge {
         to: String,
         body: String,
     ) -> BoxFuture<'_, Result<()>> {
-        Box::pin(async move { self.gh_reply(&root, &repo, number, &to, &body).await })
+        Box::pin(async move {
+            match self.repo_kind(&root, &repo).await? {
+                ForgeKind::Gitlab => self.glab_reply(&root, &repo, number, &to, &body).await,
+                ForgeKind::Github => self.gh_reply(&root, &repo, number, &to, &body).await,
+            }
+        })
     }
 
     fn delete_branch(
@@ -641,7 +683,14 @@ impl Forge for GhForge {
     }
 
     fn create(&self, root: PathBuf, draft: PrDraft) -> BoxFuture<'_, Result<PrInfo>> {
-        Box::pin(async move { self.create_pr(&root, &draft).await })
+        Box::pin(async move {
+            parse::branch(&draft.base)?;
+            parse::branch(&draft.branch)?;
+            match self.gitlab_project(&root, &draft.remote).await? {
+                Some(project) => self.glab_create(&root, &project, &draft).await,
+                None => self.create_pr(&root, &draft).await,
+            }
+        })
     }
 
     fn find(
@@ -650,15 +699,31 @@ impl Forge for GhForge {
         remote: String,
         branch: String,
     ) -> BoxFuture<'_, Result<Option<PrInfo>>> {
-        Box::pin(async move { self.find_pr(&root, &remote, &branch).await })
+        Box::pin(async move {
+            parse::branch(&branch)?;
+            match self.gitlab_project(&root, &remote).await? {
+                Some(project) => self.glab_find(&root, &project, &branch).await,
+                None => self.find_pr(&root, &remote, &branch).await,
+            }
+        })
     }
 
     fn view(&self, root: PathBuf, repo: String, number: u64) -> BoxFuture<'_, Result<PrStatus>> {
-        Box::pin(async move { self.view_pr(&root, &repo, number).await })
+        Box::pin(async move {
+            match self.repo_kind(&root, &repo).await? {
+                ForgeKind::Gitlab => self.glab_view(&root, &repo, number).await,
+                ForgeKind::Github => self.view_pr(&root, &repo, number).await,
+            }
+        })
     }
 
     fn failed_log(&self, root: PathBuf, repo: String, run: u64) -> BoxFuture<'_, Result<String>> {
-        Box::pin(async move { self.run_log(&root, &repo, run).await })
+        Box::pin(async move {
+            match self.repo_kind(&root, &repo).await? {
+                ForgeKind::Gitlab => self.glab_log(&root, &repo, run).await,
+                ForgeKind::Github => self.run_log(&root, &repo, run).await,
+            }
+        })
     }
 
     fn issues(
@@ -667,15 +732,24 @@ impl Forge for GhForge {
         remote: String,
         label: Option<String>,
     ) -> BoxFuture<'_, Result<Vec<IssueSummary>>> {
-        Box::pin(async move { self.list_issues(&root, &remote, label.as_deref()).await })
+        Box::pin(async move {
+            self.github_only(&root, &remote).await?;
+            self.list_issues(&root, &remote, label.as_deref()).await
+        })
     }
 
     fn my_pulls(&self, root: PathBuf, remote: String) -> BoxFuture<'_, Result<Vec<MyPull>>> {
-        Box::pin(async move { self.list_my_pulls(&root, &remote).await })
+        Box::pin(async move {
+            self.github_only(&root, &remote).await?;
+            self.list_my_pulls(&root, &remote).await
+        })
     }
 
     fn issue(&self, root: PathBuf, remote: String, number: u64) -> BoxFuture<'_, Result<Issue>> {
-        Box::pin(async move { self.view_issue(&root, &remote, number).await })
+        Box::pin(async move {
+            self.github_only(&root, &remote).await?;
+            self.view_issue(&root, &remote, number).await
+        })
     }
 
     fn clone_repo(

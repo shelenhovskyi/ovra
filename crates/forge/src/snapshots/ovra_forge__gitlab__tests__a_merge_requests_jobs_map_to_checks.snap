@@ -1,0 +1,42 @@
+---
+source: crates/forge/src/gitlab.rs
+expression: checks
+---
+[
+  {
+    "name": "test",
+    "state": "failed",
+    "url": "https://gitlab.com/g/p/-/jobs/1",
+    "run": 1
+  },
+  {
+    "name": "lint",
+    "state": "passed",
+    "url": null,
+    "run": 2
+  },
+  {
+    "name": "flaky",
+    "state": "skipped",
+    "url": null,
+    "run": 3
+  },
+  {
+    "name": "e2e",
+    "state": "pending",
+    "url": null,
+    "run": 4
+  },
+  {
+    "name": "deploy",
+    "state": "skipped",
+    "url": null,
+    "run": 5
+  },
+  {
+    "name": "old",
+    "state": "failed",
+    "url": null,
+    "run": 6
+  }
+]

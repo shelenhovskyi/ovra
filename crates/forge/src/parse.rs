@@ -119,6 +119,20 @@ pub(crate) fn host(url: &str) -> Option<String> {
 /// `None` when it names no host or no `OWNER/REPO` path. The user part
 /// is never kept.
 pub(crate) fn repo(url: &str) -> Option<String> {
+    let repo = remote_path(url)?;
+    repo_name(&repo).is_ok().then_some(repo)
+}
+
+/// The project a GitLab remote URL names, `HOST/GROUP/.../PROJECT`
+/// (groups may nest); the user part is never kept.
+pub(crate) fn project(url: &str) -> Option<String> {
+    let project = remote_path(url)?;
+    project_name(&project).is_ok().then_some(project)
+}
+
+/// `HOST/PATH` of a remote URL, without its user part, `.git` and slashes
+/// at the ends; not checked.
+fn remote_path(url: &str) -> Option<String> {
     let url = url.trim();
     let host = host(url)?;
     let path = match url.split_once("://") {
@@ -127,25 +141,45 @@ pub(crate) fn repo(url: &str) -> Option<String> {
     };
     let path = path.split(['?', '#']).next()?.trim_matches('/');
     let path = path.strip_suffix(".git").unwrap_or(path);
-    let repo = format!("{host}/{path}");
-    repo_name(&repo).is_ok().then_some(repo)
+    Some(format!("{host}/{path}"))
+}
+
+/// One part of a repository's name: plain, never read as an option.
+fn plain_part(part: &str) -> bool {
+    !part.is_empty()
+        && part.len() <= 100
+        && !part.starts_with(['-', '.'])
+        && part
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
 }
 
 /// A repository as `gh --repo` takes it: `HOST/OWNER/REPO` of plain names,
 /// none of which can read as an option.
 pub(crate) fn repo_name(repo: &str) -> Result<()> {
-    let plain = |part: &str| {
-        !part.is_empty()
-            && part.len() <= 100
-            && !part.starts_with(['-', '.'])
-            && part
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
-    };
     let parts: Vec<&str> = repo.split('/').collect();
-    if parts.len() != 3 || !parts.iter().all(|p| plain(p)) || !parts[0].contains('.') {
+    if parts.len() != 3 || !parts.iter().all(|p| plain_part(p)) || !parts[0].contains('.') {
         return Err(bad(
             "not a repository on a host, such as github.com/owner/repo",
+        ));
+    }
+    Ok(())
+}
+
+/// The most groups a GitLab project nests in (GitLab allows 20).
+const MAX_GROUPS: usize = 20;
+
+/// A GitLab project, `HOST/GROUP/.../PROJECT` of plain names: one to
+/// [`MAX_GROUPS`] groups, then the project.
+pub(crate) fn project_name(project: &str) -> Result<()> {
+    let parts: Vec<&str> = project.split('/').collect();
+    let groups = parts.len().saturating_sub(2);
+    if !(1..=MAX_GROUPS).contains(&groups)
+        || !parts.iter().all(|p| plain_part(p))
+        || !parts[0].contains('.')
+    {
+        return Err(bad(
+            "not a project on a host, such as gitlab.com/group/project",
         ));
     }
     Ok(())
@@ -224,7 +258,7 @@ fn host_port(authority: &str) -> Option<String> {
 }
 
 /// A DNS name or IPv4 address that cannot read as an option.
-fn host_name(host: &str) -> bool {
+pub(crate) fn host_name(host: &str) -> bool {
     !host.is_empty()
         && host.len() <= 253
         && !host.starts_with(['-', '.'])
@@ -582,6 +616,26 @@ mod tests {
             assert_eq!(repo(url).as_deref(), want, "{url}");
         }
         assert!(repo_name("github.com/o/r").is_ok());
+        let nested = "https://gitlab.example.com/g/sub/p.git";
+        assert_eq!(repo(nested), None);
+        assert_eq!(
+            project(nested).as_deref(),
+            Some("gitlab.example.com/g/sub/p")
+        );
+        assert_eq!(
+            project("git@gitlab.com:g/p.git").as_deref(),
+            Some("gitlab.com/g/p")
+        );
+        for no in [
+            "gitlab.com/p",
+            "gitlab.com/g/-p",
+            "gitlab.com/g/../p",
+            "g/p/q",
+        ] {
+            assert!(project_name(no).is_err(), "{no}");
+        }
+        let deep = format!("gitlab.com/{}p", "g/".repeat(MAX_GROUPS + 1));
+        assert!(project_name(&deep).is_err());
         for no in ["", "o/r", "github.com/o/r/x", "--repo=x/o/r", "h.com/o/.r"] {
             assert!(repo_name(no).is_err(), "{no}");
         }

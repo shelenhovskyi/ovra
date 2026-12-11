@@ -1,0 +1,26 @@
+---
+source: crates/forge/src/gitlab.rs
+expression: comments
+---
+[
+  {
+    "id": "note:cccccccccccccccccccccccccccccccccccccccc:9",
+    "author": "me",
+    "can_write": false,
+    "path": null,
+    "line": null,
+    "body": "Looks good",
+    "url": "https://gitlab.com/g/p/-/merge_requests/4#note_9",
+    "resolved": false
+  },
+  {
+    "id": "note:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:7",
+    "author": "rev",
+    "can_write": false,
+    "path": "src/a.rs",
+    "line": 4,
+    "body": "Rename https://h.example/a",
+    "url": "https://gitlab.com/g/p/-/merge_requests/4#note_7",
+    "resolved": true
+  }
+]

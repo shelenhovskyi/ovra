@@ -1,4 +1,4 @@
-//! A fake `gh` for the forge's tests: a script in its own folder
+//! A fake `gh` or `glab` for the forge's tests: a script in its own folder
 //! that records each call and answers what the test wrote for it.
 
 use std::os::unix::fs::PermissionsExt;
@@ -29,6 +29,11 @@ impl FakeCli {
     /// A fake `gh` that prints `out`.
     pub(crate) fn new(out: &str) -> Self {
         Self::named("gh", out, "gh version 2.60.0 (2024-10-14)\n")
+    }
+
+    /// A fake `glab` that prints `out`.
+    pub(crate) fn glab(out: &str) -> Self {
+        Self::named("glab", out, "glab 1.48.0 (2024-10-30)\n")
     }
 
     fn named(name: &'static str, out: &str, version: &str) -> Self {
@@ -94,9 +99,14 @@ impl FakeCli {
     /// A forge with this program (and git when `git`).
     pub(crate) fn forge(&self, git: bool) -> GhForge {
         let git = git.then(|| PathBuf::from("git"));
-        GhForge::with(Programs {
-            gh: Some(self.program()),
+        let mut programs = Programs {
             git,
-        })
+            ..Programs::default()
+        };
+        match self.name {
+            "glab" => programs.glab = Some(self.program()),
+            _ => programs.gh = Some(self.program()),
+        }
+        GhForge::with(programs)
     }
 }

@@ -1,4 +1,4 @@
-//! Starting `gh` and `git`: found on the person's `PATH` (as the runtime
+//! Starting `gh`, `glab` and `git`: found on the person's `PATH` (as the runtime
 //! finds `claude`), run without a shell with the person's environment plus
 //! the variables that keep them from waiting for input, under a timeout,
 //! and killed when the call is dropped. On Unix each runs in its own
@@ -21,14 +21,17 @@ use crate::parse::scrub;
 
 /// `git fetch` and `git push`, which may wait on the network.
 pub(crate) const GIT_TIMEOUT: Duration = Duration::from_secs(120);
-/// Every `gh` call, and the local `git` questions.
+/// Every `gh` and `glab` call, and the local `git` questions.
 pub(crate) const GH_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Added to the person's environment, which is otherwise passed unchanged:
-/// `gh` and git's credential helper find the login themselves.
-pub(crate) const QUIET: [(&str, &str); 4] = [
+/// `gh`, `glab` and git's credential helper find the login themselves.
+pub(crate) const QUIET: [(&str, &str); 7] = [
     ("GH_PROMPT_DISABLED", "1"),
     ("GH_NO_UPDATE_NOTIFIER", "1"),
+    ("NO_PROMPT", "1"),
+    ("GLAB_CHECK_UPDATE", "false"),
+    ("GLAB_SEND_TELEMETRY", "false"),
     ("NO_COLOR", "1"),
     ("GIT_TERMINAL_PROMPT", "0"),
 ];
@@ -37,6 +40,7 @@ pub(crate) const QUIET: [(&str, &str); 4] = [
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Programs {
     pub(crate) gh: Option<PathBuf>,
+    pub(crate) glab: Option<PathBuf>,
     pub(crate) git: Option<PathBuf>,
 }
 
@@ -49,6 +53,7 @@ impl Programs {
         let path = search_path();
         Self {
             gh: find_in("gh", path.as_ref()),
+            glab: find_in("glab", path.as_ref()),
             git: find_in("git", path.as_ref()),
         }
     }
@@ -130,7 +135,7 @@ pub(crate) async fn run(
     stdin: Option<&str>,
     limit: Duration,
 ) -> Result<Output> {
-    run_with(program, dir, what, args, stdin, limit, None).await
+    run_with(program, dir, what, args, stdin, limit, None, &[]).await
 }
 
 /// `git <args>` in the repository at `root` that talks to a remote
@@ -147,7 +152,7 @@ pub(crate) async fn run_remote(
     let git_ssh = std::env::var_os("GIT_SSH").is_some();
     let ssh = repo_ssh(git, root, env.as_deref(), git_ssh).await;
     let ssh = ssh.as_deref().map(|ssh| ("GIT_SSH_COMMAND", ssh));
-    run_with(git, root, what, args, None, GIT_TIMEOUT, ssh).await
+    run_with(git, root, what, args, None, GIT_TIMEOUT, ssh, &[]).await
 }
 
 /// The `GIT_SSH_COMMAND` for a remote call in the repository at `root`:
@@ -177,7 +182,21 @@ pub(crate) async fn repo_ssh(
     crate::clone::batch_ssh(None, config.as_deref(), git_ssh)
 }
 
-/// [`run`] with one more variable, which wins over the person's.
+/// [`run`] without the variables `drop`: a question about a host that
+/// must not carry a token from the environment to it.
+pub(crate) async fn run_without(
+    program: &Path,
+    dir: &Path,
+    what: &str,
+    args: &[&str],
+    drop: &[&str],
+) -> Result<Output> {
+    run_with(program, dir, what, args, None, GH_TIMEOUT, None, drop).await
+}
+
+/// [`run`] with one more variable, which wins over the person's, and
+/// without the variables `drop`.
+#[allow(clippy::too_many_arguments)]
 async fn run_with(
     program: &Path,
     dir: &Path,
@@ -186,9 +205,13 @@ async fn run_with(
     stdin: Option<&str>,
     limit: Duration,
     var: Option<(&str, &str)>,
+    drop: &[&str],
 ) -> Result<Output> {
     let mut command = Command::new(program);
     command.envs(var);
+    for name in drop {
+        command.env_remove(name);
+    }
     #[cfg(unix)]
     command.process_group(0);
     command
@@ -351,6 +374,28 @@ mod tests {
             let ssh = std::fs::read_to_string(none.join("ssh")).unwrap_or_default();
             assert_eq!(ssh, "ssh -o BatchMode=yes");
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_question_about_a_host_runs_without_the_variables_it_drops() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let env = |drop: &'static [&'static str]| {
+            let dir = dir.path().to_path_buf();
+            async move {
+                let program = Path::new("/usr/bin/env");
+                let out = run_without(program, &dir, "env", &[], drop).await;
+                out.map(|o| o.stdout).unwrap_or_default()
+            }
+        };
+        // HOME stands in for a token: the test cannot set one safely.
+        assert!(env(&[]).await.lines().any(|l| l.starts_with("HOME=")));
+        let without = env(&["HOME"]).await;
+        assert!(
+            !without.lines().any(|l| l.starts_with("HOME=")),
+            "{without}"
+        );
+        assert!(without.lines().any(|l| l == "NO_PROMPT=1"), "{without}");
     }
 
     #[cfg(target_os = "linux")]
