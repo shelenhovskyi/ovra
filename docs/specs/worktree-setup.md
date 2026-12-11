@@ -60,8 +60,12 @@ The same file Claude Code and Codex read, so one file serves all three.
   ignored folders named `node_modules`, `target`, `.build` and `Pods` at
   any depth, so a copy starts warm without a file the person writes. Only
   whole ignored folders, only as copy-on-write clones, and nothing is
-  reported when the volume cannot clone: the person named nothing. A
-  `.worktreeinclude` replaces this list entirely. `.venv` is not on it:
+  reported when the volume cannot clone: the person named nothing. With
+  a `.worktreeinclude` they are cloned too, just as quietly (2026-12-11,
+  from Orca's shared folders: a list naming only `.env`, as Claude
+  Code's users write it, turned the warm start off without a word),
+  unless a line of the list reaches into one of them or names it: the
+  list then decides what of it comes. `.venv` is not on it:
   a virtual environment holds absolute paths of the folder it was made in.
 - Links inside a cloned folder are made again, unread, when they are
   relative, their `..` come only at the start and do not climb above the

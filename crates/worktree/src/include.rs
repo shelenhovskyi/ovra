@@ -273,6 +273,44 @@ fn copy_in(root: &Path, dir: &Path, cap: u64, clone: Clone) -> Result<Included> 
         // and what went in is Ovra's warm start, not theirs: whole ignored
         // folders, build output to `drop_built` and to removal like any.
         included = Included::default();
+    } else {
+        // A list that names only `.env`, as Claude Code's users write it,
+        // must not turn the warm start off without a word: the warm
+        // folders are cloned too, quietly, unless the list reached into
+        // one of them (it then decides what of it comes).
+        let warm: Vec<String> = listed(root, WARM)?
+            .into_iter()
+            .filter(|p| p.ends_with('/'))
+            .filter(|w| {
+                !paths
+                    .iter()
+                    .any(|p| p.starts_with(w.as_str()) || w.starts_with(p.as_str()))
+            })
+            .collect();
+        let mut quiet = Included::default();
+        let mut copy = unix::Copy {
+            from: top(root)?,
+            to: top(dir)?,
+            dir,
+            cap: 0,
+            plain: 0,
+            cloned: 0,
+            clone,
+            can_clone: None,
+            out: &mut quiet,
+        };
+        for folder in &warm {
+            let folder = folder.trim_end_matches('/');
+            if !folder
+                .split('/')
+                .any(|part| part.eq_ignore_ascii_case(".git"))
+            {
+                copy.folder(folder);
+            }
+        }
+        // Not the person's, like the warm start without a list: nothing
+        // of it is reported.
+        drop(quiet);
     }
     Ok(included)
 }
@@ -693,6 +731,25 @@ mod tests {
         let none = copy_in(&repo.root, &wt, 1 << 20, no_clone);
         assert_eq!(none.ok(), Some(Included::default()));
         assert!(!wt.join("node_modules").exists());
+    }
+
+    #[tokio::test]
+    async fn a_list_of_files_alone_keeps_the_warm_folders() {
+        // How Claude Code's users write it: secrets only, no folders.
+        let (repo, wt) = setup("/.env\n").await;
+        let included = copy_in(&repo.root, &wt, 1 << 20, fake_clone);
+        let included = included.unwrap_or_else(|e| panic!("{e:?}"));
+        // Only what the person listed is reported.
+        assert_eq!(copied(&included), [(".env", 8)]);
+        assert_eq!(
+            read(&wt, "node_modules/pkg/index.js").as_deref(),
+            Some("js\n")
+        );
+        // A list that names a warm folder reports it as the person's, once.
+        let (repo, wt) = setup("node_modules/\n").await;
+        let included = copy_in(&repo.root, &wt, 1 << 20, fake_clone);
+        let included = included.unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(copied(&included), [("node_modules/", 3)]);
     }
 
     #[tokio::test]
