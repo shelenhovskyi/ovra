@@ -306,6 +306,19 @@ it("shows a group as one block whose head opens the group's Coordinator", async 
   const group = target.querySelector<HTMLElement>('[data-group="g1"]');
   expect(group?.querySelector(".ghead .name")?.textContent).toBe("spark");
   expect([...(group?.querySelectorAll(".block .name") ?? [])].map((n) => n.textContent)).toEqual(["ios", "api"]);
+  // The heading never takes a project's shape: no mark, no second line; a project in it has no folder line,
+  // which would only repeat the group's name (owner, 2026-12-11).
+  const ghead = group?.querySelector(".ghead");
+  expect(ghead?.querySelector(".pmark, .mark, .sub")).toBeNull();
+  expect(ghead?.querySelector(".count")).toBeNull();
+  expect(group?.querySelector('[data-project="p1"] .sub')).toBeNull();
+  // Folded, the heading says how many projects it holds.
+  ghead?.querySelector<HTMLElement>(".fold")?.click();
+  await settle();
+  expect(group?.querySelector(".ghead .count")?.textContent).toBe("2");
+  expect(group?.querySelector("[data-project]")).toBeNull();
+  group?.querySelector<HTMLElement>(".ghead .fold")?.click();
+  await settle();
   // Read only shows as a muted name and a quiet eye alone.
   core.groups.splice(0, 1, { id: "g1", name: "spark", projects: ["p1", "p2"], read_only: ["p2"] });
   await groups(core).load();

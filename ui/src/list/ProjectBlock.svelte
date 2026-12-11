@@ -60,6 +60,7 @@ let {
   rail = false,
   renaming = false,
   readOnly = false,
+  grouped = false,
   onrename,
   onstartrename,
   ondrag,
@@ -93,6 +94,8 @@ let {
   renaming?: boolean;
   /** Agents only read it (ADR 0038): a muted name and a quiet eye, nothing more. */
   readOnly?: boolean;
+  /** It sits in a group: its folder line would only repeat the group's heading. */
+  grouped?: boolean;
   /** The new name, or null when it stays (docs/specs/project-groups.md). */
   onrename?: (name: string | null) => void;
   /** Double-click on the name. */
@@ -411,10 +414,8 @@ $effect(() => {
         }}
         ondragend={() => ondrag?.(null)}
       >
-        <span class="badge"
-          ><ProjectMark {project} /><span class="mini" aria-hidden="true"><Icon name="network" small /></span
-          >{#if replies}<span class="new"></span>{/if}</span
-        >
+        <!-- No Coordinator icon on the mark (owner, 2026-12-11): every head opens its Coordinator, the tooltip says so. -->
+        <span class="badge"><ProjectMark {project} />{#if replies}<span class="new"></span>{/if}</span>
         <span class="two">
           <!-- The eye stands after the name, outside its ellipsis: a long name never hides it. -->
           <span class="line"
@@ -424,12 +425,14 @@ $effect(() => {
                 ><Icon name="eye" small /><span class="visually-hidden">, read only</span></span
               >{/if}</span
           >{#if replies}<span class="visually-hidden">, {replies}</span>{/if}
-          <!-- Where it lives: the folder it sits in (owner, 2026-12-07, variant A, the name only); "Coordinator" is the mark's icon and the tooltip. -->
-          <span class="sub"
-            >{folderOf(project.root)}{#if coordinator?.text}<span class="status" class:fresh={coordinator.fresh}
-                >{` · ${coordinator.text}`}</span
-              >{/if}</span
-          >
+          <!-- Where it lives: the folder it sits in (owner, 2026-12-07, variant A, the name only), left out
+               in a group, whose heading already says it (owner, 2026-12-11); "Coordinator" is the tooltip. -->
+          {#if !grouped || coordinator?.text}<span class="sub"
+              >{#if !grouped}{folderOf(project.root)}{/if}{#if coordinator?.text}<span
+                  class="status"
+                  class:fresh={coordinator.fresh}>{`${grouped ? "" : " · "}${coordinator.text}`}</span
+                >{/if}</span
+            >{/if}
         </span>
         {#if folded && top && !quiet}<span class="visually-hidden">{WORD[top]}</span>{/if}
       </button>
@@ -641,24 +644,6 @@ $effect(() => {
     flex: none;
     margin-right: var(--sp-1);
   }
-  /* The Coordinator's icon on the project's mark says what the head opens. */
-  .mini {
-    position: absolute;
-    right: -8px;
-    bottom: -7px;
-    display: grid;
-    place-items: center;
-    width: 14px;
-    height: 14px;
-    color: var(--accent);
-    background: var(--s2);
-    border-radius: var(--r-pill);
-    box-shadow: 0 0 0 1px var(--separator);
-  }
-  .mini :global(svg) {
-    width: 9px;
-    height: 9px;
-  }
   /* Replies not read yet: the accent dot task rows wear (Row.svelte), on the mark's top right. */
   .new {
     position: absolute;
@@ -721,27 +706,23 @@ $effect(() => {
     max-height: 0;
     opacity: 0;
   }
-  /* The mark steps down to the small size and the Coordinator's icon fades: the line is quieter than a card. */
+  /* The mark steps down to the small size and loses its colour: a quiet line draws no eye (owner,
+     2026-12-11). Pointer, the open Coordinator or new work bring the colour back. */
   .badge :global(.pmark) {
     transition:
       transform var(--dur-3) var(--ease-out),
-      opacity var(--dur-3) var(--ease-out);
+      opacity var(--dur-3) var(--ease-out),
+      filter var(--dur-3) var(--ease-out);
   }
   .quiet .badge :global(.pmark) {
-    opacity: 0.8;
+    opacity: 0.5;
+    filter: grayscale(1);
     transform: scale(0.82);
   }
-  .quiet .head:has(.who:hover) .badge :global(.pmark) {
+  .quiet .head:has(.who:hover) .badge :global(.pmark),
+  .quiet .head:has(.who[aria-current="page"]) .badge :global(.pmark) {
     opacity: 1;
-  }
-  .mini {
-    transition:
-      opacity var(--dur-2) var(--ease-out),
-      transform var(--dur-3) var(--ease-out);
-  }
-  .quiet .mini {
-    opacity: 0;
-    transform: scale(0.5);
+    filter: none;
   }
   /* Finished tasks of a quiet project: a grey word at the line's end that opens them. */
   .later {
@@ -786,6 +767,15 @@ $effect(() => {
       min-height var(--dur-3) var(--ease-out),
       opacity var(--dur-2) var(--ease-out),
       visibility var(--dur-3);
+  }
+  /* The chevron keeps its room but shows only under the pointer or focus (owner, 2026-12-11): a card's
+     head is not a link to go to, and the glyph beside it says what a folded block holds. */
+  .block:not(.quiet) .fold {
+    opacity: 0;
+  }
+  .head:hover .fold,
+  .fold:focus-visible {
+    opacity: 1;
   }
   /* A quiet line has nothing to fold: the chevron goes and the name runs to the end. */
   .quiet .fold {

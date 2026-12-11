@@ -21,13 +21,16 @@ does not see what waits in the others until they open the menu.
    the head on 2026-12-04). With one project open there are no blocks and
    the Coordinator row is pinned on top, as before.
 2. **A block** has a head that opens the project's Coordinator: the
-   project's mark (two letters in the project's own colour) with the
-   Coordinator's icon on it, its name cut with "…" when long, and under it
-   the name of the folder it sits in (owner, 2026-12-07; the whole path in
-   the tooltip); unread replies are a dot on the mark, their count in the
+   project's mark (two letters in the project's own colour, or its icon),
+   its name cut with "…" when long, and under it the name of the folder it
+   sits in (owner, 2026-12-07; the whole path in the tooltip), left out
+   inside a group, whose heading already names it. No Coordinator icon on the
+   mark (owner, 2026-12-11): every head opens its Coordinator and the tooltip
+   says so. Unread replies are a dot on the mark, their count in the
    tooltip (owner, 2026-12-08). Beside
    it a ⋯ menu with Fold or Unfold and Close project, and a chevron that
-   alone folds the block. Under the head, the project's tasks as rows,
+   alone folds the block; the chevron shows under the pointer or focus only
+   (2026-12-11), so a head does not read as a link. Under the head, the project's tasks as rows,
    exactly as the list draws them today (Needs you first, stable order,
    same row, same menu, same motion).
 3. **A folded block** is its head alone, with one glyph for the most urgent
@@ -38,7 +41,9 @@ does not see what waits in the others until they open the menu.
    **A quiet block** (owner, 2026-12-08, variant A): a project where no task
    works or waits, the Coordinator neither works nor says anything new (in
    every open project, not only the window's: 2026-12-10), finished tasks are
-   folded and no kept changes wait for a commit is one line in its place: the small mark, the name in grey, no frame,
+   folded and no kept changes wait for a commit is one line in its place: the small mark in grey and faint
+   (its colour comes back under the pointer and while its Coordinator is open;
+   owner, 2026-12-11), the name in grey, no frame,
    no folder line, no chevron; "N done" at its end opens its finished tasks.
    It grows back into its card as soon as work appears or something waits, and
    shrinks to a line again once it is quiet: the block's height eases between

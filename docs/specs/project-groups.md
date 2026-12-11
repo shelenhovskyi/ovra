@@ -18,11 +18,14 @@ folder yet. Agents also need to read a backend they must not change.
 
 ## What it is
 
-1. **A group** unites open projects in the list. Its head opens the
-   group's Coordinator; under it the projects' blocks as today, each with
-   its own Coordinator and its own tasks. A group has no tasks of its own
-   and there are no shared tasks across its projects. A folded group is
-   one row. Groups are kept by the core (the phone shows them too).
+1. **A group** unites open projects in the list. Its head is a section
+   heading, never a project's shape (owner, 2026-12-11): a chevron that
+   folds it, its name in small grey words that open the group's
+   Coordinator, no mark, no frame, no second line. Under it the projects'
+   blocks as today, each with its own Coordinator and its own tasks. A group
+   has no tasks of its own and there are no shared tasks across its
+   projects. A folded group is its heading alone, with the most urgent
+   state of its projects' tasks as one glyph and the number of projects. Groups are kept by the core (the phone shows them too).
 2. **How a group comes about**, without the person setting anything up:
    - "Open a folder…" on a folder that is not itself a git repository and
      holds two or more git repositories directly inside opens each as a
@@ -68,7 +71,8 @@ folder yet. Agents also need to read a backend they must not change.
    its prompt names the group and the group's other projects (name,
    folder, read only or not), so it can say "backend has that endpoint"
    or pass work to a fellow project through `start_task` as today.
-8. **Home** is one row above all blocks, shown once two or more projects
+8. **Home** is one plain line with a house above all blocks (no frame;
+   2026-12-11), shown once two or more projects
    are known. It sees every project and group and hands an ask to the
    group's or project's Coordinator. It can open a folder, and create a new
    project (git init in a new folder) after one Create. Its notes are

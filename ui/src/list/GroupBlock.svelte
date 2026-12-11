@@ -1,18 +1,22 @@
 <script lang="ts">
-// A group of projects in the list (docs/specs/project-groups.md): a head with
-// the group's mark and name, then its projects' blocks as ever. A group has
-// no tasks of its own. Drop a project on it to put it in the group.
+// A group of projects in the list (docs/specs/project-groups.md): a section
+// heading, then its projects' blocks as ever. The heading never takes a
+// project's shape (no mark, no card, no second line; owner, 2026-12-11), so a
+// group reads as a place projects sit in. A group has no tasks of its own.
+// Drop a project on it to put it in the group.
 import type { Snippet } from "svelte";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { WORD, WORD_GLYPH, type Word } from "../kit/status";
 import type { Group } from "../lib/protocol";
 import type { MenuAnchor } from "../menu/context-menu.svelte";
 import Icon from "../shell/Icon.svelte";
-import { projectMark } from "../shell/open-projects.svelte";
 import { carriesProject, dragProject, droppedProject } from "./drag";
 import NameField from "./NameField.svelte";
 
 let {
   group,
   count,
+  top = null,
   folded,
   renaming,
   open,
@@ -28,6 +32,8 @@ let {
   group: Group;
   /** Its projects open in the window. */
   count: number;
+  /** The most urgent state among its projects' tasks: shown only while the group is folded. */
+  top?: Word | null;
   folded: boolean;
   renaming: boolean;
   /** Its Coordinator is in the centre. */
@@ -67,7 +73,14 @@ let over = $state(false);
   }}
 >
   <div class="ghead">
-    <span class="mark" aria-hidden="true">{projectMark(group.name)}</span>
+    <button
+      type="button"
+      class="fold"
+      aria-expanded={!folded}
+      aria-label="{folded ? 'Unfold' : 'Fold'} {group.name}"
+      title={folded ? "Unfold" : "Fold"}
+      onclick={onfold}><span class="chevron" class:shut={folded} aria-hidden="true"><Icon name="chevron" small /></span></button
+    >
     {#if renaming}
       <NameField value={group.name} label="Name of {group.name}" onsave={onrename} />
     {:else}
@@ -76,7 +89,7 @@ let over = $state(false);
         class="who"
         data-row="group:{group.id}"
         tabindex="-1"
-        title="{group.name} Coordinator: {count} {count === 1 ? 'project' : 'projects'}"
+        title="Open the {group.name} Coordinator: {count} {count === 1 ? 'project' : 'projects'}"
         aria-current={open ? "page" : undefined}
         onclick={onopen}
         ondblclick={onstartrename}
@@ -94,19 +107,19 @@ let over = $state(false);
         }}
         ondragend={() => ondrag(null)}
       >
-        <span class="two"><span class="name">{group.name}</span><span class="sub">{count} {count === 1 ? "project" : "projects"}</span></span>
+        <span class="name">{group.name}</span>{#if folded && top}<span class="visually-hidden">, {WORD[top]}</span>{/if}
       </button>
-      <button type="button" class="more" aria-label="More for {group.name}" title="More" onclick={(event) => onmenu(event)}
-        ><Icon name="more" small /></button
-      >
-      <button
-        type="button"
-        class="fold"
-        aria-expanded={!folded}
-        aria-label="{folded ? 'Unfold' : 'Fold'} {group.name}"
-        title={folded ? "Unfold" : "Fold"}
-        onclick={onfold}><span class="chevron" class:shut={folded} aria-hidden="true"><Icon name="chevron" small /></span></button
-      >
+      <span class="end">
+        <button type="button" class="more" aria-label="More for {group.name}" title="More" onclick={(event) => onmenu(event)}
+          ><Icon name="more" small /></button
+        >
+        <!-- Folded, the heading says what is inside it: the most urgent state and how many projects. -->
+        {#if folded && top}
+          {@const g = WORD_GLYPH[top]}
+          <span class="glyph" title={WORD[top]} aria-hidden="true"><StatusGlyph kind={g.kind} still={g.still} /></span>
+        {/if}
+        {#if folded}<span class="count" aria-hidden="true">{count}</span>{/if}
+      </span>
     {/if}
   </div>
   {#if !folded}<div class="inside">{@render children()}</div>{/if}
@@ -118,43 +131,28 @@ let over = $state(false);
     flex: none;
     flex-direction: column;
     gap: 2px;
-    padding: 2px;
-    background: var(--s1);
-    border-radius: var(--r-lg);
-    box-shadow: inset 0 0 0 1px var(--separator);
+    border-radius: var(--r-md);
   }
   .group-block:not(:first-child) {
-    margin-top: var(--sp-2);
+    margin-top: var(--sp-3);
   }
   .group-block.over {
     box-shadow: inset 0 0 0 2px var(--accent);
   }
+  /* A section heading: small grey words over its projects, no frame. */
   .ghead {
     display: flex;
     align-items: center;
     gap: 2px;
     min-height: var(--row);
-    padding-inline-start: var(--sp-3);
-    border-radius: var(--r-md);
+    padding-inline-end: var(--sp-1);
+    border-radius: var(--r-sm);
   }
   .ghead:has(.who:hover) {
     background: var(--hover);
   }
-  .ghead:has(.who[aria-current]) {
-    background: var(--selected, var(--hover));
-  }
-  .mark {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    margin-inline-end: var(--sp-2);
-    color: var(--text);
-    font: var(--t-caption);
-    font-weight: 600;
-    background: var(--s3);
-    border-radius: var(--r-sm);
+  .ghead:has(.who[aria-current="page"]) {
+    background: var(--sel);
   }
   .who {
     display: flex;
@@ -162,45 +160,56 @@ let over = $state(false);
     align-items: center;
     min-width: 0;
     padding: var(--sp-1) 0;
-    color: var(--text);
+    color: var(--text-2);
     text-align: start;
     background: transparent;
     border: 0;
     cursor: pointer;
   }
-  .two {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
+  .ghead:has(.who:hover) .who,
+  .who[aria-current="page"] {
+    color: var(--text);
   }
-  .name,
-  .sub {
+  .name {
     overflow: hidden;
+    font: var(--t-caption);
+    font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .name {
-    font: var(--t-small);
-    font-weight: 600;
+  .end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sp-1);
   }
-  .sub {
-    color: var(--text-2);
+  .glyph {
+    display: inline-flex;
+  }
+  .count {
+    min-width: 1ch;
+    color: var(--text-3);
     font: var(--t-caption);
+    font-variant-numeric: tabular-nums;
   }
   .more,
   .fold {
     display: grid;
     flex: none;
     place-items: center;
-    width: var(--ctl);
-    height: var(--ctl);
-    color: var(--text-2);
+    color: var(--text-3);
     background: transparent;
     border: 0;
     border-radius: var(--r-sm);
     cursor: pointer;
   }
+  .fold {
+    width: 24px;
+    height: 24px;
+  }
   .more {
+    width: var(--row);
+    height: var(--sp-6);
     opacity: 0;
   }
   .ghead:hover .more,
@@ -209,6 +218,7 @@ let over = $state(false);
   }
   .more:hover,
   .fold:hover {
+    color: var(--text);
     background: var(--hover);
   }
   .chevron {
@@ -222,5 +232,10 @@ let over = $state(false);
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+  /* The list folded to its glyphs: the chevron stays, the words go. */
+  :global(.rail) .name,
+  :global(.rail) .end {
+    opacity: 0;
   }
 </style>

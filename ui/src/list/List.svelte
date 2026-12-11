@@ -40,6 +40,7 @@ import ProjectBlock from "./ProjectBlock.svelte";
 import ProjectIconPicker from "./ProjectIconPicker.svelte";
 import { numberedRows, rowDigit, rowKeys } from "./row-keys";
 import { servedElsewhere } from "./served.svelte";
+import { urgent } from "./urgent";
 
 let {
   coordinator = { text: "", fresh: false, replies: 0 },
@@ -518,6 +519,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         oncoordinator={() => void openCoordinatorOf(project.id)}
     renaming={renaming === project.id}
     readOnly={groups.readOnly(project.id)}
+    grouped={groups.of(project.id) !== undefined}
     onrename={(name) => void renameProject(project, name)}
     onstartrename={several ? () => (renaming = project.id) : undefined}
     ondrag={several ? (id) => (dragging = id ? { kind: "project", id } : null) : undefined}
@@ -558,14 +560,15 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     <!-- Home: the Coordinator over all projects (ADR 0038); it hands each ask to the project's own. -->
     <button
       type="button"
-      class="coordinator"
+      class="home"
       data-row="home"
       aria-current={workspace.over?.key === "home" ? "page" : undefined}
       tabindex="-1"
       title="Home: the Coordinator over all your projects"
       onclick={() => workspace.openOver("home", "Home")}
     >
-      <span class="badge"><Icon name="network" /></span>
+      <!-- A plain line with a house (owner, 2026-12-11): the Coordinator icon stays the single project's. -->
+      <span class="house"><Icon name="home" /></span>
       <span class="text"><span class="title">Home</span></span>
     </button>
   </div>{/if}
@@ -586,6 +589,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         <GroupBlock
           {group}
           count={item.projects.length}
+          top={urgent(item.projects.flatMap((p) => byProject.get(p.id) ?? []))}
           folded={blocks.isFolded(group.id) && !item.projects.some((p) => p.id === openIn)}
           renaming={renaming === group.id}
           open={workspace.over?.key === `group:${group.id}`}
@@ -676,6 +680,39 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   .coordinator[aria-current="page"] {
     background: var(--sel);
     box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  /* Home: one line like a quiet project, not a framed card. */
+  .home {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    width: 100%;
+    min-height: var(--row);
+    padding: var(--sp-1) var(--sp-2);
+    color: var(--text);
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .home:hover {
+    background: var(--hover);
+  }
+  .home[aria-current="page"] {
+    background: var(--sel);
+  }
+  .house {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--sp-6);
+    height: var(--sp-6);
+    color: var(--text-2);
+  }
+  .home .title {
+    font: var(--t-small);
+    font-weight: 600;
   }
   .badge {
     position: relative;
@@ -803,6 +840,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
      (owner, 2026-12-06), so rows keep their place and height and folding only
      narrows the list. The words stay for screen readers and in each row's tooltip. */
   .rail .coordinator,
+  .rail .home,
   .rail .foot .row,
   .rail :global(.row.row.row),
   .rail :global(.head .who),
@@ -832,7 +870,8 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     .coordinator {
       border: 1px solid CanvasText;
     }
-    .coordinator[aria-current="page"]:not(:focus-visible) {
+    .coordinator[aria-current="page"]:not(:focus-visible),
+    .home[aria-current="page"]:not(:focus-visible) {
       /* Thin and inside, and not while focused: the focus ring is the 2 px ring outside. */
       outline: 1px solid Highlight;
       outline-offset: -1px;
