@@ -13,6 +13,11 @@
 mod clone;
 #[cfg(all(test, unix))]
 mod clone_tests;
+#[cfg(all(test, unix))]
+mod fake;
+mod github;
+#[cfg(all(test, unix))]
+mod merge_tests;
 mod parse;
 mod run;
 #[cfg(all(test, unix))]
@@ -21,7 +26,9 @@ mod tests;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use ovra_services::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrStatus};
+use ovra_services::protocol::pr::{
+    GhStatus, Issue, IssueSummary, Merged, PrComment, PrDraft, PrInfo, PrMerge, PrStatus, RepoFacts,
+};
 use ovra_services::protocol::projects::{CloneId, ProjectsEvent};
 use ovra_services::protocol::{ErrorCode, ProtocolError};
 use ovra_services::{BoxFuture, CloneCancel, EventSink, Forge, MyPull, Result};
@@ -67,6 +74,9 @@ fn empty_dir() -> String {
     DIR.get_or_init(|| made().unwrap_or_else(|| "NUL".to_owned()))
         .clone()
 }
+
+/// The branches Ovra pushes, the only ones it deletes.
+const OWN_BRANCHES: &str = "ovra/";
 
 /// Numbers this process's fetches, for their private refs.
 static FETCHES: AtomicU64 = AtomicU64::new(0);
@@ -230,12 +240,56 @@ impl GhForge {
         Err(failed("git push", &pushed))
     }
 
+    /// Deletes Ovra's own `branch` (under `ovra/`) on `remote`, only while
+    /// it is at `expect`: a push of nothing with a lease, without hooks.
+    async fn delete_remote_branch(
+        &self,
+        root: &Path,
+        remote: &str,
+        branch: &str,
+        expect: &str,
+    ) -> Result<()> {
+        parse::remote(remote)?;
+        parse::branch(branch)?;
+        parse::object_id(expect)?;
+        if !branch.starts_with(OWN_BRANCHES) {
+            return Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                "Ovra deletes only its own branches, under ovra/",
+            ));
+        }
+        let git = self.git()?;
+        let lease = format!("--force-with-lease=refs/heads/{branch}:{expect}");
+        let refspec = format!(":refs/heads/{branch}");
+        let args = [
+            "-c",
+            no_hooks(),
+            "push",
+            "--no-verify",
+            "--porcelain",
+            &lease,
+            remote,
+            &refspec,
+        ];
+        let pushed = run_remote(&git, root, "git push", &args).await?;
+        if pushed.success {
+            return Ok(());
+        }
+        if pushed.stdout.lines().any(|l| l.starts_with('!')) {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                "the remote branch moved or is gone",
+            ));
+        }
+        Err(failed("git push", &pushed))
+    }
+
     async fn create_pr(&self, root: &Path, draft: &PrDraft) -> Result<PrInfo> {
         parse::remote(&draft.remote)?;
         parse::branch(&draft.base)?;
         parse::branch(&draft.branch)?;
         let gh = self.gh()?;
-        let repo = self.repo(root, &draft.remote).await?;
+        let repo = self.remote_repo(root, &draft.remote).await?;
         let title = format!("--title={}", draft.title);
         let mut args = vec![
             "pr",
@@ -269,7 +323,7 @@ impl GhForge {
     /// The repository `remote`'s URL names, `HOST/OWNER/REPO`. Named on
     /// every gh call: without it gh may pick another remote, such as
     /// `upstream`.
-    async fn repo(&self, root: &Path, remote: &str) -> Result<String> {
+    async fn remote_repo(&self, root: &Path, remote: &str) -> Result<String> {
         let url = remote_url(&self.git()?, root, remote).await?;
         url.as_deref().and_then(parse::repo).ok_or_else(|| {
             ProtocolError::new(
@@ -283,7 +337,7 @@ impl GhForge {
         parse::remote(remote)?;
         parse::branch(branch)?;
         let gh = self.gh()?;
-        let repo = self.repo(root, remote).await?;
+        let repo = self.remote_repo(root, remote).await?;
         let args = [
             "pr",
             "list",
@@ -339,7 +393,7 @@ impl GhForge {
         parse::remote(remote)?;
         label.map(parse::label).transpose()?;
         let gh = self.gh()?;
-        let repo = self.repo(root, remote).await?;
+        let repo = self.remote_repo(root, remote).await?;
         let label = label.map(|l| format!("--label={l}"));
         let mut args = vec![
             "issue", "list", "--repo", &repo, "--state", "open", "--limit", "30",
@@ -356,7 +410,7 @@ impl GhForge {
     async fn list_my_pulls(&self, root: &Path, remote: &str) -> Result<Vec<MyPull>> {
         parse::remote(remote)?;
         let gh = self.gh()?;
-        let repo = self.repo(root, remote).await?;
+        let repo = self.remote_repo(root, remote).await?;
         let args = [
             "pr",
             "list",
@@ -381,7 +435,7 @@ impl GhForge {
     async fn view_issue(&self, root: &Path, remote: &str, number: u64) -> Result<Issue> {
         parse::remote(remote)?;
         let gh = self.gh()?;
-        let repo = self.repo(root, remote).await?;
+        let repo = self.remote_repo(root, remote).await?;
         let number = number.to_string();
         let args = [
             "issue",
@@ -518,6 +572,57 @@ impl Forge for GhForge {
                 text.truncate(end);
             }
             Ok(text)
+        })
+    }
+
+    fn repo(&self, root: PathBuf, repo: String) -> BoxFuture<'_, Result<RepoFacts>> {
+        Box::pin(async move { self.gh_repo(&root, &repo).await })
+    }
+
+    fn ready(&self, root: PathBuf, repo: String, number: u64) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move { self.gh_ready(&root, &repo, number).await })
+    }
+
+    fn merge(
+        &self,
+        root: PathBuf,
+        repo: String,
+        number: u64,
+        merge: PrMerge,
+    ) -> BoxFuture<'_, Result<Merged>> {
+        Box::pin(async move { self.gh_merge(&root, &repo, number, &merge).await })
+    }
+
+    fn comments(
+        &self,
+        root: PathBuf,
+        repo: String,
+        number: u64,
+    ) -> BoxFuture<'_, Result<Vec<PrComment>>> {
+        Box::pin(async move { self.gh_comments(&root, &repo, number).await })
+    }
+
+    fn reply(
+        &self,
+        root: PathBuf,
+        repo: String,
+        number: u64,
+        to: String,
+        body: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move { self.gh_reply(&root, &repo, number, &to, &body).await })
+    }
+
+    fn delete_branch(
+        &self,
+        root: PathBuf,
+        remote: String,
+        branch: String,
+        expect: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            self.delete_remote_branch(&root, &remote, &branch, &expect)
+                .await
         })
     }
 

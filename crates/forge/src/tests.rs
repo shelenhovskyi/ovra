@@ -10,11 +10,8 @@ use ovra_services::protocol::ErrorCode;
 use ovra_services::protocol::pr::{CheckState, PrDraft};
 
 use crate::GhForge;
+use crate::fake::{FakeGh, ok};
 use crate::run::Programs;
-
-fn ok<T, E: std::fmt::Debug>(result: Result<T, E>) -> T {
-    result.unwrap_or_else(|e| panic!("{e:?}"))
-}
 
 /// Runs the test's own git (not through the forge) and returns stdout.
 /// Its commits are not signed and start no background maintenance, whatever
@@ -210,71 +207,8 @@ impl Repo {
 
     fn forge(&self) -> GhForge {
         GhForge::with(Programs {
-            gh: None,
             git: Some("git".into()),
-        })
-    }
-}
-
-/// A fake `gh` in its own folder: it appends its arguments (one per line,
-/// then `--`) to `argv`, writes its stdin to `stdin` and its environment to
-/// `env`, prints `version` for `--version` and `out` otherwise, and exits
-/// with the code in `code` (0 without one).
-struct FakeGh {
-    dir: tempfile::TempDir,
-}
-
-impl FakeGh {
-    fn new(out: &str) -> Self {
-        let dir = ok(tempfile::tempdir());
-        let script = "#!/bin/sh\nd=$(dirname \"$0\")\n\
-            printf '%s\\n' \"$@\" -- >> \"$d/argv\"\ncat > \"$d/stdin\"\nenv > \"$d/env\"\n\
-            case \"$1\" in --version) cat \"$d/version\";; *) cat \"$d/out\";; esac\n\
-            exit $(cat \"$d/code\" 2>/dev/null || echo 0)\n";
-        let fake = Self { dir };
-        fake.write("gh", script);
-        ok(std::fs::set_permissions(
-            fake.gh(),
-            std::fs::Permissions::from_mode(0o755),
-        ));
-        fake.write("out", out);
-        fake.write("version", "gh version 2.60.0 (2024-10-14)\n");
-        fake
-    }
-
-    fn write(&self, name: &str, text: &str) {
-        ok(std::fs::write(self.dir.path().join(name), text));
-    }
-
-    fn read(&self, name: &str) -> String {
-        std::fs::read_to_string(self.dir.path().join(name)).unwrap_or_default()
-    }
-
-    fn gh(&self) -> PathBuf {
-        self.dir.path().join("gh")
-    }
-
-    /// Each call's arguments.
-    fn calls(&self) -> Vec<Vec<String>> {
-        let argv = self.read("argv");
-        let mut calls = vec![vec![]];
-        for line in argv.lines() {
-            if line == "--" {
-                calls.push(vec![]);
-            } else if let Some(call) = calls.last_mut() {
-                call.push(line.to_owned());
-            }
-        }
-        calls.pop();
-        assert!(!argv.contains("--show-token"));
-        calls
-    }
-
-    fn forge(&self, git: bool) -> GhForge {
-        let git = git.then(|| PathBuf::from("git"));
-        GhForge::with(Programs {
-            gh: Some(self.gh()),
-            git,
+            ..Programs::default()
         })
     }
 }
@@ -369,6 +303,36 @@ async fn a_push_creates_a_branch_and_then_only_moves_it_forward() {
 }
 
 #[tokio::test]
+async fn a_branch_is_deleted_only_while_at_the_commit_ovra_expects() {
+    let repo = Repo::new();
+    let two = repo.commit("two");
+    assert_eq!(push(&repo, &two, None).await, None);
+    let delete = |branch: &str, expect: &str| {
+        let forge = repo.forge();
+        let (branch, expect) = (branch.to_owned(), expect.to_owned());
+        let work = repo.work.clone();
+        async move {
+            let done = forge.delete_branch(work, "origin".into(), branch, expect);
+            done.await.err().map(|e| e.code)
+        }
+    };
+    let one = repo.remote_branch("main");
+    assert_eq!(delete("ovra/t1/fix", &one).await, Some(ErrorCode::Conflict));
+    assert_eq!(repo.remote_branch("ovra/t1/fix"), two);
+    // Not Ovra's own: refused before anything is sent.
+    assert_eq!(delete("main", &one).await, Some(ErrorCode::BadRequest));
+    assert_eq!(
+        delete("ovra/t1/fix", "HEAD").await,
+        Some(ErrorCode::BadRequest)
+    );
+    assert_eq!(delete("ovra/t1/fix", &two).await, None);
+    assert_eq!(repo.remote_branch("ovra/t1/fix"), "");
+    assert_eq!(repo.remote_branch("main"), one);
+    // Gone already: nothing is at the commit it expects.
+    assert_eq!(delete("ovra/t1/fix", &two).await, Some(ErrorCode::Conflict));
+}
+
+#[tokio::test]
 async fn a_push_is_refused_when_the_remote_branch_is_not_where_it_expects() {
     let repo = Repo::new();
     let ours = repo.commit("ours");
@@ -396,8 +360,8 @@ async fn a_push_is_refused_when_the_remote_branch_is_not_where_it_expects() {
 async fn remotes_and_branches_that_could_read_as_options_or_urls_are_refused() {
     let dir = ok(tempfile::tempdir());
     let forge = GhForge::with(Programs {
-        gh: None,
         git: Some("git".into()),
+        ..Programs::default()
     });
     let cases = [
         ("/srv/r.git", "main"),
@@ -467,6 +431,7 @@ async fn status_asks_gh_about_the_remotes_host_without_the_token_flag() {
         .await);
     insta::assert_json_snapshot!(status, @r#"
     {
+      "kind": "github",
       "installed": true,
       "version": "2.60.0",
       "host": "github.com",
@@ -509,8 +474,8 @@ async fn status_asks_gh_about_the_remotes_host_without_the_token_flag() {
         (true, None, false)
     );
     let missing = GhForge::with(Programs {
-        gh: None,
         git: Some("git".into()),
+        ..Programs::default()
     });
     let missing = ok(missing.status(repo.work.clone(), "gh".into()).await);
     assert_eq!(
