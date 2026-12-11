@@ -1,6 +1,6 @@
 [package]
 name = "ovra-power"
-description = "Keeps the computer from sleeping while agents work and tells when it runs on battery (implements ovra_core::services::KeepAwake and PowerSource)."
+description = "Keeps the computer from sleeping while agents work and tells when it runs on battery (implements ovra_core::services::KeepAwake, PowerSource and Presence)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,8 +11,25 @@ publish = false
 ovra-services.workspace = true
 keepawake = "=0.6.1"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = [
+  "Win32_System_SystemInformation",
+  "Win32_UI_Input_KeyboardAndMouse",
+] }
+
 [dev-dependencies]
 tempfile = "=3.27.0"
 
-[lints]
-workspace = true
+# As the workspace, but unsafe code is denied rather than forbidden: the
+# Windows idle time (src/presence.rs, `windows`) allows it there alone.
+[lints.rust]
+unreachable_pub = "warn"
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+undocumented_unsafe_blocks = "warn"

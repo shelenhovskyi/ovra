@@ -4,9 +4,11 @@
 //! `idle` inhibitor on Linux. The display may still sleep, and a person
 //! who puts the computer to sleep still can. Check a hold with
 //! `pmset -g assertions`, `powercfg /requests` or `systemd-inhibit --list`.
-//! It also tells whether the computer runs on battery ([`SystemPowerSource`]).
+//! It also tells whether the computer runs on battery ([`SystemPowerSource`])
+//! and how long the person has not used it ([`SystemPresence`]).
 
 mod battery;
+mod presence;
 
 use std::fmt;
 use std::sync::{Mutex, PoisonError};
@@ -15,6 +17,7 @@ use ovra_services::protocol::{ErrorCode, ProtocolError};
 use ovra_services::{KeepAwake, Result};
 
 pub use battery::SystemPowerSource;
+pub use presence::SystemPresence;
 
 /// The real [`KeepAwake`]. The hold ends when this is dropped or the
 /// process ends.

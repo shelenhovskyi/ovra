@@ -26,6 +26,16 @@ pub trait PowerSource: Send + Sync + Debug {
     fn on_battery(&self) -> bool;
 }
 
+/// How long the person has not used this computer (implemented by
+/// `ovra-power`): the time since the last key press or pointer move, or
+/// `Duration::MAX` while the screen is locked; `None` where the system
+/// cannot tell. Phone access pushes only while the person is away
+/// (`docs/specs/companion.md`, section 6). Blocking: read when a push may
+/// go, and about every 15 s while one waits.
+pub trait Presence: Send + Sync + Debug {
+    fn idle_for(&self) -> Option<std::time::Duration>;
+}
+
 /// What a computer can do by itself (`ondevice.*`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct OnDeviceCan {

@@ -47,7 +47,7 @@ pub use forge::MemoryForge;
 pub use git::MemoryGit;
 pub use ondevice::FakeOnDevice;
 pub use pinned::FakePinnedFiles;
-pub use power::{FakeBackups, FakeCrashReports, FakeKeepAwake, FakePowerSource};
+pub use power::{FakeBackups, FakeCrashReports, FakeKeepAwake, FakePowerSource, FakePresence};
 pub use servers::{FakeDevServer, FakeDevServers};
 pub use simulator::{FAKE_SCREEN, FakeSimulators, Typed};
 pub use ssh::MemoryRemoteHosts;

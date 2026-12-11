@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::{ImportedData, KeepAwake, PowerSource, Result};
+use crate::{ImportedData, KeepAwake, PowerSource, Presence, Result};
 
 use super::lock;
 
@@ -67,6 +67,26 @@ impl PowerSource for FakePowerSource {
     fn on_battery(&self) -> bool {
         self.reads.fetch_add(1, Ordering::SeqCst);
         self.battery.load(Ordering::SeqCst)
+    }
+}
+
+/// A person the test sends away or brings back with
+/// [`FakePresence::set`]; unknown (`None`) at first.
+#[derive(Debug, Default)]
+pub struct FakePresence {
+    idle: Mutex<Option<std::time::Duration>>,
+}
+
+impl FakePresence {
+    /// Idle this long from now on; `None`: the system cannot tell.
+    pub fn set(&self, idle: Option<std::time::Duration>) {
+        *lock(&self.idle) = idle;
+    }
+}
+
+impl Presence for FakePresence {
+    fn idle_for(&self) -> Option<std::time::Duration> {
+        *lock(&self.idle)
     }
 }
 
