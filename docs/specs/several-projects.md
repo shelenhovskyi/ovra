@@ -43,7 +43,11 @@ does not see what waits in the others until they open the menu.
    It grows back into its card as soon as work appears or something waits, and
    shrinks to a line again once it is quiet: the block's height eases between
    the two over `--dur-3`, the frame fades, the second line folds away (no
-   motion under reduced motion).
+   motion under reduced motion). One rule decides it (`ui/src/list/quiet.ts`,
+   2026-12-11), over the window's single sources: the project's entries in
+   the Needs you list and its Coordinator's proposals, the core's unread
+   count of its Coordinator (every project's, marked by the dot on its mark),
+   and the rule for "at work" checked against `docs/specs/flow-state.cases.json`.
 4. **Blocks keep their order**: the order the projects were opened in. They
    never move because one needs the person; the glyph says that.
 5. **The window's project is the project of what is open.** Opening a task in

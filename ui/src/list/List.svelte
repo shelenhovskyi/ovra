@@ -510,9 +510,9 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         onheadmenu={(at) => headMenu(at, project)}
         coordinator={{
           open: selected === "coordinator" && !workspace.over && workspace.project?.id === project.id,
-          // Another project's Coordinator says what it does too ("Working"), so its block never reads as idle;
-          // its unread replies wait for the person there.
-          ...(workspace.project?.id === project.id ? coordinator : { ...threads.status(project.id), replies: 0 }),
+          // Every project's Coordinator says what it does ("Working") and marks its unread replies, the
+          // window's own as much as another's: a reply waits for the person wherever its project is.
+          ...(workspace.project?.id === project.id ? coordinator : threads.status(project.id)),
           title: `${project.name}'s Coordinator: tell it what to do`,
         }}
         oncoordinator={() => void openCoordinatorOf(project.id)}

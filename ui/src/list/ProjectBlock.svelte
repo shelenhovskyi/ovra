@@ -9,7 +9,7 @@ import { autoArchive } from "../agents/archive.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import { repliesWords, unreadReplies } from "../agents/unread.svelte";
-import { coordinatorThread, type RowStatus, startedAgain } from "../coordinator/thread.svelte";
+import { coordinatorThread, openProposals, type RowStatus, startedAgain } from "../coordinator/thread.svelte";
 import { finishedAt, known } from "../home/archive";
 import type { Card } from "../home/cards";
 import { formatShortcut, inBrowserTab, isApple } from "../keys/shortcut";
@@ -19,6 +19,7 @@ import { WORD, WORD_GLYPH } from "../kit/status";
 import type { Project, SessionId } from "../lib/protocol";
 import type { MenuAnchor } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
+import { projectOfNeed } from "../needs/project";
 import { needFor } from "../needs/queue";
 import { lookQueue } from "../review/look-queue.svelte";
 import { useOvra } from "../shell/context";
@@ -36,6 +37,7 @@ import { type Arrangement, arrange, foldDone, nest, type Place, placeOf, toEarli
 import LaterRows from "./LaterRows.svelte";
 import { later, laterFold } from "./later.svelte";
 import NameField from "./NameField.svelte";
+import { quiet as isQuiet } from "./quiet";
 import Row from "./Row.svelte";
 import { rowKeys } from "./row-keys";
 import { urgent } from "./urgent";
@@ -81,7 +83,7 @@ let {
   /**
    * With several projects open, each block has its own Coordinator row, first
    * (owner, 2026-12-04: Coordinators stay one per project). `open`: it is the
-   * page in the centre; `text`: its status line and `replies` its unread replies, for the window's project.
+   * page in the centre; `text`: its status line and `replies` its unread replies (every project's).
    */
   coordinator?: (RowStatus & { open: boolean; title: string }) | null;
   oncoordinator?: () => void;
@@ -181,19 +183,26 @@ const keptUncommitted = $derived(
 );
 /**
  * Nothing goes on here (owner, 2026-12-08, variant A): no task works or
- * waits, the Coordinator says nothing new, and the finished ones are folded.
+ * waits, the Coordinator has nothing new, and the finished ones are folded.
  * The block draws as one quiet line where it stands, and grows back into its
- * card the moment work appears.
+ * card the moment work appears. One rule (`quiet.ts`) over the window's one
+ * sources: the Needs you list, the core's unread count, the rule for "at work".
  */
+const threads = coordinatorThread(transport);
 const quiet = $derived(
-  head &&
-    needs.length === 0 &&
-    other.length === 0 &&
-    !(done.length > 0 && doneOpen) &&
-    !(laterCount > 0 && laterFold.isOpen(project.id)) &&
-    !replies &&
-    !coordinator?.text &&
-    !keptUncommitted,
+  isQuiet({
+    head,
+    rows: needs.length + other.length,
+    foldOpen: (done.length > 0 && doneOpen) || (laterCount > 0 && laterFold.isOpen(project.id)),
+    waits:
+      needList.list.filter((n) => projectOfNeed(transport, n) === project.id).length +
+      openProposals(threads.entries(project.id)).length,
+    unread: threads.unread(project.id),
+    sessions: sessions.shown(project.id).map((s) => ({ ...s, setupFailed: sessions.setupFailed(s.id) })),
+    answering: threads.answering(project.id).length > 0,
+    draft: Boolean(threads.drafts.get(project.id)?.trim()),
+    keptUncommitted,
+  }),
 );
 
 // Line and card change size together: the block's height eases from one to
@@ -238,7 +247,6 @@ $effect(() => {
 // the person is in the list. One that needs the person again comes back.
 // svelte-ignore state_referenced_locally
 const archive = autoArchive(sessions);
-const threads = coordinatorThread(transport);
 $effect(() => {
   threads.watch(project.id);
 });

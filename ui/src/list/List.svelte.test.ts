@@ -388,10 +388,44 @@ it("keeps a project whose Coordinator works a card while another project is open
   expect(quiet()).toEqual([false, false]);
   expect(text('[data-project="p2"] .status')).toEqual(["· Working"]);
 
-  // It answered and nothing else works there: now it is a quiet line.
+  // It answered: the reply waits for the person there, so the card stays and its mark has the new-reply dot.
   core.say("p2", { kind: "reply", reply_to: 1, text: "Done." });
   await settle();
+  expect(quiet()).toEqual([false, false]);
+  expect(target.querySelector('[data-project="p2"] .new')).not.toBeNull();
+  // Once the person read it, nothing goes on there: now it is a quiet line.
+  await core.call({ method: "coordinator.read", params: { project: "p2" } });
+  await settle();
   expect(quiet()).toEqual([false, true]);
+  expect(target.querySelector('[data-project="p2"] .new')).toBeNull();
+});
+
+it("keeps a project a card while anything of it is on the Needs you list, a failed check too", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const shop = { id: "p1", name: "shop", root: "/Users/h/Projects/shop", last_opened_ms: null, trusted: false };
+  const ios = { id: "p2", name: "ios", root: "/Users/h/apps/ios", last_opened_ms: null, trusted: false };
+  core.projects.push(shop, ios);
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  core.addSession("p2", "Build prototype skills", { state: "idle" });
+  core.reviews = [
+    review("r2", {
+      session: "s2",
+      project: "p2",
+      state: "open",
+      check: { state: "failed", command: "just test", detail: "1 failed" },
+    }),
+  ];
+  openProjects().join(shop);
+  openProjects().join(ios);
+  const workspace = new Workspace();
+  workspace.project = shop;
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const quiet = () => [...target.querySelectorAll(".block")].map((b) => b.classList.contains("quiet"));
+
+  expect(quiet()).toEqual([false, false]);
+  expect(text('[data-project="p2"] [data-row] .title')).toEqual(["Build prototype skills"]);
 });
 
 it("keeps a project whose kept changes nobody committed yet a card, not a quiet line", async () => {
