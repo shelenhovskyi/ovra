@@ -494,12 +494,7 @@ pub(crate) fn take_recommended(core: &Core, now: u64) {
             ),
             taken: Some(Taken::Waited),
         };
-        let added = push(core, &seat, body, |board| {
-            if answered(&board.entries, &question) {
-                return Err(conflict("that question has an answer already"));
-            }
-            Ok(())
-        });
+        let added = push(core, &seat, body, |_| Ok(()));
         if let Ok((entry, index)) = added {
             deliver(core, &seat.task, index, false, None);
             pass_to_covered(core, &seat.task, &entry);
@@ -756,12 +751,7 @@ pub(super) fn answer_by_rule(
         ),
         taken: Some(Taken::Rule),
     };
-    let (entry, index) = push(core, &seat, body, |board| {
-        if answered(&board.entries, question) {
-            return Err(conflict("that question has an answer already"));
-        }
-        Ok(())
-    })?;
+    let (entry, index) = push(core, &seat, body, |_| Ok(()))?;
     deliver(core, &seat.task, index, false, None);
     pass_to_covered(core, &seat.task, &entry);
     Ok(picked)
@@ -843,6 +833,10 @@ fn check_covers(core: &Core, seat: &Seat, to: &Recipient, covers: &[EntryId]) ->
         let EntryBody::Question { to, .. } = &asked.body else {
             return Err(bad(format!("{} is not a question", id.0)));
         };
+        // Its first answer is its answer: the person's would be refused.
+        if answered(&entries, id) {
+            return Err(conflict(format!("{} has an answer already", id.0)));
+        }
         let by_agent = matches!(asked.author, Author::Worker { .. } | Author::Coordinator);
         if !by_agent || author_of(to) != seat.author {
             return Err(forbidden(format!(
@@ -958,11 +952,6 @@ fn answer_holding(
         if author_of(to) != seat.author && !withdrawn {
             return Err(forbidden("that question was asked of someone else"));
         }
-        // The person's answer stands once; an agent may answer again, as
-        // when it passes on what the person said after "I asked them".
-        if *to == Recipient::Person && answered(&board.entries, question) {
-            return Err(conflict("that question has an answer already"));
-        }
         Ok(())
     })
     .inspect(|entry| pass_to_covered(core, &seat.task, entry))
@@ -1049,6 +1038,7 @@ fn push(
     let mut guard = state.lock();
     let board = guard.boards.entry(seat.task.id.clone()).or_default();
     check(board)?;
+    first_answer_wins(board, &body)?;
     let index = board.entries.len();
     let entry = BoardEntry {
         id: EntryId(format!("b{}", index + 1)),
@@ -2658,6 +2648,32 @@ fn chain(core: &Core, task: &TaskId, a: &Author, b: &Author) -> usize {
 /// Whether `question` has an answer: the one place the core reads it
 /// (`docs/specs/flow-state.md`, D). A `Withdrawn:` or `Skipped` answer
 /// settles it too.
+/// The first answer to a question is its answer (ADR 0042, decision 8,
+/// from Orca): a second one, whoever gives it and whatever path it comes
+/// by, is refused under the lock that would add it, naming the first. A
+/// change of mind is a new message or note, never a second answer. Kept
+/// in [`push`], the one place an entry is added, so no path can skip it.
+fn first_answer_wins(board: &Board, body: &EntryBody) -> Result<()> {
+    let EntryBody::Answer { question, .. } = body else {
+        return Ok(());
+    };
+    match first_answer(&board.entries, question) {
+        Some(first) => Err(conflict(format!(
+            "answer_conflict: {} already has an answer ({}); the first answer stands. \
+             To change course, send a message or post a note instead.",
+            question.0, first.id.0
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The answer `question` got first, if any.
+fn first_answer<'a>(entries: &'a [BoardEntry], question: &EntryId) -> Option<&'a BoardEntry> {
+    entries
+        .iter()
+        .find(|e| matches!(&e.body, EntryBody::Answer { question: q, .. } if q == question))
+}
+
 fn answered(entries: &[BoardEntry], question: &EntryId) -> bool {
     entries
         .iter()
@@ -2966,9 +2982,6 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId, turn_ended: bool
             if let Some(r) = board.from_report.as_mut() {
                 r.questions.retain(|q| q != &question);
             }
-            if answered(&board.entries, &question) {
-                return Err(conflict("that question has an answer already"));
-            }
             Ok(())
         });
     }
@@ -3058,12 +3071,7 @@ pub(super) fn settle_quoted(core: &Core, lead: &SessionId) {
             text: "The person answered in the task's conversation.".into(),
             taken: None,
         };
-        let _ = push(core, &seat, body, |board| {
-            if answered(&board.entries, &question) {
-                return Err(conflict("that question has an answer already"));
-            }
-            Ok(())
-        });
+        let _ = push(core, &seat, body, |_| Ok(()));
     }
 }
 
@@ -3090,9 +3098,6 @@ pub(crate) fn withdraw_open(core: &Core, lead: &SessionId, why: &str) {
         let _ = push(core, &seat, body, |board| {
             if let Some(r) = board.from_report.as_mut() {
                 r.questions.retain(|q| q != &question);
-            }
-            if answered(&board.entries, &question) {
-                return Err(conflict("that question has an answer already"));
             }
             Ok(())
         });

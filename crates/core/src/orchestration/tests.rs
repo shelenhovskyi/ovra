@@ -4602,7 +4602,7 @@ fn a_turns_senders_are_those_since_the_turn_before_it() {
 }
 
 #[tokio::test]
-async fn the_persons_answer_reaches_the_parts_question_it_covers_after_an_interim_answer() {
+async fn the_persons_answer_reaches_the_parts_question_it_covers() {
     use crate::protocol::board::{Author, Choices, EntryBody, EntryId};
     let (f, mut rx) = board_fx().await;
     let lint = caller("s2", ToolRole::Worker);
@@ -4612,13 +4612,8 @@ async fn the_persons_answer_reaches_the_parts_question_it_covers_after_an_interi
         .board_ask(&lint, "person", "Which simulator?")
         .unwrap_or_else(|e| panic!("{e}"));
     until(&mut rx, "s1", AgentStatus::Idle).await;
-    // The lead says it asked the person, then asks them, covering b1.
-    assert!(
-        f.core
-            .board_answer(&boss, &part_q.id, "I asked the person; wait")
-            .is_ok()
-    );
-    until(&mut rx, "s2", AgentStatus::Idle).await;
+    // The lead asks the person, covering b1: no interim answer, which
+    // would be b1's one answer (A6).
     let covers = |ids: &[&str]| Choices {
         covers: ids.iter().map(|i| EntryId((*i).into())).collect(),
         ..Choices::default()
@@ -4638,14 +4633,6 @@ async fn the_persons_answer_reaches_the_parts_question_it_covers_after_an_interi
                 .board_ask_choosing(&boss, "person", "?", covers(&["b9"]))
         ),
         ErrorCode::NotFound
-    );
-    assert_eq!(
-        code(
-            f.core
-                .board_ask_choosing(&boss, "person", "?", covers(&["b2"]))
-        ),
-        ErrorCode::BadRequest,
-        "b2 is an answer"
     );
     assert_eq!(
         code(
@@ -4701,15 +4688,86 @@ async fn the_persons_answer_reaches_the_parts_question_it_covers_after_an_interi
             .is_some_and(|n| n.contains("Use Equip CR manual")),
         "{notes:?}"
     );
-    // The lead may still answer b1 again by itself; the person's answer
-    // stands once.
-    assert!(
-        f.core
-            .board_answer(&boss, &part_q.id, "And reset it after")
-            .is_ok()
+    // The first answer stands, for the lead's own answer to b1 as for the
+    // person's (ADR 0042, decision 8).
+    assert_eq!(
+        code(f.core.board_answer(&boss, &part_q.id, "And reset it after")),
+        ErrorCode::Conflict
     );
     let again = json!({"method": "board.answer", "params": {"task": "t1", "question": person_q.id, "text": "Other"}});
     assert_eq!(code(call(&f.core, again).await), ErrorCode::Conflict);
+}
+
+/// ADR 0042 decision 8 (A6, from Orca): a question has one answer. A second
+/// one is refused by every path that answers (an agent's tool, the
+/// person's answer, Ovra's answer by a rule), for agents' questions and the
+/// person's alike, so no path keeps a stale answer standing.
+#[tokio::test]
+async fn the_first_answer_to_a_question_wins_on_every_path() {
+    let (f, mut rx) = board_fx().await;
+    let lint = caller("s2", ToolRole::Worker);
+    let boss = caller("s1", ToolRole::Coordinator);
+    // An agent's question: the lead's second answer is refused, naming the first.
+    let (to_lead, _) = f
+        .core
+        .board_ask(&lint, "coordinator", "Which port?")
+        .unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let first = f
+        .core
+        .board_answer(&boss, &to_lead.id, "8080")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let again = f.core.board_answer(&boss, &to_lead.id, "9090");
+    let err = again
+        .err()
+        .unwrap_or_else(|| panic!("a second answer stood"));
+    assert_eq!(err.code, ErrorCode::Conflict);
+    assert!(
+        err.message.starts_with("answer_conflict") && err.message.contains(&first.id.0),
+        "{}",
+        err.message
+    );
+    // The lead's question to the person: answered by the person, then
+    // refused to Ovra's rule and to the person's second answer.
+    let (to_person, _) = f
+        .core
+        .board_ask_choosing(
+            &boss,
+            "person",
+            "Which simulator?",
+            crate::protocol::board::Choices {
+                options: vec!["iPhone".into(), "iPad".into()],
+                ..crate::protocol::board::Choices::default()
+            },
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+    let answer = |text: &str| json!({"method": "board.answer", "params": {"task": "t1", "question": to_person.id, "text": text}});
+    ok(&f.core, answer("iPhone")).await;
+    assert_eq!(
+        code(call(&f.core, answer("iPad")).await),
+        ErrorCode::Conflict
+    );
+    let task = crate::protocol::orchestration::TaskId("t1".into());
+    assert_eq!(
+        code(super::board::answer_by_rule(
+            &f.core,
+            &task,
+            &to_person.id,
+            1,
+            "iPad first"
+        )),
+        ErrorCode::Conflict
+    );
+    let answers = |q: &crate::protocol::board::EntryId| {
+        let (all, _) = f
+            .core
+            .board_read(&lint, 0)
+            .unwrap_or_else(|e| panic!("{e}"));
+        all.iter()
+            .filter(|e| matches!(&e.body, crate::protocol::board::EntryBody::Answer { question, .. } if question == q))
+            .count()
+    };
+    assert_eq!((answers(&to_lead.id), answers(&to_person.id)), (1, 1));
 }
 
 #[tokio::test]
