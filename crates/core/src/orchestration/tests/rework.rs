@@ -229,3 +229,42 @@ async fn files_a_worker_had_kept_stay_its_own() {
     let redo = f.core.spawn_check(&boss, "site-v2", &["*.html".to_owned()]);
     assert_eq!(code(redo), ErrorCode::Conflict);
 }
+
+#[tokio::test]
+async fn line_comments_tell_the_agent_each_lines_text_as_data() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.put(
+        &worker.worktree,
+        "a.rs",
+        "one\nlet total = sum(xs);\nthree\n",
+    );
+    assert_eq!(reviews(&f.core).await.len(), 1);
+    // Two notes on one file: fixing the first moves the second's number.
+    let comment = json!({"method": "review.comment", "params": {"id": "r1", "text": "",
+        "lines": [{"path": "a.rs", "line": 2, "text": "name it"},
+                  {"path": "a.rs", "line": 3, "text": "drop it"}]}});
+    ok(&f.core, comment).await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let sent: Vec<(MessageFrom, String)> = transcript(&f.core, "s2")
+        .await
+        .into_iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText { text, from, .. } => Some((from, text)),
+            _ => None,
+        })
+        .collect();
+    let note = sent
+        .iter()
+        .find(|(from, text)| *from == MessageFrom::Ovra && text.contains("commented lines"));
+    let note = note.map(|(_, t)| t.as_str()).unwrap_or_default();
+    assert!(
+        note.contains("a.rs:2: let total = sum(xs);\na.rs:3: three"),
+        "{sent:?}"
+    );
+}

@@ -18,8 +18,8 @@ use crate::protocol::policy::AccessLevel;
 use crate::protocol::pr::PullRequest;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::review::{
-    ChangeKind, ChangedBy, FileChange, GitFileChange, Held, ReviewCheckState, ReviewEvent,
-    ReviewId, ReviewItem, ReviewRequest, ReviewResponse, ReviewState,
+    ChangeKind, ChangedBy, FileChange, GitFileChange, Held, LineComment, ReviewCheckState,
+    ReviewEvent, ReviewId, ReviewItem, ReviewRequest, ReviewResponse, ReviewState,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{Delta, GitFiles, Worktrees};
@@ -775,9 +775,10 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
         }
         ReviewRequest::Comment { id, text, lines } => {
             let text = super::hunks::with_lines(&text, &lines)?;
+            let quoted = commented_lines(core, &id, &lines).await;
             // Before the agent starts on it: Ovra must not keep it meanwhile.
             in_hand(core, &id).await?;
-            comment(core, &id, text).await?;
+            comment(core, &id, text, quoted).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
         ReviewRequest::CheckLog { id } => {
@@ -2740,14 +2741,66 @@ async fn undo_reject_worker(
     Ok((item(core, &entry).await?, conflicts, restored))
 }
 
+/// The text of each line the person commented on, as the item showed it,
+/// for Ovra's note under their comments: line numbers go stale as soon as
+/// the agent changes the file above one, which it does while it works
+/// through the first comments of a batch. Lines that cannot be read now
+/// are left out; `None` when none can.
+async fn commented_lines(core: &Core, id: &ReviewId, lines: &[LineComment]) -> Option<String> {
+    if lines.is_empty() {
+        return None;
+    }
+    let entry = find(core, id).ok()?;
+    let ws = entry.workspace.clone();
+    let worktrees = core.worktrees();
+    let now = match current(core, &entry).await {
+        Ok((_, Some(tree))) => Some(tree),
+        _ => worktrees.look(ws.dir.clone()).await.ok(),
+    };
+    let mut files = BTreeMap::new();
+    let mut quoted = Vec::new();
+    for c in lines {
+        let tree = if c.old {
+            Some(ws.base.clone())
+        } else {
+            now.clone()
+        };
+        let Some(tree) = tree else { continue };
+        let key = (c.path.clone(), c.old);
+        if !files.contains_key(&key) {
+            let read = match RelPath::parse(&c.path) {
+                Ok(path) => worktrees
+                    .read(ws.dir.clone(), tree, path, MAX_FILE_BYTES)
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|f| f.bytes)
+                    .and_then(|b| String::from_utf8(b).ok()),
+                Err(_) => None,
+            };
+            files.insert(key.clone(), read);
+        }
+        let line = files
+            .get(&key)
+            .and_then(Option::as_ref)
+            .and_then(|text| text.lines().nth(c.line.saturating_sub(1) as usize));
+        if let Some(line) = line {
+            quoted.push((c.path.clone(), c.line, c.old, line.to_owned()));
+        }
+    }
+    super::hunks::lines_note(&quoted)
+}
+
 /// Reopens the item and sends `text` to its session, resuming it if it
-/// ended. After a reject, the agent also gets the diff it lost.
-async fn comment(core: &Core, id: &ReviewId, text: String) -> Result<()> {
+/// ended. After a reject, the agent also gets the diff it lost; with line
+/// comments, Ovra's note of the lines they are on (`quoted`).
+async fn comment(core: &Core, id: &ReviewId, text: String, quoted: Option<String>) -> Result<()> {
     agents::check_text(&text)?;
     let entry = find(core, id)?;
     // The person's words and Ovra's note of what was rejected go as one
     // message, each part shown with its author.
     let mut message = vec![(text.clone(), MessageFrom::Person)];
+    message.extend(quoted.map(|q| (q, MessageFrom::Ovra)));
     if !entry.discards.is_empty() {
         let note = super::hunks::discards_note(&entry.discards);
         message.push((note, MessageFrom::Ovra));

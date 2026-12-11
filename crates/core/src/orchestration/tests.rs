@@ -5601,7 +5601,7 @@ async fn the_person_discards_one_hunk_of_a_worker_and_keeps_the_rest() {
         })
         .skip(1)
         .collect();
-    assert_eq!(sent.len(), 3, "{sent:?}");
+    assert_eq!(sent.len(), 4, "{sent:?}");
     assert_eq!(
         sent[0],
         (
@@ -5609,10 +5609,13 @@ async fn the_person_discards_one_hunk_of_a_worker_and_keeps_the_rest() {
             "thanks\n\nComments on lines:\n- a.rs:2: keep end".to_owned()
         )
     );
+    // The commented line as the item showed it, after the discards.
     assert_eq!(sent[1].0, MessageFrom::Ovra);
-    assert!(sent[1].1.contains("discarded parts of your changes"));
-    assert!(sent[1].1.contains("a.rs\nb.rs"), "{}", sent[1].1);
-    assert_eq!(sent[2], (MessageFrom::Person, "again".to_owned()));
+    assert!(sent[1].1.contains(">a.rs:2: end<"), "{}", sent[1].1);
+    assert_eq!(sent[2].0, MessageFrom::Ovra);
+    assert!(sent[2].1.contains("discarded parts of your changes"));
+    assert!(sent[2].1.contains("a.rs\nb.rs"), "{}", sent[2].1);
+    assert_eq!(sent[3], (MessageFrom::Person, "again".to_owned()));
 }
 
 #[tokio::test]
