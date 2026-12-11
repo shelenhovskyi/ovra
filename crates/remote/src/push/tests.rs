@@ -625,6 +625,7 @@ fn answered(task: &str) -> Event {
             body: EntryBody::Answer {
                 question: EntryId("q1".into()),
                 text: "Yes".into(),
+                taken: None,
             },
             at_ms: None,
         },

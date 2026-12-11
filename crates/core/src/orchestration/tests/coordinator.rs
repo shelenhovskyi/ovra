@@ -1648,7 +1648,7 @@ async fn the_coordinator_answers_tasks_questions_from_the_persons_words() {
     let answered: Vec<_> = all
         .iter()
         .filter_map(|e| match &e.body {
-            EntryBody::Answer { question, text } => Some((question, text, &e.author)),
+            EntryBody::Answer { question, text, .. } => Some((question, text, &e.author)),
             _ => None,
         })
         .collect();
@@ -1712,7 +1712,11 @@ async fn a_question_the_projects_rules_settle_is_answered_at_once_with_the_rule(
     let answers: Vec<_> = all
         .iter()
         .filter_map(|e| match &e.body {
-            EntryBody::Answer { question, text } => Some((question, text, &e.author)),
+            EntryBody::Answer {
+                question,
+                text,
+                taken: Some(crate::protocol::board::Taken::Rule),
+            } => Some((question, text, &e.author)),
             _ => None,
         })
         .collect();
@@ -2141,7 +2145,7 @@ async fn the_person_s_own_words_reach_a_part_and_answer_its_question_unchanged()
     let answered: Vec<_> = all
         .iter()
         .filter_map(|e| match &e.body {
-            EntryBody::Answer { question, text } => Some((question, text.as_str(), &e.author)),
+            EntryBody::Answer { question, text, .. } => Some((question, text.as_str(), &e.author)),
             _ => None,
         })
         .collect();
@@ -2208,7 +2212,7 @@ async fn a_stopped_task_s_question_is_withdrawn() {
         .board_read(&boss, 0)
         .unwrap_or_else(|e| panic!("{e}"));
     assert!(all.iter().any(|e| matches!(&e.body,
-        EntryBody::Answer { question, text } if question == &asked.0.id && text.starts_with("Withdrawn:"))
+        EntryBody::Answer { question, text, .. } if question == &asked.0.id && text.starts_with("Withdrawn:"))
         && e.author == Author::Ovra));
 }
 

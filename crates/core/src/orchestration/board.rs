@@ -24,7 +24,7 @@ use crate::protocol::agents::{
 use crate::protocol::audit::{AuditEvent, BoardEntryKind, DecidedBy};
 use crate::protocol::board::{
     Author, BoardEntry, BoardEvent, BoardRequest, BoardResponse, Choices, EntryBody, EntryId,
-    PICKED_SEPARATOR, Recipient, SettingsChange,
+    PICKED_SEPARATOR, Recipient, SettingsChange, Taken,
 };
 use crate::protocol::coordinator::Decides;
 use crate::protocol::orchestration::TaskId;
@@ -492,6 +492,7 @@ pub(crate) fn take_recommended(core: &Core, now: u64) {
                 "{option}. No answer from the person in 30 minutes, so Ovra took the \
                  recommendation; the person may still change it."
             ),
+            taken: Some(Taken::Waited),
         };
         let added = push(core, &seat, body, |board| {
             if answered(&board.entries, &question) {
@@ -753,6 +754,7 @@ pub(super) fn answer_by_rule(
             "{picked}. The project's rules settle it (\"{rule}\"), so the Coordinator \
              answered for the person; the person may still change it."
         ),
+        taken: Some(Taken::Rule),
     };
     let (entry, index) = push(core, &seat, body, |board| {
         if answered(&board.entries, question) {
@@ -861,7 +863,7 @@ const QUOTE_CHARS: usize = 200;
 /// question the person actually saw, as its asker's words, so that it never
 /// vouches that the person saw the covered one.
 fn pass_to_covered(core: &Core, task: &tasks::Entry, answer: &BoardEntry) {
-    let EntryBody::Answer { question, text } = &answer.body else {
+    let EntryBody::Answer { question, text, .. } = &answer.body else {
         return;
     };
     let entries = entries_of(core, &task.id);
@@ -915,6 +917,7 @@ fn pass_to_covered(core: &Core, task: &tasks::Entry, answer: &BoardEntry) {
         let body = EntryBody::Answer {
             question: covered,
             text: format!("{said}\n{asker} asked them for you: \u{00AB}{quoted}\u{00BB}"),
+            taken: None,
         };
         if let Ok((_, index)) = push(core, &seat, body, |_| Ok(())) {
             deliver(core, task, index, false, None);
@@ -936,6 +939,7 @@ fn answer_holding(
     let body = EntryBody::Answer {
         question: question.clone(),
         text: text.to_owned(),
+        taken: None,
     };
     // Checked under the lock that adds it: two answers at once give one.
     add_holding(core, seat, body, held, |board| {
@@ -1407,7 +1411,7 @@ fn marked(entry: &BoardEntry, cut: Option<usize>) -> String {
             format!(" to=\"{}\"", author_key(&author_of(to))),
             with_choices(text, choices),
         ),
-        EntryBody::Answer { question, text } => (
+        EntryBody::Answer { question, text, .. } => (
             "answer",
             format!(" question=\"{}\"", question.0),
             text.clone(),
@@ -1644,6 +1648,7 @@ fn sites_not_needed(
     let body = EntryBody::Answer {
         question: question.id.clone(),
         text: SITES_NOT_NEEDED.to_owned(),
+        taken: None,
     };
     let (_, index) = push(core, &ovra, body, |_| Ok(()))?;
     deliver(core, &seat.task, index, false, None);
@@ -2955,6 +2960,7 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId, turn_ended: bool
         let body = EntryBody::Answer {
             question: question.clone(),
             text: text.into(),
+            taken: None,
         };
         let _ = push(core, &seat, body, |board| {
             if let Some(r) = board.from_report.as_mut() {
@@ -3050,6 +3056,7 @@ pub(super) fn settle_quoted(core: &Core, lead: &SessionId) {
         let body = EntryBody::Answer {
             question: question.clone(),
             text: "The person answered in the task's conversation.".into(),
+            taken: None,
         };
         let _ = push(core, &seat, body, |board| {
             if answered(&board.entries, &question) {
@@ -3078,6 +3085,7 @@ pub(crate) fn withdraw_open(core: &Core, lead: &SessionId, why: &str) {
         let body = EntryBody::Answer {
             question: question.clone(),
             text: format!("{WITHDRAWN} {why}"),
+            taken: None,
         };
         let _ = push(core, &seat, body, |board| {
             if let Some(r) = board.from_report.as_mut() {

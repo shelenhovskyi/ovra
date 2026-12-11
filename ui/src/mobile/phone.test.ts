@@ -654,7 +654,7 @@ it("shows what Ovra decided after 30 minutes, and Change leaves the note the des
     {
       id: "b2",
       author: { kind: "ovra" },
-      body: { kind: "answer", question: "b1", text: "Later" },
+      body: { kind: "answer", question: "b1", text: "Later", taken: "waited" },
       at_ms: now - 60_000,
     },
   ];

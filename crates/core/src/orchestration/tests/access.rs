@@ -419,7 +419,7 @@ async fn at_bypass_ovra_answers_a_request_for_sites_itself_and_the_person_sees_n
         .unwrap_or_default();
     assert!(hosts.is_empty(), "{hosts:?}");
     assert!(entries.iter().any(|e| e.author == Author::Ovra
-        && matches!(&e.body, EntryBody::Answer { question, text }
+        && matches!(&e.body, EntryBody::Answer { question, text, .. }
             if *question == asked.id && text == crate::orchestration::board::SITES_NOT_NEEDED)));
 }
 

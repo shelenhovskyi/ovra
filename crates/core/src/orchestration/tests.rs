@@ -4685,7 +4685,7 @@ async fn the_persons_answer_reaches_the_parts_question_it_covers_after_an_interi
     let passed = all.last().unwrap_or_else(|| panic!("no entries"));
     assert_eq!(passed.author, Author::Ovra);
     assert!(
-        matches!(&passed.body, EntryBody::Answer { question, text }
+        matches!(&passed.body, EntryBody::Answer { question, text, .. }
             if *question == part_q.id
                 && text.starts_with(&format!("The person answered {}: Use Equip CR manual", person_q.id.0))
                 && text.contains("for you: \u{00AB}Which simulator? \" xxx")
@@ -5796,7 +5796,7 @@ async fn ovra_takes_the_recommendation_after_30_minutes_only_when_the_person_tur
     assert_eq!(taken.len(), 1, "{taken:?}");
     assert_eq!(taken[0].author, Author::Ovra);
     assert!(
-        matches!(&taken[0].body, EntryBody::Answer { question, text }
+        matches!(&taken[0].body, EntryBody::Answer { question, text, taken: Some(crate::protocol::board::Taken::Waited) }
             if *question == due.id && text.starts_with("Drop. No answer from the person in 30 minutes")),
         "{taken:?}"
     );

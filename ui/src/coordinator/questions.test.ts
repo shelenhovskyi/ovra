@@ -99,6 +99,7 @@ it("lists what Ovra decided after 30 minutes until the person changes it, puts i
       kind: "answer",
       question: "b1",
       text: "Light. No answer from the person in 30 minutes…",
+      taken: "waited",
     },
     at_ms: 1_000,
   };
@@ -138,6 +139,15 @@ it("lists what Ovra decided after 30 minutes until the person changes it, puts i
     at_ms: 1_000,
   };
   expect(decided(new Map([["t1", [sites, notNeeded]]]), tasks, new Set(), 2_000)).toEqual([]);
+  // Ovra closing a question the person answered in the task's conversation, or one the rules settled (its own
+  // Coordinator line says so), decided nothing after the wait: only `taken: "waited"` did.
+  for (const answer of [
+    { kind: "answer", question: "b1", text: "The person answered in the task's conversation." },
+    { kind: "answer", question: "b1", text: "Light. The project's rules settle it…", taken: "rule" },
+  ] as const) {
+    const closed: BoardEntry = { id: "b2", author: { kind: "ovra" }, body: answer, at_ms: 1_000 };
+    expect(decided(new Map([["t1", [ask, closed]]]), tasks, new Set(), 2_000)).toEqual([]);
+  }
 });
 
 it("traces the person's own answers for a day: an Apply of sites alone can be undone, the rest changed", () => {

@@ -500,7 +500,12 @@ it("says what Ovra decided after 30 minutes in one quiet line where it decided; 
   const took = (id: string, question: string) => ({
     id,
     author: { kind: "ovra" as const },
-    body: { kind: "answer" as const, question, text: "Light. No answer from the person in 30 minutes…" },
+    body: {
+      kind: "answer" as const,
+      question,
+      text: "Light. No answer from the person in 30 minutes…",
+      taken: "waited" as const,
+    },
     at_ms: Date.now(),
   });
   core.boards.set("t1", [ask("b1"), took("b2", "b1"), ask("b3"), took("b4", "b3")]);

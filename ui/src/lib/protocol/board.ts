@@ -9,6 +9,9 @@ import type { AccessLevel, PolicyRule } from "./policy";
 import type { ProjectId } from "./projects";
 import type { ServerDef } from "./servers";
 
+/** Why Ovra answered a question for the person: nobody answered in 30 minutes, or the project's rules settle it. */
+export type Taken = "waited" | "rule";
+
 /** What separates the picked options in an answer to a question that takes several (core `PICKED_SEPARATOR`). */
 export const PICKED_SEPARATOR = "; ";
 
@@ -94,7 +97,8 @@ export type EntryBody =
   /** The worker gives these paths back. */
   | { kind: "release"; worker: string; paths: string[] }
   | ({ kind: "question"; to: Recipient; text: string } & Choices)
-  | { kind: "answer"; question: EntryId; text: string }
+  /** `taken`: only when Ovra answered in the person's place, and why (core `Taken`). */
+  | { kind: "answer"; question: EntryId; text: string; taken?: Taken }
   | { kind: "note"; text: string }
   /** Something Ovra saw: an overlap, a review asked for, a stop. */
   | { kind: "ovra"; text: string };

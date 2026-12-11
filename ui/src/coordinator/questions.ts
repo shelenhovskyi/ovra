@@ -90,13 +90,13 @@ export function decided(
   for (const [task, lead] of tasks) {
     const entries = boards.get(task) ?? [];
     for (const entry of entries) {
-      if (entry.author.kind !== "ovra" || entry.body.kind !== "answer") continue;
+      // Only an answer Ovra gave in the person's place after the wait: never one that closes a question the
+      // person answered in their words, a withdrawn one, or one the rules settled (its own line says so).
+      if (entry.body.kind !== "answer" || entry.body.taken !== "waited") continue;
       const key = `decided:${task}:${entry.id}`;
       if (seen.has(key) || now - (entry.at_ms ?? 0) > DECIDED_FOR_MS) continue;
       const asked = entry.body.question;
       const question = entries.find((e) => e.id === asked);
-      // Only a pick among options is Ovra deciding for the person: a settings
-      // request it answered itself (sites at Bypass) has none.
       if (question?.body.kind !== "question" || !question.body.options?.length) continue;
       const changed = entries.some(
         (e) =>

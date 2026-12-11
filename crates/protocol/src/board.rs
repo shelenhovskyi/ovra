@@ -35,6 +35,16 @@ pub enum Recipient {
     Worker { name: String },
 }
 
+/// Why Ovra answered a question for the person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Taken {
+    /// Nobody answered in 30 minutes: Ovra took the recommended option.
+    Waited,
+    /// The project's rules settle it ([`super::coordinator::Said::Decided`]).
+    Rule,
+}
+
 /// What an entry says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -62,6 +72,13 @@ pub enum EntryBody {
     Answer {
         question: EntryId,
         text: String,
+        /// Set only when Ovra answered in the person's place, and why: the
+        /// one thing that tells such an answer from Ovra's other answers
+        /// (one that closes a question the person answered in their words,
+        /// the lead's withdrawn question, an answer passed on to the
+        /// questions it covers), which the person decided or nobody needs.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        taken: Option<Taken>,
     },
     Note {
         text: String,
