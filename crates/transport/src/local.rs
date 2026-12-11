@@ -4,7 +4,7 @@
 //! (ADR 0040, `docs/specs/background-core.md`). One client at a time; a
 //! new one replaces the old. Security code.
 
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -91,6 +91,7 @@ impl Private {
     /// the folders above it, and no limit on how long they are.
     #[cfg(target_os = "linux")]
     pub fn path(&self, name: &str) -> anyhow::Result<PathBuf> {
+        use std::os::fd::AsRawFd;
         Ok(PathBuf::from(format!(
             "/proc/self/fd/{}/{name}",
             self.fd.as_raw_fd()

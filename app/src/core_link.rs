@@ -152,6 +152,7 @@ impl CoreLink {
     }
 
     /// Goes on over `shared`, a new connection to a restarted core.
+    #[cfg(any(unix, test))]
     fn replace(&self, shared: Arc<Shared>) {
         *lock(&self.current) = shared;
     }
@@ -162,6 +163,7 @@ impl CoreLink {
     }
 
     /// Waits until the connection now ends.
+    #[cfg(any(unix, test))]
     async fn ended(&self) {
         let mut ended = self.shared().ended.subscribe();
         let _ = ended.wait_for(|ended| *ended).await;

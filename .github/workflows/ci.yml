@@ -62,7 +62,11 @@ jobs:
       - name: Flaky tests
         if: ${{ !cancelled() }}
         run: python3 scripts/flaky_summary.py target/nextest/ci/junit.xml >> "$GITHUB_STEP_SUMMARY"
-      - run: pnpm --filter @ovra/e2e exec playwright install --with-deps chromium webkit
+      # Installed even when an earlier step failed: the WebKit step below
+      # runs then too and needs its browser.
+      - name: Install e2e browsers
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @ovra/e2e exec playwright install --with-deps chromium webkit
       - run: just e2e
       # The same specs in WebKit, the engine of the macOS app's window: a
       # WebKit bug fails here before the owner meets it on a Mac. Runs even
