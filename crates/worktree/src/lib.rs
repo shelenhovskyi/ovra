@@ -315,13 +315,18 @@ fn remove(root: &Path, dir: &Path, included: &[IncludedFile]) -> Result<()> {
             ));
         }
     }
+    let Some(repo) = repository(root, dir)? else {
+        // Neither the project's folder nor the copy is there: nothing of
+        // the copy is left that git could reach.
+        return Ok(());
+    };
     if let Some(derived) = xcode::derived_data() {
         xcode::drop_derived(dir, &derived);
     }
     git::forget(dir);
     // The session is over: its uncommitted files go, its branch stays. The
     // second `--force` removes the lock, also when the folder is gone.
-    let removed = Git::new(root, "worktree")
+    let removed = Git::new(&repo, "worktree")
         .args(["remove", "--force", "--force"])
         .arg(dir)
         .run();
@@ -329,9 +334,24 @@ fn remove(root: &Path, dir: &Path, included: &[IncludedFile]) -> Result<()> {
         removed?;
     } else {
         // Unknown to git as well, or just removed: drop what is left.
-        Git::new(root, "worktree").arg("prune").run()?;
+        Git::new(&repo, "worktree").arg("prune").run()?;
     }
     Ok(())
+}
+
+/// Where git runs to remove the copy at `dir` of the project at `root`:
+/// the project's folder, or, once that folder is gone (a project that was
+/// itself a worktree of another repository, then removed), the repository
+/// the copy belongs to. `None` when neither is on disk; an error when the
+/// copy is there but git cannot tell its repository.
+fn repository(root: &Path, dir: &Path) -> Result<Option<PathBuf>> {
+    if root.is_dir() {
+        return Ok(Some(root.to_owned()));
+    }
+    if !dir.exists() {
+        return Ok(None);
+    }
+    git::dirs(dir).map(|dirs| Some(dirs.common))
 }
 
 /// `git worktree lock`, replacing an earlier lock's reason (the one
@@ -500,7 +520,15 @@ impl Worktrees for GitWorktrees {
     }
 
     fn look(&self, dir: PathBuf) -> BoxFuture<'_, Result<String>> {
-        blocking(move || git::working_tree(&dir))
+        blocking(move || {
+            if !dir.is_dir() {
+                return Err(ProtocolError::new(
+                    ErrorCode::NotFound,
+                    "the folder is gone",
+                ));
+            }
+            git::working_tree(&dir)
+        })
     }
 
     fn read(

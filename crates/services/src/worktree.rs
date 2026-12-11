@@ -64,6 +64,7 @@ pub trait Worktrees: Send + Sync + Debug {
     fn changes(&self, dir: PathBuf, base: String) -> BoxFuture<'_, Result<Vec<Delta>>>;
     /// The working tree of `dir` as it is now, for `diff` and `patches`
     /// right away. Unlike a snapshot it is not kept: `git gc` may drop it.
+    /// `NotFound` when the folder `dir` is gone.
     fn look(&self, dir: PathBuf) -> BoxFuture<'_, Result<String>>;
     /// The regular file at `path` in `tree` (a snapshot or look of `dir`'s
     /// repository), as git stores it: never read from the working tree, so
@@ -157,6 +158,8 @@ pub trait Worktrees: Send + Sync + Debug {
     /// in no snapshot and would be lost. Files in `included` (from
     /// [`Worktrees::include`]) do not count while they still have the size
     /// and hash they were copied with: the original is in the main checkout.
+    /// Once the folder `root` is gone it runs from the repository `dir`
+    /// belongs to; with both gone there is nothing left to remove.
     fn remove(
         &self,
         root: PathBuf,

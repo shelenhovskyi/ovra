@@ -811,6 +811,47 @@ async fn worktrees_are_locked_until_removed_even_when_their_folder_is_gone() {
 }
 
 #[tokio::test]
+async fn a_copy_goes_through_its_repository_once_the_project_folder_is_gone() {
+    // The project is itself a worktree of another repository (made by
+    // another tool), and that worktree was removed after Ovra's copy.
+    let repo = Repo::new(&[("a.txt", "a\n")]);
+    let w = GitWorktrees::new();
+    let project = repo.tmp.path().join("other tool's worktree");
+    git(
+        &repo.root,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            &project.to_string_lossy(),
+            "-b",
+            "other",
+        ],
+    );
+    let base = w
+        .snapshot(project.clone())
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let dir = repo.worktree_dir();
+    let made = w.create(project.clone(), dir.clone(), BRANCH.into(), base);
+    made.await.unwrap_or_else(|e| panic!("{e:?}"));
+    fs::remove_dir_all(&project).unwrap_or_else(|e| panic!("{e}"));
+
+    assert!(
+        w.remove(project.clone(), dir.clone(), Vec::new())
+            .await
+            .is_ok()
+    );
+    assert!(!dir.exists());
+    let listed = git(&repo.root, &["worktree", "list", "--porcelain"]);
+    assert!(!listed.contains(&*dir.to_string_lossy()), "{listed}");
+    // Nothing of it is left on disk: done, and done again.
+    assert!(w.remove(project, dir.clone(), Vec::new()).await.is_ok());
+    let gone = w.look(dir).await.map_err(|e| e.code);
+    assert_eq!(gone, Err(ErrorCode::NotFound));
+}
+
+#[tokio::test]
 async fn a_lock_names_its_task_and_both_lock_and_unlock_can_repeat() {
     let repo = Repo::new(&[("a.txt", "a\n")]);
     let w = GitWorktrees::new();
