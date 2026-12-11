@@ -3,6 +3,7 @@
 
 import type { SessionId } from "./agents";
 import type { PageId } from "./browser";
+import type { IssueComment } from "./pr";
 import type { ProjectId } from "./projects";
 
 /** Lines are 1-based. Files and folders are referenced; the agent reads them itself. */
@@ -14,7 +15,15 @@ export type ContextWhat =
   | { kind: "terminal"; title: string; text: string }
   | { kind: "page"; page: PageId }
   /** A GitHub issue as `pr.issue` read it. */
-  | { kind: "issue"; number: number; title: string; url: string; text: string }
+  | {
+      kind: "issue";
+      number: number;
+      title: string;
+      url: string;
+      text: string;
+      author?: string;
+      comments?: IssueComment[];
+    }
   /** The end of a failed CI check's log as `pr.check_log` read it; `pr` is the pull request's number. */
   | { kind: "check"; pr: number; name: string; url?: string | null; text: string }
   /** A PNG, JPEG, GIF or WebP file of the project: an agent that sees images gets the image itself. */

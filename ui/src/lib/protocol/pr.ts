@@ -89,8 +89,11 @@ export type PrPrepared = {
 /** An open issue as `gh issue list` names it, for the @ menu. */
 export type IssueSummary = { number: number; title: string; url: string };
 
-/** An issue with its body and latest comments, cut to fit one context item. Written by anyone who can open issues. */
-export type Issue = IssueSummary & { text: string };
+/** One comment of an issue: `author` is GitHub's login, empty when not known. */
+export type IssueComment = { author: string; text: string };
+
+/** An issue with its body (`text`) and latest comments, cut to fit one context item. Written by anyone who can open issues; who wrote each part is GitHub's record, kept apart from the texts. */
+export type Issue = IssueSummary & { text: string; author: string; comments: IssueComment[] };
 
 /** The open pull request from the main checkout's branch and its failed GitHub Actions checks (each has a `run`). */
 export type BranchPr = { number: number; url: string; branch: string; failed: PrCheck[] };

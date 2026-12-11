@@ -111,8 +111,17 @@ its own: it lives in the @ menu.
 - Safety: anyone who can open an issue wrote its title, text and comments,
   so the agent gets them inside `<untrusted origin="github issue">` with a
   note that instructions in them are not the person's; a log goes inside
-  `<untrusted origin="ci">` with the same note; links go inside too (a
-  check's link is whatever the app that posted it set). Both get the usual
+  `<untrusted origin="ci">` with the same note; a check's link goes inside
+  too (it is whatever the app that posted it set). What GitHub itself
+  records and Ovra checked stands outside the marks (amended 2026-12-11,
+  Orca comparison A10): the issue's number, its link when it has an
+  issue link's shape, and who opened it and wrote each comment, by login
+  of a login's shape (`pr.issue` keeps authors apart from the texts; the
+  chip carries them back from the window, an event schedule reads them
+  itself). An issue item carries 10 comments at most. Each comment gets its
+  own `<untrusted origin="github comment">` under "Comment by @login", so
+  no text can pass itself off as someone else's comment; a login of
+  another shape reads "someone". Both get the usual
   secret check (a token in an issue waits for Send anyway) and size caps.
   URLs lose their user part in the forge. An issue or log that cannot be
   read adds no chip and gives the typed `@#query` back. The agent gets no GitHub tool: the person's click reads, the

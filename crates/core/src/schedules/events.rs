@@ -162,11 +162,14 @@ async fn context(
             let issue = forge
                 .issue(root, DEFAULT_REMOTE.to_owned(), *number)
                 .await?;
+            let issue = crate::pr::fit_issue(issue);
             ContextWhat::Issue {
                 number: issue.number,
-                title: crate::pr::cut_end(&issue.title, crate::pr::MAX_TITLE).to_owned(),
+                title: issue.title,
                 url: issue.url,
-                text: crate::pr::cut_end(&issue.text, crate::pr::MAX_LOG).to_owned(),
+                text: issue.text,
+                author: issue.author,
+                comments: issue.comments,
             }
         }
         Source::Check {

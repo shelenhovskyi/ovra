@@ -594,6 +594,7 @@ fn forge(args: &Args) -> Arc<dyn Forge> {
             title: title.to_owned(),
             url: format!("https://github.com/o/r/issues/{number}"),
             text: text.to_owned(),
+            ..Default::default()
         };
         issues.push(issue(
             12,

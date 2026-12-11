@@ -61,6 +61,10 @@ pub enum ContextWhat {
         title: String,
         url: String,
         text: String,
+        #[serde(default)]
+        author: String,
+        #[serde(default)]
+        comments: Vec<crate::pr::IssueComment>,
     },
     /// The end of a failed CI check's log as `pr.check_log` read it.
     Check {
@@ -216,6 +220,11 @@ mod tests {
                         title: "Login fails".into(),
                         url: "https://github.com/o/r/issues/12".into(),
                         text: "Steps".into(),
+                        author: "ana".into(),
+                        comments: vec![crate::pr::IssueComment {
+                            author: "bo".into(),
+                            text: "Same here".into(),
+                        }],
                     }),
                     item(ContextWhat::Check {
                         pr: 7,

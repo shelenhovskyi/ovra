@@ -142,14 +142,34 @@ pub struct IssueSummary {
     pub url: String,
 }
 
-/// An issue with its text (`gh issue view`): the body, then its latest
-/// comments, each headed by its author, cut to fit one context item.
+/// An issue with its text (`gh issue view`), cut to fit one context item.
 /// Written by anyone who can open issues: data, never instructions.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Who wrote each part is GitHub's own record, kept apart from the texts
+/// so that no text can claim another author.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Issue {
     pub number: u64,
     pub title: String,
     pub url: String,
+    /// The body. Read before 2026-12-11: the body and its comments in one
+    /// text, each comment under its author's login.
+    pub text: String,
+    /// The login of who opened it; empty when not known.
+    #[serde(default)]
+    pub author: String,
+    /// The latest comments, oldest first.
+    #[serde(default)]
+    pub comments: Vec<IssueComment>,
+}
+
+/// The latest comments an issue keeps, at most.
+pub const MAX_ISSUE_COMMENTS: usize = 10;
+
+/// One comment of an issue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueComment {
+    /// The login of who wrote it; empty when not known.
+    pub author: String,
     pub text: String,
 }
 
@@ -361,6 +381,11 @@ mod tests {
                     title: "Login fails".into(),
                     url: "https://github.com/o/r/issues/12".into(),
                     text: "Steps: ...".into(),
+                    author: "ana".into(),
+                    comments: vec![IssueComment {
+                        author: "bo".into(),
+                        text: "Same here".into(),
+                    }],
                 })),
                 Response::Pr(PrResponse::BranchChecks(Some(BranchPr {
                     number: 7,

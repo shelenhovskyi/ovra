@@ -390,7 +390,7 @@ impl GhForge {
             "--repo",
             &repo,
             "--json",
-            "number,title,url,body,comments",
+            "number,title,url,author,body,comments",
         ];
         let view = run(&gh, root, "gh issue view", &args, None, GH_TIMEOUT).await?;
         if !view.success {

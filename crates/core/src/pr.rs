@@ -5,7 +5,9 @@
 use std::path::PathBuf;
 
 use crate::Core;
-use crate::protocol::pr::{BranchPr, CheckLog, CheckState, PrRequest, PrResponse};
+use crate::protocol::pr::{
+    BranchPr, CheckLog, CheckState, Issue, MAX_ISSUE_COMMENTS, PrRequest, PrResponse,
+};
 use crate::protocol::{ErrorCode, ProtocolError, Response};
 
 /// The remote a request names none: the one `git clone` sets up.
@@ -27,10 +29,7 @@ pub(crate) async fn handle(core: &Core, request: PrRequest) -> Result<Response, 
         PrRequest::Issue { project, number } => {
             let root = core.root(&project)?;
             let issue = core.forge().issue(root, DEFAULT_REMOTE.to_owned(), number);
-            let mut issue = issue.await?;
-            issue.title = cut_end(&issue.title, MAX_TITLE).to_owned();
-            issue.text = cut_end(&issue.text, MAX_LOG).to_owned();
-            Ok(Response::Pr(PrResponse::Issue(issue)))
+            Ok(Response::Pr(PrResponse::Issue(fit_issue(issue.await?))))
         }
         PrRequest::BranchChecks { project } => {
             let root = core.root(&project)?;
@@ -65,6 +64,28 @@ pub(crate) async fn handle(core: &Core, request: PrRequest) -> Result<Response, 
 pub(crate) const MAX_TITLE: usize = 300;
 /// An issue's text or a log's end, at most: one context item holds 16 KiB.
 pub(crate) const MAX_LOG: usize = 15 * 1024;
+
+/// `issue` cut to fit one context item, whatever the forge gave: the
+/// title to [`MAX_TITLE`], the latest [`MAX_ISSUE_COMMENTS`] comments,
+/// the oldest dropped until the texts fit [`MAX_LOG`], then the body's end.
+pub(crate) fn fit_issue(mut issue: Issue) -> Issue {
+    issue.title = cut_end(&issue.title, MAX_TITLE).to_owned();
+    let extra = issue.comments.len().saturating_sub(MAX_ISSUE_COMMENTS);
+    issue.comments.drain(..extra);
+    let size = |i: &Issue| {
+        i.text.len()
+            + i.author.len()
+            + i.comments
+                .iter()
+                .map(|c| c.author.len() + c.text.len())
+                .sum::<usize>()
+    };
+    while size(&issue) > MAX_LOG && !issue.comments.is_empty() {
+        issue.comments.remove(0);
+    }
+    issue.text = cut_end(&issue.text, MAX_LOG).to_owned();
+    issue
+}
 
 /// The start of `text`, at most `max` bytes.
 pub(crate) fn cut_end(text: &str, max: usize) -> &str {
@@ -233,12 +254,14 @@ mod tests {
                 title: "Login fails".into(),
                 url: "https://github.com/o/r/issues/12".into(),
                 text: "x".repeat(20 * 1024),
+                ..Issue::default()
             },
             Issue {
                 number: 9,
                 title: "Dark theme".into(),
                 url: "https://github.com/o/r/issues/9".into(),
                 text: "hard to read".into(),
+                ..Issue::default()
             },
         ]);
 
@@ -253,6 +276,21 @@ mod tests {
         };
         // Cut to fit one context item.
         assert_eq!(issue.text.len(), super::MAX_LOG);
+
+        // Whatever the forge gave, the comments fit too, the latest kept.
+        let many = super::fit_issue(Issue {
+            text: "b".into(),
+            comments: (0..30)
+                .map(|i| crate::protocol::pr::IssueComment {
+                    author: format!("u{i}"),
+                    text: "c".repeat(1024),
+                })
+                .collect(),
+            ..Issue::default()
+        });
+        let authors: Vec<&str> = many.comments.iter().map(|c| c.author.as_str()).collect();
+        assert_eq!(authors.first().copied(), Some("u20"));
+        assert_eq!(authors.len(), crate::protocol::pr::MAX_ISSUE_COMMENTS);
 
         // No upstream: no pull request to look for.
         let checks = json!({"method": "pr.branch_checks", "params": {"project": "p1"}});
