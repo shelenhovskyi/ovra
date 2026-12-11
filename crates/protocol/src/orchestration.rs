@@ -94,6 +94,21 @@ pub struct SetupProgress {
     pub log: Vec<String>,
     /// Why it failed or timed out, in words for people; `None` while it runs.
     pub failed: Option<String>,
+    /// The project's setup steps were never allowed, or changed since the
+    /// person allowed them, so none ran: what to show before Allow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow: Option<SetupAllow>,
+}
+
+/// Setup steps that wait for the person's Allow (`SetupProgress::allow`):
+/// a project's `.ovra/worktree.json` runs in its copies only as the person
+/// allowed it, identified by a fingerprint of the file and of the files
+/// its steps name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetupAllow {
+    pub fingerprint: String,
+    /// Every step's program and arguments, joined with spaces.
+    pub commands: Vec<String>,
 }
 
 /// The size of a folder on disk, counted by `Worktrees::usage`.
@@ -358,12 +373,16 @@ pub enum OrchestrationRequest {
     #[serde(rename = "orchestration.stop")]
     Stop { task: TaskId },
     /// The person's Retry (or with `skip_setup`, Start anyway) for a worker
-    /// whose worktree setup failed. Answers `ok`.
+    /// whose worktree setup failed. With `allow`, the fingerprint of the
+    /// steps the person saw (`SetupAllow`): the project's copies run them
+    /// from now on; `conflict` when they changed since. Answers `ok`.
     #[serde(rename = "orchestration.retry_setup")]
     RetrySetup {
         session: SessionId,
         #[serde(default)]
         skip_setup: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        allow: Option<String>,
     },
     /// The project's leftover worktrees.
     #[serde(rename = "orchestration.leftovers")]
@@ -536,6 +555,7 @@ mod tests {
             command: "pnpm install".into(),
             log: vec!["ERR_PNPM".into()],
             failed: Some("exited with code 1".into()),
+            allow: None,
         };
         let disk = DiskUsage {
             bytes: 4096,
@@ -567,7 +587,8 @@ mod tests {
             retry,
             OrchestrationRequest::RetrySetup {
                 session: SessionId("s2".into()),
-                skip_setup: false
+                skip_setup: false,
+                allow: None,
             }
         );
         let leftovers = OrchestrationResponse::Leftovers(vec![Leftover {

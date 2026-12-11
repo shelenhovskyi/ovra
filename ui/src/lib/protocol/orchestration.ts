@@ -90,6 +90,15 @@ export type SetupProgress = {
   log: string[];
   /** Why it failed or timed out; null while it runs. */
   failed: string | null;
+  /** The project's setup steps were never allowed, or changed since: none ran. */
+  allow?: SetupAllow;
+};
+
+/** Setup steps that wait for the person's Allow, by a fingerprint of the file and the files its steps name. */
+export type SetupAllow = {
+  fingerprint: string;
+  /** Every step's program and arguments. */
+  commands: string[];
 };
 
 /** A folder's size on disk. */
@@ -247,7 +256,7 @@ export type OrchestrationRequest =
   | { method: "orchestration.list"; params: { project: ProjectId } }
   | { method: "orchestration.stop"; params: { task: TaskId } }
   /** Retry, or with `skip_setup` Start anyway, a worker whose setup failed. */
-  | { method: "orchestration.retry_setup"; params: { session: SessionId; skip_setup?: boolean } }
+  | { method: "orchestration.retry_setup"; params: { session: SessionId; skip_setup?: boolean; allow?: string } }
   | { method: "orchestration.leftovers"; params: { project: ProjectId } }
   | { method: "orchestration.remove_leftover"; params: { project: ProjectId; path: string } }
   | { method: "orchestration.copies"; params: { project: ProjectId } }
