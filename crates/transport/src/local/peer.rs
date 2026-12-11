@@ -287,3 +287,66 @@ pub(crate) fn procargs(raw: &[u8]) -> Option<Vec<OsString>> {
     }
     Some(args)
 }
+
+/// How many parents [`descends_from`] climbs before it gives up and
+/// counts the peer as one of Ovra's own.
+const PARENTS_MAX: usize = 64;
+
+/// Whether process `pid` is one of `roots` or runs under one of them, its
+/// parents read with `parent`. A chain too long to follow counts as under
+/// one. A process that left its parent (a daemon re-parented to the first
+/// process) is no longer under it: this keeps Ovra's own agents from
+/// driving Ovra by accident, not one that sets out to.
+pub(crate) fn descends_from(pid: i32, roots: &[i32], parent: impl Fn(i32) -> Option<i32>) -> bool {
+    let mut at = pid;
+    for _ in 0..PARENTS_MAX {
+        if roots.contains(&at) {
+            return true;
+        }
+        match parent(at) {
+            Some(up) if up > 1 && up != at => at = up,
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// The parent of process `pid`, from `/proc/<pid>/stat`: the fourth field,
+/// counted after the name's closing parenthesis (a name may hold spaces).
+#[cfg(target_os = "linux")]
+pub(crate) fn parent(pid: i32) -> Option<i32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (_, rest) = stat.rsplit_once(')')?;
+    rest.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// The parent of process `pid`, as libproc says.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub(crate) fn parent(pid: i32) -> Option<i32> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+    let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;
+    // SAFETY: `info` is writable for `size` bytes; the call writes at most
+    // that and says how many it wrote.
+    let n = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if n != size {
+        return None;
+    }
+    // SAFETY: the call filled all of `info`.
+    let info = unsafe { info.assume_init() };
+    i32::try_from(info.pbi_ppid).ok()
+}
+
+/// Elsewhere no parent is known: no peer counts as under Ovra.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub(crate) fn parent(_: i32) -> Option<i32> {
+    None
+}

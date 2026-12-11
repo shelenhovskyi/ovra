@@ -17,6 +17,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::stdio::{self, Attach, Ended, Hello};
 
+pub mod control;
 mod peer;
 
 pub use peer::{CORE_FLAG, Expect, check};
@@ -170,24 +171,29 @@ fn cut_own_log() {
 /// The core's socket, bound while the data folder's lock is held: a
 /// leftover one is removed, anything else in its place is refused.
 pub fn bind(run: &Private) -> anyhow::Result<UnixListener> {
-    match rustix::fs::statat(&run.fd, SOCKET, rustix::fs::AtFlags::SYMLINK_NOFOLLOW) {
+    bind_at(run, SOCKET)
+}
+
+/// Socket `name` in `run`, this user's alone, as [`bind`] makes the core's.
+fn bind_at(run: &Private, name: &str) -> anyhow::Result<UnixListener> {
+    match rustix::fs::statat(&run.fd, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW) {
         Ok(stat) => {
             anyhow::ensure!(
                 FileType::from_raw_mode(stat.st_mode) == FileType::Socket,
-                "run/{SOCKET} is not a socket"
+                "run/{name} is not a socket"
             );
-            rustix::fs::unlinkat(&run.fd, SOCKET, rustix::fs::AtFlags::empty())?;
+            rustix::fs::unlinkat(&run.fd, name, rustix::fs::AtFlags::empty())?;
         }
         Err(Errno::NOENT) => {}
         Err(e) => return Err(e).context("checking the socket"),
     }
     let old = rustix::process::umask(Mode::RWXG | Mode::RWXO);
-    let bound = std::os::unix::net::UnixListener::bind(run.path(SOCKET)?);
+    let bound = std::os::unix::net::UnixListener::bind(run.path(name)?);
     rustix::process::umask(old);
-    let listener = bound.context("binding the core's socket")?;
+    let listener = bound.with_context(|| format!("binding run/{name}"))?;
     rustix::fs::chmodat(
         &run.fd,
-        SOCKET,
+        name,
         Mode::RUSR | Mode::WUSR,
         rustix::fs::AtFlags::empty(),
     )?;
