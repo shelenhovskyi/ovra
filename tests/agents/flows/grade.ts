@@ -37,7 +37,10 @@ export function routeOf(lines: Entry[]): Route | null {
   if (lines.some((l) => l.kind === "forwarded")) return "to_task";
   const reply = lines.find((l) => l.kind === "reply");
   if (!reply) return null;
-  return (reply.text ?? "").trim().endsWith("?") ? "ask_back" : "answer";
+  // A question back may end with examples: any sentence that asks counts,
+  // but not the decisions a status lists under `## Needs you`.
+  const own = (reply.text ?? "").replace(/^## Needs you\n[\s\S]*?(?=^## |(?![\s\S]))/m, "");
+  return /\?(\s|$)/.test(own) ? "ask_back" : "answer";
 }
 
 /** What `lines` came to. */

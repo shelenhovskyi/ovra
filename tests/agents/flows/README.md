@@ -47,7 +47,9 @@ passed on to a task), words the reply must not hold (`without`) and facts
 of the sample world it must state (`reply_has`, regular expressions). A
 model answers differently each time, so `--runs 5` plays each case five
 times and prints its pass rate with a 95% Wilson interval, and one for all;
-two prompts differ only where their intervals do not overlap.
+two prompts differ only where their intervals do not overlap. Each play
+runs in a new sample world and daemon, so a task an earlier play started
+cannot change the next answer.
 
 The graders are checked too: `agents/evals/graders.jsonl` holds recorded
 Coordinator lines, right ones and deliberately wrong ones, each with the

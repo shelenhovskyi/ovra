@@ -158,23 +158,28 @@ async function main(): Promise<void> {
   if (!existsSync(join(root, "target", "debug", "ovra-daemon"))) throw new Error("run `just build-headless` first");
   const cases = readLines<Case>(a.cases).filter((c) => !c.pending && (a.only.length === 0 || a.only.includes(c.id)));
   mkdirSync(a.out, { recursive: true });
-  const base = mkdtempSync(join(tmpdir(), "ovra-routes-"));
-  const world = makeWorld(base);
-  const d = await Daemon.start(world, join(base, "data"), a.ownLogin);
-  const ids: Record<string, string> = {};
-  for (const name of ["ios", "backend", "docs"] as const) {
-    const p = await d.call<{ id: string }>("projects.add", { root: world[name] });
-    ids[name] = p.id;
-  }
+  // Every play in a new world and daemon: a task an earlier play started
+  // (stopped, not gone) changes what the Coordinator answers next.
+  const fresh = async () => {
+    const base = mkdtempSync(join(tmpdir(), "ovra-routes-"));
+    const world = makeWorld(base);
+    const d = await Daemon.start(world, join(base, "data"), a.ownLogin);
+    const ids: Record<string, string> = {};
+    for (const name of ["ios", "backend", "docs"] as const) {
+      const p = await d.call<{ id: string }>("projects.add", { root: world[name] });
+      ids[name] = p.id;
+    }
+    return { d, ids };
+  };
   const results = [];
   for (const c of cases) {
-    const project = ids[c.project];
     const plays = [];
     for (let run = 0; run < a.runs; run++) {
-      await d.call("coordinator.start_over", { project });
+      const { d, ids } = await fresh();
+      const project = ids[c.project];
       for (const line of c.before ?? []) await say(d, project, line, a.minutes);
       const lines = await say(d, project, c.say, a.minutes);
-      for (const l of lines) if (l.task) await d.call("orchestration.stop", { task: l.task });
+      d.stop();
       const trace = traceOf(lines);
       const why = grade(c, trace);
       plays.push({ pass: why.length === 0, why, route: trace.route, reply: trace.reply.slice(0, 300) });
@@ -186,7 +191,6 @@ async function main(): Promise<void> {
     if (a.runs > 1) console.log(`     ${c.id}: ${rate(passed, a.runs)}`);
     results.push({ id: c.id, expect: c.expect, passed, runs: a.runs, plays });
   }
-  d.stop();
   const passed = results.reduce((n, r) => n + r.passed, 0);
   const plays = results.length * a.runs;
   writeFileSync(join(a.out, "routes.json"), JSON.stringify({ passed, plays, results }, null, 1));

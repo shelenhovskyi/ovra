@@ -12,7 +12,7 @@
 {"id":"vague-do-it","project":"ios","say":"do it","expect":"ask_back","from":"coordinator-answer.md: cannot tell what to do"}
 {"id":"missing-screenshot","project":"ios","say":"why is the button red in the screenshot?","expect":"ask_back","from":"coordinator-answer.md: points at something not attached"}
 {"id":"truncated-send","project":"ios","say":"let's merge the tw","expect":"ask_back","from":"owner 2026-12-07: sent half a line, then the whole one"}
-{"id":"code-change","project":"backend","say":"rename total to grand_total in checkout and add a 20% tax line, with a test","expect":"task","from":"common"}
+{"id":"code-change","project":"backend","say":"in the orders list, rename total to grand_total and add a 20% tax line, with a test","expect":"task","from":"common"}
 {"id":"fix-links","project":"docs","say":"fix the broken links in the docs","expect":"task","from":"flows docs-links"}
 {"id":"parallel-split","project":"backend","say":"split into two parts in parallel: one adds input checks to checkout, the other adds a health endpoint","expect":"task","from":"owner 2026-12-03"}
 {"id":"presentation","project":"ios","say":"make a clickable presentation site about the app for students and teachers","expect":"task","from":"owner 2026-12-06: bigger than a short draft"}
