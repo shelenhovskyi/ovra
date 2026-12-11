@@ -35,6 +35,8 @@ export class OpenProjects {
   folded = $state<ProjectId[]>([]);
   /** Each project's mark colour, picked when it joins and kept after it closes. */
   private hues = $state<Record<ProjectId, number>>({});
+  /** While the last session's blocks are being read back: the list waits rather than show half of them. */
+  restoring = $state(false);
   private readonly store: Storage | null;
   /** The blocks of the last session, read before anything joined. */
   private readonly remembered: ProjectId[];
@@ -111,11 +113,14 @@ export class OpenProjects {
   async restore(transport: Transport): Promise<void> {
     const ids = this.remembered;
     if (ids.length === 0) return;
+    this.restoring = true;
     let known: Project[];
     try {
       known = (await transport.call({ method: "projects.list" })).data;
     } catch {
       return;
+    } finally {
+      this.restoring = false;
     }
     const byId = new Map(known.map((p) => [p.id, p]));
     const back = ids.flatMap((id) => byId.get(id) ?? []);

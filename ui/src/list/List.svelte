@@ -73,6 +73,8 @@ const projects = $derived.by((): Project[] => {
   return blocks.list.some((p) => p.id === own.id) ? blocks.list : [...blocks.list, own];
 });
 const several = $derived(projects.length > 1);
+/** Till the last session's blocks and the groups are read, the list shows none, so it never draws blocks that move a moment later. */
+const settled = $derived(!blocks.restoring && groups.ready);
 /** The blocks as drawn: groups where their first open project stands (docs/specs/project-groups.md). */
 const arranged = $derived<Arranged[]>(
   several ? arrange(projects, groups.list) : projects.map((project) => ({ kind: "project", project })),
@@ -522,7 +524,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   onfocusout={(e) => (focus = (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null))}
   {onkeydown}
 >
-  {#if !several}<div class="head">
+  {#if !settled}<!-- Nothing yet: see `settled`. -->{:else if !several}<div class="head">
     <button
       type="button"
       class="coordinator"
@@ -554,7 +556,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     </button>
   </div>{/if}
   <div class="body">
-    {#if offered}
+    {#if !settled}<!-- Nothing yet: see `settled`. -->{:else if offered}
       <div class="offer">
         <span>{offered.projects.map((p) => p.name).join(", ")} are in one folder, {offered.name}. Group them?</span>
         <span class="acts">
@@ -564,7 +566,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       </div>
     {/if}
     {#if ungrouped}<div class="offer"><UndoLine text="Ungrouped {ungrouped.name}." onundo={() => void undoUngroup()} /></div>{/if}
-    {#each arranged as item (item.kind === "group" ? item.group.id : item.project.id)}
+    {#each settled ? arranged : [] as item (item.kind === "group" ? item.group.id : item.project.id)}
       {#if item.kind === "group"}
         {@const group = item.group}
         <GroupBlock

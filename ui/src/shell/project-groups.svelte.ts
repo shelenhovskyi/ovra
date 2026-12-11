@@ -78,6 +78,8 @@ export class ProjectGroups {
   list = $state<Group[]>([]);
   /** Folders whose offer the person turned down. */
   declined = $state<string[]>([]);
+  /** Whether the first read came back: till then the list does not know which blocks go together. */
+  ready = $state(false);
   private readonly store: Storage | null;
 
   constructor(
@@ -107,6 +109,7 @@ export class ProjectGroups {
     } catch {
       // An older core without groups: none.
     }
+    this.ready = true;
   }
 
   /** The group `id` is in, if any. */

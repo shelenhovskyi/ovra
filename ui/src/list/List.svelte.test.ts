@@ -280,9 +280,22 @@ it("shows a group as one block whose head opens the group's Coordinator", async 
   core.groups.push({ id: "g1", name: "spark", projects: ["p1", "p2"] });
   openProjects().join(ios);
   openProjects().join(api);
+  // The groups come back late, as at launch: till then no block is drawn, so none moves a moment later.
+  let answer = () => {};
+  const late = new Promise<void>((resolve) => (answer = resolve));
+  const call = core.call.bind(core);
+  core.call = (async (request: Parameters<typeof call>[0]) => {
+    if (request.method === "projects.groups") await late;
+    return call(request);
+  }) as typeof core.call;
   const workspace = new Workspace();
   workspace.project = ios;
   app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelector("[data-project]")).toBeNull();
+  expect(target.querySelector('[data-row="home"]')).toBeNull();
+  expect(target.querySelector(".offer")).toBeNull();
+  answer();
   await settle();
   const group = target.querySelector<HTMLElement>('[data-group="g1"]');
   expect(group?.querySelector(".ghead .name")?.textContent).toBe("spark");

@@ -10,13 +10,15 @@ import ListShell from "./ListShell.svelte";
 import { layout } from "./layout.svelte";
 import { Workspace } from "./workspace.svelte";
 
-/** A transport that answers info.get and nothing else. */
+/** A transport that answers info.get, no groups, and nothing else. */
 function fakeTransport(): Transport {
   return {
     call: ((request: Request) =>
       request.method === "info.get"
         ? Promise.resolve({ type: "info", data: { name: "ovra", version: "0.0.0", mode: "test" } })
-        : Promise.reject(new Error(`unexpected ${request.method}`))) as Transport["call"],
+        : request.method === "projects.groups"
+          ? Promise.resolve({ type: "projects.groups", data: [] })
+          : Promise.reject(new Error(`unexpected ${request.method}`))) as Transport["call"],
     onEvent: () => () => {},
   };
 }
@@ -36,13 +38,16 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 
 describe("ListShell", () => {
-  it("opens a project on the Coordinator, with the list and the centre, no side and no Board/Code switch", () => {
+  it("opens a project on the Coordinator, with the list and the centre, no side and no Board/Code switch", async () => {
     const target = document.createElement("div");
     document.body.append(target);
     const workspace = new Workspace();
     const app = mount(ListShell, { target, props: { transport: fakeTransport(), workspace } });
     workspace.openTask("s1");
     workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+    flushSync();
+    // The list draws its rows once the groups are read.
+    await new Promise((resolve) => setTimeout(resolve));
     flushSync();
     expect(workspace.selected).toBe("coordinator");
     expect(target.querySelector("nav[aria-label=Tasks] [aria-current=page]")?.textContent).toContain("Coordinator");
