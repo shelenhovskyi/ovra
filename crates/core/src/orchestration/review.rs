@@ -1584,10 +1584,9 @@ pub(super) async fn keep(
         auto,
         words,
     } = choice;
-    // One keep of an item at a time, the person's or Ovra's: both would
-    // copy the files, and Undo would not take back the first. A second
-    // Keep waits for the first and then reads the item again.
-    let _claim = Claim::take(core, id).await;
+    // One write to a project's folder at a time (`Claim`): a second Keep
+    // waits for the first and then reads the item and the folder again.
+    let _claim = Claim::take(core, &find(core, id)?.project).await;
     if auto {
         // Read again under the lock: the person may have taken it in hand
         // while Ovra looked.
@@ -1602,9 +1601,16 @@ pub(super) async fn keep(
             return Err(conflict("the person took this review in hand"));
         }
     }
-    // Read again under the claim, as for Ovra's own keep.
-    if words.as_deref() == Some(IN_PROJECT) && find(core, id)?.manual {
-        return Err(conflict("the person took this review in hand"));
+    // Read again under the claim, as for Ovra's own keep: the person may
+    // have taken it in hand, or changed the project's folder (an Undo of
+    // the Keep that put the work there) since Ovra looked.
+    if words.as_deref() == Some(IN_PROJECT) {
+        if find(core, id)?.manual {
+            return Err(conflict("the person took this review in hand"));
+        }
+        if !super::landed::still(core, &find(core, id)?).await {
+            return Err(conflict("its work is no longer all in the project"));
+        }
     }
     // A check still running must not touch files being applied;
     // it runs in the main repository's copy only.
@@ -1766,30 +1772,34 @@ pub(super) async fn keep(
     Ok((item, conflicts, Vec::new()))
 }
 
-/// An item being kept: [`keep`] holds it until it returns.
+/// A project whose folder a Keep, a Replace or their Undo writes now:
+/// each reads the folder and then writes it, so two at once would act on
+/// what the other is changing (Ovra closing work as already in the project
+/// while the person's Undo took it out put it back). The holder keeps it
+/// until it returns; another waits for it.
 struct Claim<'a> {
     core: &'a Core,
-    id: ReviewId,
+    project: ProjectId,
 }
 
 impl<'a> Claim<'a> {
-    /// The claim on `id`, once no other Keep holds it.
-    async fn take(core: &'a Core, id: &ReviewId) -> Self {
+    /// The claim on `project`'s folder, once nothing else holds it.
+    async fn take(core: &'a Core, project: &ProjectId) -> Self {
         loop {
             let ended = {
                 let mut state = core.orchestration_state().lock();
-                if state.keeping.insert(id.clone()) {
+                if state.writing.insert(project.clone()) {
                     return Self {
                         core,
-                        id: id.clone(),
+                        project: project.clone(),
                     };
                 }
-                state.keep_ended.clone()
+                state.write_ended.clone()
             };
             let mut wait = std::pin::pin!(ended.notified());
             // Listening before the second look, so an end in between is heard.
             wait.as_mut().enable();
-            if !core.orchestration_state().lock().keeping.contains(id) {
+            if !core.orchestration_state().lock().writing.contains(project) {
                 continue;
             }
             wait.await;
@@ -1800,8 +1810,8 @@ impl<'a> Claim<'a> {
 impl Drop for Claim<'_> {
     fn drop(&mut self) {
         let mut state = self.core.orchestration_state().lock();
-        state.keeping.remove(&self.id);
-        state.keep_ended.notify_waiters();
+        state.writing.remove(&self.project);
+        state.write_ended.notify_waiters();
     }
 }
 
@@ -2191,6 +2201,7 @@ async fn take(
     id: &ReviewId,
     include_protected: bool,
 ) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
+    let _claim = Claim::take(core, &find(core, id)?.project).await;
     let entry = find(core, id)?;
     if entry.state != ReviewState::PartlyApproved {
         return Err(conflict(
@@ -2311,6 +2322,7 @@ fn guarded(decided: &[FileChange], path: &str) -> bool {
 /// `review.undo_take`: the person's versions from just before the last take.
 /// A file changed since the take stays as it is and is listed as a conflict.
 async fn undo_take(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
+    let _claim = Claim::take(core, &find(core, id)?.project).await;
     let entry = find(core, id)?;
     let Some(taken) = entry.taken.clone() else {
         return Err(conflict("there is no replace to undo"));
@@ -2354,6 +2366,7 @@ async fn undo_take(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String
 /// to review again: the copy is still taken back, and the item counts as
 /// discarded.
 async fn undo_keep(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
+    let _claim = Claim::take(core, &find(core, id)?.project).await;
     end_committed_keeps(core, &find(core, id)?.project).await;
     let entry = find(core, id)?;
     let Some(kept) = entry.kept.clone() else {

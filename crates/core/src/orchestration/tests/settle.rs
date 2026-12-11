@@ -660,30 +660,61 @@ async fn keeping_work_ovra_closed_as_in_the_project_is_done() {
     );
 }
 
-/// A Keep that comes while another Keep of the same item runs (Ovra
-/// closing it as in the project) waits for it instead of failing.
+/// Holds the claim on the project's folder, as a Keep, a Replace or an
+/// Undo that runs; dropping it lets what waits go on.
+fn hold_folder(core: &Core, project: &ProjectId) -> impl Drop + use<> {
+    struct Held(Core, ProjectId);
+    impl Drop for Held {
+        fn drop(&mut self) {
+            let mut state = self.0.orchestration_state().lock();
+            state.writing.remove(&self.1);
+            state.write_ended.notify_waiters();
+        }
+    }
+    core.orchestration_state()
+        .lock()
+        .writing
+        .insert(project.clone());
+    Held(core.clone(), project.clone())
+}
+
+/// A Keep that comes while another write to the project's folder runs
+/// (Ovra closing a part as in the project) waits for it instead of failing.
 #[tokio::test]
-async fn a_keep_waits_for_another_keep_of_its_item() {
+async fn a_keep_waits_for_another_write_to_the_project() {
     let f = fx(say()).await;
     ready(&f).await;
-    let id = crate::protocol::review::ReviewId("r1".into());
-    f.core
-        .orchestration_state()
-        .lock()
-        .keeping
-        .insert(id.clone());
+    let held = hold_folder(&f.core, &reviews(&f.core).await[0].project);
     let core = f.core.clone();
     let request = approval(&f.core, "r1", json!(null)).await;
     let keep = tokio::spawn(async move { call(&core, request).await });
     wait::stays("the Keep waits", || !keep.is_finished()).await;
-    {
-        let mut state = f.core.orchestration_state().lock();
-        state.keeping.remove(&id);
-        state.keep_ended.notify_waiters();
-    }
+    drop(held);
     let kept = keep.await.unwrap_or_else(|e| panic!("{e}"));
     assert!(kept.is_ok(), "{kept:?}");
     assert_eq!(reviews(&f.core).await[0].state, ReviewState::Approved);
+}
+
+/// Ovra's close of work that was in the project reads the folder again
+/// once no other write runs: an Undo that took the work out meanwhile
+/// leaves the part open, and nothing is copied back (the e2e review test
+/// saw the person's Undo of a Keep put back by such a close).
+#[tokio::test]
+async fn work_taken_out_of_the_project_while_ovra_closes_it_stays_open() {
+    let f = fx(say()).await;
+    ready(&f).await;
+    f.wt.put(ROOT, "b.rs", "new\n");
+    let held = hold_folder(&f.core, &reviews(&f.core).await[0].project);
+    let core = f.core.clone();
+    let close =
+        tokio::spawn(async move { crate::orchestration::landed::close(&core, &sid("s1")).await });
+    wait::stays("the close waits", || !close.is_finished()).await;
+    // The person's Undo, writing the folder under its claim.
+    f.wt.delete(ROOT, "b.rs");
+    drop(held);
+    close.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+    assert_eq!(f.wt.files(ROOT).get("b.rs"), None);
 }
 
 /// Work the person took in hand stays theirs, though it is in the project.

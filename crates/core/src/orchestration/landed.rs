@@ -86,3 +86,21 @@ pub(super) async fn close(core: &Core, session: &SessionId) {
         }
     }
 }
+
+/// Whether the work of `entry`'s part is still all in its project: read
+/// again under the Keep's claim on the project's folder, as the look in
+/// [`close`] came before it and the folder may have changed since.
+pub(super) async fn still(core: &Core, entry: &review::Entry) -> bool {
+    let worker = core
+        .orchestration_state()
+        .lock()
+        .tasks
+        .iter()
+        .flat_map(|t| &t.workers)
+        .find(|w| w.session == entry.session)
+        .cloned();
+    let (Some(worker), Ok(root)) = (worker, core.root(&entry.project)) else {
+        return false;
+    };
+    copies::in_project_at(core, &root, &worker).await.is_some()
+}

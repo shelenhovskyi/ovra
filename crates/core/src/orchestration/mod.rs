@@ -206,11 +206,11 @@ struct State {
     check_times: BTreeMap<ProjectId, check::Times>,
     /// Each project's copy made ahead ([`ready`]).
     ready: BTreeMap<ProjectId, ready::Ready>,
-    /// Items a Keep is running for now, the person's or Ovra's
-    /// ([`review::keep`]); not saved.
-    keeping: BTreeSet<crate::protocol::review::ReviewId>,
-    /// Wakes a Keep that waits for another Keep of its item to end.
-    keep_ended: std::sync::Arc<tokio::sync::Notify>,
+    /// Projects whose folder a Keep, a Replace or their Undo writes now
+    /// (`review::Claim`); not saved.
+    writing: BTreeSet<ProjectId>,
+    /// Wakes what waits for another write to a project's folder to end.
+    write_ended: std::sync::Arc<tokio::sync::Notify>,
     /// Checks before Keep that run, by item ([`checker`]); not saved.
     checkers: BTreeMap<crate::protocol::review::ReviewId, checker::Running>,
     /// How each item's latest check before Keep ended ([`checker`]); not
