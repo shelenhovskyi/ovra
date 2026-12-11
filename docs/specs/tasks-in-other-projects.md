@@ -71,7 +71,11 @@ then the backend task's findings never came back to the lead. Owner:
    home folder (`/Users/me`, `/home/me`) or a folder at the top of the
    disk, a folder of keys or logins, a git folder, Ovra's data, a task's
    copy (`.ovra-copies`), and a folder in or around the asking task's
-   project or another listed project (in any case on macOS and Windows).
+   project or another listed project (in any case on macOS and Windows),
+   and a worktree (`git worktree add`) of the asking task's or another
+   listed project's repository: it is that project, which the agent names
+   instead, never a second one (2026-12-11: a lead's worktrees `-v3` and
+   `-2x` stayed listed after it removed their folders).
    After the Allow, a folder whose real place differs from the path asked
    for (a link) is refused and the same checks run on its real place; a
    project opened for a start that then fails (not a git repository) is

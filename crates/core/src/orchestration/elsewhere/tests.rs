@@ -849,3 +849,66 @@ async fn after_its_browser_read_the_web_bypass_asks_before_a_task_elsewhere() {
     assert_eq!(request.tool, "StartTask");
     asking.abort();
 }
+
+/// A worktree `git worktree add` made beside a project (here the task's
+/// own, `a`, and the listed `product-docs`) never becomes a project of its
+/// own: the same repository would be listed twice, and the agent that made
+/// it may remove its folder. A worktree of a repository Ovra does not list
+/// may (its card asks).
+#[tokio::test]
+async fn a_worktree_of_a_listed_project_never_becomes_a_project() {
+    use crate::services::Checkout;
+    let projects = Arc::new(crate::fakes::MemoryProjects::default());
+    let f = super::super::publish::tests::fx_with_projects(
+        vec![vec![Step::Say("done")]],
+        None,
+        projects.clone(),
+    )
+    .await;
+    ok(
+        &f.core,
+        json!({"method": "projects.add", "params": {"root": DOCS}}),
+    )
+    .await;
+    let own = super::super::publish::tests::ROOT;
+    let own_v3 = crate::test_path!("/work/a-v3");
+    let docs_2x = crate::test_path!("/work/product-docs-2x");
+    let other_wt = crate::test_path!("/work/other-wt");
+    let checkout = |repository: &str, linked| Checkout {
+        repository: repository.into(),
+        linked,
+    };
+    {
+        let mut checkouts = projects
+            .checkouts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let own_git = format!("{own}/.git");
+        let docs_git = format!("{DOCS}/.git");
+        checkouts.insert(own.into(), checkout(&own_git, false));
+        checkouts.insert(DOCS.into(), checkout(&docs_git, false));
+        checkouts.insert(own_v3.into(), checkout(&own_git, true));
+        checkouts.insert(docs_2x.into(), checkout(&docs_git, true));
+        let other_git = crate::test_path!("/work/other/.git");
+        checkouts.insert(other_wt.into(), checkout(other_git, true));
+    }
+    for (folder, names) in [(own_v3, "own project"), (docs_2x, "product-docs")] {
+        let result = f
+            .core
+            .start_task_elsewhere(&lead(), folder, TASK, "", false)
+            .await;
+        let refused = result.err().unwrap_or_else(|| panic!("{folder} started"));
+        assert_eq!(refused.code, ErrorCode::BadRequest, "{folder}");
+        assert!(refused.message.contains("worktree"), "{}", refused.message);
+        assert!(refused.message.contains(names), "{}", refused.message);
+    }
+    let roots = roots(&f.core);
+    assert!(
+        !roots.iter().any(|r| r == own_v3 || r == docs_2x),
+        "{roots:?}"
+    );
+    f.wt.put(other_wt, "main.go", "package main\n");
+    let (request, started) = allowed_in(&f, other_wt).await;
+    assert_eq!(request.input["new_project"], true);
+    assert!(started.is_ok(), "{started:?}");
+}

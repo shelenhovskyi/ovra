@@ -344,7 +344,8 @@ fn folder_target(
 
 /// Refuses a folder that may not become a project: a home folder or one
 /// at the top of the disk, keys or logins, a git folder, Ovra's data, a
-/// task's copy, and a folder in or around a project of the person's.
+/// task's copy, a folder in or around a project of the person's, and a
+/// worktree of a repository the person has as a project.
 /// Folders compare in any case where names do (macOS and Windows).
 fn may_open(core: &Core, own: Option<&Project>, others: &[Project], path: &Path) -> Result<()> {
     let names = path
@@ -385,8 +386,44 @@ fn may_open(core: &Core, own: Option<&Project>, others: &[Project], path: &Path)
             )));
         }
     }
+    worktree_of_listed(core, own, others, path)?;
     let root = own.map(|p| PathBuf::from(&p.root)).unwrap_or_default();
     crate::agents::grants::checked(path, false, core.data_dir(), &root)
+}
+
+/// Refuses a worktree (`git worktree add`) of a repository the person
+/// already has as a project: it is that project, not one of its own, and
+/// listed twice it outlives the agent that made it as a second project
+/// whose folder may go any moment (`git worktree remove`).
+fn worktree_of_listed(
+    core: &Core,
+    own: Option<&Project>,
+    others: &[Project],
+    path: &Path,
+) -> Result<()> {
+    let store = core.project_store();
+    let Some(checkout) = store.checkout(path).filter(|c| c.linked) else {
+        return Ok(());
+    };
+    let same = |p: &&Project| {
+        store
+            .checkout(Path::new(&p.root))
+            .is_some_and(|c| c.repository == checkout.repository)
+    };
+    if own.as_ref().is_some_and(same) {
+        return Err(bad(
+            "that folder is a git worktree of this task's own project, not a project of its \
+             own; do the work here instead: the task's copy is its own worktree",
+        ));
+    }
+    if let Some(project) = others.iter().find(same) {
+        return Err(bad(&format!(
+            "that folder is a git worktree of the project {}, not a project of its own; \
+             name {} instead: its task works in its own copy",
+            project.name, project.name
+        )));
+    }
+    Ok(())
 }
 
 /// Whether `inner` is `outer` or inside it, in any case where folders'
