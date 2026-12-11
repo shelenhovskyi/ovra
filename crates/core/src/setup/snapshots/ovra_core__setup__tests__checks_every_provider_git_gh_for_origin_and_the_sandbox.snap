@@ -43,6 +43,7 @@ expression: report
   "gh": {
     "state": "checked",
     "found": {
+      "kind": "github",
       "installed": true,
       "version": "2.60.0",
       "host": "github.com",

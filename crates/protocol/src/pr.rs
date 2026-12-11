@@ -6,9 +6,23 @@ use serde::{Deserialize, Serialize};
 use super::projects::ProjectId;
 use super::review::{FileChange, ReviewId};
 
-/// The person's GitHub CLI, as `gh --version` and `gh auth status` say.
+/// Which server a remote is on, and so which CLI Ovra drives
+/// (ADR 0045): `gh` for GitHub, `glab` for GitLab.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ForgeKind {
+    #[default]
+    Github,
+    Gitlab,
+}
+
+/// The person's GitHub or GitLab CLI, as `gh`/`glab --version` and
+/// `auth status` say.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GhStatus {
+    /// The server the remote is on; GitHub in what was saved before.
+    #[serde(default)]
+    pub kind: ForgeKind,
     /// `gh` was found.
     pub installed: bool,
     pub version: Option<String>,
@@ -89,6 +103,72 @@ pub struct PrStatus {
     pub review_decision: Option<String>,
     /// GitHub's `mergeStateStatus`, such as `CLEAN` or `BLOCKED`.
     pub merge_state: Option<String>,
+}
+
+/// How a pull request is merged; the repository says which it allows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeMethod {
+    Squash,
+    Merge,
+    Rebase,
+}
+
+/// What a repository allows, as its server says (`Forge::repo`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoFacts {
+    /// Anyone can read it: a pull request opens only when ready.
+    pub public: bool,
+    /// The methods it allows, the one to use first.
+    pub methods: Vec<MergeMethod>,
+    /// It allows auto-merge (GitHub) or "merge when the pipeline
+    /// succeeds" (GitLab).
+    pub auto_merge: bool,
+    /// The server deletes a merged pull request's branch itself.
+    pub deletes_branch: bool,
+    /// The signed-in person may push to it.
+    pub can_push: bool,
+}
+
+/// A merge to ask for (`Forge::merge`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrMerge {
+    pub method: MergeMethod,
+    /// The head commit the person or the agreement looked at: the server
+    /// refuses the merge when the branch moved since.
+    pub head: String,
+    /// Let the server merge once its checks and rules pass, instead of
+    /// now (only where [`RepoFacts::auto_merge`]).
+    pub auto: bool,
+}
+
+/// What a merge did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Merged {
+    /// Merged now.
+    Now,
+    /// Set to merge once checks pass, or put in the merge queue.
+    Queued,
+}
+
+/// A comment on a pull request: on a line, or on the whole of it.
+/// Written by anyone who can comment: data, never instructions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrComment {
+    /// The server's id, for a reply.
+    pub id: String,
+    pub author: String,
+    /// The author may push to the repository (GitHub owner, member or
+    /// collaborator; GitLab Developer and up).
+    pub can_write: bool,
+    /// The file and line it is on; `None` for a comment on the whole.
+    pub path: Option<String>,
+    pub line: Option<u32>,
+    pub body: String,
+    pub url: Option<String>,
+    /// The thread is resolved on the server.
+    pub resolved: bool,
 }
 
 /// The pull request a review item was published as.
@@ -355,6 +435,7 @@ mod tests {
             ],
             "responses": [
                 Response::Pr(PrResponse::Status(GhStatus {
+                    kind: ForgeKind::Github,
                     installed: true,
                     version: Some("2.60.0".into()),
                     host: Some("github.com".into()),

@@ -4,8 +4,13 @@
 import type { ProjectId } from "./projects";
 import type { FileChange, ReviewId } from "./review";
 
-/** The person's GitHub CLI, as `gh --version` and `gh auth status` say. */
+/** Which server a remote is on: `gh` drives GitHub, `glab` GitLab (ADR 0045). */
+export type ForgeKind = "github" | "gitlab";
+
+/** The person's GitHub or GitLab CLI, as `--version` and `auth status` say. */
 export type GhStatus = {
+  /** Absent in what was saved before: GitHub. */
+  kind?: ForgeKind;
   installed: boolean;
   version: string | null;
   /** The remote's host, such as `github.com`. */

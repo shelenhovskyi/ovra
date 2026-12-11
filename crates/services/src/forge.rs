@@ -1,7 +1,10 @@
 //! Pushes and pull requests through the forge.
 
 use super::*;
-use crate::protocol::pr::{GhStatus, Issue, IssueSummary, PrCheck, PrDraft, PrInfo, PrStatus};
+use crate::protocol::pr::{
+    GhStatus, Issue, IssueSummary, Merged, PrCheck, PrComment, PrDraft, PrInfo, PrMerge, PrStatus,
+    RepoFacts,
+};
 use crate::protocol::projects::CloneId;
 use crate::protocol::{ErrorCode, ProtocolError};
 use std::fmt::Debug;
@@ -56,6 +59,66 @@ pub trait Forge: Send + Sync + Debug {
                 "this forge reads no commits",
             ))
         })
+    }
+    /// What repository `repo` (`HOST/OWNER/REPO`) allows and whether it
+    /// is public (ADR 0045). Only reads.
+    fn repo(&self, root: PathBuf, repo: String) -> BoxFuture<'_, Result<RepoFacts>> {
+        let _ = (root, repo);
+        no_call("reads no repository")
+    }
+    /// Turns draft pull request `number` of `repo` ready for review.
+    fn ready(&self, root: PathBuf, repo: String, number: u64) -> BoxFuture<'_, Result<()>> {
+        let _ = (root, repo, number);
+        no_call("marks nothing ready")
+    }
+    /// Merges pull request `number` of `repo` as `merge` says, only while
+    /// its head is `merge.head` (`Conflict` otherwise). Never bypasses the
+    /// repository's rules: no admin merge.
+    fn merge(
+        &self,
+        root: PathBuf,
+        repo: String,
+        number: u64,
+        merge: PrMerge,
+    ) -> BoxFuture<'_, Result<Merged>> {
+        let _ = (root, repo, number, merge);
+        no_call("merges nothing")
+    }
+    /// The comments on pull request `number` of `repo`, oldest first: on
+    /// lines, reviews' bodies and comments on the whole. Only reads.
+    fn comments(
+        &self,
+        root: PathBuf,
+        repo: String,
+        number: u64,
+    ) -> BoxFuture<'_, Result<Vec<PrComment>>> {
+        let _ = (root, repo, number);
+        no_call("reads no comments")
+    }
+    /// Posts `body` as the person, in reply to comment `to` of pull
+    /// request `number` of `repo`.
+    fn reply(
+        &self,
+        root: PathBuf,
+        repo: String,
+        number: u64,
+        to: String,
+        body: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let _ = (root, repo, number, to, body);
+        no_call("posts no replies")
+    }
+    /// Deletes `branch` on `remote`, only while it is at `expect`
+    /// (`Conflict` otherwise).
+    fn delete_branch(
+        &self,
+        root: PathBuf,
+        remote: String,
+        branch: String,
+        expect: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let _ = (root, remote, branch, expect);
+        no_call("deletes no branches")
     }
     /// Pushes `commit` to `refs/heads/<branch>` on `remote`, never forced
     /// and without hooks. Refused (`Conflict`) unless the remote branch is
@@ -114,6 +177,12 @@ pub trait Forge: Send + Sync + Debug {
         sink: EventSink,
         cancel: CloneCancel,
     ) -> BoxFuture<'_, Result<()>>;
+}
+
+/// What a forge without the call answers.
+fn no_call<T: Send + 'static>(what: &str) -> BoxFuture<'static, Result<T>> {
+    let message = format!("this forge {what}");
+    Box::pin(async move { Err(ProtocolError::new(ErrorCode::Unavailable, message)) })
 }
 
 /// Stops a running clone (`projects.clone_cancel`); clones share one flag.

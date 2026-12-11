@@ -5,7 +5,10 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use super::{lock, not_found};
-use crate::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrState, PrStatus};
+use crate::protocol::pr::{
+    ForgeKind, GhStatus, Issue, IssueSummary, MergeMethod, Merged, PrCheck, PrComment, PrDraft,
+    PrInfo, PrMerge, PrState, PrStatus, RepoFacts,
+};
 use crate::protocol::projects::{CloneId, CloneStage, ProjectsEvent};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::{BoxFuture, CloneCancel, EventSink, Forge, MyPull, Result};
@@ -50,12 +53,24 @@ pub struct MemoryForge {
     pub refuse_clone: Mutex<Option<ProtocolError>>,
     /// Commit messages by commit, for `message`.
     pub messages: Mutex<BTreeMap<String, String>>,
+    /// What `repo` answers for [`MemoryForge::REPO`]: private, squash
+    /// and merge, auto-merge, branches kept, the person may push.
+    pub facts: Mutex<RepoFacts>,
+    /// Pull requests turned ready, in order.
+    pub readied: Mutex<Vec<u64>>,
+    /// `(number, merge)` of every merge that went through.
+    pub merges: Mutex<Vec<(u64, PrMerge)>>,
+    /// Comments by pull request number.
+    pub comments: Mutex<BTreeMap<u64, Vec<PrComment>>>,
+    /// `(number, comment, body)` of every reply posted.
+    pub replies: Mutex<Vec<(u64, String, String)>>,
 }
 
 impl Default for MemoryForge {
     fn default() -> Self {
         Self {
             gh: Mutex::new(GhStatus {
+                kind: ForgeKind::Github,
                 installed: true,
                 version: Some("2.60.0".into()),
                 host: Some("github.com".into()),
@@ -77,6 +92,17 @@ impl Default for MemoryForge {
             hold_clones: Mutex::default(),
             refuse_clone: Mutex::default(),
             messages: Mutex::default(),
+            facts: Mutex::new(RepoFacts {
+                public: false,
+                methods: vec![MergeMethod::Squash, MergeMethod::Merge],
+                auto_merge: true,
+                deletes_branch: false,
+                can_push: true,
+            }),
+            readied: Mutex::default(),
+            merges: Mutex::default(),
+            comments: Mutex::default(),
+            replies: Mutex::default(),
         }
     }
 }
@@ -98,6 +124,42 @@ impl MemoryForge {
                 repo: Self::REPO.to_owned(),
             })
         })
+    }
+}
+
+impl MemoryForge {
+    /// Changes pull request `number` of `repo`, if it is there.
+    fn with_pull(&self, repo: &str, number: u64, change: impl FnOnce(&mut PrStatus)) -> Result<()> {
+        let mut pulls = lock(&self.pulls);
+        match pulls.get_mut(&number).filter(|_| repo == Self::REPO) {
+            Some(pull) => {
+                change(pull);
+                Ok(())
+            }
+            None => Err(not_found(format!("pull request {number}"))),
+        }
+    }
+}
+
+fn all_passed(checks: &[PrCheck]) -> bool {
+    use crate::protocol::pr::CheckState;
+    checks
+        .iter()
+        .all(|c| matches!(c.state, CheckState::Passed | CheckState::Skipped))
+}
+
+/// Answers only for [`MemoryForge::REPO`].
+trait FilterRepo {
+    fn filter_repo(self, repo: &str) -> Self;
+}
+
+impl<T> FilterRepo for Result<T> {
+    fn filter_repo(self, repo: &str) -> Self {
+        if repo == MemoryForge::REPO {
+            self
+        } else {
+            Err(not_found(repo))
+        }
     }
 }
 
@@ -132,6 +194,106 @@ impl Forge for MemoryForge {
     fn message(&self, _: PathBuf, commit: String) -> BoxFuture<'_, Result<String>> {
         let found = lock(&self.messages).get(&commit).cloned();
         Box::pin(async move { found.ok_or_else(|| not_found(commit)) })
+    }
+
+    fn repo(&self, _: PathBuf, repo: String) -> BoxFuture<'_, Result<RepoFacts>> {
+        let facts = lock(&self.facts).clone();
+        Box::pin(async move { Ok(facts).filter_repo(&repo) })
+    }
+
+    fn ready(&self, _: PathBuf, repo: String, number: u64) -> BoxFuture<'_, Result<()>> {
+        let result = self.with_pull(&repo, number, |pull| pull.draft = false);
+        if result.is_ok() {
+            lock(&self.readied).push(number);
+        }
+        Box::pin(async move { result })
+    }
+
+    fn merge(
+        &self,
+        _: PathBuf,
+        repo: String,
+        number: u64,
+        merge: PrMerge,
+    ) -> BoxFuture<'_, Result<Merged>> {
+        let mut outcome = Err(not_found(format!("pull request {number}")));
+        let _ = self.with_pull(&repo, number, |pull| {
+            outcome = if pull.head != merge.head {
+                Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!("pull request {number} moved to {}", pull.head),
+                ))
+            } else if pull.state != PrState::Open {
+                Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!("pull request {number} is not open"),
+                ))
+            } else if merge.auto && !all_passed(&pull.checks) {
+                Ok(Merged::Queued)
+            } else {
+                pull.state = PrState::Merged;
+                Ok(Merged::Now)
+            };
+        });
+        if outcome.is_ok() {
+            lock(&self.merges).push((number, merge));
+        }
+        Box::pin(async move { outcome })
+    }
+
+    fn comments(
+        &self,
+        _: PathBuf,
+        repo: String,
+        number: u64,
+    ) -> BoxFuture<'_, Result<Vec<PrComment>>> {
+        let found = lock(&self.comments)
+            .get(&number)
+            .cloned()
+            .unwrap_or_default();
+        Box::pin(async move { Ok(found).filter_repo(&repo) })
+    }
+
+    fn reply(
+        &self,
+        _: PathBuf,
+        repo: String,
+        number: u64,
+        to: String,
+        body: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let known = repo == Self::REPO
+            && lock(&self.comments)
+                .get(&number)
+                .is_some_and(|c| c.iter().any(|c| c.id == to));
+        let result = if known {
+            lock(&self.replies).push((number, to, body));
+            Ok(())
+        } else {
+            Err(not_found(format!("comment {to}")))
+        };
+        Box::pin(async move { result })
+    }
+
+    fn delete_branch(
+        &self,
+        _: PathBuf,
+        remote: String,
+        branch: String,
+        expect: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let mut branches = lock(&self.branches);
+        let key = (remote.clone(), branch.clone());
+        let result = if branches.get(&key) == Some(&expect) {
+            branches.remove(&key);
+            Ok(())
+        } else {
+            Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                format!("{remote}/{branch} moved"),
+            ))
+        };
+        Box::pin(async move { result })
     }
 
     fn push(
@@ -378,6 +540,42 @@ mod tests {
         assert_eq!(
             view.map(|v| (v.head, v.draft)).ok(),
             Some(("c2".into(), true))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_merge_takes_only_the_head_it_was_given() {
+        let forge = MemoryForge::default();
+        let root = PathBuf::from("/p");
+        let repo = || MemoryForge::REPO.to_owned();
+        lock(&forge.pulls).insert(
+            3,
+            PrStatus {
+                state: PrState::Open,
+                draft: true,
+                url: "u".into(),
+                head: "c2".into(),
+                checks: vec![],
+                review_decision: None,
+                merge_state: None,
+            },
+        );
+        assert!(forge.ready(root.clone(), repo(), 3).await.is_ok());
+        assert_eq!(*lock(&forge.readied), vec![3]);
+        let merge = |head: &str| PrMerge {
+            method: MergeMethod::Squash,
+            head: head.into(),
+            auto: false,
+        };
+        let stale = forge.merge(root.clone(), repo(), 3, merge("c1")).await;
+        assert_eq!(stale.err().map(|e| e.code), Some(ErrorCode::Conflict));
+        let done = forge.merge(root.clone(), repo(), 3, merge("c2")).await;
+        assert_eq!(done.ok(), Some(Merged::Now));
+        let again = forge.merge(root, repo(), 3, merge("c2")).await;
+        assert!(again.is_err());
+        assert_eq!(
+            forge.gh.lock().map(|g| g.kind).ok(),
+            Some(ForgeKind::Github)
         );
     }
 }
