@@ -103,7 +103,14 @@ then the backend task's findings never came back to the lead. Owner:
     `serves {project, task}`: the list draws it under the task that started
     it, in that project's block, with its project's name, not in its own
     project's block. A `separate` task is that project's own, listed there
-    as before, and reports nothing back.
+    as before, and reports nothing back. It is listed there whether or not
+    its own project is a block of the window: an agent may open a folder
+    the person never opened (2026-12-11, owner: "I can't see it or get to
+    it"), so the window reads such a project's tasks by itself
+    (`ui/src/list/served.svelte.ts`). The step that started it in the
+    asking conversation carries a line naming the task that opens it in its
+    project: `start_task`'s answer starts with `{"agent_id": ...}`, as
+    `spawn_agent`'s does.
 
 ## Not in this
 

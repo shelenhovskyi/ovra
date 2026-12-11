@@ -199,6 +199,11 @@ export class AgentSessions {
     return [...this.byId.values()].filter((s) => s.project === project);
   }
 
+  /** Whether `project`'s sessions were read (`load`): its events keep them current since. */
+  knows(project: ProjectId): boolean {
+    return this.loaded.has(project);
+  }
+
   load(project: ProjectId): Promise<void> {
     const load = this.read(project).finally(() => {
       this.read_.add(project);

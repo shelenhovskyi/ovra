@@ -56,10 +56,16 @@ export function ideResult(tool: string, output: string, part?: (id: string) => s
   }
 }
 
-/** The session id of the agent a successful `spawn_agent` answer started; null for other answers. */
+/** The tools that start an agent and name its session in their answer's first line (`agent_id`). */
+const STARTERS: ReadonlySet<string> = new Set(["spawn_agent", "start_task"].map((t) => PREFIX + t));
+
+/**
+ * The session id of the agent a successful answer started: a part (`spawn_agent`) or a task in another project
+ * (`start_task`), whose answer's first line names it; null for other answers.
+ */
 export function spawnedAgent(tool: string | undefined, output: string, failed: boolean): string | null {
-  if (failed || tool !== `${PREFIX}spawn_agent`) return null;
-  const id = parsed(output)?.agent_id;
+  if (failed || tool === undefined || !STARTERS.has(tool)) return null;
+  const id = parsed(output.split("\n", 1)[0] ?? "")?.agent_id;
   return typeof id === "string" && id !== "" ? id : null;
 }
 

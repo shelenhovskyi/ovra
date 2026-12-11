@@ -880,8 +880,12 @@ async fn start_task_starts_a_task_in_another_project_by_the_persons_rule() {
     let args = json!({"project": "product-docs", "task": "Add a row.", "summary": "Adds a row."});
     let (text, error) = tool(&core, lead.clone(), "start_task", args.clone()).await;
     assert!(!error, "{text}");
+    let (first, rest) = text.split_once('\n').unwrap_or_else(|| panic!("{text}"));
+    // The first line names the started agent, so the person's conversation links to it.
+    let started = parsed(first)["agent_id"].as_str().map(str::to_owned);
     assert!(
-        text.starts_with("Started task t2 in product-docs."),
+        started.is_some_and(|s| !s.is_empty())
+            && rest.starts_with("Started task t2 in product-docs."),
         "{text}"
     );
 

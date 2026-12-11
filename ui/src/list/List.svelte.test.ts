@@ -584,3 +584,42 @@ it("opens the open block's Nth row with Mod+N: the Coordinator first, then its t
   await settle();
   expect(workspace.selected).toBe("coordinator");
 });
+
+it("lists a task an agent started in a project the window does not show under its task, and opens it there", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const tpl = { id: "p1", name: "ai-dev-process-template", root: "/Users/h/tpl", last_opened_ms: null, trusted: false };
+  const docs = {
+    id: "p2",
+    name: "spark-docs",
+    root: "/Users/h/spark/spark-docs",
+    last_opened_ms: null,
+    trusted: false,
+  };
+  core.projects = [tpl, docs];
+  core.addSession("p1", "Gather the process", { state: "working" });
+  core.addSession("p2", "Research the docs", { state: "working" });
+  const solo = (id: string, project: string, session: string) => ({
+    id,
+    project,
+    coordinator: null,
+    workers: [{ session, name: "agent", branch: `ovra/${id}/agent`, worktree: `/wt/${id}`, kept: null }],
+    limits: { max_workers: 1, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  // The lead's start_task opened spark-docs as a project; the window never showed it as a block.
+  core.tasks = [solo("t1", "p1", "s1"), { ...solo("t1", "p2", "s2"), serves: { project: "p1", task: "t1" } }];
+  const workspace = new Workspace();
+  workspace.project = tpl;
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  await settle();
+
+  expect(text("[data-row] .title")).toEqual(["Coordinator", "Gather the process", "Research the docs"]);
+  expect(target.querySelector('[data-row="s2"] .repo')?.textContent).toBe("spark-docs");
+
+  target.querySelector<HTMLElement>('[data-row="s2"]')?.click();
+  await settle();
+  expect(workspace.project?.id).toBe("p2");
+  expect(workspace.selected).toBe("s2");
+});

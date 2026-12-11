@@ -39,6 +39,7 @@ import { flashIfOpen } from "./open-agent";
 import ProjectBlock from "./ProjectBlock.svelte";
 import ProjectIconPicker from "./ProjectIconPicker.svelte";
 import { numberedRows, rowDigit, rowKeys } from "./row-keys";
+import { servedElsewhere } from "./served.svelte";
 
 let {
   coordinator = { text: "", fresh: false, replies: 0 },
@@ -61,6 +62,7 @@ const boards = taskBoards(transport);
 const threads = coordinatorThread(transport);
 const waiting = liveNeeds(transport);
 const blocks = openProjects();
+const served = servedElsewhere(transport);
 const groups = projectGroups(transport);
 $effect(() => groups.watch());
 const apple = isApple();
@@ -92,16 +94,19 @@ let ungrouped = $state<{ name: string; projects: ProjectId[] } | null>(null);
 let drawn = new Map<ProjectId, Map<SessionId, Card>>();
 const byProject = $derived.by(() => {
   const fresh = new Map<ProjectId, Card[]>();
-  for (const p of projects) fresh.set(p.id, cards(factsOf(sessions, approvals, boards, p.id, waiting.list)));
-  // A task an agent started for a task of another block sits under that task.
+  const open = new Set(projects.map((p) => p.id));
+  // A task an agent started for a task of a block sits under that task, its own project a block or not.
+  for (const id of [...open, ...served.outside(open)])
+    fresh.set(id, cards(factsOf(sessions, approvals, boards, id, waiting.list)));
   const names = new Map(projects.map((p) => [p.id, p.name]));
   const gathered = underServed(
     fresh,
-    (id) => names.get(id) ?? "",
+    (id) => names.get(id) ?? served.name(id),
     (id) => sessions.roles.get(id)?.task ?? null,
   );
   const next = new Map<ProjectId, Card[]>();
-  for (const [id, list] of gathered) next.set(id, keepSame(drawn.get(id) ?? new Map(), list));
+  // A project that is no block keeps none of its other tasks here.
+  for (const [id, list] of gathered) if (open.has(id)) next.set(id, keepSame(drawn.get(id) ?? new Map(), list));
   drawn = new Map([...next].map(([id, list]) => [id, new Map(list.map((c) => [c.id, c]))]));
   return next;
 });

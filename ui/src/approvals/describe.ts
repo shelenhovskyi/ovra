@@ -304,8 +304,12 @@ function describeIdeTool(name: string, input: unknown, part?: (id: string) => st
       return `Mark ${agent ? `${worker}'s changes` : "changes"} ready${summary ? `: ${oneLine(summary)}` : ""}`;
     }
     case "start_task": {
-      const project = str(input, "project");
-      return `Start a task in ${project ?? "another project"}`;
+      // A folder asked for by its full path reads by its name, as the project it opens as is named.
+      const project = str(input, "project")
+        ?.replace(/[\\/]+$/, "")
+        .split(/[\\/]/)
+        .pop();
+      return `Start a task in ${project || "another project"}`;
     }
     case "list_tasks":
       return "List the project's other tasks";

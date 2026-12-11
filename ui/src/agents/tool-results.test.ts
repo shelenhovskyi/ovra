@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ideResult, shotIds } from "./tool-results";
+import { ideResult, shotIds, spawnedAgent } from "./tool-results";
 
 describe("ideResult", () => {
   it("tells Ovra's tool answers in words and leaves the rest alone", () => {
@@ -49,5 +49,17 @@ describe("shotIds", () => {
     expect(shotIds("Bash", '{"shot":3,"x":1}\n {"shot":5}\n{"shot":0}')).toEqual([]);
     // Each once, however often a command printed it.
     expect(shotIds("Bash", '{"shot":3}\n{"shot":3}')).toEqual([3]);
+  });
+});
+
+describe("spawnedAgent", () => {
+  it("names the agent a part or a task in another project started, so the step links to it", () => {
+    expect(spawnedAgent("mcp__ovra__spawn_agent", '{"agent_id":"s2","name":"a"}', false)).toBe("s2");
+    const elsewhere = '{"agent_id":"s9"}\nStarted task t4 in spark-docs. It works in its own copy.';
+    expect(spawnedAgent("mcp__ovra__start_task", elsewhere, false)).toBe("s9");
+    // A refusal, an older answer without the line, and other tools start nothing.
+    expect(spawnedAgent("mcp__ovra__start_task", elsewhere, true)).toBeNull();
+    expect(spawnedAgent("mcp__ovra__start_task", "Started task t4 in spark-docs.", false)).toBeNull();
+    expect(spawnedAgent("mcp__ovra__message_task", '{"agent_id":"s9"}', false)).toBeNull();
   });
 });

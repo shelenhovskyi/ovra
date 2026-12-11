@@ -27,8 +27,10 @@ import Pulse from "../kit/Pulse.svelte";
 import { inBackground, type Word, word, wordStatus } from "../kit/status";
 import type { AgentMessage, SessionId, SessionInfo } from "../lib/protocol";
 import { flashIfOpen } from "../list/open-agent";
+import { projectNames } from "../list/served.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
+import { openLink } from "../outside/links";
 import type { OpenReview } from "../review/open-review.svelte";
 import ReadyCard from "../review/ReadyCard.svelte";
 import { useOvra } from "../shell/context";
@@ -77,7 +79,26 @@ function draftFromScreen(text: string): boolean {
 }
 const sessions = agentSessions(transport);
 const needs = liveNeeds(transport);
+const names = projectNames(transport);
 /** An agent this task started: its state, as its row in the list and the side say it; null once it is gone. */
+/** A started agent's name; one of another project not read yet is named by where it works. */
+function startedTitle(id: SessionId): string {
+  const info = sessions.byId.get(id);
+  if (!info) return "a task in another project";
+  const title = sessions.partTitle(id) ?? sessions.name(id);
+  const where = info.project === session.project ? "" : names.name(info.project);
+  return where ? `${title} · ${where}` : title;
+}
+
+/** Opens a started agent: a part here, a task of another project in that project (as its link does). */
+async function openStarted(id: SessionId): Promise<void> {
+  if (flashIfOpen(workspace, id)) return;
+  const info = sessions.byId.get(id);
+  if (info && info.project === workspace.project?.id) return workspace.openTask(id);
+  const missing = await openLink(transport, workspace, { kind: "task", id }).catch(() => null);
+  if (missing) task.error = "That task is gone.";
+}
+
 function agentWord(id: SessionId): Word | null {
   const info = sessions.byId.get(id);
   if (!info) return null;
@@ -260,13 +281,13 @@ const ready = $derived(
     {#if found}<ScreenFrame screen={found} draft={draftFromScreen} />{/if}
   {/snippet}
   <!-- An agent the task started, hung under the steps that started it (owner, 2026-12-08): it opens in the centre,
-       its header's chevron back to the task. -->
+       its header's chevron back to the task. A task it started in another project opens in that project. -->
   {#snippet agentLine(id: string)}
     <TaskLine
-      title={sessions.partTitle(id) ?? sessions.name(id)}
+      title={startedTitle(id)}
       word={agentWord(id)}
       before="Started"
-      onclick={() => flashIfOpen(workspace, id) || workspace.openTask(id)}
+      onclick={() => void openStarted(id)}
     />
   {/snippet}
   {#snippet after()}

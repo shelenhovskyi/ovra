@@ -561,10 +561,15 @@ pub(crate) async fn call(
                 " When its agent ends its turn, Ovra sends you its answer: go on with your \
                  work, or wait for it if you need it."
             };
+            // The first line names the started agent's session, so the
+            // person's conversation links the step to that task.
+            let session = started.task.workers.first().map(|w| w.session.0.clone());
             Ok(format!(
-                "Started task {} in {}. It works in its own copy of that project; the person \
+                "{}\nStarted task {} in {}. It works in its own copy of that project; the person \
                  reviews and keeps its changes there.{told}",
-                started.task.id.0, started.project
+                text(&json!({ "agent_id": session })),
+                started.task.id.0,
+                started.project
             ))
         }
         "show_image" => {
