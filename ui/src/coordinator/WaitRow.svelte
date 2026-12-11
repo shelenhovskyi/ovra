@@ -121,7 +121,7 @@ function press(): void {
 
 <div class="wait" data-testid="coordinator-wait" bind:this={row}>
   {#if shown}
-    <TaskLine {title} word={null} label={shown.word} expanded={how ? open : undefined} onclick={press} />
+    <TaskLine {title} word={null} label={shown.word} expanded={how ? open : undefined} hook={false} onclick={press} />
     {#if open && how}
       {@const need = shown.need}
       <div class="inline">
@@ -162,6 +162,9 @@ function press(): void {
 <style>
   /* What a line opens sits under its title, in the column the title starts. */
   .wait {
+    --line-indent: 0;
+  }
+  .wait:has(:global(.hook)) {
     --line-indent: calc(var(--sp-1) + 14px + var(--sp-2));
   }
   .inline {

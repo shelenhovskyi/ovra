@@ -17,6 +17,7 @@ const wording = new SvelteSet<string>();
 // Change); "Other answer" opens a field for the person's own words.
 import { tick } from "svelte";
 import { thisComputer } from "../access/here.svelte";
+import AgentText from "../agents/AgentText.svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import { ANSWER_IN_MESSAGE, sendAnswerFiles } from "../agents/context.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -146,6 +147,7 @@ function fieldKeys(event: KeyboardEvent, row: Row, lead: string, alone: boolean)
             title={title(group.lead)}
             word={word(group.lead)}
             before="Asked in"
+            hook={false}
             onclick={() => onopen(group.lead, group.rows[0]?.since ?? null)}
           />
         {/if}
@@ -154,6 +156,22 @@ function fieldKeys(event: KeyboardEvent, row: Row, lead: string, alone: boolean)
           {@const settings = row.choices.settings ?? []}
           {@const lines = settings.length ? { title: rowText(row, group.lead), more: "" } : askLines(row.choices.title ? { text: row.text, title: row.choices.title } : { text: row.text })}
           {@const alone = options.length === 0 && settings.length === 0}
+          {#if row.why}
+            {@const key = `why:${row.key}`}
+            <!-- Why it asks, in the words of the report it came from: the card stands away from that report, so the
+                 person reads what its ids and names are without opening the task (owner, 2026-12-11). -->
+            <div class="why" class:whole={whole.includes(key)} use:folds={key} data-testid="coordinator-question-why">
+              <AgentText text={row.why} />
+            </div>
+            {#if cut.includes(key) || whole.includes(key)}
+              <button
+                type="button"
+                class="btn quiet sm all"
+                onclick={() => (whole = whole.includes(key) ? whole.filter((k) => k !== key) : [...whole, key])}
+                >{whole.includes(key) ? "Show less" : "Show all"}</button
+              >
+            {/if}
+          {/if}
           <div class="ask" data-row data-need={row.key} data-testid="coordinator-question" tabindex="-1">
             <p class="q">{lines.title}</p>
             {#if lines.more}
@@ -267,6 +285,15 @@ function fieldKeys(event: KeyboardEvent, row: Row, lead: string, alone: boolean)
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+  }
+  /* Why it asks reads as the agent's words do, quieter, three lines until Show all. */
+  .why {
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .why:not(.whole) {
+    max-height: 3lh;
+    overflow: hidden;
   }
   .all {
     align-self: flex-start;

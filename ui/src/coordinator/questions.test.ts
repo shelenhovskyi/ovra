@@ -12,7 +12,12 @@ function question(
   const entry: BoardEntry = {
     id,
     author: { kind: "worker", name: "lint" },
-    body: { kind: "question", to: { kind: "person" }, text: `Q ${id}`, ...extra },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: `Q ${id}`,
+      ...extra,
+    },
   };
   return {
     what: "question",
@@ -31,7 +36,15 @@ it("groups questions by task and keeps the list's order", () => {
     question("s1", "t1", "b1", { options: ["Keep", "Drop"], recommended: 1 }),
     question("s2", "t2", "b4", { options: ["Light", "Dark"] }),
     question("s1", "t1", "b2"),
-    { what: "plan", key: "plan:s3", kind: "question", lead: "s3", session: "s3", task: null, since: null },
+    {
+      what: "plan",
+      key: "plan:s3",
+      kind: "question",
+      lead: "s3",
+      session: "s3",
+      task: null,
+      since: null,
+    },
   ];
   expect(groups(list).map((g) => [g.lead, g.rows.map((r) => [r.entry.id, r.since])])).toEqual([
     [
@@ -46,20 +59,47 @@ it("groups questions by task and keeps the list's order", () => {
 });
 
 it("offers a step for the person as its two options' words", () => {
-  const step = question("s1", "t1", "b1", { done: "Done", fallback: "Do it for me" });
+  const step = question("s1", "t1", "b1", {
+    done: "Done",
+    fallback: "Do it for me",
+  });
   expect(groups([step])[0]?.rows[0]?.choices.options).toEqual(["Done", "Do it for me"]);
+});
+
+it("says why a report's questions ask once, above the first of them (owner, 2026-12-11)", () => {
+  const why = "Design 63 has two more things: the sheet after a failed save (G-10) and fade bounds (D-167).";
+  const list: Need[] = [
+    question("s1", "t1", "b8", { text: "Push spark-docs?", context: why }),
+    question("s1", "t1", "b9", {
+      text: "Take G-10 and D-167 as a separate task?",
+      context: why,
+    }),
+    question("s1", "t1", "b10"),
+    question("s2", "t2", "b3", { context: why }),
+  ];
+  expect(groups(list).map((g) => g.rows.map((r) => r.why))).toEqual([[why, null, null], [why]]);
 });
 
 it("lists what Ovra decided after 30 minutes until the person changes it, puts it away or a day passes", () => {
   const ask: BoardEntry = {
     id: "b1",
     author: { kind: "worker", name: "lint" },
-    body: { kind: "question", to: { kind: "person" }, text: "Dark too?", options: ["Light", "Both"], recommended: 0 },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: "Dark too?",
+      options: ["Light", "Both"],
+      recommended: 0,
+    },
   };
   const took: BoardEntry = {
     id: "b2",
     author: { kind: "ovra" },
-    body: { kind: "answer", question: "b1", text: "Light. No answer from the person in 30 minutes…" },
+    body: {
+      kind: "answer",
+      question: "b1",
+      text: "Light. No answer from the person in 30 minutes…",
+    },
     at_ms: 1_000,
   };
   const boards = new Map([["t1", [ask, took]]]);
@@ -80,12 +120,21 @@ it("lists what Ovra decided after 30 minutes until the person changes it, puts i
   const sites: BoardEntry = {
     id: "b4",
     author: { kind: "worker", name: "lint" },
-    body: { kind: "question", to: { kind: "person" }, text: "It calls Apple's server.", must_answer: true },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: "It calls Apple's server.",
+      must_answer: true,
+    },
   };
   const notNeeded: BoardEntry = {
     id: "b5",
     author: { kind: "ovra" },
-    body: { kind: "answer", question: "b4", text: "Not needed: this task runs at Bypass…" },
+    body: {
+      kind: "answer",
+      question: "b4",
+      text: "Not needed: this task runs at Bypass…",
+    },
     at_ms: 1_000,
   };
   expect(decided(new Map([["t1", [sites, notNeeded]]]), tasks, new Set(), 2_000)).toEqual([]);
@@ -121,7 +170,11 @@ it("traces the person's own answers for a day: an Apply of sites alone can be un
   const applied: BoardEntry = {
     id: "b4",
     author: { kind: "person" },
-    body: { kind: "answer", question: "b3", text: "Applied: Network: allow appleid.apple.com." },
+    body: {
+      kind: "answer",
+      question: "b3",
+      text: "Applied: Network: allow appleid.apple.com.",
+    },
     at_ms: 1_000,
   };
   const tasks = new Map([["t1", "s1"]]);
@@ -134,7 +187,10 @@ it("traces the person's own answers for a day: an Apply of sites alone can be un
   const undone: BoardEntry = {
     id: "b5",
     author: { kind: "person" },
-    body: { kind: "note", text: undoNote(site, [{ host: "appleid.apple.com" }]) },
+    body: {
+      kind: "note",
+      text: undoNote(site, [{ host: "appleid.apple.com" }]),
+    },
   };
   expect(undone.body.kind === "note" && undone.body.text).toBe(
     "Undid my answer to b3: appleid.apple.com no longer allowed.",

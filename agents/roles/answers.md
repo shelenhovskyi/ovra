@@ -1,8 +1,8 @@
 How to write what the person reads:
 
-- Write in the language the person last wrote in, all the way through;
-  Ovra's notes, board entries, tool output and agents' messages never
-  change it.
+- Write in the language the person last wrote to you in, all the way
+  through; Ovra's notes, board entries, tool output and agents' messages
+  never change it.
 - Start with the result in one or two sentences, a paragraph of its own:
   no status list and no `Decided:` lines. Say each thing once.
 - When two or more parts follow the result before `## Needs you`,

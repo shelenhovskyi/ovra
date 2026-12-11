@@ -17,6 +17,11 @@ export type Row = {
   choices: Choices;
   /** When it was asked, ms since the Unix epoch; null when not known. */
   since: number | null;
+  /**
+   * Why it asks, in the report's words it came from (`Choices.context`), drawn above it; null when the row above
+   * in its task drew the same words already, or it has none.
+   */
+  why: string | null;
 };
 
 export type Group = { lead: SessionId; rows: Row[] };
@@ -30,8 +35,19 @@ export function groups(list: readonly Need[]): Group[] {
     // A step for the person (`done`, with `fallback`) is picked as options are: Done, Do it for me.
     const steps = asked.done ? [asked.done, ...(asked.fallback ? [asked.fallback] : [])] : [];
     const choices = asked.options?.length || steps.length === 0 ? asked : { ...asked, options: steps };
-    const row: Row = { key: need.key, task: need.task, entry: need.entry, text, choices, since: need.since };
     const group = out.find((g) => g.lead === need.lead);
+    // One report's questions carry the same words: they read once, above the first of them.
+    const above = group?.rows.at(-1)?.choices.context;
+    const why = asked.context && asked.context !== above ? asked.context : null;
+    const row: Row = {
+      key: need.key,
+      task: need.task,
+      entry: need.entry,
+      text,
+      choices,
+      since: need.since,
+      why,
+    };
     if (group) group.rows.push(row);
     else out.push({ lead: need.lead, rows: [row] });
   }
@@ -90,7 +106,16 @@ export function decided(
       );
       if (changed) continue;
       const { text, to: _, kind: __, ...choices } = question.body;
-      out.push({ key, lead, task, question, text, choices, taken: choices.recommended ?? 0, at: entry.at_ms ?? 0 });
+      out.push({
+        key,
+        lead,
+        task,
+        question,
+        text,
+        choices,
+        taken: choices.recommended ?? 0,
+        at: entry.at_ms ?? 0,
+      });
     }
   }
   return out;

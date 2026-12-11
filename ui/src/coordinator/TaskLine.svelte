@@ -14,6 +14,7 @@ let {
   label = null,
   before = "",
   expanded,
+  hook = true,
   onclick,
 }: {
   title: string;
@@ -24,6 +25,11 @@ let {
   before?: string;
   /** The line opens something in place (an approval, a decision): whether it is open. */
   expanded?: boolean;
+  /**
+   * The bend from the line above. Off where nothing stands above it to hang from (a card's head): there it
+   * pointed up at the card's edge (owner, 2026-12-11).
+   */
+  hook?: boolean;
   onclick: () => void;
 } = $props();
 
@@ -40,7 +46,7 @@ const said = $derived(label ?? (word ? WORD[word] : null));
     aria-expanded={expanded}
     {onclick}
   >
-    <span class="hook" aria-hidden="true"></span>
+    {#if hook}<span class="hook" aria-hidden="true"></span>{/if}
     <span class="t">{title}</span>
     {#if label}<span class="w">{label}</span>
     {:else if glyph}<StatusGlyph kind={glyph.kind} still={glyph.still} />{/if}
@@ -85,6 +91,19 @@ const said = $derived(label ?? (word ? WORD[word] : null));
     border-left: 1.5px solid var(--text-3);
     border-bottom-left-radius: 8px;
     opacity: 0.7;
+  }
+  /* Lines listed under one line of the Coordinator's are one tree: each but the last runs on down to the next
+     one's bend, so every line reads as hung from the words above, not from the line before it. */
+  .hook {
+    position: relative;
+  }
+  :global(.lines > li:not(:last-child)) > .task-line .hook::after {
+    position: absolute;
+    top: 0;
+    left: -1.5px;
+    height: var(--ctl-sm);
+    content: "";
+    border-left: 1.5px solid var(--text-3);
   }
   .t {
     min-width: 0;
