@@ -3,9 +3,9 @@ source: crates/core/src/orchestration/tests/prompt_budget.rs
 expression: table
 ---
 role | tokens | budget
-lead | 3390 | 3395
-worker | 1990 | 1995
-research | 946 | 955
+lead | 3395 | 3395
+worker | 1993 | 1995
+research | 951 | 955
 solo | 381 | 385
 coordinator | 3067 | 3070
 coordinator follow-up | 702 | 740
