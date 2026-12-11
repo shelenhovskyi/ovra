@@ -467,6 +467,9 @@ pub(crate) async fn agents(
                 ));
             }
             sessions.find(&session, |s| s.set_title(text.clone()))?;
+            if let Some(core) = sessions.core() {
+                crate::orchestration::branch_name::named(&core, &session, &text);
+            }
             ctx.sink
                 .emit(crate::protocol::agents::AgentsEvent::Renamed {
                     session,

@@ -440,6 +440,46 @@ fn reuse(root: &Path, dir: &Path, from: &str, branch: &str, base: &str) -> Resul
     renamed.map(|_| ())
 }
 
+fn rename_branch(root: &Path, dir: &Path, from: &str, to: &str) -> Result<()> {
+    let conflict = |why: String| ProtocolError::new(ErrorCode::Conflict, why);
+    let head = Git::new(dir, "symbolic-ref")
+        .args(["--quiet", "HEAD"])
+        .try_text()?;
+    if head.as_deref() != Some(format!("refs/heads/{from}").as_str()) {
+        return Err(conflict(format!(
+            "{} is not on branch {from}",
+            dir.display()
+        )));
+    }
+    let exists = |name: &str| {
+        Git::new(root, "rev-parse")
+            .args(["--verify", "--quiet"])
+            .arg(format!("refs/heads/{name}"))
+            .try_text()
+            .map(|t| t.is_some())
+    };
+    if exists(to)? {
+        return Err(conflict(format!("branch {to} already exists")));
+    }
+    // Pushed once: its name is known elsewhere, so it stays.
+    let upstream = Git::new(root, "config")
+        .args(["--get"])
+        .arg(format!("branch.{from}.remote"))
+        .try_text()?;
+    let tracked = Git::new(root, "for-each-ref")
+        .args(["--format=%(refname)", "refs/remotes/"])
+        .text()?
+        .lines()
+        .any(|r| r.ends_with(&format!("/{from}")));
+    if upstream.is_some() || tracked {
+        return Err(conflict(format!("branch {from} was pushed")));
+    }
+    Git::without_hooks(root, "branch")
+        .args(["--quiet", "-m", from, to])
+        .run()
+        .map(|_| ())
+}
+
 fn take(tree: &str, into: &Path, paths: &[RelPath], snapshot_ref: &Mutex<()>) -> Result<Taken> {
     let undo = snapshot(into, snapshot_ref)?;
     let skipped = files::take(tree, into, paths)?;
@@ -702,6 +742,16 @@ impl Worktrees for GitWorktrees {
         base: String,
     ) -> BoxFuture<'_, Result<()>> {
         blocking(move || reuse(&root, &dir, &from, &branch, &base))
+    }
+
+    fn rename_branch(
+        &self,
+        root: PathBuf,
+        dir: PathBuf,
+        from: String,
+        to: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        blocking(move || rename_branch(&root, &dir, &from, &to))
     }
 
     // Windows keeps the default (unavailable) until it is asked there.

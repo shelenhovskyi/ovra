@@ -13,6 +13,7 @@ mod answer;
 mod auto_keep;
 mod behind;
 mod board;
+pub(crate) mod branch_name;
 mod by_rules;
 mod check;
 mod checker;

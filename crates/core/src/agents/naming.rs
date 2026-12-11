@@ -124,6 +124,7 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
             return;
         };
         if named {
+            crate::orchestration::branch_name::named(&core, &session, &name);
             core.sink().emit(AgentsEvent::Renamed {
                 session: session.clone(),
                 title: name,

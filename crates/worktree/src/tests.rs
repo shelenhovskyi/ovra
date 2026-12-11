@@ -1788,3 +1788,52 @@ async fn copies_made_at_once_in_one_repository_all_succeed() {
     assert_eq!(failed, Vec::<String>::new());
     assert!(dirs.iter().all(|d| d.join("a.txt").is_file()));
 }
+
+#[tokio::test]
+async fn a_copys_branch_is_renamed_only_while_it_was_never_pushed() {
+    let repo = Repo::new(&[("a.txt", "a\n")]);
+    let w = GitWorktrees::new();
+    let root = &repo.root;
+    let (_, wt) = repo.worker(&w).await;
+    let rename =
+        |from: &str, to: &str| w.rename_branch(root.clone(), wt.clone(), from.into(), to.into());
+    // Only the branch the copy has checked out.
+    assert_eq!(
+        rename("main", "ovra/t1/x").await.err().map(|e| e.code),
+        Some(ErrorCode::Conflict)
+    );
+    assert!(rename(BRANCH, "ovra/t1/fix-export").await.is_ok());
+    assert_eq!(
+        git(&wt, &["symbolic-ref", "--short", "HEAD"]),
+        "ovra/t1/fix-export"
+    );
+    assert!(git_fails(root, &["rev-parse", "--verify", BRANCH]));
+
+    // A remote-tracking branch of its name: it was pushed, so it stays.
+    let head = git(&wt, &["rev-parse", "HEAD"]);
+    git(
+        root,
+        &[
+            "update-ref",
+            "refs/remotes/origin/ovra/t1/fix-export",
+            &head,
+        ],
+    );
+    let pushed = rename("ovra/t1/fix-export", "ovra/t1/other").await;
+    assert_eq!(pushed.err().map(|e| e.code), Some(ErrorCode::Conflict));
+    git(
+        root,
+        &["update-ref", "-d", "refs/remotes/origin/ovra/t1/fix-export"],
+    );
+    // So does one with an upstream.
+    git(
+        root,
+        &["config", "branch.ovra/t1/fix-export.remote", "origin"],
+    );
+    let tracked = rename("ovra/t1/fix-export", "ovra/t1/other").await;
+    assert_eq!(tracked.err().map(|e| e.code), Some(ErrorCode::Conflict));
+    assert_eq!(
+        git(&wt, &["symbolic-ref", "--short", "HEAD"]),
+        "ovra/t1/fix-export"
+    );
+}

@@ -659,7 +659,7 @@ async fn starts_git(core: &Core, project: &ProjectId, root: &std::path::Path) ->
 }
 
 /// The name of a solo task's one worker, and so of its branch.
-const SOLO: &str = "agent";
+pub(super) const SOLO: &str = "agent";
 
 /// What a task's coordinator starts with.
 struct Coordinator {

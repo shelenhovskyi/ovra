@@ -692,3 +692,60 @@ async fn a_solo_task_is_written_into_its_graph_journal_across_a_restart() {
         "the graph agrees with today's rule"
     );
 }
+
+/// The branch the list says `task`'s one worker is on.
+async fn branch_of(core: &Core) -> String {
+    let listed = ok(
+        core,
+        json!({"method": "orchestration.list", "params": {"project": "p1"}}),
+    )
+    .await;
+    let Response::Orchestration(OrchestrationResponse::List(tasks)) = listed else {
+        panic!("unexpected {listed:?}");
+    };
+    tasks[0].workers[0].branch.clone()
+}
+
+#[tokio::test]
+async fn the_placeholder_branch_takes_the_tasks_first_name_once() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let task = start_solo(&f.core, "claude").await;
+    let worker = task.workers[0].clone();
+    until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
+    let rename = |title: &str| json!({"method": "agents.rename", "params": {"session": worker.session.0, "title": title}});
+    ok(&f.core, rename("Fix the export button")).await;
+    wait::settle().await;
+    let named = format!("ovra/{}/fix-the-export-button", task.id.0);
+    assert_eq!(branch_of(&f.core).await, named);
+    let renamed = f.wt.renamed.lock().map(|r| r.clone()).unwrap_or_default();
+    assert_eq!(
+        renamed,
+        [(
+            PathBuf::from(&worker.worktree),
+            format!("ovra/{}/agent", task.id.0),
+            named.clone()
+        )]
+    );
+    // Once: a later name leaves the branch as it is.
+    ok(&f.core, rename("Something else")).await;
+    wait::settle().await;
+    assert_eq!(branch_of(&f.core).await, named);
+}
+
+#[tokio::test]
+async fn a_pushed_placeholder_branch_keeps_its_name() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let task = start_solo(&f.core, "claude").await;
+    let worker = task.workers[0].clone();
+    until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
+    if let Ok(mut pushed) = f.wt.pushed.lock() {
+        pushed.push(worker.branch.clone());
+    }
+    let rename = json!({"method": "agents.rename", "params": {
+        "session": worker.session.0, "title": "Fix the export button"}});
+    ok(&f.core, rename).await;
+    wait::settle().await;
+    assert_eq!(branch_of(&f.core).await, worker.branch);
+}

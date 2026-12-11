@@ -66,7 +66,10 @@ macOS sandbox (see "Open question").
 3. **One agent in its own copy.** `orchestration.start` takes `agent`
    (default `claude`) and `solo`: a solo task has no coordinator and one
    worker, `agent`, started at once in a worktree on branch
-   `ovra/<task>/agent`, with the person's prompt. It is reviewed, kept,
+   `ovra/<task>/agent`, with the person's prompt. Once the task has a
+   name (the agent's after its first turn, or the person's), the branch
+   takes it once, `ovra/<task>/fix-the-export-button`, unless it was
+   pushed or published (2026-12-11, from Orca; `branch_name.rs`). It is reviewed, kept,
    discarded, cleaned up and capped like any worker. `Task.coordinator`
    becomes optional (`null` for a solo task). The task form gets a fourth
    mode, "Separate copy", and an agent picker shown only when more
