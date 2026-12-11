@@ -161,7 +161,7 @@ async function discard(page: Page, bar: Locator): Promise<void> {
   await fromMore(page, bar, "Discard");
 }
 
-test("a task's three parts are looked at, kept, discarded and sent back, with Undo after the Keep", async ({
+test("a task's part shows its changes beside it, over a narrow window, and its Discard acts at once", async ({
   page,
 }) => {
   const dir = await openGitProject(page, "ovra-review-parts-");
@@ -201,7 +201,22 @@ test("a task's three parts are looked at, kept, discarded and sent back, with Un
   await page.keyboard.press("ControlOrMeta+Shift+Enter");
   await expect(over).toBeHidden();
   if (wide) await page.setViewportSize(wide);
-  chat = await openPart(page, "docs");
+
+  // Discard of a separate copy acts at once: Undo brings the work back for a day.
+  chat = await openPart(page, "tests");
+  await expect(chat).toContainText("Write the tests notes.");
+  const look = await lookAt(page, chat);
+  await discard(page, look.getByTestId("review-decision"));
+  await closeLook(page);
+  await expect(chat.getByTestId("ready-card")).toHaveCount(0);
+  expect(readIfThere(join(dir, "NOTES.md"))).toBeNull();
+});
+
+test("a task's parts are kept with Undo after the Keep, and sent back for changes", async ({ page }) => {
+  const dir = await openGitProject(page, "ovra-review-parts-");
+  await start(page, "Write the notes");
+  await allowParts(page, 3);
+  let chat = await openPart(page, "docs");
   let look = await lookAt(page, chat);
   await expect(look.getByTestId("look-summary")).toContainText("Wrote NOTES.md.");
   await look.getByRole("button", { name: /^Keep changes/ }).click();
@@ -215,15 +230,6 @@ test("a task's three parts are looked at, kept, discarded and sent back, with Un
   await clickWhenArmed(page, look.getByRole("button", { name: /^Keep changes/ }));
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
   await closeLook(page);
-
-  // Discard of a separate copy acts at once: Undo brings the work back for a day.
-  chat = await openPart(page, "tests");
-  await expect(chat).toContainText("Write the tests notes.");
-  look = await lookAt(page, chat);
-  await discard(page, look.getByTestId("review-decision"));
-  await closeLook(page);
-  await expect(chat.getByTestId("ready-card")).toHaveCount(0);
-  expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
 
   // Ask for changes closes the window and puts the person in the part's own reply box; the rework shows in
   // the same review once the write is allowed.

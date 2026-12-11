@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test } from "../test";
 
 // The new window (docs/specs/redesign-list.md, J4), along one Coordinator
@@ -9,8 +10,8 @@ import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test
 // review: axe on the Coordinator page, a task with an approval, the Mod+N box,
 // the review dock and the side; the focus goes where the person went and back
 // (Next, the box, Show changes, Half, Esc, Keep), never to the page itself.
-test("the new window passes axe and keeps the focus along a task, the side and back", async ({ page }) => {
-  // A long folder name: the Auto yes names the project and must stay in its box.
+/** A git project with a long folder name: the Auto yes names it and must stay in its box. */
+function gitProject(): string {
   const dir = mkdtempSync(join(tmpdir(), "ovra-a11y-list-window-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
@@ -19,21 +20,45 @@ test("the new window passes axe and keeps the focus along a task, the side and b
   git("config", "user.email", "e2e@example.invalid");
   git("add", ".");
   git("commit", "-q", "-m", "start");
+  return dir;
+}
+
+/** Access for new tasks lives on the Coordinator's setup page, opened from More. */
+async function access(page: Page): Promise<void> {
+  await page.getByRole("main", { name: "Coordinator" }).getByTestId("coordinator-more").click();
+  await page.getByRole("menuitem", { name: "Set up the Coordinator…" }).click();
+  await page.getByTestId("setup-access").click();
+}
+
+async function back(page: Page): Promise<void> {
+  const button = page.getByTestId("setup-back");
+  if (await button.isVisible()) await button.click();
+}
+
+test("the Coordinator page and the access menu's Auto box pass axe", async ({ page }) => {
+  await loadProject(page, gitProject());
+  await expect(
+    page.getByTestId("centre-place").getByRole("textbox", { name: "Tell the Coordinator what to do" }),
+  ).toBeVisible();
+  await expectAccessible(page, "on the Coordinator page");
+  await access(page);
+  // Auto asks again in a box of its own; its long yes stays inside the box and the menu.
+  await page.getByRole("radio", { name: /^Auto/ }).click();
+  await expect(page.getByTestId("access-confirm")).toBeVisible();
+  await expectAccessible(page, "in the access menu's Auto box", "[data-testid=access-menu]");
+  await page.getByTestId("access-risk").getByRole("button", { name: "Cancel" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Access" })).toBeHidden();
+  await back(page);
+});
+
+test("the new window passes axe and keeps the focus along a task, the side and back", async ({ page }) => {
+  const dir = gitProject();
   await page.clock.install();
   await loadProject(page, dir);
   const list = page.getByRole("navigation", { name: "Tasks" });
   const centre = page.getByTestId("centre-place");
   const field = centre.getByRole("textbox", { name: "Tell the Coordinator what to do" });
-  // Access for new tasks lives on the Coordinator's setup page, opened from More.
-  const access = async () => {
-    await page.getByRole("main", { name: "Coordinator" }).getByTestId("coordinator-more").click();
-    await page.getByRole("menuitem", { name: "Set up the Coordinator…" }).click();
-    await page.getByTestId("setup-access").click();
-  };
-  const back = async () => {
-    const button = page.getByTestId("setup-back");
-    if (await button.isVisible()) await button.click();
-  };
   // In a browser tab Mod+N and Mod+J belong to the browser: Alt stands in.
   const next = async () => {
     await page.clock.fastForward(600);
@@ -43,22 +68,16 @@ test("the new window passes axe and keeps the focus along a task, the side and b
   let initial: string | null = null;
   try {
     await expect(field).toBeVisible();
-    await expectAccessible(page, "on the Coordinator page");
     // Every part asks before its change, so the approval box shows in the centre.
-    await access();
+    await access(page);
     initial = await page
       .locator("[data-testid=access-menu] [role=radio][aria-checked=true]")
       .getAttribute("data-level");
-    // Auto asks again in a box of its own; its long yes stays inside the box and the menu.
-    await page.getByRole("radio", { name: /^Auto/ }).click();
-    await expect(page.getByTestId("access-confirm")).toBeVisible();
-    await expectAccessible(page, "in the access menu's Auto box", "[data-testid=access-menu]");
-    await page.getByTestId("access-risk").getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("radio", { name: /^Ask first/ }).click();
     await expect(page.getByRole("radio", { name: /^Ask first/ })).toBeChecked();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Access" })).toBeHidden();
-    await back();
+    await back(page);
 
     await field.fill("Write the notes");
     await field.press("Enter");
@@ -174,11 +193,11 @@ test("the new window passes axe and keeps the focus along a task, the side and b
       initial &&
       (await page.getByRole("main", { name: "Coordinator" }).getByTestId("coordinator-more").isVisible())
     ) {
-      await access();
+      await access(page);
       await page.getByTestId(`access-level-${initial}`).click();
       if (await page.getByTestId("access-confirm").isVisible()) await page.getByTestId("access-confirm").click();
       await page.keyboard.press("Escape");
-      await back();
+      await back(page);
     }
   }
 });

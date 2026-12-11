@@ -42,6 +42,10 @@ export default defineConfig({
     // which would otherwise redraw as fast as they can. About a tenth of the
     // suite's time on one worker.
     reducedMotion: "reduce",
+    // The phone page's service worker would answer its fetches itself;
+    // WebKit then never shows them to page.route, so the specs' stubs
+    // would be passed by. No spec tests the worker.
+    serviceWorkers: "block",
     browserName: webkit ? "webkit" : "chromium",
     // Chromium's own flags.
     launchOptions: webkit ? {} : { args: ["--disable-frame-rate-limit", "--disable-gpu-vsync"] },

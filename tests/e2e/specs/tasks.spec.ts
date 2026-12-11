@@ -400,9 +400,7 @@ test("a command the agent left in the background shows above the box until the p
   await expect(task.getByTestId("task-state")).not.toHaveAttribute("title", /^Working/);
 });
 
-test("reply to an agent, allow with the mouse, read who decided in the activity log, stop it while it waits and archive it", async ({
-  page,
-}) => {
+test("a file a task changed opens over its conversation, closes by Space and moves beside it", async ({ page }) => {
   await openProject(page, "ovra-tasks-reply-");
   await startInFolder(page, "Tidy up");
   const task = page.getByRole("main", { name: "Task" });
@@ -438,6 +436,17 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
   await expect(page.getByTestId("side")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("side")).toBeHidden();
+});
+
+test("reply to an agent, allow with the mouse, read who decided in the activity log, stop it while it waits and archive it", async ({
+  page,
+}) => {
+  await openProject(page, "ovra-tasks-reply-");
+  await startInFolder(page, "Tidy up");
+  const task = page.getByRole("main", { name: "Task" });
+  for (const head of ["Wants to run a command", "Wants to change a file"])
+    await clickWhenArmed(page, approval(page, head).getByRole("button", { name: /^Allow once/ }), { goOn: true });
+  await expect(task.getByText("Claude: Done.")).toBeVisible();
 
   const reply = task.getByRole("textbox", { name: "Message to Claude" });
   await reply.fill("Check the status too");
