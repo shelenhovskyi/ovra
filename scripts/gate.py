@@ -253,7 +253,7 @@ def describe(p: dict) -> list[str]:
             lines.append(f"cargo-{k}" if k != "knip" else "knip")
     if p["scripts"]:
         lines.append("scripts unit tests")
-    lines.append("repo rules (English, crate graph, names, spacing, first script, markup escapes, docs)")
+    lines.append("repo rules (English, crate graph, names, spacing, first script, markup escapes, test waits, docs)")
     return lines
 
 
@@ -275,6 +275,7 @@ def steps(p: dict, base: str) -> list[list[str]]:
         ["python3", "scripts/check_first_script.py"],
         ["python3", "scripts/check_drag.py"],
         ["python3", "scripts/check_markup_escapes.py"],
+        ["python3", "scripts/check_test_waits.py"],
         ["python3", "scripts/check_docs.py"],
     ]
     if p["fmt"]:

@@ -5,6 +5,15 @@ Ovra. Find the cause and fix it. Never skip, ignore, quarantine or loosen a
 test to make CI green, and never add a sleep or a longer timeout to hide a
 race.
 
+A Rust test waits through `ovra_services::fakes::wait` (in `ovra-core`
+tests, `crate::fakes::wait`), never by a count of scheduler turns: `until`
+(and `until_some`, `until_async`, `until_blocking`) looks at the condition
+and fails after 2 s of real time naming it, so a loaded machine only makes
+it slower. A check that something does NOT happen uses `settle` or `stays`,
+which give every ready task 100 turns first; wait for work in another
+thread or process to end before settling. `just check` fails on any other
+`yield_now` (`scripts/check_test_waits.py`).
+
 Timing-dependent e2e checks (scrolling while text streams in, a view that
 follows its end) are tagged `@extra` instead (owner, 2026-12-08): they run
 only on demand, `just e2e-extra`, when their behaviour changes, and in CI

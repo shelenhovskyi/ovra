@@ -18,6 +18,7 @@ check: clean-old
     python3 scripts/check_first_script.py
     python3 scripts/check_drag.py
     python3 scripts/check_markup_escapes.py
+    python3 scripts/check_test_waits.py
     python3 scripts/check_docs.py
     pnpm exec biome check .
     pnpm --filter @ovra/ui check
