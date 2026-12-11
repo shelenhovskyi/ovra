@@ -630,8 +630,9 @@ pub(super) async fn use_setup(core: &Core, project: &ProjectId) -> Result<ReadyC
     // The person pressed Use on these very steps: the text written is
     // allowed, not whatever stands in the file by now.
     let written = setup::parse(&text).map_err(|e| ProtocolError::new(ErrorCode::Internal, e))?;
-    let fingerprint = prepare::setup_fingerprint(core, &root, &text, &written).await;
-    allow(core, project, fingerprint);
+    if let Some(fingerprint) = prepare::setup_fingerprint(core, &root, &text, &written).await {
+        allow(core, project, fingerprint);
+    }
     view(core, project).await
 }
 

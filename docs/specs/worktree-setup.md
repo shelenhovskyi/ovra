@@ -142,8 +142,10 @@ The same file Claude Code and Codex read, so one file serves all three.
   are the bytes hashed) and every path of the copy a step names
   (`sh .ovra/setup.sh`, `./scripts/setup`, the value of
   `--config=conf/a.toml`; `setup::named_paths`, the one rule): a file's
-  whole bytes however large, for a folder or a link out of the copy
-  where it leads; each part length-prefixed
+  whole bytes however large (a file that fails part way runs nothing),
+  a folder or link inside the copy by where it leads in the copy (so
+  every copy of a commit agrees), a link out of the copy by its target
+  and the target's bytes; each part length-prefixed
   (`prepare::setup_fingerprint`). A cloned repository, a pulled commit
   or an agent's change to a script therefore runs nothing before the
   person saw it. Steps new to the project, or changed since, leave the
@@ -161,7 +163,8 @@ The same file Claude Code and Codex read, so one file serves all three.
   allowing new steps replaces the old ones. Not covered: code a step
   reaches without naming its file (`npm run setup` reads `package.json`,
   `pnpm install` runs lifecycle scripts, `make` reads `Makefile`, `sh -c
-  "sh x.sh"`), and an allowed step that rewrites a later step's script
+  "sh x.sh"`), paths outside the copy a step names directly (`../x`,
+  `/abs/x`), and an allowed step that rewrites a later step's script
   between the hash and its run; those run as the project's code does in
   the agent's own commands.
 - Without the file nothing runs, as today. A broken file is an error the

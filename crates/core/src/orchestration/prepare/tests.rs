@@ -100,6 +100,7 @@ async fn allow(core: &Core, dir: &Path, text: &str) {
         return;
     };
     let fingerprint = super::setup_fingerprint(core, dir, text, &steps).await;
+    let fingerprint = fingerprint.unwrap_or_else(|| panic!("unreadable in {}", dir.display()));
     super::super::ready::allow(core, &ProjectId("p1".into()), fingerprint);
 }
 
@@ -711,7 +712,9 @@ async fn the_fingerprint_changes_with_the_file_and_the_scripts_it_names() {
         let core = f.core.clone();
         async move {
             let steps = super::setup::parse(text).unwrap_or_else(|e| panic!("{e}"));
-            super::setup_fingerprint(&core, &dir(name), text, &steps).await
+            super::setup_fingerprint(&core, &dir(name), text, &steps)
+                .await
+                .unwrap_or_default()
         }
     };
     for (name, script, other) in [
@@ -783,13 +786,24 @@ async fn the_fingerprint_changes_with_the_file_and_the_scripts_it_names() {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .push((link, "/bin/sh".into()));
-    assert_ne!(to_true, print("j", LINK).await, "a link pointed elsewhere");
-    f.fs.put(&dir("k"), "setup/run", "");
+    let to_sh = print("j", LINK).await;
+    assert_ne!(to_true, to_sh, "a link pointed elsewhere");
+    f.fs.put(Path::new("/bin"), "sh", "changed");
     assert_ne!(
-        print("k", LINK).await,
+        to_sh,
+        print("j", LINK).await,
+        "the file a link leads to changed"
+    );
+    f.fs.put(&dir("k"), "setup/run", "");
+    let folder = print("k", LINK).await;
+    assert_ne!(
+        folder,
         print("l", LINK).await,
         "a folder is no missing word"
     );
+    // A folder is where it leads in its copy: every copy agrees.
+    f.fs.put(&dir("m"), "setup/other", "");
+    assert_eq!(folder, print("m", LINK).await);
 }
 
 /// One Allow answers every part that waits on the same steps: the person
@@ -801,6 +815,10 @@ async fn one_allow_starts_every_part_waiting_on_the_same_steps() {
         f.fs.put(&dir(name), ".ovra/worktree.json", SETUP);
         f.fs.put(&dir(name), ".ovra/setup.sh", "make deps\n");
     }
+    // A folder a step names (`pnpm install` with an `install/` folder) is
+    // the same in every copy.
+    f.fs.put(&dir("w"), "install/a", "");
+    f.fs.put(&dir("x"), "install/b", "");
     // A part whose script differs is not covered by the Allow.
     f.fs.put(&dir("y"), ".ovra/setup.sh", "make other\n");
     for name in ["w", "x", "y"] {

@@ -58,6 +58,7 @@ async fn fx() -> Fx {
 async fn allow(core: &Core, dir: &Path, text: &str) {
     let steps = super::super::setup::parse(text).unwrap_or_else(|e| panic!("{e}"));
     let fingerprint = super::super::prepare::setup_fingerprint(core, dir, text, &steps).await;
+    let fingerprint = fingerprint.unwrap_or_else(|| panic!("unreadable in {}", dir.display()));
     super::allow(core, &ProjectId("p1".into()), fingerprint);
 }
 

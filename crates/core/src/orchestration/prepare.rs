@@ -599,7 +599,9 @@ pub(super) async fn gate(core: &Core, project: &ProjectId, dir: &Path) -> Gate {
     if steps.is_empty() {
         return Gate::Steps(Allowed(steps));
     }
-    let fingerprint = setup_fingerprint(core, dir, &text, &steps).await;
+    let Some(fingerprint) = setup_fingerprint(core, dir, &text, &steps).await else {
+        return Gate::Broken("a file its steps name could not be read whole".to_owned());
+    };
     if super::ready::allowed(core, project).as_deref() == Some(fingerprint.as_str()) {
         return Gate::Steps(Allowed(steps));
     }
@@ -637,77 +639,126 @@ fn step_shown(command: &[String]) -> String {
     command.iter().map(word).collect::<Vec<_>>().join(" ")
 }
 
-/// Characters that reorder the text around them.
+/// Characters that reorder the text around them, take no room or break
+/// the line.
 fn is_bidi(c: char) -> bool {
-    matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    matches!(
+        c,
+        '\u{061c}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{feff}'
+    )
 }
 
 /// SHA-256 over the setup file's `text` and every path of `dir` a step
-/// names (`setup::named_paths`): a file's whole bytes, however large; for a
-/// path that is no file of the copy (a folder, a link out of the copy)
-/// where it leads, so a link pointed elsewhere is a changed setup. Each
-/// part is length-prefixed, so no file can pass for another; a path that
-/// names nothing is a word, not part of it.
+/// names (`setup::named_paths`): a file's whole bytes, however large; a
+/// folder or link inside the copy by where it leads in the copy, so every
+/// copy of the same commit agrees; a link out of the copy by its target
+/// and, for a file, the target's bytes. Each part is length-prefixed, so
+/// no file can pass for another; a path that names nothing is a word, not
+/// part of it. `None` when a named file could not be read whole: nothing
+/// that was not read can be allowed.
 pub(super) async fn setup_fingerprint(
     core: &Core,
     dir: &Path,
     text: &str,
     steps: &[setup::SetupDef],
-) -> String {
+) -> Option<String> {
     use sha2::{Digest as _, Sha256};
-    /// Read in parts, so no file is held whole.
-    const CHUNK: u64 = 1 << 20;
     let fs = core.fs_service();
+    let real = |path: &Path| fs.real_path(path.to_string_lossy().into_owned());
+    let base = real(dir).await.map_or_else(|_| dir.to_owned(), |r| r.path);
     let mut hash = Sha256::new();
     let field = |hash: &mut Sha256, bytes: &[u8]| {
         hash.update((bytes.len() as u64).to_le_bytes());
         hash.update(bytes);
     };
-    hash.update(b"ovra-setup-v2\0");
+    hash.update(b"ovra-setup-v3\0");
     field(&mut hash, text.as_bytes());
     for path in setup::named_paths(steps) {
-        let first = fs.read_part(dir.to_owned(), path.clone(), 0, CHUNK).await;
-        match first {
-            Ok((mut bytes, size)) => {
+        match file_digest(core, dir, &path).await {
+            Read::File(digest) => {
                 field(&mut hash, path.as_str().as_bytes());
                 hash.update(b"file\0");
-                hash.update(size.to_le_bytes());
-                let mut read = 0u64;
-                loop {
-                    read += bytes.len() as u64;
-                    hash.update(&bytes);
-                    if bytes.is_empty() || read >= size {
-                        break;
-                    }
-                    bytes = match fs
-                        .read_part(dir.to_owned(), path.clone(), read, CHUNK)
-                        .await
-                    {
-                        Ok((bytes, _)) => bytes,
-                        Err(_) => break,
-                    };
-                }
-                // A file that changed while it was read differs too.
-                hash.update(read.to_le_bytes());
+                field(&mut hash, &digest);
+                continue;
             }
-            Err(e) if e.code == ErrorCode::NotFound => {}
-            Err(e) => {
-                field(&mut hash, path.as_str().as_bytes());
-                hash.update(b"other\0");
-                let real = fs
-                    .real_path(path.under(dir).to_string_lossy().into_owned())
-                    .await;
-                match real {
-                    Ok(real) => {
-                        field(&mut hash, real.path.to_string_lossy().as_bytes());
-                        hash.update([u8::from(real.folder), u8::from(real.file)]);
-                    }
-                    Err(_) => field(&mut hash, format!("{:?}", e.code).as_bytes()),
-                }
+            Read::Missing => continue,
+            Read::Broken => return None,
+            Read::NotFile => {}
+        }
+        let to = match real(&path.under(dir)).await {
+            Ok(to) => to,
+            // A link that leads nowhere runs nothing.
+            Err(e) if e.code == ErrorCode::NotFound => continue,
+            Err(_) => return None,
+        };
+        field(&mut hash, path.as_str().as_bytes());
+        let flags = [u8::from(to.folder), u8::from(to.file)];
+        if let Ok(inside) = to.path.strip_prefix(&base) {
+            hash.update(b"inside\0");
+            field(&mut hash, inside.to_string_lossy().as_bytes());
+            hash.update(flags);
+            continue;
+        }
+        hash.update(b"outside\0");
+        field(&mut hash, to.path.to_string_lossy().as_bytes());
+        hash.update(flags);
+        if to.file {
+            let (Some(parent), Some(name)) = (to.path.parent(), to.path.file_name()) else {
+                return None;
+            };
+            let name = RelPath::parse(&name.to_string_lossy()).ok()?;
+            match file_digest(core, parent, &name).await {
+                Read::File(digest) => field(&mut hash, &digest),
+                _ => return None,
             }
         }
     }
-    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    Some(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// What reading a named path whole gave.
+enum Read {
+    /// SHA-256 over its size, bytes and the count read.
+    File([u8; 32]),
+    Missing,
+    /// Not a plain file of the root: a folder, a link out of it.
+    NotFile,
+    /// It failed part way: what was not read cannot be allowed.
+    Broken,
+}
+
+/// Hashes the file `path` of `root` in parts, so no file is held whole.
+async fn file_digest(core: &Core, root: &Path, path: &RelPath) -> Read {
+    use sha2::{Digest as _, Sha256};
+    const CHUNK: u64 = 1 << 20;
+    let fs = core.fs_service();
+    let part = |at: u64| fs.read_part(root.to_owned(), path.clone(), at, CHUNK);
+    let (mut bytes, size) = match part(0).await {
+        Ok(first) => first,
+        Err(e) if e.code == ErrorCode::NotFound => return Read::Missing,
+        Err(_) => return Read::NotFile,
+    };
+    let mut hash = Sha256::new();
+    hash.update(size.to_le_bytes());
+    let mut read = 0u64;
+    loop {
+        read += bytes.len() as u64;
+        hash.update(&bytes);
+        if bytes.is_empty() || read >= size {
+            break;
+        }
+        bytes = match part(read).await {
+            Ok((bytes, _)) => bytes,
+            Err(_) => return Read::Broken,
+        };
+    }
+    // A file that changed while it was read differs too.
+    hash.update(read.to_le_bytes());
+    Read::File(hash.finalize().into())
 }
 
 /// A worker's setup that was not allowed: it does not start, and its row
