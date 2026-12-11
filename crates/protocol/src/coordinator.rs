@@ -181,6 +181,19 @@ pub enum Said {
         reply_to: u64,
         changes: Vec<super::team::Setting>,
     },
+    /// The Coordinator over several projects (ADR 0038) drafted a skill
+    /// for the person's own Claude (`SKILL` lines) in answer to line
+    /// `reply_to`: `skills/<name>/SKILL.md` of the account `project`'s
+    /// sessions run with, held to `request_settings_change`'s
+    /// `personal_skill` rules. Nothing is written until the person's
+    /// `coordinator.apply_settings` on this line, which only makes a new
+    /// skill; [`Said::Applied`] then marks it saved.
+    Skill {
+        reply_to: u64,
+        project: ProjectId,
+        name: String,
+        text: String,
+    },
     /// The person's 👍 or ✅ on the Coordinator's latest answer `to`
     /// (`coordinator.react`): yes to what it recommends. The Coordinator
     /// answers it as the person's line; the page shows only the reaction.
@@ -409,6 +422,7 @@ impl Said {
             | Self::Lesson { .. }
             | Self::Planned { .. }
             | Self::Settings { .. }
+            | Self::Skill { .. }
             | Self::Applied { .. } => false,
             other => other.is_reply(),
         }
@@ -439,6 +453,7 @@ impl Said {
             | Self::Closed { reply_to, .. }
             | Self::Answered { reply_to, .. }
             | Self::Settings { reply_to, .. }
+            | Self::Skill { reply_to, .. }
             | Self::Next { reply_to, .. }
             | Self::Lesson { reply_to, .. }
             | Self::Proposed { reply_to } => Some(*reply_to),
@@ -548,7 +563,8 @@ pub enum CoordinatorRequest {
         decides: Decides,
     },
     /// Applies the changes the Coordinator proposed on line `id`
-    /// ([`Said::Settings`]) as the setup page would, once: a
+    /// ([`Said::Settings`]) as the setup page would, or saves the skill it
+    /// drafted there ([`Said::Skill`]), once: a
     /// [`Said::Applied`] line. `time_zone`: the person's, for quiet hours.
     /// Answers `ok`.
     #[serde(rename = "coordinator.apply_settings")]
@@ -1015,8 +1031,15 @@ mod tests {
             reply_to: 6,
             text: "Slides mean a deck, not notes".into(),
         };
+        let skill = Said::Skill {
+            reply_to: 7,
+            project: ProjectId("p1".into()),
+            name: "teamspace-api".into(),
+            text: "---\nname: teamspace-api\ndescription: Tasks in Teamspace\n---\nUse the API.\n"
+                .into(),
+        };
         insta::assert_json_snapshot!(serde_json::json!([
-            quiet, step, digest, settings, applied, apply, lesson
+            quiet, step, digest, settings, applied, apply, lesson, skill
         ]));
     }
 

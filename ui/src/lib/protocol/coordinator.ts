@@ -55,7 +55,9 @@ export type Said =
   | { kind: "check_in"; task: TaskId; session: SessionId; hours: number }
   /** The Coordinator proposed setup changes in answer to line `reply_to`; nothing changes until `coordinator.apply_settings`. */
   | { kind: "settings"; reply_to: number; changes: Setting[] }
-  /** The person applied the proposal on line `settings`. */
+  /** Home's or a group's Coordinator drafted a skill for the person's own Claude (`SKILL`), for the account `project` runs with; saved only by `coordinator.apply_settings` on this line, never over one already there. */
+  | { kind: "skill"; reply_to: number; project: ProjectId; name: string; text: string }
+  /** The person applied the proposal (or saved the skill) on line `settings`. */
   | { kind: "applied"; settings: number }
   /** The lead of a task the Coordinator started finished step `done` of `of` (Reports: Each step). */
   | { kind: "step"; task: TaskId; session: SessionId; step: string; done: number; of: number }
@@ -226,7 +228,7 @@ export type CoordinatorRequest =
   | { method: "coordinator.start"; params: { project: ProjectId; reply_to: number } }
   /** "Not now" on the proposed task: a `not_started` line; `coordinator.start` still starts it. */
   | { method: "coordinator.not_now"; params: { project: ProjectId; reply_to: number } }
-  /** Applies the changes proposed on line `id`, once; `time_zone` for quiet hours. */
+  /** Applies the changes proposed on line `id`, or saves the skill drafted there, once; `time_zone` for quiet hours. */
   | { method: "coordinator.apply_settings"; params: { project: ProjectId; id: number; time_zone?: string } }
   /** The person reacts to the Coordinator's line `id`, or takes it back; 👍 or ✅ on its latest answer also answers it. */
   | { method: "coordinator.react"; params: { project: ProjectId; id: number; emoji: string; on: boolean } }

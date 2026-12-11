@@ -1,6 +1,6 @@
 ---
 source: crates/protocol/src/coordinator.rs
-expression: "serde_json::json!([quiet, step, digest, settings, applied, apply, lesson])"
+expression: "serde_json::json!([quiet, step, digest, settings, applied, apply, lesson,\nskill])"
 ---
 [
   {
@@ -58,5 +58,12 @@ expression: "serde_json::json!([quiet, step, digest, settings, applied, apply, l
     "kind": "lesson",
     "reply_to": 6,
     "text": "Slides mean a deck, not notes"
+  },
+  {
+    "kind": "skill",
+    "name": "teamspace-api",
+    "project": "p1",
+    "reply_to": 7,
+    "text": "---\nname: teamspace-api\ndescription: Tasks in Teamspace\n---\nUse the API.\n"
   }
 ]
