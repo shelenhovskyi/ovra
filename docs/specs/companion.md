@@ -208,8 +208,8 @@ window.
 ## 6. Web Push
 
 VAPID keys per install; subscriptions stored per device; messages carry
-only a kind ("approval", "review", "failed", "question") and an opaque id, encrypted
-per RFC 8291. Opt-in from a tap on the phone.
+only a kind ("approval", "review", "failed", "question"), an opaque id and
+the kinds already handled, encrypted per RFC 8291. Opt-in from a tap on the phone.
 
 Done (2026-11-26): `crates/remote/src/push`. Endpoints only on
 `fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com`
@@ -221,6 +221,27 @@ and `review` from `review.requested`, which the core emits once per
 `request_review` (never from `review.changed`, which comes for every file
 change, Keep and Discard too). Home lists that work
 under Ready for review; its task screen has Keep.
+
+Only while the person is away (2026-12-11, from Orca): nothing pushes
+while the person uses the computer (a key press or pointer move in the
+last 2 minutes, and the screen not locked; `Presence`, implemented in
+`ovra-power` with `ioreg` on macOS, `GetLastInputInfo` on Windows and
+logind's idle and lock hints for a local graphical session on Linux; read
+every 15 s off the push loop). A request or question that comes then is
+owed and pushed once they are away, if it still waits; a review or a
+failure they saw there is not pushed later. Quiet hours owe everything
+the same way, so what a night held goes only once the person is away
+too, and nothing answered meanwhile. A phone opened since is owed
+nothing. Where the system cannot tell (an ssh or text session, an
+unknown system), every push goes. What waits is read from the core at
+the start and after missed events (`info.resync`), so a request from
+before keeps its notification. Each push also names the kinds with nothing left
+waiting (`handled`: approvals once every request was answered, questions
+once no board lists one for the person), and the service worker closes
+their notifications before it shows the new one; the app, once on screen,
+closes them all. A browser must show every push, so a handled request
+cannot take its notification back by itself: it goes with the next push
+or when the app opens.
 
 Quiet hours (2026-12-06): a phone keeps a nightly window without pushes
 on the computer, per device, with `phone.quiet {quiet: {from, to, offset}

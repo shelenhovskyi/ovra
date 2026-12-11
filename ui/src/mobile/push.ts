@@ -1,5 +1,5 @@
 // Notifications through the browser's push service (spec section 6). A push
-// carries only a kind and an opaque id, so the push service and the lock
+// carries only a kind, an opaque id and the kinds already handled, so the push service and the lock
 // screen learn nothing about the work; the service worker (`public/sw.js`)
 // turns it into a fixed sentence.
 
@@ -88,4 +88,14 @@ export async function unsubscribeHere(): Promise<void> {
   if (browserPushSupport() !== "ready") return;
   const reg = await navigator.serviceWorker.getRegistration();
   await (await reg?.pushManager.getSubscription())?.unsubscribe();
+}
+
+/**
+ * Closes every notification Ovra showed: the app on screen shows what
+ * waits itself, and what was handled meanwhile needs no notification.
+ */
+export async function takeBackNotifications(
+  reg: Pick<ServiceWorkerRegistration, "getNotifications"> | undefined,
+): Promise<void> {
+  for (const shown of (await reg?.getNotifications()) ?? []) shown.close();
 }

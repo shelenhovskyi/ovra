@@ -23,7 +23,7 @@ use ovra_core::protocol::remote::{
     Device, PAIRING_SECONDS, Pairing, PairingRequest, RemoteEvent, RemoteStatus,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{RemoteAccess, Result};
+use ovra_core::services::{Presence, RemoteAccess, Result};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -77,6 +77,8 @@ pub(crate) struct Shared {
     /// A device id (or `*` for all) whose connections must close now.
     kicks: broadcast::Sender<String>,
     push: Arc<dyn push::PushSend>,
+    /// Whether the person is at the computer: pushes go only while away.
+    presence: Arc<dyn Presence>,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -167,12 +169,25 @@ fn err(code: ErrorCode, message: impl Into<String>) -> ProtocolError {
 
 impl RemoteServer {
     /// Keeps its CA, settings and devices in `dir` (e.g. `<data>/remote`,
-    /// a protected path) and serves the mobile app from `assets`.
-    pub fn new(dir: &Path, assets: Assets) -> Self {
-        Self::build(dir, assets, false, Arc::new(push::HttpPush::default()))
+    /// a protected path), serves the mobile app from `assets` and pushes
+    /// only while `presence` says the person is away from the computer.
+    pub fn new(dir: &Path, assets: Assets, presence: Arc<dyn Presence>) -> Self {
+        Self::build(
+            dir,
+            assets,
+            false,
+            Arc::new(push::HttpPush::default()),
+            presence,
+        )
     }
 
-    fn build(dir: &Path, assets: Assets, loopback: bool, push: Arc<dyn push::PushSend>) -> Self {
+    fn build(
+        dir: &Path,
+        assets: Assets,
+        loopback: bool,
+        push: Arc<dyn push::PushSend>,
+        presence: Arc<dyn Presence>,
+    ) -> Self {
         let settings = std::fs::read(dir.join("settings.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -195,6 +210,7 @@ impl RemoteServer {
                 }),
                 kicks,
                 push,
+                presence,
             }),
         }
     }
@@ -207,13 +223,20 @@ impl RemoteServer {
             assets,
             true,
             Arc::new(push::tests::Recorder::default()),
+            Arc::new(ovra_core::fakes::FakePresence::default()),
         )
     }
 
-    /// For tests in this crate: pushes go to `push`.
+    /// For tests in this crate: pushes go to `push`, and the person is
+    /// where `presence` says.
     #[cfg(test)]
-    pub(crate) fn with_push(dir: &Path, assets: Assets, push: Arc<dyn push::PushSend>) -> Self {
-        Self::build(dir, assets, true, push)
+    pub(crate) fn with_push(
+        dir: &Path,
+        assets: Assets,
+        push: Arc<dyn push::PushSend>,
+        presence: Arc<dyn Presence>,
+    ) -> Self {
+        Self::build(dir, assets, true, push, presence)
     }
 
     /// Starts listening again if the person left phone access on, unless

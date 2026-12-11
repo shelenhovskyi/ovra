@@ -401,7 +401,15 @@ async fn at_bypass_ovra_answers_a_request_for_sites_itself_and_the_person_sees_n
     else {
         panic!("unexpected {list:?}");
     };
-    assert_eq!(open_for_person, [other.id, both.id]);
+    assert_eq!(open_for_person, [other.id.clone(), both.id.clone()]);
+    // What phone access starts from: the same, by task.
+    assert_eq!(
+        f.core.questions_for_person(),
+        [(
+            crate::protocol::orchestration::TaskId("t1".into()),
+            vec![other.id, both.id]
+        )]
+    );
     // Nothing reached the project's network list.
     let hosts = f
         .core

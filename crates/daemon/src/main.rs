@@ -542,6 +542,7 @@ fn real_phone_access(args: &Args) -> (Arc<dyn RemoteAccess>, Option<Arc<RemoteSe
     let server = Arc::new(RemoteServer::new(
         &args.data_dir.join("remote"),
         ovra_remote::assets_from_dir(args.ui_dir.clone()),
+        Arc::new(ovra_power::SystemPresence),
     ));
     (server.clone(), Some(server))
 }

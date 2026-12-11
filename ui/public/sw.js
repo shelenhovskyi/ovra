@@ -1,7 +1,8 @@
 // The phone app's service worker (docs/specs/companion.md, sections 5 and 6):
 // notifications, and the app's own files kept for when the computer is off.
-// A push holds a kind and an opaque id, never what an agent does, so the text
-// is fixed here. Only the app's static files are kept, never an answer from
+// A push holds a kind, an opaque id and the kinds already handled (their
+// notifications are closed), never what an agent does, so the text is
+// fixed here. Only the app's static files are kept, never an answer from
 // /api or the socket: with the computer off the app still opens and says so.
 
 const TEXT = {
@@ -74,20 +75,37 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(event.request.mode === "navigate" ? page(event) : file(event));
 });
 
+/** Closes the notifications of `kinds`: the computer says nothing of them waits any more. */
+async function takeBack(kinds) {
+  for (const kind of kinds) {
+    for (const shown of await self.registration.getNotifications({ tag: kind })) shown.close();
+  }
+}
+
 self.addEventListener("push", (event) => {
   let kind = "approval";
+  let handled = [];
   try {
     const data = event.data?.json();
     if (data && typeof data.kind === "string" && Object.hasOwn(TEXT, data.kind)) kind = data.kind;
+    if (data && Array.isArray(data.handled)) {
+      handled = data.handled.filter((k) => typeof k === "string" && Object.hasOwn(TEXT, k) && k !== kind);
+    }
   } catch {
     // Not JSON: still say that something waits.
   }
   event.waitUntil(
-    self.registration.showNotification("Ovra", {
-      body: TEXT[kind],
-      tag: kind,
-      icon: "/phone-icon-256.png",
-    }),
+    // A push must show something, or the browser may end the subscription:
+    // a failed take-back never stops the new notification.
+    takeBack(handled)
+      .catch(() => {})
+      .then(() =>
+        self.registration.showNotification("Ovra", {
+          body: TEXT[kind],
+          tag: kind,
+          icon: "/phone-icon-256.png",
+        }),
+      ),
   );
 });
 

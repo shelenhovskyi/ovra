@@ -14,7 +14,7 @@ import Offline from "./Offline.svelte";
 import Pair from "./Pair.svelte";
 import { leaveForHomeScreen, pairLink, pairSecret, takeFromSafari } from "./pair";
 import { Phone } from "./phone.svelte";
-import { homeScreen as browserHomeScreen } from "./push";
+import { homeScreen as browserHomeScreen, takeBackNotifications } from "./push";
 import Review from "./Review.svelte";
 import { parseRoute, tabOf } from "./route";
 import { connectPhone, type RawSocket, socketUrl, watchLink } from "./socket";
@@ -134,6 +134,11 @@ async function paired(next: Identity): Promise<void> {
 const route = $derived(parseRoute(hash));
 const tab = $derived(tabOf(route));
 
+/** The app on screen shows what waits: every notification goes. */
+function takeBack(): void {
+  void navigator.serviceWorker?.getRegistration().then(takeBackNotifications, () => {});
+}
+
 /** What was ready or over when the app was last put away, for "Since you left". */
 let seen = $state(loadSeen());
 /** When the app last came back to the screen: the end of the break the Coordinator's away block sums up. */
@@ -144,12 +149,15 @@ $effect(() => {
   const hide = () => {
     if (document.visibilityState !== "hidden") {
       back = Date.now();
+      takeBack();
       return;
     }
     if (!current.loaded) return;
     seen = seenNow(phoneTasks(current), Date.now());
     saveSeen(seen);
   };
+  // Opened from a notification or the Home Screen: no visibilitychange.
+  takeBack();
   document.addEventListener("visibilitychange", hide);
   return () => document.removeEventListener("visibilitychange", hide);
 });

@@ -20,6 +20,11 @@ use super::*;
 use crate::devices::Stored;
 use crate::{Asset, Assets, RemoteServer};
 
+/// The kind an event pushes, if any.
+fn kind_of(event: &Event, quiet: &dyn Fn(&ProjectId) -> bool) -> Option<Kind> {
+    pushable(event, quiet).map(|(kind, _)| kind)
+}
+
 /// Records every push and answers `status` (201 when unset).
 #[derive(Debug, Default)]
 pub(crate) struct Recorder {
@@ -101,16 +106,24 @@ struct Setup {
     shared: Arc<Shared>,
     core: Core,
     recorder: Arc<Recorder>,
+    presence: Arc<ovra_core::fakes::FakePresence>,
     stop: CancellationToken,
 }
 
 /// Pushes running for phones `away` (not connected) and `here`
-/// (connected), both subscribed.
+/// (connected), both subscribed, with the person away from the computer.
 fn setup(away: &Phone, here: &Phone) -> Setup {
+    setup_idle(away, here, None)
+}
+
+/// As [`setup`], with the computer idle for `idle` from the start.
+fn setup_idle(away: &Phone, here: &Phone, idle: Option<Duration>) -> Setup {
     let dir = tempfile::tempdir().expect("dir");
     let assets: Assets = Arc::new(|_: &str| None::<Asset>);
     let recorder = Arc::new(Recorder::default());
-    let server = RemoteServer::with_push(dir.path(), assets, recorder.clone());
+    let presence = Arc::new(ovra_core::fakes::FakePresence::default());
+    presence.set(idle);
+    let server = RemoteServer::with_push(dir.path(), assets, recorder.clone(), presence.clone());
     let shared = server.shared.clone();
     for (id, phone) in [("away", away), ("here", here)] {
         let endpoint = format!("https://fcm.googleapis.com/fcm/send/{id}");
@@ -141,6 +154,7 @@ fn setup(away: &Phone, here: &Phone) -> Setup {
         shared,
         core,
         recorder,
+        presence,
         stop,
     }
 }
@@ -206,7 +220,8 @@ async fn a_request_pushes_only_a_kind_and_id_to_a_phone_away() {
         .keys()
         .cloned()
         .collect();
-    assert_eq!(keys, ["id", "kind"], "nothing from the event");
+    assert_eq!(keys, ["handled", "id", "kind"], "nothing from the event");
+    assert_eq!(message["handled"], json!(["question"]), "the request waits");
     assert_eq!(message["kind"], "approval");
     assert_eq!(b64(message["id"].as_str().expect("id")).len(), 32);
     s.stop.cancel();
@@ -278,12 +293,12 @@ async fn quiet_hours_hold_pushes_and_one_comes_after() {
     set_quiet(Some(quiet_now()));
     s.core.emit(permission_requested());
     s.core.emit(failed());
-    tokio::time::advance(QUIET_CHECK).await;
+    tokio::time::advance(CHECK * 4).await;
     wait::settle().await;
     assert!(s.recorder.sent().is_empty(), "nothing in quiet hours");
 
     set_quiet(None);
-    tokio::time::advance(QUIET_CHECK).await;
+    tokio::time::advance(CHECK * 4).await;
     let sent = s.recorder.wait_for(1).await;
     assert_eq!(sent.len(), 1);
     assert_eq!(
@@ -291,7 +306,7 @@ async fn quiet_hours_hold_pushes_and_one_comes_after() {
         "approval",
         "the first held"
     );
-    tokio::time::advance(QUIET_CHECK * 3).await;
+    tokio::time::advance(CHECK * 4 * 3).await;
     wait::settle().await;
     assert_eq!(s.recorder.sent().len(), 1, "one push for the whole night");
     s.stop.cancel();
@@ -313,7 +328,7 @@ async fn a_phone_opened_during_quiet_hours_gets_no_push_after() {
         state.devices.seen("away", crate::now_ms() + 1);
         state.devices.set_quiet("away", None).expect("quiet");
     }
-    tokio::time::advance(QUIET_CHECK * 2).await;
+    tokio::time::advance(CHECK * 4 * 2).await;
     wait::settle().await;
     assert!(s.recorder.sent().is_empty());
     s.stop.cancel();
@@ -343,7 +358,7 @@ async fn what_comes_after_the_phone_was_opened_in_quiet_hours_still_pushes_after
         .devices
         .set_quiet("away", None)
         .expect("quiet");
-    tokio::time::advance(QUIET_CHECK).await;
+    tokio::time::advance(CHECK * 4).await;
     let sent = s.recorder.wait_for(1).await;
     assert_eq!(
         away.read(&sent[0].body)["kind"],
@@ -371,7 +386,7 @@ async fn a_push_after_quiet_hours_owes_none_for_the_night() {
         .expect("quiet");
     s.core.emit(failed());
     s.recorder.wait_for(1).await;
-    tokio::time::advance(QUIET_CHECK * 2).await;
+    tokio::time::advance(CHECK * 4 * 2).await;
     wait::settle().await;
     assert_eq!(s.recorder.sent().len(), 1);
     s.stop.cancel();
@@ -528,12 +543,20 @@ fn every_kind_of_push_is_the_same_size() {
     let vapid = Vapid::load_or_create(dir.path()).expect("vapid");
     let phone = Phone::new();
     let sub = phone.subscription("https://fcm.googleapis.com/fcm/send/x");
-    let sizes: Vec<_> = [Kind::Approval, Kind::Review, Kind::Failed, Kind::Question]
+    let all = [Kind::Approval, Kind::Review, Kind::Failed, Kind::Question];
+    let sizes: Vec<_> = all
         .into_iter()
-        .map(|kind| message(&vapid, &sub, kind).expect("push").body.len())
+        .flat_map(|kind| {
+            [&[][..], &[Kind::Approval, Kind::Question][..]].map(|handled| {
+                message(&vapid, &sub, kind, handled)
+                    .expect("push")
+                    .body
+                    .len()
+            })
+        })
         .collect();
     assert!(sizes.iter().all(|n| *n == sizes[0]), "{sizes:?}");
-    let push = message(&vapid, &sub, Kind::Failed).expect("push");
+    let push = message(&vapid, &sub, Kind::Failed, &[]).expect("push");
     assert_eq!(
         phone.read(&push.body)["kind"],
         "failed",
@@ -554,4 +577,256 @@ fn a_card_answered_on_the_computer_only_never_pushes() {
     .expect("request");
     let draft = Event::Permissions(PermissionsEvent::Requested(Box::new(draft)));
     assert_eq!(kind_of(&draft, &loud), None);
+}
+
+fn resolved(id: &str) -> Event {
+    serde_json::from_value(
+        json!({"type": "permissions.resolved", "data": {"id": id, "decision": "allow"}}),
+    )
+    .expect("resolved")
+}
+
+/// The person used the computer a moment ago.
+const HERE: Option<Duration> = Some(Duration::from_secs(5));
+
+/// The person leaves the computer; the next presence read sees it.
+async fn leave(s: &Setup) {
+    s.presence.set(Some(AWAY_AFTER));
+    tokio::time::advance(CHECK * 2).await;
+    wait::settle().await;
+}
+
+fn question(task: &str, id: &str, open: &[&str]) -> Event {
+    Event::Board(BoardEvent::Changed {
+        project: ProjectId("pr1".into()),
+        task: TaskId(task.into()),
+        entry: BoardEntry {
+            id: EntryId(id.into()),
+            author: Author::Coordinator,
+            body: EntryBody::Question {
+                to: Recipient::Person,
+                text: "Keep the flag?".into(),
+                choices: Box::default(),
+            },
+            at_ms: None,
+        },
+        open_for_person: open.iter().map(|e| EntryId((*e).into())).collect(),
+    })
+}
+
+/// The person's answer on the board: nothing waits on `task` any more.
+fn answered(task: &str) -> Event {
+    Event::Board(BoardEvent::Changed {
+        project: ProjectId("pr1".into()),
+        task: TaskId(task.into()),
+        entry: BoardEntry {
+            id: EntryId("a1".into()),
+            author: Author::Coordinator,
+            body: EntryBody::Answer {
+                question: EntryId("q1".into()),
+                text: "Yes".into(),
+            },
+            at_ms: None,
+        },
+        open_for_person: Vec::new(),
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_pushes_while_the_person_is_at_the_computer() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup_idle(&away, &here, HERE);
+    wait::settle().await;
+    s.core.emit(permission_requested());
+    s.core.emit(question("t1", "q1", &["q1"]));
+    s.core.emit(failed());
+    tokio::time::advance(CHECK * 4).await;
+    wait::settle().await;
+    assert!(s.recorder.sent().is_empty());
+    s.stop.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_still_waits_when_the_person_leaves_pushes_once() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup_idle(&away, &here, HERE);
+    wait::settle().await;
+    s.core.emit(question("t1", "q1", &["q1"]));
+    s.core.emit(permission_requested());
+    // Seen on the computer: a failure is not pushed later.
+    s.core.emit(failed());
+    wait::settle().await;
+    leave(&s).await;
+    let sent = s.recorder.wait_for(1).await;
+    assert_eq!(
+        away.read(&sent[0].body)["kind"],
+        "question",
+        "the first owed"
+    );
+    tokio::time::advance(CHECK * 8).await;
+    wait::settle().await;
+    assert_eq!(s.recorder.sent().len(), 1);
+    s.stop.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_was_answered_on_the_computer_never_pushes() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup_idle(&away, &here, HERE);
+    wait::settle().await;
+    s.core.emit(permission_requested());
+    s.core.emit(question("t1", "q1", &["q1"]));
+    s.core.emit(resolved("p1"));
+    s.core.emit(answered("t1"));
+    wait::settle().await;
+    leave(&s).await;
+    tokio::time::advance(CHECK * 4).await;
+    wait::settle().await;
+    assert!(s.recorder.sent().is_empty());
+    s.stop.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_phone_opened_while_the_person_was_here_is_owed_nothing() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup_idle(&away, &here, HERE);
+    wait::settle().await;
+    s.core.emit(permission_requested());
+    wait::settle().await;
+    s.shared.lock().devices.seen("away", crate::now_ms() + 1);
+    leave(&s).await;
+    tokio::time::advance(CHECK * 4).await;
+    wait::settle().await;
+    assert!(s.recorder.sent().is_empty());
+    s.stop.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn quiet_hours_ending_while_the_person_is_here_owe_only_what_still_waits() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup_idle(&away, &here, HERE);
+    let set_quiet = |quiet| {
+        s.shared
+            .lock()
+            .devices
+            .set_quiet("away", quiet)
+            .expect("quiet");
+    };
+    set_quiet(Some(quiet_now()));
+    wait::settle().await;
+    s.core.emit(permission_requested());
+    s.core.emit(failed());
+    s.core.emit(question("t1", "q1", &["q1"]));
+    s.core.emit(answered("t1"));
+    wait::settle().await;
+    set_quiet(None);
+    tokio::time::advance(CHECK * 4).await;
+    wait::settle().await;
+    assert!(s.recorder.sent().is_empty(), "the person is here");
+    s.core.emit(resolved("p1"));
+    leave(&s).await;
+    tokio::time::advance(CHECK * 4).await;
+    wait::settle().await;
+    // The answered request and question are dropped, and the night's
+    // failure was seen on the computer.
+    assert!(s.recorder.sent().is_empty());
+    s.stop.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_push_names_the_kinds_handled_since_so_the_phone_takes_them_back() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup(&away, &here);
+    wait::settle().await;
+    s.core.emit(permission_requested());
+    s.core.emit(question("t1", "q1", &["q1"]));
+    s.recorder.wait_for(2).await;
+    s.core.emit(resolved("p1"));
+    s.core.emit(answered("t1"));
+    s.core.emit(failed());
+    let sent = s.recorder.wait_for(3).await;
+    let last = away.read(&sent[2].body);
+    assert_eq!(last["kind"], "failed");
+    assert_eq!(last["handled"], json!(["approval", "question"]));
+    s.stop.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_card_only_the_computer_answers_never_keeps_approvals_from_being_handled() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup(&away, &here);
+    wait::settle().await;
+    let draft = serde_json::from_value(json!({
+        "id": "p2", "session": "s1", "project": "pr1", "tool": "mcp__ovra__ext_try",
+        "input": {}, "title": "Hello (draft) wants to",
+    }))
+    .expect("request");
+    s.core
+        .emit(Event::Permissions(PermissionsEvent::Requested(Box::new(
+            draft,
+        ))));
+    s.core.emit(failed());
+    let sent = s.recorder.wait_for(1).await;
+    assert_eq!(
+        away.read(&sent[0].body)["handled"],
+        json!(["approval", "question"])
+    );
+    s.stop.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_missed_events_what_waits_is_read_again_from_the_core() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup(&away, &here);
+    wait::settle().await;
+    s.core.emit(permission_requested());
+    s.recorder.wait_for(1).await;
+    // Its answer was among the events missed; the core has nothing pending.
+    s.core.emit(Event::Info(InfoEvent::Resync { skipped: 1 }));
+    s.core.emit(failed());
+    let sent = s.recorder.wait_for(2).await;
+    assert_eq!(
+        away.read(&sent[1].body)["handled"],
+        json!(["approval", "question"])
+    );
+    s.stop.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_owed_kind_the_throttle_holds_gives_way_to_the_next() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup(&away, &here);
+    let mut waiting = Waiting::default();
+    waiting.note(&permission_requested());
+    waiting.note(&question("t1", "q1", &["q1"]));
+    let device = s
+        .shared
+        .lock()
+        .devices
+        .get("away")
+        .cloned()
+        .expect("device");
+    let mut owed = HashMap::new();
+    owe(
+        &mut owed,
+        &device,
+        Kind::Approval,
+        &Item::Approval(PermissionId("p1".into())),
+        1,
+    );
+    owe(
+        &mut owed,
+        &device,
+        Kind::Question,
+        &Item::Question(TaskId("t1".into()), EntryId("q1".into())),
+        2,
+    );
+    let mut throttle = Throttle::default();
+    // An approval went out a moment ago.
+    assert!(throttle.take("away", Kind::Approval, Instant::now()));
+    let due = pay_owed(&s.shared, &mut owed, &waiting, true, &mut throttle);
+    let kinds: Vec<Kind> = due.iter().map(|(_, _, kind)| *kind).collect();
+    assert_eq!(kinds, [Kind::Question]);
+    assert!(owed.is_empty(), "one push pays it all");
+    s.stop.cancel();
 }

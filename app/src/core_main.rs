@@ -60,6 +60,7 @@ pub(crate) fn build(
             let bytes = assets(path)?;
             Some(ovra_remote::Asset::new(path, bytes))
         }),
+        Arc::new(ovra_power::SystemPresence),
     ));
     // Kept to close every public link the moment the app quits.
     let tunnels = Arc::new(ovra_tunnel::PersonTunnels::default());

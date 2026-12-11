@@ -3462,6 +3462,23 @@ fn list_item(line: &str) -> Option<&str> {
         .map(str::trim_start)
 }
 
+impl Core {
+    /// Each task's questions for the person that wait now, as
+    /// `board.changed` lists them (`open_for_person`); tasks without one
+    /// are left out. Phone access starts from it, and again after it
+    /// missed events, so it knows which notifications it may take back.
+    pub fn questions_for_person(&self) -> Vec<(TaskId, Vec<EntryId>)> {
+        let state = self.orchestration_state();
+        let state = state.lock();
+        state
+            .boards
+            .iter()
+            .map(|(task, board)| (task.clone(), shown_to_person(&board.entries)))
+            .filter(|(_, open)| !open.is_empty())
+            .collect()
+    }
+}
+
 /// Whether an open question for the person on the board of `session`'s
 /// task, or of any task with `None`, asks for a change `wanted` accepts:
 /// what a phone may apply as the person's press (ADR 0014, amendment
