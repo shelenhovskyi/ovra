@@ -14,23 +14,26 @@ keep one server or one tool off (claude-code#6915).
 
 ## Behaviour
 
-- **Off by default.** Nothing changes for a project until the person turns
-  a server on. Agents never turn one on, and a cloned project's
-  `.mcp.json` alone does nothing.
+- **Off by default.** Nothing changes for a project until the person
+  trusts it or turns a server on. Agents never turn one on, and a cloned
+  project's `.mcp.json` alone does nothing.
+- **Trust covers it** (owner, 2026-12-11: pressing Trust is consent to
+  everything the project brings, so nothing asks again after it). The
+  trust card lists `.mcp.json`'s servers with the project's other
+  settings, each with what it runs or reaches, and names them in a warning
+  line ("agents get the tool servers xcode and docs"); its fingerprint
+  covers the file. Trust turns on every listed server Ovra can give agents,
+  pinned as reviewed, as its own switch would. A server turned off by hand
+  stays off while the trust holds; a change to `.mcp.json` brings the
+  trust card back ("Project settings changed"), and trusting the change
+  turns the listed servers on again. Stop trusting turns every server of
+  the file off. There is no second card ("Turn on all", 2026-12-07..11,
+  removed).
 - **Skills and instructions > Tool servers.** Each server of `.mcp.json`
   gets a switch "Use in Ovra" with what it runs (the command and
   arguments, or the URL) and which variable names it needs. Turning one on
   shows, once, what it can do: "This server runs `npx -y @x/server` inside
   the agent's sandbox. Every tool call still asks you first."
-- **Turn on all** (added 2026-12-07, owner's choice: Claude Code asks
-  once too). Once the project is trusted, the Coordinator page shows a
-  line under the trust card with every server that is off (a server
-  turned off by hand shows there again),
-  what it runs or the host it reaches, and **Turn on all** / **Not now**.
-  The press turns each listed server on as its own switch would. A server
-  that changed since it was turned on is not in the line: it is still
-  turned on again one by one after a look. "Not now" hides the line for
-  that set of servers in this browser; a new server brings it back.
 - **Per tool.** Once a session started with the server, its tools are
   listed (from the session's `system/init`) with a switch each; a tool
   that is off is passed as `--disallowedTools mcp__<server>__<tool>`.

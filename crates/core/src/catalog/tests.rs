@@ -1022,3 +1022,74 @@ async fn with_a_sandbox_an_own_server_loads_once_turned_on_and_while_unchanged()
         Err(ErrorCode::NotFound)
     );
 }
+
+async fn trust(core: &Core, project: &ProjectId, trusted: bool) {
+    let request = ProjectsRequest::Trust {
+        id: project.clone(),
+        trusted,
+        // The fake runtime's project has no settings of its own.
+        fingerprint: trusted.then(String::new),
+    };
+    let answer = core.handle(Request::Projects(request)).await;
+    assert!(
+        matches!(answer, Ok(Response::Projects(ProjectsResponse::Project(ref p))) if p.trusted == trusted),
+        "{answer:?}"
+    );
+}
+
+/// One consent: Trust turns on every server Ovra can give agents (no
+/// second "Turn on all"), Stop trusting turns them all off again.
+#[tokio::test]
+async fn trusting_the_project_turns_its_servers_on_and_stop_trusting_off() {
+    let fs = Arc::new(MemoryFs::default());
+    fs.put(Path::new(ROOT), ".mcp.json", SERVERS);
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(fs.clone())
+        .agents(Arc::new(crate::fakes::ScriptedAgent::new(Vec::new())))
+        .build();
+    let added = core
+        .handle(Request::Projects(ProjectsRequest::Add {
+            root: ROOT.into(),
+        }))
+        .await;
+    let Ok(Response::Projects(ProjectsResponse::Project(project))) = added else {
+        panic!("{added:?}");
+    };
+    let project = project.id;
+    trust(&core, &project, true).await;
+    let on = |uses: Vec<(String, Option<ServerUse>)>| -> Vec<String> {
+        uses.into_iter()
+            .filter(|(_, u)| u.as_ref().is_some_and(|u| u.on))
+            .map(|(n, _)| n)
+            .collect()
+    };
+    // Blocked ones (a variable, an Ovra name, plain http) stay off.
+    assert_eq!(on(uses(&core, &project).await), ["db", "docs"]);
+    let hosts = core
+        .project_store()
+        .allowlist(&project)
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .hosts;
+    assert!(hosts.iter().any(|h| h.host == "docs.example"), "{hosts:?}");
+
+    // Turned off by hand, it stays off while the trust holds.
+    set(&core, server("db", false, &project))
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(on(uses(&core, &project).await), ["docs"]);
+
+    trust(&core, &project, false).await;
+    assert_eq!(on(uses(&core, &project).await), Vec::<String>::new());
+    let hosts = core
+        .project_store()
+        .allowlist(&project)
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .hosts;
+    assert!(hosts.is_empty(), "{hosts:?}");
+
+    // Trusting again is consent to the whole list again.
+    fs.put(Path::new(ROOT), ".mcp.json", SERVERS);
+    trust(&core, &project, true).await;
+    assert_eq!(on(uses(&core, &project).await), ["db", "docs"]);
+}

@@ -1,7 +1,9 @@
 <script lang="ts">
-// Per-project trust. Until the user trusts a project, Claude runs with the
-// user's own settings only; trusting it also loads the project's .claude/
-// settings, hooks, agents, commands and skills. A project without settings
+// Per-project trust: the one consent for everything the project brings.
+// Until the user trusts a project, Claude runs with the user's own settings
+// only; trusting it also loads the project's .claude/ settings, hooks,
+// agents, commands and skills, and turns on its .mcp.json tool servers
+// (named on the card), so no second card asks about any of them. A project without settings
 // of its own shows no card: the `projects.review_trust` command opens it
 // (the language servers' "Turn on" does). With settings, the card leads
 // with one plain sentence and the warning lines (short, counted, never
@@ -123,8 +125,8 @@ const lead = $derived(
   changed
     ? "Claude runs without them until you trust the changes."
     : project?.trusted
-      ? "Claude uses this project's own commands, hooks and skills. If they change, Ovra asks again."
-      : "Trusting lets Claude use this project's own commands, hooks and skills, and turns on code help (language servers). Trust only a project whose authors you trust; Claude works without it.",
+      ? "Claude uses this project's own commands, hooks, skills and tool servers. If they change, Ovra asks again."
+      : "Trusting lets Claude use this project's own commands, hooks, skills and tool servers, and turns on code help (language servers). Trust only a project whose authors you trust; Claude works without it.",
 );
 const sandbox = $derived(lsp.status?.sandbox);
 /** Trusted and unchanged: nothing to decide, so no card until someone opens it (the More menu). */
@@ -137,7 +139,7 @@ const deciding = $derived(changed || project?.trusted !== true);
  * open the card; nothing loads until Trust at the bottom of its lists.
  */
 const folded = $derived(!line && deciding && !details && review !== null && !empty);
-const warningCount = $derived([risk.broad, risk.code, risk.env, risk.unreadable].filter(Boolean).length);
+const warningCount = $derived([risk.broad, risk.code, risk.servers, risk.env, risk.unreadable].filter(Boolean).length);
 
 /** The card is drawn: not a line, not folded away, not trusted settings nobody opened. */
 const visible = $derived(
@@ -449,6 +451,9 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
           {/if}
           {#if risk.code}
             <p class="warning" role="note" data-testid="trust-runs-code">⚠ {risk.code}</p>
+          {/if}
+          {#if risk.servers}
+            <p class="warning" role="note" data-testid="trust-servers">⚠ {risk.servers}</p>
           {/if}
           {#if risk.env}
             <p class="warning" role="note" data-testid="trust-risky-env">⚠ {risk.env}</p>

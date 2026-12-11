@@ -111,7 +111,8 @@ Access. See [Access levels and the sandbox](safety.md).
 ## Trust
 
 Under Access, _project_. Whether agents load the project's own Claude
-settings, hooks, rules, skills and templates. **Check and trust…** or
+settings, hooks, rules, skills, templates and `.mcp.json` tool servers
+(trusting turns those on). **Check and trust…** or
 **Stop trusting**. Trust only projects you know.
 
 ## Rules

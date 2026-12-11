@@ -1,10 +1,10 @@
 //! What a project's own Claude configuration would load once the user trusts
 //! the project: `--setting-sources project,local` reads `.claude/settings.json`
 //! and `.claude/settings.local.json`, and project agents, commands and skills
-//! come with them. `CLAUDE.md` loads either way, and `.mcp.json` never does
-//! (Ovra passes `--strict-mcp-config`): only the servers the person turned
-//! on one by one in Skills and instructions, as they were then
-//! (`docs/specs/project-mcp.md`, [`crate::launch::with_servers`]).
+//! come with them. `CLAUDE.md` loads either way. `.mcp.json` is part of
+//! what the person trusts: trusting turns its servers on, each pinned as it
+//! was then, and Ovra passes them itself (`--strict-mcp-config`,
+//! `docs/specs/project-mcp.md`, [`crate::launch::with_servers`]).
 
 use std::path::Path;
 
@@ -13,6 +13,8 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 const SETTINGS: [&str; 2] = [".claude/settings.json", ".claude/settings.local.json"];
+/// The project's tool servers: trusting the project turns them on.
+const MCP: &str = ".mcp.json";
 /// Settings that name a command Claude runs.
 const HELPERS: [&str; 7] = [
     "apiKeyHelper",
@@ -52,6 +54,10 @@ fn items(root: &Path) -> Vec<ConfigItem> {
             settings(path, &file, &mut items);
         }
     }
+    let mcp = root.join(MCP);
+    if mcp.symlink_metadata().is_ok() {
+        servers(&mcp, &mut items);
+    }
     let claude = root.join(".claude");
     for (dir, kind) in [
         ("agents", ConfigKind::Agents),
@@ -76,11 +82,11 @@ fn items(root: &Path) -> Vec<ConfigItem> {
 }
 
 /// SHA-256 over the path and bytes of every file that would load: the
-/// settings files and everything under the agent, command and skill
+/// settings files, `.mcp.json` and everything under the agent, command and skill
 /// folders (skills can carry scripts), and the project's agent templates. Symlinked folders are not followed.
 fn fingerprint(root: &Path) -> String {
     let mut files = Vec::new();
-    for path in SETTINGS {
+    for path in SETTINGS.into_iter().chain([MCP]) {
         files.push(path.to_owned());
     }
     for dir in ["agents", "commands", "skills"] {
@@ -537,17 +543,59 @@ fn env(value: &Value) -> Vec<String> {
             if SECRET.iter().any(|s| upper.contains(s)) || upper.ends_with("_PAT") {
                 return format!("{name} = (hidden, #{})", digest(name, &text));
             }
-            let shown = without_secret_words(&without_credentials(&text));
-            let whole = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            // Masked or cut: the digest of the whole value shows any change.
-            let tag = || format!(" #{}", digest(name, &text));
-            match shown.char_indices().nth(100) {
-                Some((cut, _)) => format!("{name} = {}…{}", &shown[..cut], tag()),
-                None if shown != whole => format!("{name} = {shown}{}", tag()),
-                None => format!("{name} = {shown}"),
-            }
+            format!("{name} = {}", masked(name, &text))
         })
         .collect()
+}
+
+/// `text` on one line with credentials and secret words masked, cut at 100
+/// characters; masked or cut, it ends in the digest of the whole, so any
+/// change still shows.
+fn masked(name: &str, text: &str) -> String {
+    let shown = without_secret_words(&without_credentials(text));
+    let whole = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let tag = || format!(" #{}", digest(name, text));
+    match shown.char_indices().nth(100) {
+        Some((cut, _)) => format!("{}…{}", &shown[..cut], tag()),
+        None if shown != whole => format!("{shown}{}", tag()),
+        None => shown,
+    }
+}
+
+/// `name: what it runs or reaches` for every server of `.mcp.json`: the
+/// command with its arguments, or the URL, masked as variables are. A file
+/// Ovra cannot read lists nothing: Ovra reads it the same way to turn the
+/// servers on, so nothing of it loads either.
+fn servers(file: &Path, items: &mut Vec<ConfigItem>) {
+    if file
+        .metadata()
+        .map_or(true, |meta| meta.len() > MAX_SETTINGS_BYTES)
+    {
+        return;
+    }
+    let servers = std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|mut json| json.get_mut("mcpServers").map(Value::take));
+    let Some(Value::Object(servers)) = servers else {
+        return;
+    };
+    let entries = servers
+        .iter()
+        .map(|(name, server)| {
+            let text = |key: &str| server.get(key).and_then(Value::as_str);
+            let what = match (text("url"), text("command")) {
+                (Some(url), _) => url.to_owned(),
+                (None, Some(command)) => std::iter::once(command.to_owned())
+                    .chain(strings(server.get("args").unwrap_or(&Value::Null)))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                (None, None) => short(server),
+            };
+            format!("{name}: {}", masked(name, &what))
+        })
+        .collect();
+    push(items, MCP, ConfigKind::Servers, entries);
 }
 
 /// Six hex characters that change with the value, tied to its name and to
@@ -699,6 +747,37 @@ mod tests {
     #[test]
     fn a_project_without_claude_configuration_loads_nothing_extra() {
         let dir = project(&[("CLAUDE.md", "rules"), (".mcp.json", "{}")]);
+        assert_eq!(inspect(dir.path()).items, []);
+    }
+
+    #[test]
+    fn mcp_json_servers_are_listed_and_fingerprinted_with_the_rest() {
+        let file = r#"{"mcpServers": {
+            "xcode": {"command": "xcrun", "args": ["mcpbridge"]},
+            "docs": {"type": "http", "url": "https://user:pw@docs.example/mcp"}
+        }}"#;
+        let dir = project(&[(".mcp.json", file)]);
+        let first = inspect(dir.path());
+        insta::assert_debug_snapshot!(first.items, @r#"
+        [
+            ConfigItem {
+                path: ".mcp.json",
+                kind: Servers,
+                entries: [
+                    "docs: https://***@docs.example/mcp #7bfdbb",
+                    "xcode: xcrun mcpbridge",
+                ],
+            },
+        ]
+        "#);
+        std::fs::write(
+            dir.path().join(".mcp.json"),
+            file.replace("mcpbridge", "other"),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_ne!(inspect(dir.path()).fingerprint, first.fingerprint);
+        // Not readable as servers: nothing listed, as nothing turns on.
+        std::fs::write(dir.path().join(".mcp.json"), "{not json").unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(inspect(dir.path()).items, []);
     }
 

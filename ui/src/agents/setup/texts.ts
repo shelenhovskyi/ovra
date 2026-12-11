@@ -8,8 +8,8 @@ export function touchesConfig(paths: string[]): boolean {
   return paths.some((path) => CONFIG_DIRS.some((dir) => path === dir || path.startsWith(`${dir}/`)));
 }
 
-/** The project folders whose agent settings the trust card covers. */
-const CONFIG_DIRS = [".claude", ".gemini", ".codex", ".env"];
+/** The project folders and files whose agent settings the trust card covers. */
+const CONFIG_DIRS = [".claude", ".gemini", ".codex", ".env", ".mcp.json"];
 
 /** Headings of the configuration a trusted project loads, in the details. */
 export const KIND_LABELS: Record<ConfigKind, string> = {
@@ -162,6 +162,8 @@ export type Warnings = {
   broad: string | null;
   /** What runs commands on the user's computer, counted. */
   code: string | null;
+  /** The tool servers trusting turns on, named. */
+  servers: string | null;
   /** Environment variables that can redirect Claude or run code, named. */
   env: string | null;
   /** Files Ovra could not read, named: whatever they hold may still load. */
@@ -219,13 +221,24 @@ export function warnings(items: { path: string; kind: ConfigKind; entries: strin
   const ruleCount = count("broad_allow_rules", rules);
   const anyCommand = rules.some((rule) => ANY_COMMAND.test(rule.trim()));
 
-  const code = tally(items.filter((item) => runsCode(item.kind)));
+  // Tool servers are named on their own line: trusting turns each one on.
+  const code = tally(items.filter((item) => runsCode(item.kind) && item.kind !== "servers"));
   const total = code.reduce((sum, [, n]) => sum + n, 0);
   const parts = code.map(([kind, n]) => {
     const [one, many] = CODE_NOUNS[kind] ?? ["item", "items"];
     return plural(n, fresh ? `new ${one}` : one, fresh ? `new ${many}` : many);
   });
   const run = once ? "will run" : total === 1 ? "runs" : "run";
+
+  // Entries read `name: what it runs or reaches`.
+  const tools = items.filter((item) => item.kind === "servers").flatMap((item) => item.entries);
+  const toolNames = tools.filter((entry) => !CUT.test(entry)).map((entry) => entry.split(": ")[0] ?? entry);
+  const toolsUnlisted = tools.reduce((sum, entry) => sum + (Number(CUT.exec(entry)?.[1]) || 0), 0);
+  const toolCount = toolNames.length + toolsUnlisted;
+  const servers =
+    toolCount > 0
+      ? `${lead}${lead ? "agents get" : "Agents get"} the ${fresh ? "new " : ""}${toolCount === 1 ? "tool server" : "tool servers"} ${named(toolNames, toolsUnlisted)}.`
+      : null;
 
   const vars = items.filter((item) => item.kind === "env").flatMap((item) => item.entries);
   // Entries read `NAME = value` (a secret's value masked); older answers hold the name only.
@@ -253,6 +266,7 @@ export function warnings(items: { path: string; kind: ConfigKind; entries: strin
         ? `${lead}Claude ${once ? "will use" : "uses"} ${plural(ruleCount, fresh ? "new tool or command" : "tool or command", fresh ? "new tools and commands" : "tools and commands")} without asking you${anyCommand ? ", including any shell command" : ""}.`
         : null,
     code: total > 0 ? `${lead}${list(parts)} ${run} commands on your computer.` : null,
+    servers,
     env: env.length > 0 ? env.join(" ") : null,
     unreadable:
       files.length > 0

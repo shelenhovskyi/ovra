@@ -1378,10 +1378,18 @@ impl Core {
                 fingerprint,
             } => {
                 let reviewed = fingerprint.clone().filter(|_| trusted);
+                // Read before the fingerprint check: what turns on is what was reviewed.
+                let servers = match trusted {
+                    true => crate::catalog::servers::definitions(self, self.root(&id)?).await,
+                    false => serde_json::Map::new(),
+                };
                 let project = agents::trust(&self.agents_ctx(), &id, trusted, fingerprint).await?;
-                if !project.trusted {
+                if project.trusted {
+                    crate::catalog::servers::trusted(self, &id, &servers).await;
+                } else {
                     crate::lsp::stop_project(self, &id);
                     crate::ext::background::stop_off(self).await;
+                    crate::catalog::servers::untrusted(self, &id).await;
                 }
                 // Trusting stores exactly the fingerprint the person reviewed.
                 let event = AuditEvent::TrustChanged {

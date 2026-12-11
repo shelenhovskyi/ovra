@@ -173,6 +173,7 @@ describe("config changes", () => {
     ).toEqual({
       broad: null,
       code: "Once you trust the changes, 1 new hook will run commands on your computer.",
+      servers: null,
       env: null,
       unreadable: null,
     });
@@ -206,6 +207,7 @@ describe("trust summary", () => {
       broad:
         "Once you trust this project, Claude will use 4 tools and commands without asking you, including any shell command.",
       code: "Once you trust this project, 1 hook will run commands on your computer.",
+      servers: null,
       env: null,
       unreadable: null,
     });
@@ -227,7 +229,25 @@ describe("trust summary", () => {
     expect(warnings([{ path: "s.json", kind: "hooks", entries: ["a", "b", "c"] }], "trusted").code).toBe(
       "3 hooks run commands on your computer.",
     );
-    expect(warnings([], "untrusted")).toEqual({ broad: null, code: null, env: null, unreadable: null });
+    expect(warnings([], "untrusted")).toEqual({ broad: null, code: null, servers: null, env: null, unreadable: null });
+  });
+
+  it("names the .mcp.json tool servers trusting turns on, so no second card asks about them", () => {
+    const servers = [
+      {
+        path: ".mcp.json",
+        kind: "servers" as const,
+        entries: ["docs: https://docs.example/mcp", "xcode: xcrun mcpbridge"],
+      },
+    ];
+    expect(warnings(servers, "untrusted")).toMatchObject({
+      code: null,
+      servers: "Once you trust this project, agents get the tool servers docs and xcode.",
+    });
+    expect(
+      warnings([{ path: ".mcp.json", kind: "servers", entries: ["xcode: xcrun mcpbridge"] }], "changed").servers,
+    ).toBe("Once you trust the changes, agents get the new tool server xcode.");
+    expect(touchesConfig([".mcp.json"])).toBe(true);
   });
 
   it("names unreadable files and why, since whatever they hold may load", () => {

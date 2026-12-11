@@ -40,7 +40,6 @@ import { isEnded } from "../agents/status";
 import { type NamedTask, namedTitles, TASK_LINK } from "../agents/task-links";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
-import TurnOnAll from "../catalog/TurnOnAll.svelte";
 import Centre from "../centre/Centre.svelte";
 import { showCode } from "../code/show";
 import { cards, factsOf } from "../home/cards";
@@ -913,10 +912,8 @@ export function focus(): void {
     {#snippet body()}
       {#if find.open}<div class="find-place"><div class="find-bar"><FindBar {find} /></div></div>{/if}
       <!-- The project's own Claude settings wait for a decision: its card is the first thing here. -->
-      <div class="notes">
+      <div class="notes" data-testid="coordinator-notes">
         <div class="trust"><ProjectTrust onaway={() => field?.focus()} /></div>
-        <!-- Once trusted, the project's .mcp.json servers turn on with one press. -->
-        <div class="trust"><TurnOnAll {transport} {project} /></div>
         <SetupNote />
       </div>
       <!-- A log holds the list: a list itself cannot be a log (its items would lose their list).

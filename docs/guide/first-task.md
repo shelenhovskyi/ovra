@@ -36,7 +36,7 @@ where you press **Clone**. A link only opens and shows: it never starts an
 agent or answers one. Links name tasks on the computer they were copied on.
 
 A project can bring its own agent settings (its `.claude/` folder,
-templates in `.ovra/agents/`). Until you trust them, agents run without
+templates in `.ovra/agents/`, tool servers in `.mcp.json`). Until you trust them, agents run without
 them. For a folder you did not write yourself, leave it untrusted.
 A project you clone starts at **Ask first** (with a working sandbox,
 **Work alone**) instead of Auto; pick Auto for it once you trust its code.

@@ -72,7 +72,8 @@ changes when you keep the result.
 - **Keys**: tokens (an npm token, say) that agents use without seeing
   them. Ovra asks you before an agent uses one.
 - **Trust**: whether agents load the project's own settings (`.claude/`,
-  hooks, skills, templates in `.ovra/agents/`). Trust only projects you
+  hooks, skills, templates in `.ovra/agents/`, tool servers in
+  `.mcp.json`). Trust only projects you
   know.
 
 **Activity** in the side panel lists what agents did without asking, and

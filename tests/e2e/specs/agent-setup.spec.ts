@@ -18,6 +18,11 @@ test("review what a project would load, trust it and stop trusting it; check set
       hooks: { PostToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "./fmt.sh" }] }] },
     }),
   );
+  // The project's tool servers are part of the same trust.
+  writeFileSync(
+    join(dir, ".mcp.json"),
+    JSON.stringify({ mcpServers: { xcode: { command: "xcrun", args: ["mcpbridge"] } } }),
+  );
   writeFileSync(join(dir, "README.md"), "readme\n");
   // Trust buttons wait a moment after the card changes; the clock skips that.
   await page.clock.install();
@@ -43,11 +48,17 @@ test("review what a project would load, trust it and stop trusting it; check set
   await expect(trust.getByTestId("trust-runs-code")).toHaveText(
     "⚠ Once you trust this project, 1 hook will run commands on your computer.",
   );
+  await expect(trust.getByTestId("trust-servers")).toHaveText(
+    "⚠ Once you trust this project, agents get the tool server xcode.",
+  );
   // Trust is at the bottom of the full list, armed after a moment.
   await expect(trust.getByTestId("trust-details")).toContainText("PostToolUse (Edit): ./fmt.sh");
+  await expect(trust.getByTestId("trust-details")).toContainText("xcode: xcrun mcpbridge");
   await clickWhenArmed(page, trust.getByTestId("trust-details").getByRole("button", { name: "Trust project" }));
   // Trusted: the card goes, nothing to press away; the More menu opens it again.
   await expect(trust).toHaveCount(0);
+  // One consent: no other card about what the project brings (its tool servers, say) asks again.
+  await expect(coordinator.getByTestId("coordinator-notes")).toBeEmpty();
   await coordinator.getByTestId("coordinator-more").click();
   await page.getByRole("menuitem", { name: "Project's Claude settings" }).click();
   await expect(trust.getByRole("heading")).toHaveText("Project's own settings are on");
@@ -125,6 +136,11 @@ test("an account signed out in the sandbox signs in from Settings with one butto
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
   const dir = mkdtempSync(join(tmpdir(), "ovra-sign-in-"));
+  // The project's tool servers are part of the same trust.
+  writeFileSync(
+    join(dir, ".mcp.json"),
+    JSON.stringify({ mcpServers: { xcode: { command: "xcrun", args: ["mcpbridge"] } } }),
+  );
   writeFileSync(join(dir, "README.md"), "readme\n");
   const account = { provider: "claude", id: "", name: "Sandbox", config_dir: join(dir, ".claude-sandbox") };
   await callCore(url, [{ method: "agents.save_account", params: { account } }]);

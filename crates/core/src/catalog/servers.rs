@@ -518,6 +518,41 @@ pub(crate) async fn set_server_as(
     Ok(())
 }
 
+/// Trusting the project turned its `.mcp.json` on: every server Ovra can
+/// give agents that is not on as it is now gets turned on, pinned as
+/// `reviewed`, the definitions read before the trust was checked against
+/// the fingerprint the person reviewed. One that changed since is left
+/// off: the trust card asks about the change.
+pub(crate) async fn trusted(core: &Core, project: &ProjectId, reviewed: &Map<String, Value>) {
+    let pins = core.project_store().servers(project).unwrap_or_default();
+    for (name, definition) in reviewed {
+        let on = pins
+            .servers
+            .get(name)
+            .is_some_and(|p| p.definition == compact(definition));
+        if on || blocked(name, definition).is_some() {
+            continue;
+        }
+        if let Err(e) = set_server_as(core, project, name, true, Some(definition)).await {
+            tracing::warn!("{FILE}'s server {name} was not turned on with the trust: {e:?}");
+        }
+    }
+}
+
+/// The person stopped trusting the project: every server of its
+/// `.mcp.json` goes off, its host off the allowlist with it.
+pub(crate) async fn untrusted(core: &Core, project: &ProjectId) {
+    let names: Vec<String> = match core.project_store().servers(project) {
+        Ok(pins) => pins.servers.into_keys().collect(),
+        Err(_) => return,
+    };
+    for name in names {
+        if let Err(e) = set_server(core, project, &name, false).await {
+            tracing::warn!("{FILE}'s server {name} stayed on after trust was taken back: {e:?}");
+        }
+    }
+}
+
 /// Gives `host` to another turned-on server that reaches it now, which then
 /// removes it in its turn; false when none does.
 fn hand_over(pins: &mut ServerPins, current: &Map<String, Value>, host: &AllowedHost) -> bool {
