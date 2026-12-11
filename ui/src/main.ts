@@ -1,6 +1,7 @@
 import { mount } from "svelte";
 import "./shell/theme.css";
 import { fetchGrammarsWith } from "./editor/grammar-fetch";
+import { toggleSecrets } from "./kit/secrets";
 import { connect } from "./lib/transport";
 import { startLook } from "./look/look.svelte";
 import ListShell from "./shell/ListShell.svelte";
@@ -20,5 +21,7 @@ if (transport.remote) {
   document.title = `Ovra on ${transport.remote.machine.name}`;
 }
 startLook();
+// A press on a hidden key or access code shows it (kit/secrets.ts).
+toggleSecrets(document);
 fadeSchemeChanges();
 mount(ListShell, { target, props: { transport } });

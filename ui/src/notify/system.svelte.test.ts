@@ -110,4 +110,14 @@ describe("the app's notifications", () => {
     system.show("Fix login", "done again", "task:t1", () => {});
     expect(fake.shown.map((n) => n.body)).toEqual(["done again"]);
   });
+
+  it("never puts a key or access code in a notification, which has no Show", async () => {
+    const fake = app("granted");
+    const transport = { notices: fake.notices } as unknown as Transport;
+    const system = systemNotifications(transport);
+    await Promise.resolve();
+    await Promise.resolve();
+    system.show("Pod link", "Open https://pod.example/?code=0uR9SaDIjpjf", "task:t2", () => {});
+    expect(fake.shown.at(-1)?.body).toBe("Open https://pod.example/?code=••••••");
+  });
 });

@@ -129,3 +129,12 @@ task and the files it reads to its provider (Anthropic for Claude), under
 your own account, as it always does. If `ANTHROPIC_API_KEY` is set, Claude
 bills that key instead of your subscription, and Ovra warns you. See
 [PRIVACY.md](../../PRIVACY.md).
+
+## Keys on screen
+
+When an agent shows a key, a password or an access code (also one inside a
+link, like `?code=` or `?token=`), Ovra draws it as dots in the
+conversation and on the phone; press it to see it, press again to hide it.
+Copying it, a code block's Copy and opening the link still give the real
+value. Notifications never show it. Agents are told to put such a value in
+an answer only when you asked for it.

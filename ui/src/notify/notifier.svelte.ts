@@ -1,6 +1,7 @@
 // In-app notifications (toasts) and, while Ovra is in the background, system
 // notifications (`system.svelte.ts`).
 
+import { withoutSecrets } from "../kit/secrets";
 import { type SystemNotifications, webNotifications } from "./system.svelte";
 
 type Level = "info" | "attention" | "error";
@@ -42,6 +43,8 @@ export class Notifier {
 
   /** `system`: false only updates the toast (a count that went down), never a system notification. */
   notify(toast: Omit<Toast, "id">, title = "Ovra", system = true): void {
+    // A toast has no Show: a key or access code in it stays dots (kit/secrets.ts).
+    toast = { ...toast, text: withoutSecrets(toast.text) };
     if (toast.key) {
       for (const old of this.toasts) if (old.key === toast.key) this.dismiss(old.id);
       if (system) this.system.close(toast.key);

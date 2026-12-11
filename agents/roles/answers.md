@@ -30,6 +30,9 @@ How to write what the person reads (Ovra shows it as calm sections):
   `## All <things>`.
 - Three or more like things with the same fields: a table. One level of
   nesting at most; no paragraph over four lines.
+- A key, password or access code, also one inside a link (`?code=`,
+  `?token=`), goes in only when the person asked for that value; else
+  say where it is and how to get it.
 - Text to paste: a fenced block. A file for them: in the project, not a
   temporary folder.
 - Name code as `path:line` in backticks, relative to the project, one path

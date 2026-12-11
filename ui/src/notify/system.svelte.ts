@@ -6,6 +6,7 @@
 // default.
 
 import { ARM_MS } from "../approvals/queue.svelte";
+import { withoutSecrets } from "../kit/secrets";
 import type { AppNotices, NoticeButton, NoticePermission, NoticePressed, Transport } from "../lib/transport";
 
 export type Permission = NoticePermission;
@@ -253,8 +254,9 @@ function wanted(system: SystemNotifications): SystemNotifications {
   return {
     permission: () => system.permission(),
     request: () => system.request(),
-    show: (...args) => {
-      if (notifyPrefs.system) system.show(...args);
+    // A notification has no Show: a key or access code in it stays dots (kit/secrets.ts).
+    show: (title, body, ...rest) => {
+      if (notifyPrefs.system) system.show(withoutSecrets(title), withoutSecrets(body), ...rest);
     },
     close: (tag) => system.close(tag),
     inForeground: () => system.inForeground(),

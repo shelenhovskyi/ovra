@@ -9,6 +9,7 @@
 import { untrack } from "svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { withoutSecrets } from "../kit/secrets";
 import type { GlyphKind } from "../kit/status";
 import type { TaskKind } from "../lib/protocol";
 import type { Attention, AttentionTask } from "../lib/transport";
@@ -177,7 +178,7 @@ function onkeydown(event: KeyboardEvent): void {
             </div>
           {:else if task.question}
             <div class="ask">
-              <p class="q">{task.question.text}</p>
+              <p class="q">{withoutSecrets(task.question.text)}</p>
               <span class="answers">
                 {#each task.question.options as option, o (o)}
                   <button

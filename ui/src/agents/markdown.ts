@@ -5,6 +5,7 @@
 
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
+import { HIDDEN_WORD, maskSecretsIn } from "../kit/secrets";
 import { frameCodeBlocks } from "../viewers/code-copy";
 
 const TAGS = new Set([
@@ -124,6 +125,8 @@ export function renderChat(text: string): string {
   if (html.includes("<a ")) ticketChips(doc.body);
   if (html.includes("<table")) frameTables(doc.body);
   if (html.includes("<pre")) frameCodeBlocks(doc.body);
+  // Keys and access codes show as dots until pressed (kit/secrets.ts).
+  maskSecretsIn(doc.body);
   return doc.body.innerHTML;
 }
 
@@ -255,6 +258,8 @@ function ticketChips(body: HTMLElement): void {
 /** The words of an agent's Markdown `text`, without its marks: what a screen reader says. */
 export function plainChat(text: string): string {
   const doc = new DOMParser().parseFromString(`<body>${renderChat(text)}</body>`, "text/html");
+  // A hidden key or access code (kit/secrets.ts) stays hidden in words read out or quoted.
+  for (const secret of doc.body.querySelectorAll(".secret")) secret.replaceWith(HIDDEN_WORD);
   // Blocks and cells end with a space, so their words never run together.
   for (const block of doc.body.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, th, td")) {
     block.append(" ");

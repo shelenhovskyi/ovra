@@ -12,6 +12,7 @@ import { SKIPPED } from "../board/boards.svelte";
 import { type EndBox, endBox } from "../kit/end-box";
 import { flashPassage } from "../kit/flash";
 import { afterEachFrame } from "../kit/frames";
+import Masked from "../kit/Masked.svelte";
 import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
 import ScrollMarks from "../kit/ScrollMarks.svelte";
@@ -583,7 +584,7 @@ const LITERAL: ReadonlySet<string> = new Set([
         <span class="label" class:verb={parts.object !== ""}>{sub}{parts.verb}</span>
         <!-- A file is cut from the left, so its name stays in sight. -->
         {#if parts.object}<code class="object" class:path={file !== null}
-            ><bdi>{file?.startsWith("/") && parts.object === file ? baseName(file) : parts.object}</bdi></code
+            ><bdi><Masked text={file?.startsWith("/") && parts.object === file ? baseName(file) : parts.object} inControl /></bdi></code
           >{/if}
       {/if}
       <!-- The person's own No is no failure; the CLI's words alone may also mean an interrupt. -->
@@ -600,7 +601,7 @@ const LITERAL: ReadonlySet<string> = new Set([
         {#each summary.details as detail}
           <p class="detail" data-testid="tool-detail">
             <span class="label">{capital(detail.label)}:</span>
-            {#if LITERAL.has(detail.label)}<code class="literal">{detail.text}</code>{:else}{detail.text}{/if}
+            {#if LITERAL.has(detail.label)}<code class="literal"><Masked text={detail.text} /></code>{:else}<Masked text={detail.text} />{/if}
           </p>
         {/each}
       {/if}
@@ -609,11 +610,11 @@ const LITERAL: ReadonlySet<string> = new Set([
         <p>{plain}</p>
         <details class="raw">
           <summary class="detail">What {agent} got</summary>
-          <pre>{clip(step.result.output)}</pre>
+          <pre><Masked text={clip(step.result.output)} /></pre>
         </details>
       {:else if step.result?.output && !denied}
         <p class="detail">Output, {lines(step.result.output)}:</p>
-        <pre>{clip(step.result.output)}</pre>
+        <pre><Masked text={clip(step.result.output)} /></pre>
       {/if}
     </div>
   </details>
@@ -662,7 +663,7 @@ const LITERAL: ReadonlySet<string> = new Set([
       <pre class="files">{rest}</pre>
     {:else if rest && !reply}
       <p class="detail">Message sent to {agent}:</p>
-      <pre>{clip(rest)}</pre>
+      <pre><Masked text={clip(rest)} /></pre>
     {/if}
   {/each}
 {/snippet}

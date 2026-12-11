@@ -450,6 +450,18 @@ select:not(:where(.bare, .bare *)) {
   -webkit-user-select: none;
   user-select: none;
 }
+
+/* A key, password or access code an agent showed (kit/secrets.ts): dots until a press shows it; copying gives the value. */
+.secret {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.secret:not([data-shown]) {
+  -webkit-text-security: disc;
+}
+.secret:hover {
+  background: var(--hover);
+}
 /* Every switcher between a few choices (tabs of a panel, a radio group of
    words) is one segmented control, as in macOS: the choices sit on one sunken
    track, so they read as belonging together and as pickable; the chosen one is

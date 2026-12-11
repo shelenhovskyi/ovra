@@ -23,6 +23,14 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("Notifier", () => {
+  it("never shows a key or access code in a toast or notification, which have no Show", () => {
+    const sys = system(true, false);
+    const notifier = new Notifier(sys.api);
+    notifier.notify({ level: "attention", text: "Link: https://pod.example/?code=0uR9SaDIjpjf" });
+    expect(notifier.toasts[0]?.text).toBe("Link: https://pod.example/?code=••••••");
+    expect(sys.shown[0]?.body).toBe("Link: https://pod.example/?code=••••••");
+  });
+
   it("hides info after a while but keeps what needs the person", () => {
     const notifier = new Notifier(system(false, true).api);
     notifier.notify({ level: "info", text: "done" });

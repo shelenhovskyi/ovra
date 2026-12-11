@@ -4,6 +4,7 @@
 // hard to check before a tap.
 
 import { renderChat } from "../agents/markdown";
+import { maskSecretsIn } from "../kit/secrets";
 
 /** Renders an agent's Markdown `text` to sanitized HTML without links. */
 export function renderPhoneChat(text: string): string {
@@ -13,5 +14,7 @@ export function renderPhoneChat(text: string): string {
     const address = link.getAttribute("href") ?? "";
     link.replaceWith(!address || address === label ? label : `${label} (${address})`);
   }
+  // The address written out may carry an access code the link's words did not.
+  maskSecretsIn(doc.body);
   return doc.body.innerHTML;
 }
