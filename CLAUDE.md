@@ -139,7 +139,10 @@ unmodified. The whole list: `docs/agents/claude-cli.md`.
   promises until there is a release.
 - Small changes: aim for under ~400 changed lines per commit or PR; split larger work.
 - Conventional Commits. For now work lands on `dev` without PRs (`just ship`);
-  when PRs are used, their sections are Summary, Assumptions, Testing.
+  when PRs are used, their sections are Summary, Assumptions, Testing. A
+  `feat`, `fix`, `perf` or `refactor` commit body has a `Performance:` line
+  (what it does to speed, or "none" and why) and a `Risk:` line (what could
+  break and how to back it out); the commit-msg hook checks it.
 - Add `Reviewed-by: shelenhovskyi <shelenhovskyi@users.noreply.github.com>`
   to a commit only when the owner reviewed that diff and said so; never on
   your own. `AI_POLICY.md` promises that this trailer means a human review.

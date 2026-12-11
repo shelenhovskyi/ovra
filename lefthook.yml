@@ -13,3 +13,5 @@ commit-msg:
   commands:
     commitlint:
       run: pnpm exec commitlint --edit {1}
+    performance-risk:
+      run: python3 scripts/check_commit_lines.py {1}
