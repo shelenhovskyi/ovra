@@ -17,6 +17,20 @@
 // nothing). With `pairs`, it also sets one line of each kind the
 // conversation holds right under one of each other kind, two by two, so a
 // kind that never followed another in the test is measured after it too.
+//
+// Each pair is measured again with the upper line's parts that wait for hover
+// or focus taken out: where the lower line stands must not change, or the
+// lines keep empty room for something hidden. The owner's next build
+// (2026-12-11) showed the first fix for the above as an empty strip between
+// an answer and the task line under it, where its time stood while it hid; a
+// part shown on hover lies over the lines (MessageBar), it never holds room.
+//
+// Things of one kind stacked one under another (the same data-testid, the
+// same left edge, less than their own height apart) stand at one even gap,
+// whether they are in one line or in lines one under the other: the owner saw
+// three task lines hung under an answer with the first gap larger than the
+// second (2026-12-11), one in a report's line and two in the line of tasks
+// the answer named.
 
 export function overlappingRows(pairs = false): string[] {
   const label = (el: Element): string => {
@@ -74,6 +88,52 @@ export function overlappingRows(pairs = false): string[] {
             if (!(a.waits && b.waits) && crosses(a.rect, b.rect)) hits.push(`${a.what} over ${b.what}`);
     return hits;
   };
+  /** Stacks of one kind of thing in `rows` whose gaps differ. */
+  const uneven = (rows: Element[]): string[] => {
+    // A gap as wide as the one between the conversation's lines parts two groups: it is no stack.
+    const apart = Number.parseFloat(getComputedStyle(rows[0]?.parentElement ?? document.body).rowGap) || Infinity;
+    // Things in different drawn boxes (cards with an edge or a fill) are not one stack.
+    const boxes = new Map<Element, number>();
+    const boxOf = (el: Element, row: Element): number => {
+      for (let a = el.parentElement; a && a !== row.parentElement; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        const filled = !/^(transparent|rgba\(.*,\s*0\))$/.test(cs.backgroundColor);
+        if (filled || Number.parseFloat(cs.borderTopWidth) > 0) {
+          if (!boxes.has(a)) boxes.set(a, boxes.size + 1);
+          return boxes.get(a) ?? 0;
+        }
+      }
+      return 0;
+    };
+    const kinds = new Map<string, DOMRect[]>();
+    for (const row of rows)
+      for (const el of row.querySelectorAll("[data-testid]")) {
+        if (!el.checkVisibility({ opacityProperty: true }) || el.closest(floats)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        const id = `${el.getAttribute("data-testid") ?? ""}#${boxOf(el, row)}`;
+        kinds.set(id, [...(kinds.get(id) ?? []), r]);
+      }
+    const found: string[] = [];
+    for (const [id, rects] of kinds) {
+      rects.sort((a, b) => a.top - b.top);
+      let gaps: number[] = [];
+      const flush = () => {
+        if (gaps.length > 1 && Math.max(...gaps) - Math.min(...gaps) > 1)
+          found.push(`[${id.replace(/#\d+$/, "")}] stacked at uneven gaps: ${gaps.map(Math.round).join(", ")}px`);
+        gaps = [];
+      };
+      for (let i = 1; i < rects.length; i++) {
+        const [a, b] = [rects[i - 1] as DOMRect, rects[i] as DOMRect];
+        const gap = b.top - a.bottom;
+        if (Math.abs(a.left - b.left) <= 1 && gap >= -0.5 && gap < Math.min(a.height, b.height, apart - 0.5))
+          gaps.push(gap);
+        else flush();
+      }
+      flush();
+    }
+    return found;
+  };
   const hits: string[] = [];
   for (const log of document.querySelectorAll("[role=log]")) {
     if (!log.checkVisibility()) continue;
@@ -81,7 +141,7 @@ export function overlappingRows(pairs = false): string[] {
     const list = log.querySelector("ol, ul");
     if (!list) continue;
     const rows = [...list.children].filter(shown);
-    hits.push(...crossing(rows));
+    hits.push(...crossing(rows), ...uneven(rows));
     if (!pairs) continue;
     const samples = new Map<string, Element>();
     for (const row of rows) if (!samples.has(kind(row))) samples.set(kind(row), row);
@@ -91,7 +151,27 @@ export function overlappingRows(pairs = false): string[] {
         for (const below of samples.values()) {
           const two = [above.cloneNode(true) as Element, below.cloneNode(true) as Element];
           list.replaceChildren(...two);
-          for (const hit of crossing(two)) hits.push(`${hit} (set under it)`);
+          // A clone plays its entrance again (fading in from transparent): it is measured as it ends.
+          for (const motion of list.getAnimations({ subtree: true }))
+            try {
+              motion.finish();
+            } catch {
+              // An endless one (a spinner) has no end to finish at.
+            }
+          for (const hit of [...crossing(two), ...uneven(two)])
+            hits.push(`${hit} (${label(below)} set under ${label(above)})`);
+          const [upper, lower] = two as [Element, Element];
+          const apart = () => lower.getBoundingClientRect().top - upper.getBoundingClientRect().top;
+          const was = apart();
+          const hidden = [...upper.querySelectorAll("*")].filter(
+            (el) => waits(el, upper) && !(el.parentElement && waits(el.parentElement, upper)),
+          );
+          for (const el of hidden) el.remove();
+          const now = apart();
+          if (hidden.length > 0 && Math.abs(now - was) > 0.5)
+            hits.push(
+              `${label(lower)} stands ${Math.round(was - now)}px lower under ${label(upper)} for what shows there only on hover: ${hidden.map(label).join(", ")}`,
+            );
         }
     } finally {
       list.replaceChildren(...kept);

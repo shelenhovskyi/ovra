@@ -2,11 +2,13 @@
 // A message's actions as Claude's own app shows them (owner, 2026-12-08): React, Reply, Copy and,
 // on the person's own message, Edit and Go back to here (docs/specs/rewind.md), as icons in one small solid capsule over the message's top right corner, half above it, while
 // the message is hovered or the capsule has focus. It takes no room of its own: its upper half
-// lies in the room between messages, so it never covers another message's words.
+// lies in the room between messages, so it never covers another message's words. When the message
+// came (`at`) stands first in it (SentAt).
 import Icon from "../shell/Icon.svelte";
 import CopyMessage from "./CopyMessage.svelte";
 import type { SourceOf } from "./copy-menu";
 import ReactButton from "./ReactButton.svelte";
+import SentAt from "./SentAt.svelte";
 
 let {
   sourceOf,
@@ -14,8 +16,12 @@ let {
   onreply,
   onedit,
   onback,
+  at,
+  edited = false,
 }: {
   sourceOf: SourceOf;
+  at?: number | null;
+  edited?: boolean;
   onreact?: (emoji: string) => void;
   onreply?: () => void;
   onedit?: () => void;
@@ -81,6 +87,7 @@ function roving(bar: HTMLElement): () => void {
 </script>
 
 <span class="bar" data-copy-skip data-testid="message-bar" role="toolbar" aria-label="Message" {@attach roving}>
+  {#if at}<SentAt {at} {edited} />{/if}
   {#if onreact}<ReactButton onpick={onreact} />{/if}
   {#if onreply}
     <button

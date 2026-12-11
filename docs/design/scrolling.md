@@ -148,16 +148,16 @@ first, a line that reads a task (the task an answer names, hung under it; a
 card of what waits) came under the last line a moment later and pushed the
 end up, a jump on every opening (owner's Mac, 2026-12-11).
 
-## Lines never lie over each other
+## Lines never lie over each other, and hold no empty room
 
-A message's time and toolbar take no room: they are drawn in the gap
-between lines. So nothing hangs into the room under a line that has a time
-(a task's line, what was decided, reactions start a whole gap below it).
-The e2e harness checks every conversation a test leaves on screen, with one
-line of each kind set under one of each other kind (`tests/e2e/rows.ts`).
-
-Nor does anything placed around a conversation: the "N waiting" line over
-the Coordinator's box has a room of its own above the box, never the
-conversation's end (owner's Mac, 2026-12-11, it hid the offered steps). The
-harness checks that nothing placed (absolute, fixed or sticky) in the panel
-of a conversation covers a line it shows (`coveredRows` in the same file).
+A message's time and actions take no room: they show in one capsule over the
+message's top right corner, half in the room above it, on hover or focus
+(its time first; owner, 2026-12-11). The time stood under the message
+before, in the gap between lines, and lines hung close under a message (a
+task's line, what was decided, reactions) either lay over it or, kept clear
+of it, stood under an empty strip while it hid. The e2e harness checks every
+conversation a test leaves on screen (`tests/e2e/rows.ts`): no two lines
+cross, also with one line of each kind set under one of each other kind,
+nothing hidden until hover keeps room in the lines' flow, and things of one
+kind stacked one under another (task lines hung under an answer, even from
+different lines) stand at one gap.

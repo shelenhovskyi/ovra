@@ -32,7 +32,6 @@ import { findQuoted, outOfContext, showQuoted } from "../agents/quote";
 import Reactions from "../agents/Reactions.svelte";
 import ReplyPoint from "../agents/ReplyPoint.svelte";
 import SaveMarkdown from "../agents/SaveMarkdown.svelte";
-import SentAt from "../agents/SentAt.svelte";
 import SentText from "../agents/SentText.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
@@ -1115,7 +1114,9 @@ export function focus(): void {
                   {sourceOf}
                   onreply={() => replyTo(plainChat(entry.text), entry.text)}
                   onedit={fresh.fresh && entry.id < fresh.fresh.id ? undefined : () => (editing = entry.id)}
-                /><SentAt at={entry.at_ms} end edited={entry.edited} />
+                  at={entry.at_ms}
+                  edited={entry.edited}
+                />
               </li>
               {#if entry.reactions?.length}<li class="reacted">
                   <Reactions reactions={entry.reactions} agent="Coordinator" mine />
@@ -1142,8 +1143,8 @@ export function focus(): void {
                   {sourceOf}
                   onreact={(emoji) => void react(entry.id, emoji, true)}
                   onreply={() => replyTo(plainChat(entry.text), entry.text)}
+                  at={entry.at_ms}
                 />
-                <SentAt at={entry.at_ms} />
               </li>
               {#each feet.get(entry.id) ?? [] as id (id)}
                 {@const under = entries.find((e) => e.id === id)}
@@ -1596,7 +1597,7 @@ export function focus(): void {
     padding: 0 var(--centre-inset) var(--sp-5);
   }
   /* Lines stand a line's room apart, as in Claude's own app; that room holds an answer's toolbar
-     half above it and its time under it (owner, 2026-12-08). */
+     half above it, with its time first in it (owner, 2026-12-11). */
   .talk {
     padding-inline: var(--centre-inset);
     display: flex;
@@ -1716,11 +1717,13 @@ export function focus(): void {
   .talk > .line {
     margin-top: calc(var(--sp-1) - var(--sp-5));
   }
-  /* The room under a line that says when it was said is its time's (SentAt draws it there, taking no room of its
-     own): what hangs close under other lines (a task's line, what was decided, reactions) starts a whole gap below
-     this one, so no line kind ever lies over a time (tests/e2e/rows.ts). */
-  .talk > :has(> :global(.sent-at)) + * {
-    margin-top: 0 !important;
+  /* Task lines hung under a line that ends in task lines (a report's, the ones an answer names, a Started line)
+     go on its list: the same gap between them as inside one line's list (owner, 2026-12-11; tests/e2e/rows.ts). */
+  .talk > :has(> :global(.task-line):last-child, > .lines:last-child) + .line {
+    margin-top: calc(-1 * var(--sp-6));
+  }
+  .talk > :has(> :global(.task-line):last-child, > .lines:last-child) + .line > .lines {
+    margin-top: 0;
   }
   .mark {
     display: inline-flex;

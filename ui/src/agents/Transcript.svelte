@@ -35,7 +35,6 @@ import { findQuoted, outOfContext, showQuoted } from "./quote";
 import Reactions from "./Reactions.svelte";
 import ReplyPoint from "./ReplyPoint.svelte";
 import { editedMessages } from "./reactions";
-import SentAt from "./SentAt.svelte";
 import SentText from "./SentText.svelte";
 import { type Seen, seenIn, seenKey, shotName } from "./seen";
 import { SpokenQueue } from "./spoken-queue.svelte";
@@ -885,9 +884,10 @@ const LITERAL: ReadonlySet<string> = new Set([
                 onback={ongoback && checkpoints.has(turn) && opens.has(message)
                   ? () => ongoback(turn, message.text)
                   : undefined}
+                at={message.at_ms}
+                edited={editedMessages.has(message)}
               />
             {/if}
-            {#if message.at_ms}<SentAt at={message.at_ms} end edited={editedMessages.has(message)} />{/if}
           {:else}
             <p>{message.text}</p>
           {/if}
@@ -949,8 +949,8 @@ const LITERAL: ReadonlySet<string> = new Set([
             {sourceOf}
             onreact={onreact && !sub ? (emoji) => onreact(message, emoji, true) : undefined}
             onreply={onreply && !sub ? () => replyTo(plainChat(message.text), message.text) : undefined}
+            at={message.at_ms}
           />
-          {#if message.at_ms}<SentAt at={message.at_ms} />{/if}
         {:else if message.kind === "compacted"}
           {@const text = compactedText(message, agent)}
           <span class="divider" title={text.title} data-testid="context-compacted" data-forgets>{text.line}</span>
@@ -1082,7 +1082,7 @@ const LITERAL: ReadonlySet<string> = new Set([
     height: 1px;
     background: var(--s3);
   }
-  /* The message's toolbar (MessageBar) is drawn over it, its time (SentAt) under it. */
+  /* The message's toolbar (MessageBar, its time first) is drawn over it. */
   .assistant_text {
     position: relative;
   }
@@ -1091,16 +1091,19 @@ const LITERAL: ReadonlySet<string> = new Set([
     font: var(--t-talk);
   }
   /* Messages stand apart as in Claude's own app: steps sit close, a message has a line's room
-     above it, and below it unless a message follows. That room holds the toolbar's upper half
-     and the time, so neither covers words (owner, 2026-12-08); nothing hangs into it, not even
-     the reactions to the message (tests/e2e/rows.ts). */
+     above it, and below it unless a message or its reactions follow. The room above holds the
+     toolbar's upper half, so it never covers words (owner, 2026-12-08). */
   .assistant_text,
   .user_text {
     margin-top: var(--sp-4);
   }
-  :is(.assistant_text, .user_text):not(:has(+ :is(.assistant_text, .user_text))),
+  :is(.assistant_text, .user_text):not(:has(+ :is(.assistant_text, .user_text, .reacted))),
   .reacted {
     margin-bottom: var(--sp-4);
+  }
+  /* Right under the message it is on. */
+  .reacted {
+    margin-top: calc(-1 * var(--sp-1));
   }
   /* Turns a go-back undid: folded into one line, and when opened set apart by tone. */
   .undone {
@@ -1335,6 +1338,10 @@ const LITERAL: ReadonlySet<string> = new Set([
   .started {
     display: flex;
     flex-direction: column;
+  }
+  /* Agents started by turns in a row read as one list, at its own gap (tests/e2e/rows.ts). */
+  .started + .started {
+    margin-top: calc(-1 * var(--sp-2));
   }
   .burst-notes {
     display: flex;

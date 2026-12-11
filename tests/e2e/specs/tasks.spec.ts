@@ -705,15 +705,14 @@ test("Reply buttons never cover words, in a task at any width and on the Coordin
   await said.hover({ position: { x: 4, y: 4 } });
   const bar = said.getByTestId("message-bar");
   await expect(bar).toBeVisible();
-  // When it came, under it, in the room between lines.
-  await expect(said.getByTestId("sent-at")).toHaveAttribute("data-ago", "now");
-  await expect(said.getByTestId("sent-at")).toHaveCSS("opacity", "1");
+  // When it came, first in the capsule.
+  await expect(bar.getByTestId("sent-at")).toHaveAttribute("data-ago", "now");
   expect(await conversation.evaluate(coveredWords, { buttons })).toEqual([]);
   await expect(said).toHaveCSS("padding-top", "0px");
-  // The person's line says when it was sent, beside it.
+  // The person's line says when it was sent, in its capsule too.
   const mine = conversation.locator("li.you").last();
   await mine.hover();
-  await expect(mine.getByTestId("sent-at")).toBeVisible();
+  await expect(mine.getByTestId("message-bar").getByTestId("sent-at")).toBeVisible();
   // A long answer reaching the column's end: the bar may lie over its own first line's end, never over other lines.
   await box(page).fill(
     "Which branch are we on, and which of the others still wait for a review before the release at the end of the week?",
@@ -755,9 +754,12 @@ test("Reply buttons never cover words, in a task at any width and on the Coordin
   expect(quote.x + quote.width).toBeLessThanOrEqual(field.x + field.width);
 });
 
-test("an answer's time never lies over the task line hung under it", { tag: "@look" }, async ({ page }) => {
+test("an answer's time never lies over the task line hung under it, nor keeps room above it", { tag: "@look" }, async ({
+  page,
+}) => {
   // The person's line, as the Coordinator's answer: the task it starts then hangs under its words, as a real
-  // answer that starts a task does (owner, 2026-12-09: "16m ago" lay over the task's title).
+  // answer that starts a task does (owner, 2026-12-09: "16m ago" lay over the task's title; 2026-12-11: kept
+  // clear of it, the line stood under an empty strip). The harness measures both after the test (rows.ts).
   const words = "Sort the board and take the links work";
   await page.routeWebSocket(/\/ws/, (ws) => {
     const server = ws.connectToServer();
@@ -782,8 +784,8 @@ test("an answer's time never lies over the task line hung under it", { tag: "@lo
   await conversation.hover();
   await page.mouse.wheel(0, -4000);
   await said.hover({ position: { x: 4, y: 4 } });
-  await expect(said.getByTestId("sent-at")).toHaveCSS("opacity", "1");
-  expect(await conversation.evaluate(coveredWords, { buttons: '[data-testid="sent-at"]' })).toEqual([]);
+  await expect(said.getByTestId("message-bar")).toBeVisible();
+  expect(await conversation.evaluate(coveredWords, { buttons: '[data-testid="message-bar"]', own: true })).toEqual([]);
 });
 
 test("with the eye on, the agent gets the open file, its lines on screen and the selection, once", async ({ page }) => {
