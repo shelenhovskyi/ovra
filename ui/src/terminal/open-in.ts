@@ -10,7 +10,13 @@ import type { ProjectId, SessionId, TerminalId } from "../lib/protocol";
  * command typed once it starts: run, or only typed for the person's Enter
  * (`type`, a run that was cut short: it could restart something half done).
  */
-export type OpenIn = { task?: SessionId; run?: string; type?: string };
+export type OpenIn = {
+  task?: SessionId;
+  run?: string;
+  type?: string;
+  /** With `task` and nothing to run: show the task's tab when one is open, named `title` when new (the side's Terminal of an agent's folder). */
+  own?: { title: string };
+};
 type Handler = (cwd: string, more?: OpenIn) => void | Promise<void>;
 /** True when it shows the terminal: the panel's project is `project`. */
 type Shower = (id: TerminalId, title: string, project: ProjectId) => boolean;

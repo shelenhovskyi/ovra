@@ -161,7 +161,13 @@ async function newTerminal(cwd?: string, more?: OpenIn): Promise<void> {
   }
   rememberFocus();
   setOpen(true);
-  const tab = sessions.add(project.id, cwd, more?.task);
+  const had = more?.own && more.task ? tabs.find((t) => t.task === more.task && t.state.kind !== "exited") : undefined;
+  if (had) {
+    sessions.activate(had);
+    await focusActive();
+    return;
+  }
+  const tab = sessions.add(project.id, cwd, more?.task, more?.own?.title);
   // Typed ahead: it goes to the shell once it runs, as Enter would send it.
   if (more?.run) sessions.input(tab, `${more.run}\r`);
   else if (more?.type) sessions.input(tab, more.type);

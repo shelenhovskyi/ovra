@@ -6,6 +6,7 @@ import type { Project } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import { FakeTerminals } from "./fake-terminals";
+import { openTerminalIn } from "./open-in";
 import TerminalsHarness from "./TerminalsHarness.svelte";
 
 // xterm.js needs a real layout engine; this stand-in records what the view does with it.
@@ -185,6 +186,20 @@ describe("Terminals", () => {
     expect(panel.hidden).toBe(true);
     expect(document.activeElement).toBe(outside);
     expect(core.open.size).toBe(1);
+  });
+
+  it("opens an agent's folder in a tab of its own once, named after the agent, and shows that tab again after", async () => {
+    const { core, tabs } = setup();
+    openTerminalIn("", { task: "w1", own: { title: "tests" } });
+    await settle();
+    openTerminalIn("");
+    await settle();
+    openTerminalIn("", { task: "w1", own: { title: "tests" } });
+    await settle();
+    expect(tabs().map((t) => t.textContent?.trim())).toEqual(["tests", "Terminal 1"]);
+    expect(tabs()[0]?.getAttribute("aria-selected")).toBe("true");
+    const opened = core.calls.filter((c) => c.method === "terminals.open");
+    expect(opened.map((c) => (c.params as { session?: string }).session ?? null)).toEqual(["w1", null]);
   });
 
   it("moves between tabs with arrow keys and closes with Delete", async () => {

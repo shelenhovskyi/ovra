@@ -191,11 +191,15 @@ export class TerminalSessions {
     );
   }
 
-  /** Adds a tab in `project` (its shell starting in `cwd`, or in the folder of `task`) and makes it active; its view calls `start`. */
-  add(project: ProjectId, cwd?: string, task?: SessionId): TerminalSession {
-    const count = this.of(project).length === 0 ? 1 : (this.numbers[project] ?? 0) + 1;
-    this.numbers[project] = count;
-    const session = new TerminalSession(this.nextKey++, project, `Terminal ${count}`, cwd || undefined, task);
+  /** Adds a tab in `project` (its shell starting in `cwd`, or in the folder of `task`), named `title` or numbered, and makes it active; its view calls `start`. */
+  add(project: ProjectId, cwd?: string, task?: SessionId, title?: string): TerminalSession {
+    let name = title;
+    if (!name) {
+      const count = this.of(project).length === 0 ? 1 : (this.numbers[project] ?? 0) + 1;
+      this.numbers[project] = count;
+      name = `Terminal ${count}`;
+    }
+    const session = new TerminalSession(this.nextKey++, project, name, cwd || undefined, task);
     this.sessions.push(session);
     this.activate(session);
     return session;

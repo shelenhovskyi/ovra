@@ -5,8 +5,8 @@
 // right the chosen file's diff under one heading: its name, its folder, its
 // counts and the previous and next file. In a narrow place (the side panel)
 // a clicked file takes the list's place, and Back or Esc returns to it. No git here: the changes reach the project
-// only through Keep, from the review. Files and Search of the task's copy
-// wait for the core to list and search a copy (O2); "Open the whole project"
+// only through Keep, from the review. The whole copy is on the side's Files,
+// Git and Terminal (docs/specs/agent-folder.md); "Open the whole project"
 // opens the project's Code sheet over the task.
 import { tick } from "svelte";
 import { message, reviewInbox } from "../inbox/reviews.svelte";

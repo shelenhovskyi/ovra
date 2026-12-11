@@ -108,6 +108,9 @@ tabs you do not use.
   computer), **Monitor** (with Resource usage on in Settings > Extras).
 - The project's: **Files**, **Git** (commit, push, branches), **Terminal**
   (your own shells), **Simulator** (iOS projects on a Mac).
+  Beside a task whose agent works in a copy of its own, Files, Git and
+  Terminal show that agent's folder (a blue dot on the rail); the switch
+  in the side's head goes back to **Project** or picks another agent.
 - With **Run tests from the editor** on (Settings > Extras), a ▶ beside
   each test in the editor, and one on line 1 for the file, runs it with
   the project's runner in a new terminal tab under the editor. It turns

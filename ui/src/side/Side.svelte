@@ -60,9 +60,13 @@ import { openInPreview, shownPage, shownProjectPage, shownServer } from "../task
 import { ownServers } from "../task/tabs";
 import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
 import { agentTerminals } from "../terminal/agent-terminals.svelte";
+import { openTerminalIn } from "../terminal/open-in";
 import { terminalProjects } from "../terminal/sessions.svelte";
 import AgentCommands from "./AgentCommands.svelte";
+import AgentFiles from "./AgentFiles.svelte";
+import AgentGit from "./AgentGit.svelte";
 import AgentSwitch from "./AgentSwitch.svelte";
+import { folderAgent, ownFolders } from "./agent-folder";
 import { changesSide, keepChangesWidth } from "./changes-width";
 import Data from "./Data.svelte";
 import { hiddenTabs } from "./hidden-tabs.svelte";
@@ -82,7 +86,7 @@ import {
   showsTerminal,
   tabChoices,
 } from "./model";
-import { sidePick } from "./pick.svelte";
+import { folderToProject, sidePick } from "./pick.svelte";
 
 let { dock }: { dock?: Snippet } = $props();
 
@@ -323,6 +327,38 @@ const marks = $derived.by((): Partial<Record<RailId, TabMark>> => {
 const picked = $derived(sidePick.part);
 const shown = $derived(picked && changed.includes(picked) ? picked : (changed[0] ?? info?.id ?? null));
 const label = $derived(info ? "What this task touches" : "Your project");
+/** The task's agents as the core described them, for whose folder Files, Git and Terminal show. */
+const partInfos = $derived(parts.flatMap((id) => sessions.byId.get(id) ?? []));
+/** The task's agents that work in a folder of their own: the folder switch's choices. */
+const ownAgents = $derived(info ? ownFolders(info, partInfos) : []);
+/** On the project's Files, Git or Terminal beside a task whose agents have folders of their own: the folder switch shows. */
+const folderTab = $derived(
+  !!info && scope === "project" && (tab === "files" || tab === "changes" || tab === "terminal") && ownAgents.length > 0,
+);
+/**
+ * Whose folder the project's Files, Git and Terminal show (owner picked A, 2026-12-11): the agent the person
+ * looks at, where it works in a folder of its own; else the project's.
+ */
+const folderOf = $derived(folderAgent(info, partInfos, picked, folderToProject));
+const agentFolder = $derived(folderTab ? folderOf : null);
+/** Bumped as the agent of the shown folder works, so its files and git are read again. */
+const folderVersion = $derived(agentFolder ? (sessions.transcripts.get(agentFolder)?.length ?? 0) : 0);
+/** The folder switch: an agent's folder, or the project's (`null`). */
+function pickFolder(agent: SessionId | null): void {
+  if (!info) return;
+  if (agent === null) {
+    folderToProject.add(info.id);
+    return;
+  }
+  folderToProject.delete(info.id);
+  sidePick.part = agent;
+}
+// An agent's folder on Terminal: its own tab of the project's terminal, opened once and shown again after.
+$effect(() => {
+  const agent = agentFolder;
+  if (!side.open || tab !== "terminal" || !agent) return;
+  untrack(() => openTerminalIn("", { task: agent, own: { title: partName(agent) } }));
+});
 /** Whose commands the Terminal tab lists: the part picked on Parts or Changes, else the whole task's. */
 const commandsOf = $derived(picked && task.includes(picked) ? [picked] : task);
 /** Terminals the task's agents type into (`term_open`), shown before their commands unless the person asked for those. */
@@ -386,7 +422,7 @@ $effect(() => {
   untrack(() => {
     if (changes) workspace.sidebar = "git";
     else if (files && workspace.sidebar === "git") workspace.sidebar = "files";
-    else if (terminal && !codeHost.terminalOpen) void codeHost.showTerminal?.();
+    else if (terminal && !codeHost.terminalOpen && !agentFolder) void codeHost.showTerminal?.();
   });
 });
 
@@ -693,7 +729,11 @@ $effect(() => {
     title={iconsOnly?.current ? (on ? `${each.label}: hide` : each.label) : undefined}
     onclick={() => pick(each)}
     ><Icon name={each.icon} /><span class="word">{each.label}</span
-    >{#if !on && marks[each.id]}{@const m = marks[each.id] as TabMark}<span
+    >{#if folderOf && (each.id === "files" || each.id === "git" || each.id === "terminal")}<span
+        class="folder-dot"
+        aria-hidden="true"
+        data-testid="side-folder-{each.id}"
+      ></span><span class="visually-hidden">, in {partName(folderOf)}'s copy</span>{/if}{#if !on && marks[each.id]}{@const m = marks[each.id] as TabMark}<span
         class={m === "live" ? "live-dot" : "warm-dot"}
         class:new={m === "new"}
         aria-hidden="true"
@@ -764,20 +804,36 @@ $effect(() => {
       word={partWord}
       onpick={(each) => (sidePick.part = each)}
     />
+  {:else if folderTab}
+    <AgentSwitch
+      label="Folder of"
+      agents={ownAgents}
+      shown={agentFolder}
+      all="Project"
+      chip
+      name={partName}
+      hover={partHover}
+      word={partWord}
+      onpick={pickFolder}
+    />
   {/if}
 {/snippet}
 
 {#snippet body()}
   <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{current?.id}" data-testid="side-body" data-scroll-fallback>
     {#if tab === "changes"}
-      {#if scope === "task" && review}<div class="fill"><ReviewTab {review} /></div>{:else}<div
+      {#if scope === "task" && review}<div class="fill"><ReviewTab {review} /></div>{:else if agentFolder && project}<div class="fill"
+          ><AgentGit {transport} {project} session={agentFolder} version={folderVersion} /></div
+        >{:else}<div
           class="fill"
           data-testid="side-code"
           data-bleed
           {@attach codeHost.node ? codeSlot : undefined}
         ></div>{/if}
     {:else if tab === "files"}
-      {#if scope === "task" && shown}<div class="fill task-code-place" data-bleed><TaskCode session={shown} /></div>{:else}<div
+      {#if scope === "task" && shown}<div class="fill task-code-place" data-bleed><TaskCode session={shown} /></div>{:else if agentFolder && project}<div
+          class="fill"
+        ><AgentFiles {transport} {project} session={agentFolder} version={folderVersion} /></div>{:else}<div
           class="fill"
           data-testid="side-code"
           data-bleed
@@ -840,9 +896,9 @@ $effect(() => {
   <aside class="side" aria-label={label} bind:this={slot} data-testid="side">
     <!-- One line over what the open button shows: its name (the rail's buttons are icons alone), close.
          The project's files have a bar of their own that names them: there close sits at its end. -->
-    <div class="head" class:corner={tab === "files" && scope === "project"}>
+    <div class="head" class:corner={tab === "files" && scope === "project" && !folderTab}>
       <div class="row">
-        {#if !(tab === "files" && scope === "project")}<h2 class="title name" class:fit={switchOn !== null}>
+        {#if !(tab === "files" && scope === "project" && !agentFolder)}<h2 class="title name" class:fit={switchOn !== null || folderTab}>
             {current?.label}
           </h2>{/if}{@render agentSwitch()}{@render closeButton()}
       </div>
@@ -938,6 +994,16 @@ $effect(() => {
   /* The way back keeps its words and key; the title gives way. */
   .back {
     flex: none;
+  }
+  /* Files, Git and Terminal show an agent's folder: a blue dot, so it is never taken for the project. */
+  .folder-dot {
+    position: absolute;
+    top: 3px;
+    left: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
   }
   /* The header's agent switch menu opens under the whole line. */
   .side > .head:not(.corner),

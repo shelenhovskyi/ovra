@@ -21,6 +21,7 @@ let {
   hover,
   word,
   files,
+  chip = false,
   onpick,
 }: {
   /** The menu's name for assistive technology: "Agents", "Changes of", "Commands of". */
@@ -34,6 +35,8 @@ let {
   word: (id: SessionId) => Word;
   /** How many files each changed, where the tab is about changes. */
   files?: (id: SessionId) => number;
+  /** A capsule instead of a title, tinted while an agent is picked (the folder switch on Files, Git, Terminal). */
+  chip?: boolean;
   onpick: (id: SessionId | null) => void;
 } = $props();
 
@@ -50,17 +53,19 @@ function stateLine(id: SessionId): string {
 }
 </script>
 
-<div class="switch" data-testid="agent-switch">
+<div class="switch" class:chip data-testid={chip ? "folder-switch" : "agent-switch"}>
   <button
     type="button"
-    class="btn sm quiet pick"
+    class="btn sm pick"
+    class:quiet={!chip}
+    class:agent={chip && shown !== null}
     aria-haspopup="menu"
     aria-expanded={open}
     aria-label="{label}: {shown ? name(shown) : all}"
     title={shown ? hover(shown) : undefined}
-    data-testid="part-pick"
+    data-testid={chip ? "folder-pick" : "part-pick"}
     onclick={() => (open = !open)}
-    >{#if shown}{@const g = WORD_GLYPH[word(shown)]}<StatusGlyph kind={g.kind} still={g.still} />{/if}<span class="name"
+    >{#if shown && !chip}{@const g = WORD_GLYPH[word(shown)]}<StatusGlyph kind={g.kind} still={g.still} />{/if}<span class="name"
       >{shown ? name(shown) : all}</span
     ><Icon name="chevron" small /></button
   >
@@ -113,6 +118,23 @@ function stateLine(id: SessionId): string {
     min-width: 0;
     font: var(--t-headline);
     color: var(--text);
+  }
+  /* The folder switch sits after the tab's title, as a capsule: blue while it shows an agent's folder. */
+  .switch.chip {
+    justify-content: flex-end;
+  }
+  /* The kit gives buttons an id's weight; the capsule's colours go in through its own tokens. */
+  .switch.chip .pick {
+    font: var(--t-small);
+    border-radius: var(--r-pill);
+  }
+  .switch.chip .pick.agent {
+    --btn: var(--accent-soft);
+    --btn-h: var(--accent-soft);
+  }
+  .switch.chip .pick.agent .name,
+  .switch.chip .pick.agent > :global(svg:last-child) {
+    color: var(--accent);
   }
   .pick > :global(svg:last-child) {
     flex: none;

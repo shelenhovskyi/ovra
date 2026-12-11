@@ -14,7 +14,7 @@ import { terminalProjects } from "../terminal/sessions.svelte";
 import { changesWidth } from "./changes-width";
 import { HiddenTabs, hiddenTabs } from "./hidden-tabs.svelte";
 import { changeCount, changedSessions, loadSide, railItems, railShown, saveSide, shownTabs, tabChoices } from "./model";
-import { sidePick } from "./pick.svelte";
+import { folderToProject, sidePick } from "./pick.svelte";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -23,6 +23,7 @@ afterEach(() => {
   app = null;
   localStorage.clear();
   sidePick.part = null;
+  folderToProject.clear();
 });
 
 const railIds = (selected: string, has = {}) => {
@@ -989,6 +990,71 @@ it("names its panel by the rail button that shows it, Git and Commands too", () 
   workspace.setSide({ tab: "terminal", scope: "task" });
   flushSync();
   expect(name()).toBe("Commands");
+  target.remove();
+});
+
+it("shows the folder of an agent with a copy on Files and Git, says whose, and goes back to the project on one press", () => {
+  const calls: string[] = [];
+  const transport: Transport = {
+    call: ((request: { method: string; params: { session?: string } }) => {
+      calls.push(`${request.method} ${request.params?.session ?? "-"}`);
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const sessions = agentSessions(transport);
+  sessions.byId.set("t1", {
+    id: "t1",
+    project: "p1",
+    title: "Split it",
+    mode: "direct",
+    status: { state: "idle" },
+  } as never);
+  sessions.byId.set("w1", {
+    id: "w1",
+    project: "p1",
+    title: "tests",
+    mode: "isolated",
+    status: { state: "working" },
+  } as never);
+  sessions.roles.set("w1", { kind: "worker", name: "tests", coordinator: "t1" } as never);
+  const workspace = new Workspace();
+  workspace.openTask("t1");
+  workspace.setSide({ open: true, tab: "files", scope: "project" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  const pick = () => target.querySelector<HTMLButtonElement>("[data-testid=side] [data-testid=folder-pick]");
+  const items = () => [
+    ...target.querySelectorAll<HTMLButtonElement>("[data-testid=folder-switch] [role=menuitemradio]"),
+  ];
+  // The lead works in the project folder: the project's files, with the switch to the agent's copy.
+  expect(pick()?.textContent).toBe("Project");
+  expect(target.querySelector("[data-testid=agent-files]")).toBeNull();
+  expect(target.querySelector("[data-testid=side-folder-files]")).toBeNull();
+  pick()?.click();
+  flushSync();
+  expect(items().map((b) => b.querySelector(".name")?.textContent)).toEqual(["Project", "tests"]);
+  items()[1]?.click();
+  flushSync();
+  expect(pick()?.textContent).toBe("tests");
+  expect(pick()?.classList.contains("agent")).toBe(true);
+  expect(target.querySelector("[data-testid=agent-files]")).not.toBeNull();
+  expect(calls).toContain("fs.list_dir w1");
+  // Git and Terminal follow too, marked on the rail.
+  expect(target.querySelector("[data-testid=side-folder-git]")).not.toBeNull();
+  workspace.setSide({ tab: "changes", scope: "project" });
+  flushSync();
+  expect(target.querySelector("[data-testid=agent-git]")).not.toBeNull();
+  expect(calls).toContain("git.status w1");
+  // A task tab has no folder switch; back on Git, "Project" shows the project's own again.
+  pick()?.click();
+  flushSync();
+  items()[0]?.click();
+  flushSync();
+  expect(pick()?.textContent).toBe("Project");
+  expect(target.querySelector("[data-testid=agent-git]")).toBeNull();
   target.remove();
 });
 
