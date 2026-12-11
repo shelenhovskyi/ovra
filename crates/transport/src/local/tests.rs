@@ -357,13 +357,9 @@ fn the_log_is_this_users_own_file_and_nothing_planted() {
     assert!(open_log(&data).is_err());
 
     ok(std::fs::remove_file(&path));
-    ok(rustix::fs::mknodat(
-        rustix::fs::CWD,
-        &path,
-        rustix::fs::FileType::Fifo,
-        rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
-        0,
-    ));
+    // rustix has no mknodat on macOS; mkfifo(1) is on every Unix.
+    let made = ok(std::process::Command::new("mkfifo").arg(&path).status());
+    assert!(made.success());
     assert!(open_log(&data).is_err());
 }
 

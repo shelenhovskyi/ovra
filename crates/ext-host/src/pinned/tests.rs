@@ -135,6 +135,8 @@ fn a_link_in_place_of_the_copy_is_replaced_not_followed() {
     assert_eq!(files.get(&pin()).ok().as_deref(), Some(GRAMMAR));
     #[cfg(unix)]
     assert_eq!(asked(&log).len(), 1, "the link was followed");
+    #[cfg(not(unix))]
+    drop(log);
     let kept = dir.join(pin().sha256);
     assert!(fs::symlink_metadata(&kept).is_ok_and(|m| m.is_file()));
     let left: Vec<_> = fs::read_dir(&dir)
