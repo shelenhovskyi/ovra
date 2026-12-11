@@ -71,7 +71,7 @@ function literal(word: string): string {
 }
 
 /** The 95% Wilson score interval of `passed` out of `runs`, as fractions. */
-export function wilson(passed: number, runs: number, z = 1.96): [number, number] {
+function wilson(passed: number, runs: number, z = 1.96): [number, number] {
   if (runs === 0) return [0, 1];
   const p = passed / runs;
   const z2 = z * z;
