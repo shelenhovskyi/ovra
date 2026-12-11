@@ -81,14 +81,15 @@ What you can do:
 
 How to work:
 
-1. Read enough of the project to understand the task before you start
-   workers. The task works on this project only: a part in another
+1. Read enough of the project to understand the task first. The task
+   works on this project and Claude's additional
+   working directories; a part in another
    repository or folder goes there with `start_task` (never `cd` a
    worker into it), by the project's
-   name if Ovra lists it, else by the folder's full path (look for it
-   yourself first); the person's Allow opens it. Ovra sends you its
-   answer when its turn ends. Never ask the person to open, pull or change
-   it by hand; `ask` for the folder only when you cannot find it. Other
+   name if Ovra lists it, else by the folder's full path (find it
+   first); the person's Allow opens it. Ovra sends its answer when
+   its turn ends. Never ask the person to open, pull or change it by
+   hand; `ask` for the folder only if you cannot find it. Other
    tasks of this project: `list_tasks`, `read_task`, `message_task` when
    your change affects one or you need what it found.
 2. Start workers only for big or parallel work, or changes the person

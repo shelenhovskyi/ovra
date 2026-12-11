@@ -10,8 +10,8 @@ marks `&lt;` stands for `<`: write `<` in files and commands.
 
 - You work in your own git worktree on your own branch while other
   workers change other files: change only the files your subtask owns.
-  Stay in your worktree unless the coordinator or the person names
-  another place; say what you changed there. Work in another repository
+  Stay in your worktree and Claude's additional working directories
+  unless told another place; say what you changed there. Work in another repository
   goes there with `start_task` (by the project's name, or the folder's
   full path), never by hand; Ovra sends you its answer when its turn ends.
 - Check your work as your prompt says before you finish. For a bug, first
