@@ -11,6 +11,17 @@ use std::fmt::Debug;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// What a filled password field's value reads as, wherever an agent reads
+/// a screen (browser tree, inspect, picks, simulator): never the password,
+/// nor its length.
+pub const FILLED_PASSWORD: &str = "(password, filled)";
+
+/// Whether a value or text is a password as accessibility reads it out:
+/// bullets only (U+2022 or U+25CF), as many as it has characters.
+pub fn masked_by_bullets(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| c == '\u{2022}' || c == '\u{25CF}')
+}
+
 /// How a session's browser reports to the core.
 pub trait BrowserSink: Send + Sync + Debug {
     /// A screencast frame (JPEG, base64), while the page's screencast is on.
@@ -428,6 +439,14 @@ pub trait Browser: Send + Sync + Debug {
         depth: Option<u32>,
     ) -> BoxFuture<'_, Result<String>>;
     fn act(&self, page: &PageId, action: PageAction) -> BoxFuture<'_, Result<()>>;
+    /// What changed in `page`'s tree since it was last read whole
+    /// (`snapshot` without target or depth) or last answered here, as
+    /// lines in the snapshot's format; `None` with nothing to compare
+    /// with. Services that cannot tell answer `None`.
+    fn changes(&self, page: &PageId) -> BoxFuture<'_, Result<Option<String>>> {
+        let _ = page;
+        Box::pin(async { Ok(None) })
+    }
     /// Where `target` (a ref of the latest snapshot) is now, and its name;
     /// scrolled into view first only when `scroll`, for a step that scrolls
     /// it anyway, so watching never changes what the page sees. Services

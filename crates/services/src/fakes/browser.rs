@@ -55,6 +55,8 @@ pub struct FakePage {
     pub screencast: bool,
     /// What `snapshot` answers.
     pub snapshot: String,
+    /// What `changes` answers.
+    pub changes: Option<String>,
     pub console: Vec<ConsoleEntry>,
     pub network: Vec<NetworkEntry>,
     pub actions: Vec<PageAction>,
@@ -218,6 +220,7 @@ impl Browser for FakeBrowser {
                 info: info.clone(),
                 screencast: false,
                 snapshot: String::new(),
+                changes: None,
                 console: Vec::new(),
                 network: Vec::new(),
                 actions: Vec::new(),
@@ -292,6 +295,14 @@ impl Browser for FakeBrowser {
         let result = self
             .page(page)
             .map(|p| p.snapshot)
+            .ok_or_else(|| not_found(format!("page {}", page.0)));
+        Box::pin(async move { result })
+    }
+
+    fn changes(&self, page: &PageId) -> BoxFuture<'_, Result<Option<String>>> {
+        let result = self
+            .page(page)
+            .map(|p| p.changes)
             .ok_or_else(|| not_found(format!("page {}", page.0)));
         Box::pin(async move { result })
     }

@@ -48,6 +48,8 @@ pub struct FakeSimulators {
     pub erased: Mutex<Vec<DeviceId>>,
     /// The label of whatever element is at any point.
     pub label: Mutex<String>,
+    /// Elements `tree` answers after its own, as a test adds them.
+    pub more_elements: Mutex<Vec<SimElement>>,
     /// Each app's data, by device and bundle id.
     pub data: Mutex<std::collections::HashMap<(DeviceId, String), String>>,
     /// Copies of it, oldest first: the device, the copy, what it held.
@@ -104,6 +106,7 @@ impl FakeSimulators {
             sizes: Mutex::default(),
             erased: Mutex::default(),
             label: Mutex::default(),
+            more_elements: Mutex::default(),
             data: Mutex::default(),
             copies: Mutex::default(),
         }
@@ -272,7 +275,10 @@ impl Simulators for FakeSimulators {
                     (10.0, 100.0, 280.0, 20.0),
                     1,
                 ),
-            ],
+            ]
+            .into_iter()
+            .chain(lock(&self.more_elements).iter().cloned())
+            .collect(),
         });
         Box::pin(async move { result })
     }
