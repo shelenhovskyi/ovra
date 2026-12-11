@@ -6,12 +6,13 @@
 // core's samples (`resources.sample`, every 2 s while agents run), a copy's
 // size from its last count. Under them, what all copies take and the git
 // history they share instead of holding it again.
+import KeptCopies from "../agents/KeptCopies.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { resourcesTip } from "../agents/resources";
 import { agentSessions } from "../agents/sessions.svelte";
 import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
-import type { Copies, DiskUsage, ProjectId, SessionId, SessionInfo } from "../lib/protocol";
+import type { Copies, DiskUsage, KeptCopy, ProjectId, SessionId, SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Flame from "./Flame.svelte";
 import { busiest, cleanedText, computerText, cpuText, diskText, type MonitorRow, memoryText, row } from "./monitor";
@@ -49,11 +50,14 @@ let copies = $state<Copies | null>(null);
 let busy = $state(false);
 /** What the last Clean up did, until the stopped tasks change. */
 let cleaned = $state<string | null>(null);
+/** The copies the last Clean up left, with why. */
+let kept = $state<KeptCopy[]>([]);
 const COPIES_EVERY_MS = 60_000;
 $effect(() => {
   const asked = project;
   copies = null;
   cleaned = null;
+  kept = [];
   if (!asked) return;
   /** Stopped tasks at the last count: a change brings Clean up back. */
   let seen: number | null = null;
@@ -63,7 +67,10 @@ $effect(() => {
       .then(({ data }) => {
         const now: Copies = data;
         if (asked !== project) return;
-        if (seen !== null && now.stopped !== seen) cleaned = null;
+        if (seen !== null && now.stopped !== seen) {
+          cleaned = null;
+          kept = [];
+        }
         seen = now.stopped;
         copies = now;
       })
@@ -83,6 +90,7 @@ async function cleanUp(): Promise<void> {
     const { data } = await transport.call({ method: "orchestration.clean_up", params: { project: of } });
     if (of !== project) return;
     cleaned = cleanedText(before, data);
+    kept = data.kept ?? [];
     copies = data;
   } catch {
     // The line shows what the core last said.
@@ -157,6 +165,7 @@ const DISK_TIP =
       </p>
       {#if cleaned}
         <p class="note" role="status" data-testid="monitor-cleaned">{cleaned}</p>
+        {#if kept.length > 0}<KeptCopies {transport} {kept} open={(id) => workspace.openTask(id)} />{/if}
       {/if}
       {#if copies.history}
         <p class="line" data-testid="monitor-history">

@@ -62,16 +62,26 @@ it("shows nothing without copies", async () => {
   expect(target.querySelector("[data-testid=copies-disk]")).toBeNull();
 });
 
-it("says which stopped tasks keep their copies after Clean up, as their work waits", async () => {
+it("says why each task's copy stayed after Clean up, in the core's words", async () => {
   const gb = 1024 ** 3;
   const target = show(
     { disk: { bytes: gb, complete: true }, stopped: 2 },
-    { disk: { bytes: gb, complete: true }, stopped: 1 },
+    {
+      disk: { bytes: gb, complete: true },
+      stopped: 1,
+      kept: [
+        { task: "t1", coordinator: "s1", why: { kind: "server" } },
+        { task: "t2", coordinator: "s2", why: { kind: "git", reason: "it holds .env" } },
+      ],
+    },
     [],
   );
   await settle();
   target.querySelector<HTMLButtonElement>("button")?.click();
   await settle();
-  expect(target.querySelector("[data-testid=copies-waiting]")?.textContent).toContain("1 stopped task keeps its copy");
+  const rows = [...target.querySelectorAll("[data-testid=copies-kept] li")].map((li) => li.textContent);
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toContain("a server still runs in it");
+  expect(rows[1]).toContain("git keeps it: it holds .env");
   expect(target.querySelector("button")).toBeNull();
 });

@@ -2138,7 +2138,7 @@ pub(super) const LEFT_ALONE_MS: u64 = review::UNDO_DISCARD_MS;
 /// on (`go_on`), and none did anything for [`LEFT_ALONE_MS`] up to `now`.
 /// Without the second a task that only stopped by itself kept its copies
 /// until the person found Clean up.
-fn over(core: &Core, go_on: &[SessionId], entry: &Entry, now: u64) -> bool {
+pub(super) fn over(core: &Core, go_on: &[SessionId], entry: &Entry, now: u64) -> bool {
     if entry.ended {
         return true;
     }

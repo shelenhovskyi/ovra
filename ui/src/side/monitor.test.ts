@@ -134,14 +134,10 @@ it("shows Monitor only with Resource usage on: each task's memory, CPU and copy,
   expect(text("monitor-cleaned")).toBe("Freed 800 MB.");
 });
 
-it("says what Clean up freed, or why nothing went", () => {
+it("says what Clean up freed; why each copy stayed is the core's to list", () => {
   const copies = (mb: number, stopped: number) => ({ disk: { bytes: mb * MB, complete: true }, stopped });
-  expect(cleanedText(copies(6900, 1), copies(300, 1))).toBe(
-    "Freed 6.4 GB. 1 stopped task keeps its copy until you keep or discard its work.",
-  );
-  expect(cleanedText(copies(300, 2), copies(300, 2))).toBe(
-    "Nothing to free: 2 stopped tasks keep their copies until you keep or discard their work.",
-  );
+  expect(cleanedText(copies(6900, 1), copies(300, 1))).toBe("Freed 6.4 GB.");
+  expect(cleanedText(copies(300, 2), copies(300, 2))).toBe("Nothing to free.");
   expect(cleanedText(copies(300, 1), copies(0, 0))).toBe("Freed 300 MB.");
   expect(cleanedText(null, copies(0, 0))).toBe("Nothing to free.");
 });

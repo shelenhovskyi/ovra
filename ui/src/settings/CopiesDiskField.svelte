@@ -2,6 +2,7 @@
 // Settings > General > Copies: what the project's task copies take on disk,
 // and Clean up, which ends the tasks whose agents all stopped so their copies
 // go. A copy whose work waits for the person stays.
+import KeptCopies from "../agents/KeptCopies.svelte";
 import { diskLabel } from "../agents/resources";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import type { Copies, ProjectId } from "../lib/protocol";
@@ -43,12 +44,7 @@ async function cleanUp(): Promise<void> {
 {#if copies?.disk && copies.disk.bytes > 0}
   <div class="xrow" data-testid="copies-disk">
     <span class="text">Task copies use {diskLabel(copies.disk)}</span>
-    {#if copies.stopped > 0 && cleaned}
-      <span class="hint" data-testid="copies-waiting"
-        >{copies.stopped === 1 ? "1 stopped task keeps its copy" : `${copies.stopped} stopped tasks keep their copies`} until
-        you keep or discard the work.</span
-      >
-    {:else if copies.stopped > 0}
+    {#if copies.stopped > 0 && !cleaned}
       <button
         type="button"
         class="btn sm"
@@ -60,4 +56,5 @@ async function cleanUp(): Promise<void> {
       >
     {/if}
   </div>
+  {#if cleaned && copies.kept?.length}<KeptCopies {transport} kept={copies.kept} />{/if}
 {/if}

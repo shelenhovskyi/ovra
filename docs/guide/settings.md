@@ -51,7 +51,8 @@ Under General, _project_. **A new copy**: each task works in its own copy
 of the last commit; what a copy runs before its agent starts
 (`.worktreeinclude`, `.ovra/worktree.json`), **Keep a copy ready** (the
 next task's copy is set up ahead) and **Task copies use** with **Clean
-up**. **Copies left behind** lists leftovers.
+up**, which then lists each task whose copy stayed and why. **Copies left
+behind** lists leftovers.
 
 ## Computer
 

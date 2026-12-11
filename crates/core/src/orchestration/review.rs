@@ -14,6 +14,7 @@ use crate::protected;
 use crate::protocol::agents::{MessageFrom, SessionId, SessionMode};
 use crate::protocol::audit::{AuditEvent, MAX_AUDIT_FILES, ReviewAction};
 use crate::protocol::fs::{FileBody, FileContent};
+use crate::protocol::orchestration::KeptWhy;
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::pr::PullRequest;
 use crate::protocol::projects::ProjectId;
@@ -212,13 +213,25 @@ fn undoable_reject(entry: &Entry) -> bool {
 /// `entry` keeps its worker's folder for the person: partly approved, a
 /// replace that can be undone, or a push whose pull request did not open.
 fn held_for_person(entry: &Entry) -> bool {
-    entry.state == ReviewState::PartlyApproved
-        || entry.taken.is_some()
-        || (entry
-            .pending_push
-            .as_ref()
-            .is_some_and(|p| p.waits_for_pr())
-            && entry.pull_request.is_none())
+    held_why(entry).is_some()
+}
+
+/// Why [`held_for_person`].
+fn held_why(entry: &Entry) -> Option<KeptWhy> {
+    if entry.state == ReviewState::PartlyApproved {
+        Some(KeptWhy::PartlyKept)
+    } else if entry.taken.is_some() {
+        Some(KeptWhy::CanUndo)
+    } else if entry
+        .pending_push
+        .as_ref()
+        .is_some_and(|p| p.waits_for_pr())
+        && entry.pull_request.is_none()
+    {
+        Some(KeptWhy::PullRequest)
+    } else {
+        None
+    }
 }
 
 /// `session`'s latest item in `project` if nobody decided on it yet and no
@@ -925,15 +938,25 @@ fn main_item(core: &Core, entry: &Entry) -> bool {
 }
 
 /// The base of `session`'s last decision, if nothing of its work waits for
-/// the person any more: no item of it is partly approved or has a keep or
-/// replace that can be undone, and its workspace has no change since.
-/// Unknown means no.
+/// the person any more ([`settled_why`]). Unknown means no.
 pub(super) async fn settled(
     core: &Core,
     session: &SessionId,
     project: &ProjectId,
 ) -> Option<String> {
-    let (partial, latest) = {
+    settled_why(core, session, project).await.ok()
+}
+
+/// [`settled`], or why not: the one rule both removal and the reasons
+/// Clean up shows read (`copies::kept`). No item of it is partly approved
+/// or has a keep or replace that can be undone, and its workspace has no
+/// change since.
+pub(super) async fn settled_why(
+    core: &Core,
+    session: &SessionId,
+    project: &ProjectId,
+) -> std::result::Result<String, KeptWhy> {
+    let (held, latest) = {
         let state = core.orchestration_state();
         let state = state.lock();
         let mine = || {
@@ -947,12 +970,16 @@ pub(super) async fn settled(
         // task ended an undo puts the person's files back without it.
         // So does a push whose pull request did not open: Create pull
         // request goes on from it.
-        (mine().any(held_for_person), mine().next_back().cloned())
+        (mine().find_map(held_why), mine().next_back().cloned())
     };
-    let latest = latest.filter(|_| !partial)?;
+    if let Some(why) = held {
+        return Err(why);
+    }
+    // Nothing of it was ever looked at: what it holds is unknown.
+    let latest = latest.ok_or(KeptWhy::Changes)?;
     // Discarded work that can still be brought back keeps its copy.
     if undoable_reject(&latest) {
-        return None;
+        return Err(KeptWhy::CanUndo);
     }
     // A published item's work is on the remote: what counts is what
     // changed since it was pushed.
@@ -965,14 +992,16 @@ pub(super) async fn settled(
         .changes(latest.workspace.dir.clone(), base.clone())
         .await
     {
-        Ok(changes) => changes.is_empty().then_some(base),
+        Ok(changes) if changes.is_empty() => Ok(base),
+        Ok(_) => Err(KeptWhy::Changes),
         // A copy that is gone holds nothing to lose: what is left of it
         // (its record, git's note of it) goes too.
         Err(_) => {
             let looked = worktrees.look(latest.workspace.dir).await;
-            looked
-                .is_err_and(|e| e.code == ErrorCode::NotFound)
-                .then_some(base)
+            match looked.is_err_and(|e| e.code == ErrorCode::NotFound) {
+                true => Ok(base),
+                false => Err(KeptWhy::Changes),
+            }
         }
     }
 }

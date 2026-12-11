@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::fakes::wait;
-use crate::protocol::orchestration::{Copies, Worker};
+use crate::protocol::orchestration::{Copies, KeptWhy, Worker};
 
 async fn copies(core: &Core, method: &str) -> Copies {
     match ok(core, json!({"method": method, "params": {"project": "p1"}})).await {
@@ -81,6 +81,26 @@ async fn clean_up_keeps_a_copy_whose_work_waits_and_a_task_that_runs() {
     let after = copies(&f.core, "orchestration.clean_up").await;
     assert!(removed(&f).is_empty());
     assert_eq!(after.stopped, 1, "the stopped one still has its copy");
+    // Each kept copy says why, by the rule that kept it.
+    let why: Vec<(String, KeptWhy)> = after
+        .kept
+        .iter()
+        .map(|k| (k.task.0.clone(), k.why.clone()))
+        .collect();
+    assert_eq!(
+        why,
+        [
+            ("t1".to_owned(), KeptWhy::Changes),
+            ("t2".to_owned(), KeptWhy::Working)
+        ]
+    );
+    // Only Clean up says why; the count every minute does not.
+    assert!(
+        copies(&f.core, "orchestration.copies")
+            .await
+            .kept
+            .is_empty()
+    );
     // Its build output goes all the same; the running task keeps its own.
     assert_eq!(dropped(&f), vec![PathBuf::from(&waits.worktree)]);
 }

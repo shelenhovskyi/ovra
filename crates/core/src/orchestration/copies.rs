@@ -11,7 +11,7 @@ use tokio::time::Instant;
 use super::{Result, ready, review, tasks};
 use crate::Core;
 use crate::protocol::agents::{AgentStatus, SessionId};
-use crate::protocol::orchestration::{Copies, DiskUsage};
+use crate::protocol::orchestration::{Copies, DiskUsage, KeptCopy, KeptWhy};
 use crate::protocol::projects::ProjectId;
 
 /// Where `project`'s task copies go (`docs/specs/copies-in-project.md`):
@@ -82,6 +82,7 @@ pub(super) async fn view(core: &Core, project: &ProjectId) -> Result<Copies> {
         disk,
         stopped: u32::try_from(stopped.len()).unwrap_or(u32::MAX),
         history,
+        kept: Vec::new(),
     })
 }
 
@@ -135,7 +136,75 @@ pub(super) async fn clean_up(core: &Core, project: &ProjectId) -> Result<Copies>
             let _ = core.worktrees().drop_built(dir, included).await;
         }
     }
-    view(core, project).await
+    let mut copies = view(core, project).await?;
+    copies.kept = kept(core, project, crate::agents::now_ms()).await;
+    Ok(copies)
+}
+
+/// Each of `project`'s tasks that still has a copy, with why it stays, by
+/// the same rules removal follows (`tasks::clean_up_at`): a task not over
+/// works; an over one keeps a copy for its first worker that git refused
+/// to remove, whose work is not settled (`review::settled_why`), in which
+/// a server runs, or whose linked copies hold work. Before Clean up only
+/// a count was shown, with a guessed reason ("until you keep or discard")
+/// that was wrong for a server, a git refusal or an Undo (item G5 of the
+/// 2026-12-11 comparison with Orca).
+pub(super) async fn kept(core: &Core, project: &ProjectId, now: u64) -> Vec<KeptCopy> {
+    let tasks: Vec<(KeptCopy, Vec<crate::protocol::orchestration::Worker>)> = {
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        guard
+            .tasks
+            .iter()
+            .filter(|t| &t.project == project)
+            .filter_map(|t| {
+                let live: Vec<_> = t
+                    .workers
+                    .iter()
+                    .filter(|w| !t.cleaned.contains(&w.session))
+                    .cloned()
+                    .collect();
+                let working = !tasks::over(core, &guard.go_on, t, now);
+                let copy = KeptCopy {
+                    task: t.id.clone(),
+                    coordinator: t.coordinator.clone(),
+                    why: KeptWhy::Working,
+                };
+                (!live.is_empty()).then(|| (copy, if working { Vec::new() } else { live }))
+            })
+            .collect()
+    };
+    let mut kept = Vec::new();
+    for (mut copy, workers) in tasks {
+        if workers.is_empty() {
+            kept.push(copy);
+            continue;
+        }
+        for worker in &workers {
+            let why = match (
+                &worker.kept,
+                review::settled_why(core, &worker.session, project).await,
+            ) {
+                (Some(reason), _) => Some(KeptWhy::Git {
+                    reason: reason.clone(),
+                }),
+                (None, Err(why)) => Some(why),
+                (None, Ok(_)) if !crate::servers::worktree_idle(core, &worker.session).await => {
+                    Some(KeptWhy::Server)
+                }
+                (None, Ok(_)) => super::repos::settled(core, worker)
+                    .await
+                    .is_none()
+                    .then_some(KeptWhy::Linked),
+            };
+            if let Some(why) = why {
+                copy.why = why;
+                kept.push(copy);
+                break;
+            }
+        }
+    }
+    kept
 }
 
 /// Lets `project`'s task copies go before the project itself is removed

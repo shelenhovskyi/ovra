@@ -77,12 +77,6 @@ export function computerText(s: SystemLoad): string {
  */
 export function cleanedText(before: Copies | null, after: Copies): string {
   const freed = (before?.disk?.bytes ?? 0) - (after.disk?.bytes ?? 0);
-  const waits =
-    after.stopped === 0
-      ? ""
-      : after.stopped === 1
-        ? "1 stopped task keeps its copy until you keep or discard its work"
-        : `${after.stopped} stopped tasks keep their copies until you keep or discard their work`;
-  if (freed >= 2 ** 20) return waits ? `Freed ${bytes(freed)}. ${waits}.` : `Freed ${bytes(freed)}.`;
-  return waits ? `Nothing to free: ${waits}.` : "Nothing to free.";
+  // Why each kept copy stays is listed under it, in the core's words.
+  return freed >= 2 ** 20 ? `Freed ${bytes(freed)}.` : "Nothing to free.";
 }
