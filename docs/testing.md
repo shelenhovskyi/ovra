@@ -71,6 +71,17 @@ The suite must stay fast; slow tests are bugs.
 - When you add tests, check the printed slowest list; if your tests are on
   it, make them faster before pushing.
 
+## Performance contracts
+
+A speed the person feels (opening a file, switching a task) is kept by a
+contract: a test that counts the work done (chunks loaded, requests,
+renders) rather than timing it, so it holds on any machine. Contracts live
+in `tests/e2e/specs/perf-contracts.spec.ts`, each titled `contract: ...`
+with the work it counts, and each also shows that its check sees the work
+when it is due (a Markdown file without a mermaid block loads no Mermaid;
+one with a block does). Add one when a change makes something fast that a
+later change could quietly make slow again.
+
 ## Flaky tests
 
 A test that sometimes fails on the same code is a bug, in the test or in
