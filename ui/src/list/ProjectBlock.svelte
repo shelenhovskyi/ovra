@@ -171,6 +171,16 @@ function keysOf(n: number): string | undefined {
   return n >= 1 && n <= 9 ? formatShortcut(`${rowKeys(inBrowserTab())}${n}`, isApple()) : undefined;
 }
 const done = $derived(others.filter((c) => inDone.has(c.id)));
+/** The head's tooltip: what a press does and its key, where the project lives, its unread replies; a line each. */
+const coordinatorTip = $derived(
+  [
+    `Open the ${projectTitle(project)} Coordinator${numbered ? ` · ${keysOf(1)}` : ""}`,
+    shortPath(project.root),
+    replies,
+  ]
+    .filter(Boolean)
+    .join("\n"),
+);
 /** The folded block's one glyph: its most urgent task's. */
 const top = $derived(urgent(all));
 /**
@@ -384,7 +394,7 @@ $effect(() => {
         data-row="coordinator:{project.id}"
         aria-current={coordinator?.open ? "page" : undefined}
         tabindex={coordinator?.open || (stop === null && workspace.project?.id === project.id) ? 0 : -1}
-        title="Open the {projectTitle(project)} Coordinator{numbered ? ` · ${keysOf(1)}` : ''}\n{shortPath(project.root)}{replies ? `\n${replies}` : ''}"
+        title={coordinatorTip}
         onclick={() => oncoordinator?.()}
         ondblclick={() => onstartrename?.()}
         oncontextmenu={(event) => onheadmenu(event)}

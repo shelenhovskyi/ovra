@@ -241,7 +241,12 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
     true,
     null,
   ]);
-  expect(head?.title).toContain("2 new replies");
+  // One line each: what a press does and its key, where it lives, the replies (a typed "\n" once showed as two characters).
+  expect(head?.title.split("\n")).toEqual([
+    "Open the shop Coordinator · Ctrl+Alt+1",
+    "~/Projects/shop",
+    "2 new replies",
+  ]);
   expect(head?.querySelector(".visually-hidden")?.textContent).toBe(", 2 new replies");
   expect(target.querySelector('[data-row="coordinator"]')).toBeNull();
 
