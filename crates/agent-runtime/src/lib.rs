@@ -382,6 +382,11 @@ impl AgentRuntime for ClaudeCli {
         spec.resume = None;
         let executable = spec.executable.clone().or_else(|| self.executable.clone());
         let args = aside::streaming_lookup_args(spec.level);
+        let args = if spec.no_web {
+            args
+        } else {
+            aside::with_web(args)
+        };
         Box::pin(aside::run_streaming(
             executable,
             self.sandbox.clone(),

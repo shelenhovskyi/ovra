@@ -40,7 +40,8 @@ pub(crate) async fn ask(
 /// [`ask`], in `project`'s folder, and reading the other projects'
 /// folders `also` too, still read only; never `walled`, when given, in
 /// place of the wall `project`'s side has (Home's own), and in `cwd`, when
-/// given, in place of `project`'s folder, at `level`. Not streamed.
+/// given, in place of `project`'s folder, at `level`, with the web when
+/// `web`. Not streamed.
 pub(crate) async fn over(
     ctx: &Ctx<'_>,
     project: &ProjectId,
@@ -48,10 +49,13 @@ pub(crate) async fn over(
     (cwd, walled): (Option<PathBuf>, Option<Vec<PathBuf>>),
     account: Option<&str>,
     prompt: String,
-    level: Level,
+    (level, web): (Level, bool),
 ) -> Result<String> {
     let (mut spec, _proxy) =
         once_spec(ctx, "coordinator-over", project, account, prompt, level).await?;
+    // `WebSearch` and `WebFetch`, as ADR 0013 gives a research session:
+    // through its own proxy where a sandbox runs.
+    spec.no_web = !web;
     spec.sandbox.read.extend(also.iter().cloned());
     spec.add_dirs = also;
     match walled {

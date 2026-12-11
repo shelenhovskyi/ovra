@@ -135,7 +135,13 @@ pub(super) async fn answer(
             prompt,
             // As a project Coordinator's own answers: the effort the person
             // picked, on one model.
-            answer::own_level(message.levels.first().0),
+            (
+                answer::own_level(message.levels.first().0),
+                // Home reads the web, as a research session does (owner,
+                // 2026-12-11); a group's never: its projects' code stays
+                // behind its wall.
+                key.0 == HOME,
+            ),
         ) => said,
     };
     let said = match said {
@@ -387,7 +393,7 @@ async fn prompt(
         out.push_str(&format!("\n<notes>\n{notes}</notes>\n"));
     }
     let over = if key.0 == HOME {
-        "Home: all of the person's projects".to_owned()
+        "Home: all of the person's projects. You have the web: WebSearch and WebFetch".to_owned()
     } else {
         format!("Group: {}", escaped(name))
     };

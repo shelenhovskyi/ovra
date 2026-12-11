@@ -307,6 +307,8 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
     assert!(
         over.sandbox.work_dir_read_only && over.sandbox.write.is_empty() && over.tools.is_none()
     );
+    // A group's Coordinator has no web: its projects stay behind its wall.
+    assert!(over.no_web);
     assert!(over.prompt.contains("Group: spark\n\nProject: "));
     assert!(over.prompt.contains(&format!("Folder: {api}\n")));
     assert!(!over.prompt.contains(crate::test_path!("/other")));
@@ -333,6 +335,8 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
     assert_eq!(home.cwd, PathBuf::from(crate::test_path!("/other")));
     assert!(home.add_dirs.is_empty());
     assert_eq!(home.walled, [PathBuf::from(ROOT), PathBuf::from(api)]);
+    // Home reads the web, as a research session does.
+    assert!(!home.no_web && home.prompt.contains("You have the web"));
     assert!(
         home.prompt
             .contains("in a group: Home does not read its files")

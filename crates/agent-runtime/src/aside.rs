@@ -425,6 +425,20 @@ pub(crate) fn streaming_lookup_args(level: Level) -> Vec<OsString> {
     args
 }
 
+/// The web tools a one-shot answer gets when its spec has the web (Home's,
+/// ADR 0038 amendment 2026-12-11): as a research session's (ADR 0013), and
+/// allowed ahead, since `-p` has no one to ask.
+const WEB_TOOLS: &str = "WebSearch,WebFetch";
+
+/// `args` of [`lookup_args`] with [`WEB_TOOLS`] too.
+pub(crate) fn with_web(mut args: Vec<OsString>) -> Vec<OsString> {
+    if let Some(tools) = args.iter().position(|a| a == "--tools") {
+        args[tools + 1] = OsString::from(format!("{READ_TOOLS},{WEB_TOOLS}"));
+    }
+    args.extend(["--allowedTools", WEB_TOOLS].map(OsString::from));
+    args
+}
+
 /// [`streaming_lookup_args`] in a conversation that is kept (ADR 0028):
 /// without `--no-session-persistence`, going on with `resume` when set.
 /// The tools stay the ones that read, unless it `acting`: then it gets
@@ -639,6 +653,26 @@ mod tests {
         );
         let err = parse(b"", false, "boom").err().map(|e| e.message);
         assert_eq!(err.as_deref(), Some("the agent could not answer: boom"));
+    }
+
+    #[test]
+    fn an_answer_with_the_web_adds_and_allows_only_search_and_fetch() {
+        let words = |args: Vec<OsString>| -> Vec<String> {
+            args.into_iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect()
+        };
+        let plain = words(streaming_lookup_args(Level::default()));
+        assert!(plain.ends_with(&["--tools".into(), "Read,Grep,Glob".into()]));
+        assert!(!plain.iter().any(|a| a.contains("Web")));
+        let web = words(with_web(streaming_lookup_args(Level::default())));
+        assert!(web.ends_with(&[
+            "--tools".into(),
+            "Read,Grep,Glob,WebSearch,WebFetch".into(),
+            "--allowedTools".into(),
+            "WebSearch,WebFetch".into(),
+        ]));
+        assert_eq!(web.len(), plain.len() + 2);
     }
 
     #[test]

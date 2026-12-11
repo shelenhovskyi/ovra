@@ -83,3 +83,32 @@ be in code, not in a prompt. This narrows access, so it needs no ask.
   group's text into another's task.
 - Groups that cannot be read wall nothing (as they hold no read only
   project either), and say so in the log.
+
+## Amendment 2026-12-11: Home makes personal skills and reads the web
+
+The owner asked why Home could not make a skill for the person's own
+Claude, and then said yes to Home reading the web.
+
+- **Skills.** A `SKILL <name>` block in an answer of Home or a group's
+  Coordinator (its whole `SKILL.md`) becomes a card with the text and
+  Save, held to the `personal_skill` rules of settings requests
+  (`docs/specs/settings-requests.md`). Only the person's press
+  (`coordinator.apply_settings` on that line) writes
+  `skills/<name>/SKILL.md` of the account the answer ran with, and never
+  over a skill already there. The Coordinator still writes nothing.
+- **The web.** Home's answer gets `WebSearch` and `WebFetch`, as a
+  research session does (ADR 0013): `WebFetch` goes through its own proxy
+  where a sandbox runs, so a host off Claude's own list is refused there,
+  and is open without a sandbox. The residual risk is ADR 0013's: an
+  injection in a page or a file could put project text into a URL. Home
+  reads only the projects in no group, so no group's files are in reach;
+  what its facts say of a group's projects is (names, folders, branches,
+  the titles of their latest agents, which can quote a task's words). A
+  group's Coordinator has no web: its projects stay behind its wall.
+  Unlike a research session, its web calls are not audited one by one and
+  project policy rules do not apply to them; the person's own Claude
+  settings and the proxy's refusals (audited) still do. A refused page
+  goes to a project's task, as before.
+- The runtime passes the web only to a one-shot answer whose spec has it:
+  `--tools` gains `WebSearch,WebFetch` and `--allowedTools` allows both,
+  since `-p` has no one to ask. Every other answer keeps `Read,Grep,Glob`.
