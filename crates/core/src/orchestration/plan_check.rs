@@ -6,7 +6,7 @@
 
 use super::coordinator;
 use crate::Core;
-use crate::protocol::agents::{MessageFrom, SessionId};
+use crate::protocol::agents::{AgentMessage, MessageFrom, SessionId};
 use crate::protocol::coordinator::{Entry, Said};
 use crate::protocol::orchestration::TaskId;
 use crate::protocol::projects::ProjectId;
@@ -49,7 +49,13 @@ pub(super) fn first_plan(
         return;
     };
     let earlier = super::answer::earlier_words(core, project, reply_to);
-    let later = later_words(&entries, task, reply_to);
+    // Words the person typed straight into the task reach only its lead.
+    let typed = core
+        .sessions()
+        .messages(&lead)
+        .map(|(messages, _)| typed_words(&messages))
+        .unwrap_or_default();
+    let later = later_words(&entries, task, reply_to, typed);
     let (core, project) = (core.downgrade(), project.clone());
     runtime.spawn(async move {
         let Some(core) = core.upgrade() else { return };
@@ -109,8 +115,43 @@ struct Words<'a> {
     later: Option<&'a str>,
 }
 
-/// The person's lines after `reply_to` that went to `task`, oldest first.
-fn later_words(entries: &[Entry], task: &TaskId, reply_to: u64) -> Option<String> {
+/// The person's own words in the lead's transcript after its first
+/// message (the ask itself), with when Ovra got each: typed into the task
+/// or passed on by the Coordinator.
+fn typed_words(messages: &[AgentMessage]) -> Vec<(u64, String)> {
+    messages
+        .iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText {
+                text,
+                from: MessageFrom::Person,
+                at_ms,
+            } => Some((at_ms.unwrap_or(u64::MAX), own(text).to_owned())),
+            _ => None,
+        })
+        .skip(1)
+        .filter(|(_, text)| !text.is_empty())
+        .collect()
+}
+
+/// A line without the notes Ovra adds to it (attached files and the like).
+fn own(text: &str) -> &str {
+    text.split("\n\n<ovra-note>")
+        .next()
+        .unwrap_or_default()
+        .trim()
+}
+
+/// The person's lines after `reply_to` that went to `task`, oldest first:
+/// those passed on or answering its questions from the Coordinator
+/// conversation, and `typed`, the lead's own (see [`typed_words`]), each
+/// once.
+fn later_words(
+    entries: &[Entry],
+    task: &TaskId,
+    reply_to: u64,
+    typed: Vec<(u64, String)>,
+) -> Option<String> {
     let to_task = |said: &Said| match said {
         Said::Forwarded {
             reply_to, task: t, ..
@@ -125,32 +166,32 @@ fn later_words(entries: &[Entry], task: &TaskId, reply_to: u64) -> Option<String
         .filter_map(|e| to_task(&e.said))
         .filter(|id| *id > reply_to)
         .collect();
-    let lines: Vec<String> = entries
+    let mut lines: Vec<(u64, String)> = entries
         .iter()
         .filter(|e| ids.contains(&e.id))
         .filter_map(|e| match &e.said {
             Said::You { text, .. } => {
-                let own = text
-                    .split("\n\n<ovra-note>")
-                    .next()
-                    .unwrap_or_default()
-                    .trim();
-                (!own.is_empty()).then(|| format!("- {own}"))
+                let own = own(text);
+                (!own.is_empty()).then(|| (e.at_ms, own.to_owned()))
             }
             _ => None,
         })
         .collect();
+    for (at, text) in typed {
+        if !lines.iter().any(|(_, seen)| *seen == text) {
+            lines.push((at, text));
+        }
+    }
+    // Stable: lines at one time keep their order.
+    lines.sort_by_key(|(at, _)| *at);
+    let lines: Vec<String> = lines.into_iter().map(|(_, l)| format!("- {l}")).collect();
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 /// The check's run: the role, then the person's words and the plan, all as
 /// data.
 fn prompt(words: &Words<'_>, steps: &[String]) -> String {
-    let own = words
-        .asked
-        .split("\n\n<ovra-note>")
-        .next()
-        .unwrap_or_default();
+    let own = own(words.asked);
     let mut out = format!(
         "{PROMPT}\n<asked>\n{}\n</asked>\n",
         crate::untrusted::untrusted("person", own)
@@ -191,8 +232,8 @@ fn misses(said: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Words, later_words, misses, prompt};
-    use crate::protocol::agents::SessionId;
+    use super::{Words, later_words, misses, prompt, typed_words};
+    use crate::protocol::agents::{AgentMessage, MessageFrom, SessionId};
     use crate::protocol::coordinator::{Entry, QuestionAnswer, Said};
     use crate::protocol::orchestration::TaskId;
 
@@ -249,10 +290,58 @@ mod tests {
             entry(8, forwarded(7, &task)),
         ];
         assert_eq!(
-            later_words(&entries, &task, 1).as_deref(),
+            later_words(&entries, &task, 1, Vec::new()).as_deref(),
             Some("- Forget the notes, make slides instead\n- Keep them short")
         );
-        assert_eq!(later_words(&entries, &task, 7), None);
+        assert_eq!(later_words(&entries, &task, 7, Vec::new()), None);
+    }
+
+    fn person(text: &str, at_ms: u64) -> AgentMessage {
+        AgentMessage::UserText {
+            text: text.into(),
+            from: MessageFrom::Person,
+            at_ms: Some(at_ms),
+        }
+    }
+
+    /// spark-ios s177: words typed straight into the task never went
+    /// through the Coordinator, so the check called the plan wrong.
+    #[test]
+    fn words_typed_into_the_task_go_in_once_and_in_order() {
+        let task = TaskId("t1".into());
+        let messages = [
+            person("Write notes on the API", 10),
+            AgentMessage::UserText {
+                text: "A worker ended its turn".into(),
+                from: MessageFrom::Ovra,
+                at_ms: Some(20),
+            },
+            person("Work in the ../app-2x worktree, leave dev alone", 30),
+            person("Keep them short\n\n<ovra-note>attached</ovra-note>", 50),
+            AgentMessage::AssistantText {
+                text: "On it".into(),
+                parent: None,
+                at_ms: Some(60),
+            },
+        ];
+        let typed = typed_words(&messages);
+        assert_eq!(typed.len(), 2, "{typed:?}");
+        // "Keep them short" was also passed on from the conversation.
+        let mut passed = you(7, "Keep them short");
+        passed.at_ms = 40;
+        let forwarded = entry(
+            8,
+            Said::Forwarded {
+                reply_to: 7,
+                task: task.clone(),
+                session: SessionId("s1".into()),
+            },
+        );
+        let entries = [you(1, "Write notes on the API"), passed, forwarded];
+        assert_eq!(
+            later_words(&entries, &task, 1, typed).as_deref(),
+            Some("- Work in the ../app-2x worktree, leave dev alone\n- Keep them short")
+        );
     }
 
     #[test]

@@ -4,7 +4,7 @@ assertion_line: 105
 expression: table
 ---
 role | tokens | budget
-lead | 3260 | 3290
+lead | 3348 | 3360
 worker | 1946 | 1950
 research | 905 | 920
 solo | 381 | 385
