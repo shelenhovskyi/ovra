@@ -92,6 +92,9 @@ pub(super) struct Entry {
     /// Its workers' worktrees: ports, copied files, how far prepared.
     #[serde(default)]
     pub(super) prep: Vec<prepare::Prep>,
+    /// Where its kept work goes, decided at its first Keep (ADR 0045).
+    #[serde(default)]
+    pub(super) lands: Option<super::land::Decided>,
 }
 
 /// A worker being set up.
@@ -511,6 +514,7 @@ async fn start(
             cleaned: Vec::new(),
             ended: false,
             prep: Vec::new(),
+            lands: None,
             solo: false,
             attempt_of: None,
             after: None,
@@ -796,6 +800,7 @@ pub(crate) async fn start_solo(
             cleaned: Vec::new(),
             ended: false,
             prep: Vec::new(),
+            lands: None,
             solo: true,
             attempt_of,
             prompt: after.as_ref().map(|_| prompt.clone()),

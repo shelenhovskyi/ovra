@@ -52,8 +52,10 @@ note).
 | `keep`           | today's Keep (and today's `after_keep`)                            |
 
 The forge check: `origin` exists, its host is GitHub or GitLab (below),
-and that CLI is installed and signed in for the host. It is read once
-when the task starts and kept on the task (`Task.lands`). A PR is not
+and that CLI is installed and signed in for the host. It is read at
+the task's first Keep and kept on the task (`Task.lands`); a
+`pull_request` project whose check fails refuses that Keep with the
+reason and decides nothing, so the next Keep after a sign-in lands. A PR is not
 opened in the middle of a task that started as Keep. The person's words
 for one task ("just keep it here", "open a PR") win over the setting, as
 for `after_keep` today; the Coordinator's START_TASK line carries it.
@@ -64,13 +66,21 @@ the line "Kept here: <reason>": the forge check failed under `auto`, and
 the reason has one press ("Sign in to GitHub" opens a terminal with
 `gh auth login`, the way `pr-flow.md` does today).
 
+Until step P6 puts the task's PR bar and the Push card below Auto in
+the window, Ovra's default is `keep`; P6 makes it `auto`. Until step P4
+opens a public repository's PR when the task is ready, `auto` keeps the
+work here of a repository the forge does not call private, and
+`pull_request` refuses its Keep with that reason. A task that another
+task starts after (`task-after-task.md`) keeps in the folder until P4
+counts a merge as kept.
+
 `after_keep` stays for `keep` projects. Under `auto` and `pull_request`,
 Settings hides it.
 
 ## The task's branch and PR
 
-- Branch: the task's own branch name (`ovra/...`, named from the
-  task's title), on `origin`. It is made from the fetched base:
+- Branch: the task's own branch name, on `origin`: the branch of the
+  first part whose work lands (`ovra/<task>/<part>`). It is made from the fetched base:
   the branch `origin/HEAD` names, or the branch the project's checkout
   tracks when that differs and is not a task branch.
 - **First kept change.** Where a solo worker or the lead's own work
@@ -83,7 +93,10 @@ Settings hides it.
   by the lead goes the same way: parts land on the task branch, not in
   the person's folder. One PR per task.
 - **Later kept changes** update the branch the same way (`pr.update`
-  today), against the head Ovra last pushed. If someone else pushed to
+  today), against the head Ovra last pushed. That head is kept in one
+  place, on the review item whose work landed last; the task names that
+  item, and `pr.update` and the agent's approved push move it there. A
+  PR the person opened for an item before its Keep becomes the task's. If someone else pushed to
   the branch, the update stops. The task's agent is told to bring that
   commit in, as `pr.ask_update` does today.
 - **Discard a hunk** after it was pushed: Ovra commits the reverse of
@@ -94,6 +107,7 @@ Settings hides it.
   When the person's checkout is on the base branch and clean, Ovra
   fast-forwards it by itself after a merge.
 - **Public repositories.** The forge says whether the repository is
+  private (or internal); a visibility it does not name counts as
   public. In a public repository the branch is pushed and the PR opened
   only when the task first asks for review (all parts kept and checks
   passed), not at the first kept change. Until then the task branch

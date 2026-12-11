@@ -29,6 +29,7 @@ mod git_facts;
 mod graph;
 mod hunks;
 mod ide;
+mod land;
 mod landed;
 mod later;
 mod lead;

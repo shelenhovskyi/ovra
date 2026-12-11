@@ -1648,6 +1648,19 @@ pub(super) async fn keep(
             "the commit message is empty",
         ));
     }
+    // A task that lands as a pull request (ADR 0045): the work goes on
+    // its branch, and the person's folder is not written.
+    if words.as_deref() != Some(IN_PROJECT)
+        && let Some(landing) = super::land::wanted(core, &entry).await?
+    {
+        let keep = Landed {
+            fingerprint,
+            include_protected,
+            auto,
+            words,
+        };
+        return land(core, &entry, landing, keep).await;
+    }
     // "After Keep: Commit" in the Coordinator's More settings commits what
     // a Keep without a message of its own takes in.
     let wants = entry.wants.clone();
@@ -1770,6 +1783,55 @@ pub(super) async fn keep(
     super::after::decided(core, &item.session);
     super::after::kept(core, &item.project).await;
     Ok((item, conflicts, Vec::new()))
+}
+
+/// A Keep that lands on the task's pull request: what of [`Keep`] it uses.
+struct Landed {
+    fingerprint: Option<String>,
+    include_protected: bool,
+    auto: bool,
+    words: Option<String>,
+}
+
+/// Lands item `entry`'s work on its task's pull request, records the Keep
+/// as [`keep`] would and tells the task's coordinator.
+async fn land(
+    core: &Core,
+    entry: &Entry,
+    landing: super::land::Landing,
+    keep: Landed,
+) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
+    let Landed {
+        fingerprint,
+        include_protected,
+        auto,
+        words,
+    } = keep;
+    let pr = super::land::take(core, entry, landing, fingerprint, include_protected).await?;
+    let entry = update(core, &entry.id, |e| e.auto_kept = auto)?;
+    let item = self::item(core, &entry).await?;
+    let by = match &words {
+        Some(words) if words == LEAD_ALONE => {
+            audit(core, &item, ReviewAction::CoordinatorKept);
+            "kept by you, as the task's level lets you decide"
+        }
+        Some(words) => {
+            on_words(core, &item, ReviewAction::CoordinatorKept, words).await;
+            "kept by you on the person's words"
+        }
+        None if auto => {
+            audit(core, &item, ReviewAction::AutoKept);
+            "kept by Ovra, as the person's setting keeps work that is ready and passes its check"
+        }
+        None => {
+            audit(core, &item, ReviewAction::Approved);
+            "approved by the person"
+        }
+    };
+    let what = format!("had its work {by}. {}", super::land::said(&pr));
+    super::tasks::tell_coordinator(core, &item.session, &what);
+    super::after::decided(core, &item.session);
+    Ok((item, Vec::new(), Vec::new()))
 }
 
 /// A project whose folder a Keep, a Replace or their Undo writes now:

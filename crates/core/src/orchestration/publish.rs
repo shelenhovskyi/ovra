@@ -639,6 +639,21 @@ async fn update(core: &Core, id: &ReviewId, seen: Seen) -> Result<PullRequest> {
     }
     signed_in(core, root.clone(), &pr.remote).await?;
     let snapshot = reviewed(core, &entry, seen).await?;
+    push_more(core, &entry, root, pr, from, snapshot).await
+}
+
+/// Item `entry`'s work from `from` to `snapshot` as one more commit on
+/// pull request `pr`'s branch, never over a push that was not Ovra's; the
+/// item becomes `published` with it and its checks are followed.
+async fn push_more(
+    core: &Core,
+    entry: &review::Entry,
+    root: PathBuf,
+    pr: PullRequest,
+    from: String,
+    snapshot: String,
+) -> Result<PullRequest> {
+    let id = &entry.id;
     let forge = core.forge();
     let head = forge
         .fetch(root.clone(), pr.remote.clone(), pr.branch.clone())
@@ -687,7 +702,7 @@ async fn update(core: &Core, id: &ReviewId, seen: Seen) -> Result<PullRequest> {
         branch: pr.branch.clone(),
         commit: commit.clone(),
     };
-    audit(core, &entry, pushed);
+    audit(core, entry, pushed);
     let pr = PullRequest {
         pushed: commit,
         ..pr
@@ -1080,6 +1095,58 @@ async fn kept_out(
     Ok(format!(
         "Pushed the kept work to {REMOTE}/{branch}, as the person's More settings say."
     ))
+}
+
+/// The snapshot a Keep that lands as a pull request takes (ADR 0045):
+/// only the files the person or Ovra looked at, as `pr.create` takes.
+pub(super) async fn landed_snapshot(
+    core: &Core,
+    entry: &review::Entry,
+    fingerprint: Option<String>,
+    include_protected: bool,
+) -> Result<String> {
+    let seen = Seen {
+        fingerprint,
+        include_protected,
+    };
+    reviewed(core, entry, seen).await
+}
+
+/// Opens the task's pull request from item `id`'s `snapshot`, as a draft
+/// on `branch` of `remote`, asking to merge into `base`: its first landed
+/// work. The item becomes `published`.
+pub(super) async fn land_first(
+    core: &Core,
+    id: &ReviewId,
+    to: (&str, &str, &str),
+    snapshot: String,
+) -> Result<PullRequest> {
+    let (remote, base, branch) = to;
+    let (entry, worker, _) = worker_item(core, id)?;
+    let (title, body) = drafted(core, &entry, &worker);
+    let draft = PrDraft {
+        remote: remote.to_owned(),
+        base: base.to_owned(),
+        branch: branch.to_owned(),
+        title,
+        body,
+        draft: true,
+    };
+    create(core, id, draft, Source::AfterKeep(snapshot)).await
+}
+
+/// Lands item `id`'s work from `start` to `snapshot` on the task's open
+/// pull request `pr`, as one more commit on its branch.
+pub(super) async fn land_more(
+    core: &Core,
+    id: &ReviewId,
+    pr: PullRequest,
+    start: String,
+    snapshot: String,
+) -> Result<PullRequest> {
+    let (entry, _, root) = worker_item(core, id)?;
+    signed_in(core, root.clone(), &pr.remote).await?;
+    push_more(core, &entry, root, pr, start, snapshot).await
 }
 
 #[cfg(test)]
