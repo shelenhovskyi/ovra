@@ -251,14 +251,23 @@ pub(crate) fn tree(json: &[u8]) -> Option<SimTree> {
                             .unwrap_or("")
                             .to_owned()
                     };
+                    // A password field reads as one whichever field
+                    // names it, and never its value (`FILLED_PASSWORD`).
+                    let secure = crate::parse::secure(value);
                     let kind = Some(text("type"))
-                        .filter(|t| !t.is_empty())
-                        .or_else(|| Some(text("role")).filter(|t| !t.is_empty()))
-                        .unwrap_or_else(|| "Element".to_owned());
+                        .filter(|t| !t.is_empty() && !secure)
+                        .or_else(|| Some(text("role")).filter(|t| !t.is_empty() && !secure))
+                        .unwrap_or_else(|| {
+                            if secure { "SecureTextField" } else { "Element" }.to_owned()
+                        });
+                    let mut shown = text("AXValue");
+                    if !shown.is_empty() && (secure || ovra_services::masked_by_bullets(&shown)) {
+                        ovra_services::FILLED_PASSWORD.clone_into(&mut shown);
+                    }
                     out.push(SimElement {
                         kind,
                         label: text("AXLabel"),
-                        value: text("AXValue"),
+                        value: shown,
                         id: text("AXUniqueId"),
                         frame: (x, y, w, h),
                         enabled: value["enabled"].as_bool().unwrap_or(true),

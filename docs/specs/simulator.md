@@ -162,11 +162,14 @@ processes (`processImagePath CONTAINS "/Containers/Bundle/Application/"`),
 with it the app's bundle folder from `simctl get_app_container`; at most
 the latest 300 lines, each message at most 500 characters.
 `simulator_crashes` as the request above. `simulator_ui {query?,
-audit?}`: `axe describe-ui` as one line per element, its kind, label,
-value, id and middle in pixels of the agent's latest screenshot (one is
-taken when it has none), at most 200; `audit` adds problems: an element a
-person acts on with no label, one under 44 by 44 points, text ending in an
-ellipsis. Changing (not while planning): `simulator_set {location?,
+audit?, wait_ms?}`: `axe describe-ui` as one line per element, its kind,
+label, value, id and middle in pixels of the agent's latest screenshot (one
+is taken when it has none), at most 200; `audit` adds problems: an element
+a person acts on with no label, one under 44 by 44 points, text ending in an
+ellipsis. `wait_ms` (at most 30 s, with a `query`) reads the screen again
+every 300 ms until an element matches, instead of a sleep, and fails saying
+it waited. A filled `SecureTextField` reads as `(password, filled)` and
+never matches a query. Changing (not while planning): `simulator_set {location?,
 appearance?, text_size?, status_bar?}` (`simctl location set|clear`, `ui
 appearance`, `ui content_size`, `status_bar override|clear`; the clean bar
 is 9:41, full Wi-Fi, cellular and battery), `simulator_privacy {action,

@@ -102,9 +102,12 @@ pub(crate) fn password_field(json: &[u8]) -> bool {
         Value::Object(_) => Some(&value),
         _ => None,
     };
-    let Some(element) = element else {
-        return false;
-    };
+    element.is_some_and(secure)
+}
+
+/// Whether an element AXe describes is a password (secure text) field, as
+/// it names that in any of its fields for the kind.
+pub(crate) fn secure(element: &Value) -> bool {
     let says = |field: &str, what: &str| {
         element[field]
             .as_str()

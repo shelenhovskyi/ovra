@@ -671,6 +671,30 @@ mod look {
     }
 
     #[test]
+    fn a_password_field_reads_as_one_whichever_field_names_it_and_masked() {
+        let json = br#"[{"type": "Application", "frame": {"x": 0, "y": 0, "width": 10, "height": 10}, "children": [
+            {"role": "AXTextField", "subrole": "AXSecureTextField", "AXValue": "hunter2", "frame": {"x": 0, "y": 0, "width": 1, "height": 1}},
+            {"type": "Other", "role_description": "Secure Text Field", "AXValue": "x", "frame": {"x": 0, "y": 0, "width": 1, "height": 1}},
+            {"type": "TextField", "AXValue": "\u2022\u2022\u2022", "frame": {"x": 0, "y": 0, "width": 1, "height": 1}},
+            {"type": "TextField", "AXValue": "me@x.y", "frame": {"x": 0, "y": 0, "width": 1, "height": 1}}
+        ]}]"#;
+        let tree = look::tree(json).unwrap_or_else(|| panic!("a tree"));
+        let shown: Vec<String> = tree.elements[1..]
+            .iter()
+            .map(|e| format!("{} {}", e.kind, e.value))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                "SecureTextField (password, filled)",
+                "SecureTextField (password, filled)",
+                "TextField (password, filled)",
+                "TextField me@x.y"
+            ]
+        );
+    }
+
+    #[test]
     fn settings_command_lines() {
         let line = |s: SimSetting| look::setting(&id(), &s).join(" ");
         let udid = super::ID;

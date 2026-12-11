@@ -4,6 +4,8 @@
 //! settings agents change (item 10). Everything read here is the app's
 //! text: the IDE tools hand it to agents as untrusted data.
 
+use std::time::Duration;
+
 use crate::Core;
 use crate::protocol::simulator::{
     DeviceId, MAX_LOOK_BACK, SimCrashes, SimElement, SimLogQuery, SimLogs, SimSetting,
@@ -130,6 +132,9 @@ pub struct AgentTree {
     pub findings_left_out: usize,
 }
 
+/// How often `simulator_ui` reads the screen again while it waits.
+const WAIT_POLL: Duration = Duration::from_millis(300);
+
 /// Kinds a person acts on, which need a label and room for a finger.
 const ACTED_ON: [&str; 15] = [
     "Button",
@@ -200,13 +205,15 @@ impl Core {
 
     /// `simulator_ui`: the screen's elements in pixels of the caller's
     /// latest screenshot (one is taken when it has none), those matching
-    /// `query` only, with the audit's findings when `audit`.
+    /// `query` only, with the audit's findings when `audit`. With `wait`,
+    /// it first waits that long at most for an element matching `query`.
     pub async fn simulator_ui(
         &self,
         caller: &ToolCaller,
         device: &DeviceId,
         query: Option<&str>,
         audit: bool,
+        wait: Option<Duration>,
     ) -> Result<AgentTree, ProtocolError> {
         let found = agent_may(self, caller, false).await?;
         self.may_use(caller, &found, device).await?;
@@ -221,7 +228,43 @@ impl Core {
                 size
             }
         };
-        let tree = self.simulators().tree(device).await?;
+        let query = query.map(str::to_lowercase).filter(|q| !q.is_empty());
+        let matches = |e: &SimElement| {
+            query.as_ref().is_none_or(|q| {
+                [&e.kind, &e.label, &e.value, &e.id]
+                    .iter()
+                    .any(|t| t.to_lowercase().contains(q))
+            })
+        };
+        let deadline = wait.map(|w| tokio::time::Instant::now() + w);
+        let tree = loop {
+            let mut tree = self.simulators().tree(device).await?;
+            // A filled password never reads out, nor answers a query
+            // (the service masks it too; this holds for any service).
+            for e in &mut tree.elements {
+                let secure = e.kind.eq_ignore_ascii_case("SecureTextField")
+                    || crate::services::masked_by_bullets(&e.value);
+                if secure && !e.value.is_empty() {
+                    crate::services::FILLED_PASSWORD.clone_into(&mut e.value);
+                }
+            }
+            let Some(deadline) = deadline else { break tree };
+            if query.is_none() || tree.elements.iter().any(&matches) {
+                break tree;
+            }
+            let now = tokio::time::Instant::now();
+            if now >= deadline {
+                let waited = wait.unwrap_or_default().as_millis();
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!(
+                        "waited {waited} ms and no element holds {:?}",
+                        query.unwrap_or_default()
+                    ),
+                ));
+            }
+            tokio::time::sleep(WAIT_POLL.min(deadline - now)).await;
+        };
         let (sw, sh) = tree.points;
         if sw <= 0.0 || sh <= 0.0 {
             return Err(ProtocolError::new(
@@ -267,14 +310,6 @@ impl Core {
             f.truncate(MAX_FINDINGS);
             f
         });
-        let query = query.map(str::to_lowercase).filter(|q| !q.is_empty());
-        let matches = |e: &SimElement| {
-            query.as_ref().is_none_or(|q| {
-                [&e.kind, &e.label, &e.value, &e.id]
-                    .iter()
-                    .any(|t| t.to_lowercase().contains(q))
-            })
-        };
         let all = tree.elements.len();
         let elements: Vec<AgentElement> = tree
             .elements

@@ -17,6 +17,9 @@ use serde_json::{Value, json};
 use crate::browser::image_block;
 use crate::calls::{Nothing, failed, parse, text};
 
+/// The longest `simulator_ui` wait.
+const MAX_WAIT_MS: u64 = 30_000;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Device {
@@ -134,6 +137,8 @@ struct Ui {
     query: Option<String>,
     #[serde(default)]
     audit: bool,
+    #[serde(default)]
+    wait_ms: Option<u64>,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -493,12 +498,25 @@ async fn ui(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Va
         device_id,
         query,
         audit,
+        wait_ms,
     } = parse(arguments)?;
     if query.as_ref().is_some_and(|q| q.len() > 200) {
         return Err("query is at most 200 bytes".to_owned());
     }
+    if wait_ms.is_some_and(|ms| ms > MAX_WAIT_MS) {
+        return Err(format!("wait_ms is at most {MAX_WAIT_MS}"));
+    }
+    if wait_ms.is_some() && query.as_deref().is_none_or(str::is_empty) {
+        return Err("wait_ms waits for an element holding query: name one".to_owned());
+    }
     let tree = core
-        .simulator_ui(caller, &device(&device_id)?, query.as_deref(), audit)
+        .simulator_ui(
+            caller,
+            &device(&device_id)?,
+            query.as_deref(),
+            audit,
+            wait_ms.map(std::time::Duration::from_millis),
+        )
         .await
         .map_err(failed)?;
     let quote = |t: &str| {

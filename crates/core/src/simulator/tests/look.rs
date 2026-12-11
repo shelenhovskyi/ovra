@@ -129,7 +129,7 @@ async fn elements_are_in_pixels_of_the_latest_screenshot_with_an_audit() {
     // No screenshot yet: one is taken, 9 by 19 pixels of a 300 by 600 point
     // screen; then a tap at an element's middle lands.
     let tree = core
-        .simulator_ui(&me, &iphone(), Some("sign"), false)
+        .simulator_ui(&me, &iphone(), Some("sign"), false, None)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(tree.elements.len(), 1);
@@ -149,7 +149,7 @@ async fn elements_are_in_pixels_of_the_latest_screenshot_with_an_audit() {
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     let audit = core
-        .simulator_ui(&me, &iphone(), None, true)
+        .simulator_ui(&me, &iphone(), None, true, None)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     let problems: Vec<String> = audit
@@ -242,6 +242,93 @@ async fn a_planning_session_changes_no_setting() {
         );
     }
     // It still looks.
-    assert!(core.simulator_ui(&me, &iphone(), None, false).await.is_ok());
+    assert!(
+        core.simulator_ui(&me, &iphone(), None, false, None)
+            .await
+            .is_ok()
+    );
     assert!(sims.settings.lock().is_ok_and(|s| s.is_empty()));
+}
+
+fn field(kind: &str, label: &str, value: &str) -> crate::protocol::simulator::SimElement {
+    crate::protocol::simulator::SimElement {
+        kind: kind.into(),
+        label: label.into(),
+        value: value.into(),
+        id: String::new(),
+        frame: (0.0, 200.0, 300.0, 40.0),
+        enabled: true,
+        depth: 1,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn ui_waits_for_an_element_instead_of_a_sleep_and_says_when_none_came() {
+    let sims = FakeSimulators::mac();
+    let (core, _, sims) = fixture(&["App.xcodeproj/x"], sims).await;
+    let me = agent(&core, false).await;
+    core.simulator_boot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let phone = iphone();
+    let waiting = core.simulator_ui(
+        &me,
+        &phone,
+        Some("saved"),
+        false,
+        Some(std::time::Duration::from_secs(5)),
+    );
+    let later = async {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        if let Ok(mut more) = sims.more_elements.lock() {
+            more.push(field("StaticText", "Saved", ""));
+        }
+    };
+    let (tree, ()) = tokio::join!(waiting, later);
+    let tree = tree.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(tree.elements[0].element.label, "Saved");
+    let none = core
+        .simulator_ui(
+            &me,
+            &iphone(),
+            Some("gone"),
+            false,
+            Some(std::time::Duration::from_secs(2)),
+        )
+        .await
+        .err()
+        .map(|e| e.message);
+    assert_eq!(
+        none.as_deref(),
+        Some("waited 2000 ms and no element holds \"gone\"")
+    );
+}
+
+#[tokio::test]
+async fn a_filled_password_neither_reads_out_nor_answers_a_query() {
+    let (core, _, sims) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    let me = agent(&core, false).await;
+    core.simulator_boot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    if let Ok(mut more) = sims.more_elements.lock() {
+        more.push(field("SecureTextField", "Password", "hunter2"));
+        more.push(field("TextField", "Email", "me@x.y"));
+    }
+    let tree = core
+        .simulator_ui(&me, &iphone(), None, false, None)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let values: Vec<&str> = tree
+        .elements
+        .iter()
+        .map(|e| e.element.value.as_str())
+        .filter(|v| !v.is_empty())
+        .collect();
+    assert_eq!(values, ["(password, filled)", "me@x.y"]);
+    let probe = core
+        .simulator_ui(&me, &iphone(), Some("hunter"), false, None)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(probe.elements.is_empty());
 }
