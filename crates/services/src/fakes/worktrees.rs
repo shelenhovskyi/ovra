@@ -65,6 +65,10 @@ pub struct MemoryWorktrees {
     pub reused: Mutex<Vec<(PathBuf, String, String)>>,
     /// When set, `reuse` refuses with this reason.
     pub refuse_reuse: Mutex<Option<String>>,
+    /// `(dir, from, to)` of every `rename_branch` that renamed.
+    pub renamed: Mutex<Vec<(PathBuf, String, String)>>,
+    /// Branches `rename_branch` refuses as pushed.
+    pub pushed: Mutex<Vec<String>>,
     /// Local and remote branches by name and their commits.
     pub branches: Mutex<BTreeMap<String, String>>,
     /// What the next `merge_branches` calls find, in order; `UpToDate`
@@ -830,6 +834,25 @@ impl Worktrees for MemoryWorktrees {
                 .map(|tree| *tree = files)
                 .ok_or_else(|| not_found(format!("working tree {}", dir.display())))?;
             lock(&self.reused).push((dir, branch, base));
+            Ok(())
+        })
+    }
+
+    fn rename_branch(
+        &self,
+        _root: PathBuf,
+        dir: PathBuf,
+        from: String,
+        to: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            if lock(&self.pushed).contains(&from) {
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!("branch {from} was pushed"),
+                ));
+            }
+            lock(&self.renamed).push((dir, from, to));
             Ok(())
         })
     }

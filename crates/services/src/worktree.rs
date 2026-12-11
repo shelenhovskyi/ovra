@@ -221,6 +221,25 @@ pub trait Worktrees: Send + Sync + Debug {
             ))
         })
     }
+    /// Renames the branch `from`, which the worktree at `dir` has checked
+    /// out, to `to`, which must not exist, in the repository at `root`.
+    /// Refused (`Conflict`) when `from` was ever pushed: it has an upstream
+    /// or a remote-tracking branch of that name. No hook runs.
+    fn rename_branch(
+        &self,
+        root: PathBuf,
+        dir: PathBuf,
+        from: String,
+        to: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let _ = (root, dir, from, to);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "a branch cannot be renamed here",
+            ))
+        })
+    }
     /// Bytes free for Ovra on the volume that holds `dir`, which exists;
     /// a new worktree waits while it is low (`docs/specs/worktree-setup.md`).
     /// `Unavailable` where it cannot be asked, which waits for nothing.
