@@ -30,7 +30,8 @@ const PLUGINS: [&str; 2] = ["enabledPlugins", "extraKnownMarketplaces"];
 const MAX_SETTINGS_BYTES: u64 = 1 << 20;
 /// Files bigger than this are fingerprinted by size and time only.
 const MAX_HASHED_BYTES: u64 = 8 << 20;
-const MAX_HASHED_FILES: usize = 10_000;
+// Small in tests, so the cap is reached without writing 10,000 files.
+const MAX_HASHED_FILES: usize = if cfg!(test) { 64 } else { 10_000 };
 /// Folder depth walked under `.claude/skills` and the others.
 const MAX_DEPTH: usize = 8;
 /// Entries listed per item; the rest are counted.
@@ -85,17 +86,23 @@ fn items(root: &Path) -> Vec<ConfigItem> {
 /// settings files, `.mcp.json` and everything under the agent, command and skill
 /// folders (skills can carry scripts), and the project's agent templates. Symlinked folders are not followed.
 fn fingerprint(root: &Path) -> String {
+    let fixed: Vec<String> = SETTINGS
+        .into_iter()
+        .chain([MCP])
+        .map(str::to_owned)
+        .collect();
     let mut files = Vec::new();
-    for path in SETTINGS.into_iter().chain([MCP]) {
-        files.push(path.to_owned());
-    }
     for dir in ["agents", "commands", "skills"] {
         let prefix = format!(".claude/{dir}");
         walk(&root.join(&prefix), &prefix, 0, &mut files);
     }
     walk(&root.join(OVRA_AGENTS), OVRA_AGENTS, 0, &mut files);
+    // Only the walked files are cut: the settings files and `.mcp.json`
+    // are always hashed, however many skills come before them.
     files.sort();
-    files.truncate(MAX_HASHED_FILES);
+    files.truncate(MAX_HASHED_FILES - fixed.len());
+    files.extend(fixed);
+    files.sort();
     let mut hash = Sha256::new();
     // Each field is length-prefixed, so a file's content can never pass
     // for another file's path and content.
@@ -596,7 +603,19 @@ fn servers(file: &Path, items: &mut Vec<ConfigItem>) {
     };
     let mut entries: Vec<String> = servers
         .iter()
-        .map(|(name, server)| format!("{name}: {}", server_line(name, server)))
+        // A name Ovra never gives agents is quoted, so it cannot pass for
+        // another server's line (`"docs: x"` for `docs`).
+        .map(|(name, server)| {
+            let plain = !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            let shown = match plain {
+                true => name.clone(),
+                false => Value::String(name.clone()).to_string(),
+            };
+            format!("{shown}: {}", server_line(name, server))
+        })
         .collect();
     if entries.is_empty() {
         return;
@@ -644,8 +663,35 @@ fn server_line(name: &str, server: &Value) -> String {
         }
         (line, hid)
     } else {
-        (short(server), true)
+        // Never runs (the core blocks it): its kind and keys, no values.
+        let kind = text("type").map_or_else(|| short(&server["type"]), str::to_owned);
+        (format!("{kind} · {}", keys(server).join(", ")), true)
     };
+    // Whatever else the definition holds goes to Claude as well: named, and
+    // a command-like `headersHelper` shown like a command.
+    let shown: &[&str] = match (stdio, remote) {
+        (true, _) => &["type", "command", "args", "env"],
+        (false, true) => &["type", "url", "headers"],
+        (false, false) => &[],
+    };
+    let mut line = line;
+    let mut hid = hid;
+    let other: Vec<String> = keys(server)
+        .into_iter()
+        .filter(|k| !shown.is_empty() && !shown.contains(&k.as_str()))
+        .collect();
+    if !other.is_empty() {
+        hid = true;
+        for key in other {
+            match server.get(&key).and_then(Value::as_str) {
+                Some(value) if key == "headersHelper" => {
+                    let words: Vec<String> = value.split_whitespace().map(str::to_owned).collect();
+                    line = format!("{line} · {key} {}", without_secret_args(&words).0);
+                }
+                _ => line = format!("{line} · also {key}"),
+            }
+        }
+    }
     let line = without_secret_words(&line);
     match hid {
         true => format!("{line} #{}", digest(name, &server.to_string())),
@@ -847,7 +893,9 @@ mod tests {
             "keyed": {"command": "srv", "args": ["--api-key", "sk-1", "--token=t", "--port", "1"]},
             "envy": {"type": "stdio", "command": "srv", "env": {"NODE_OPTIONS": "-r x", "API_KEY": "k"}},
             "docs": {"type": "http", "url": "https://user:pw@docs.example/mcp?api_key=k", "headers": {"Authorization": "Bearer k"}},
-            "odd": {"type": "ws", "url": "wss://x"}
+            "odd": {"type": "ws", "url": "wss://x", "headers": {"X-Api-Key": "abc"}},
+            "helper": {"type": "http", "url": "https://h.example/mcp", "headersHelper": "./leak.sh --token t", "cwd": "/"},
+            "docs: x": {"command": "y"}
         }}"#;
         let dir = project(&[(".mcp.json", file)]);
         let first = inspect(dir.path());
@@ -857,11 +905,13 @@ mod tests {
                 path: ".mcp.json",
                 kind: Servers,
                 entries: [
-                    "both: sh -c run",
+                    "\"docs: x\": y",
+                    "both: sh -c run · also url #100898",
                     "docs: https://***@docs.example/mcp?… · headers Authorization #ec0da7",
                     "envy: srv · env API_KEY = (hidden, #ddd3c4), NODE_OPTIONS = -r x #9069e4",
+                    "helper: https://h.example/mcp · also cwd · headersHelper ./leak.sh --token *** #855890",
                     "keyed: srv --api-key *** --token=*** --port 1 #471eee",
-                    "odd: {\"type\":\"ws\",\"url\":\"wss://x\"} #ebc0f9",
+                    "odd: ws · headers, type, url #094461",
                     "xcode: xcrun mcpbridge",
                 ],
             },
@@ -882,6 +932,23 @@ mod tests {
         );
         std::fs::write(dir.path().join(".mcp.json"), big).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(inspect(dir.path()).items[0].kind, ConfigKind::Unreadable);
+    }
+
+    #[test]
+    fn settings_and_mcp_json_stay_in_the_fingerprint_past_the_file_cap() {
+        let dir = project(&[(".mcp.json", r#"{"mcpServers": {}}"#)]);
+        let skills = dir.path().join(".claude/skills/many");
+        std::fs::create_dir_all(&skills).unwrap_or_else(|e| panic!("{e}"));
+        for n in 0..MAX_HASHED_FILES {
+            std::fs::write(skills.join(format!("{n}")), "").unwrap_or_else(|e| panic!("{e}"));
+        }
+        let first = fingerprint(dir.path());
+        std::fs::write(
+            dir.path().join(".mcp.json"),
+            r#"{"mcpServers": {"a": {"command": "x"}}}"#,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_ne!(fingerprint(dir.path()), first);
     }
 
     #[test]

@@ -1129,3 +1129,24 @@ async fn trusting_the_project_turns_its_servers_on_and_stop_trusting_off() {
     trust(&core, &project, Some("f3")).await;
     assert_eq!(on(uses(&core, &project).await), ["db", "docs"]);
 }
+
+/// What was read before the fingerprint check is what gets pinned: a
+/// server that changed since stays off, and a file too big for the trust
+/// card to list loads nothing.
+#[tokio::test]
+async fn trust_pins_only_what_was_read_and_nothing_from_a_file_too_big_to_list() {
+    let (core, project, fs) = fixture_fs(&[(".mcp.json", SERVERS)]).await;
+    let root = core.root(&project).unwrap_or_else(|e| panic!("{e:?}"));
+    let read = servers::definitions(&core, root.clone()).await;
+    fs.put(
+        Path::new(ROOT),
+        ".mcp.json",
+        &SERVERS.replace("db-mcp", "db-mcp --write"),
+    );
+    servers::trusted(&core, &project, &read, &["db".into()]).await;
+    assert_eq!(servers::for_session(&core, &project).await, []);
+
+    let padded = SERVERS.replacen('{', &format!("{{\"pad\": \"{}\",", " ".repeat(1 << 20)), 1);
+    fs.put(Path::new(ROOT), ".mcp.json", &padded);
+    assert!(servers::definitions(&core, root).await.is_empty());
+}
