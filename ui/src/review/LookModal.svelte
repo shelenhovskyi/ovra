@@ -119,12 +119,16 @@ function onclick(event: MouseEvent): void {
   if (event.target === dialog) queue.close();
 }
 
-/** Keep (or Discard) went through: the next task that waits, else the window closes. */
-function decided(text: string): void {
+/**
+ * Keep (or Discard) of `task` went through: the next task that waits, else the
+ * window closes; nothing moves when the window shows another task by then.
+ */
+function decided(task: SessionId, text: string): void {
   announce(text);
+  if (queue.current !== task) return;
   // Files Keep left for the person to merge: their choices stay on screen until they are made.
   if (review?.items.some((i) => i.state === "partly_approved")) return;
-  queue.next();
+  queue.next(task);
 }
 
 /**
@@ -134,10 +138,12 @@ function decided(text: string): void {
  */
 async function askForChanges(words = ""): Promise<void> {
   const task: SessionId | null = lead;
-  if (review && review.unsent > 0 && !(await review.ask(""))) return;
-  before = null;
-  queue.close();
   if (task === null) return;
+  if (review && review.unsent > 0 && !(await review.ask(""))) return;
+  // The comments went while the person may have moved on: only this task's window closes.
+  if (queue.current !== task) return;
+  before = null;
+  queue.closeOn(task);
   await intoProjectOf(transport, workspace, task, () => workspace.openTask(task));
   // Words from the Summary (a second opinion's problem) wait in the reply box, for the person to send.
   draftReply(task, words);
@@ -239,7 +245,8 @@ function next(): void {
         >
       {:else}
         <div class="bar">
-          {#key lead}<DecisionBar
+          <!-- One bar per task, which its decision names when it ends (a Keep can end after the window moved on). -->
+          {#each lead === null ? [] : [lead] as task (task)}<DecisionBar
               {review}
               {sessions}
               onshow={() => {
@@ -247,8 +254,8 @@ function next(): void {
                 if (review?.split) picked = review.unseenPart;
               }}
               onask={(words) => void askForChanges(words)}
-              ondecided={decided}
-            />{/key}
+              ondecided={(text) => decided(task, text)}
+            />{/each}
         </div>
       {/if}
     </footer>

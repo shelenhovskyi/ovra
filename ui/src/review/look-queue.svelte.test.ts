@@ -60,10 +60,23 @@ describe("the Look window's walk", () => {
     expect(q.step(-1)).toBe(false);
     // a was kept and b was answered elsewhere: Next skips b to c, then closes.
     state.needs = state.needs.filter((n) => n.lead === "c");
-    q.next();
+    q.next("a");
     expect(q.current).toBe("c");
     state.needs = [];
-    q.next();
+    q.next("c");
+    expect(q.looking).toBeNull();
+  });
+
+  it("moves on only from the task a decision was made on", () => {
+    const { q, state } = queue([waits(item("r1", "a")), waits(item("r2", "b")), waits(item("r3", "c"))], []);
+    // a's Keep ends after the person went on to b: b stays on screen, and so does the window.
+    q.look("b");
+    state.needs = state.needs.filter((n) => n.lead !== "a");
+    q.next("a");
+    expect(q.current).toBe("b");
+    q.closeOn("a");
+    expect(q.current).toBe("b");
+    q.closeOn("b");
     expect(q.looking).toBeNull();
   });
 

@@ -4,7 +4,7 @@ import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { change, FakeReviewCore, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
-import type { ReviewItem } from "../lib/protocol";
+import type { Request, ResponseFor, ReviewItem } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
 import LookTestHost from "./LookTestHost.svelte";
 import { lookQueue } from "./look-queue.svelte";
@@ -136,6 +136,48 @@ it("keeps the work and goes on to the next task; after the last the window close
   keep()?.click();
   await settle();
   expect(queue.looking).toBeNull();
+});
+
+/** The agents' fake whose Keep answers only when the test lets it, as a Keep that still copies and commits. */
+class SlowKeepCore extends FakeAgentCore {
+  #held: (() => void)[] = [];
+  override async call<R extends Request>(request: R): Promise<ResponseFor<R>> {
+    if (request.method === "review.approve") await new Promise<void>((go) => this.#held.push(go));
+    return super.call(request);
+  }
+  /** Lets every held Keep answer. */
+  release(): void {
+    for (const go of this.#held.splice(0)) go();
+  }
+}
+
+it("a Keep that ends after the person went on to another task leaves that task on screen", async () => {
+  const core = new SlowKeepCore();
+  const one = core.addSession("p1", "Weight chart", { state: "idle" });
+  const two = core.addSession("p1", "Faster start", { state: "idle" });
+  core.reviews = [
+    review("r1", { session: one.id, files: [change("a.ts")], ready_ms: Date.now() }),
+    review("r2", { session: two.id, files: [change("b.ts")], ready_ms: Date.now() }),
+  ];
+  await agentSessions(core).show("p1");
+  await reviewInbox(core).show("p1");
+  app = mount(LookTestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  const queue = lookQueue(core);
+  await settle();
+  queue.look(one.id);
+  await settle();
+  button("Keep changes")?.click();
+  await settle();
+  // The person closes the window while the Keep runs and opens the other task.
+  queue.close();
+  await settle();
+  queue.look(two.id);
+  await settle();
+  core.release();
+  await settle();
+  expect(core.calls.filter((c) => c.method === "review.approve").map((c) => c.params)).toMatchObject([{ id: "r1" }]);
+  expect(queue.current).toBe(two.id);
+  expect(words(look()?.querySelector("h2"))).toBe("Faster start");
 });
 
 it("opens a task of another open project in its project, so its summary and Keep show", async () => {

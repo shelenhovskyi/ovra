@@ -207,3 +207,12 @@ gets a line in `areas.json` (a unit test checks every folder is mapped).
 - **UI state read after its owner went away.** Svelte's `derived_inert`
   warning fails e2e tests (`tests/e2e/test.ts`): a callback ran after the
   component that owned its derived was destroyed.
+- **An answer that comes after the screen moved on.** A Keep ends a
+  second after its press; by then the person may look at another task.
+  What a decision does when it ends names the task it was made on
+  (`LookQueue.next(decided)`), never "whatever is on screen now".
+- **Look, then act, with another writer between.** Ovra closed a part as
+  "already in the project" from a look taken before the person's Undo of
+  a Keep, and put the file back. Keep, Replace and their Undo write a
+  project's folder one at a time (`review::Claim`), and Ovra's own close
+  looks again under that claim.

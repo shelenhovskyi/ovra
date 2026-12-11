@@ -103,10 +103,15 @@ export class LookQueue {
     return true;
   }
 
-  /** After a decision: the next task that still waits, else the window closes. */
-  next(): void {
+  /**
+   * After a decision on `decided`: the next task that still waits, else the
+   * window closes. A decision ends after its press, and the window may show
+   * another task by then (the person closed it and looked at the next one):
+   * only the task it was made on moves the window on.
+   */
+  next(decided: SessionId): void {
     const now = this.looking;
-    if (!now) return;
+    if (!now || this.current !== decided) return;
     const waiting = new Set(this.list.map((e) => e.lead));
     const at = now.order.findIndex((lead, i) => i > now.at && waiting.has(lead));
     if (at < 0) this.close();
@@ -118,6 +123,11 @@ export class LookQueue {
 
   close(): void {
     this.looking = null;
+  }
+
+  /** Closes the window if it still shows `task`: for what ends after a press on it, as [`next`]. */
+  closeOn(task: SessionId): void {
+    if (this.current === task) this.close();
   }
 
   /** The person saw `lead`'s task: a round Ovra kept on its own leaves the list. */
