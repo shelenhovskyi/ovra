@@ -21,8 +21,8 @@ export const swipeHint = $state<{ now: { direction: Direction; amount: number } 
 export type GoBackHost = {
   /** Whether `view` can still be shown: its project is open and its task not archived. */
   shows(view: View): boolean;
-  /** Makes `project` the window's project. */
-  showProject(project: ProjectId): Promise<void>;
+  /** Makes `project` the window's project; `arrive` shows the place there in the same step (`showProject`). */
+  showProject(project: ProjectId, arrive: () => void): Promise<void>;
 };
 
 /** The window's place now, or null on the start screen. */
@@ -67,11 +67,14 @@ export function registerGoBack(workspace: Workspace, host: GoBackHost, target: W
     if (!view) return;
     moving = true;
     try {
-      if (view.project !== workspace.project?.id) await host.showProject(view.project);
-      workspace.selected = view.selected;
-      workspace.place.sheet = view.sheet;
-      workspace.back = null;
-      workspace.setSide(view.side ? { open: true, ...view.side } : { open: false });
+      const arrive = () => {
+        workspace.selected = view.selected;
+        workspace.place.sheet = view.sheet;
+        workspace.back = null;
+        workspace.setSide(view.side ? { open: true, ...view.side } : { open: false });
+      };
+      if (view.project !== workspace.project?.id) await host.showProject(view.project, arrive);
+      else arrive();
       // The window's follow-ups run, then the place it settled on is the current one.
       await new Promise<void>((resolve) => queueMicrotask(resolve));
       await new Promise<void>((resolve) => setTimeout(resolve));

@@ -102,12 +102,10 @@ function projectOf(id: ProjectId): Project | undefined {
 /** Opens that project's Coordinator, where the handed ask and its work show. */
 async function openProject(id: ProjectId): Promise<void> {
   try {
-    await intoProject(transport, workspace, id);
+    await intoProject(transport, workspace, id, () => workspace.openCoordinator());
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
-    return;
   }
-  workspace.openCoordinator();
 }
 </script>
 

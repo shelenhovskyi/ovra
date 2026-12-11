@@ -178,16 +178,23 @@ export class OpenProjects {
   }
 }
 
-/** Makes `project` the window's project, as the project menu does: what was open in the editor closes. */
+/**
+ * Makes `project` the window's project, as the project menu does: what was open in the editor closes.
+ * `arrive` shows what opens there (a task, a sheet) in the same step as the project: run after the
+ * window had settled on the project, the list drew its Coordinator, or the row left, for a moment
+ * between the two (owner, 2026-12-11). Without it the project opens on its Coordinator (ListShell).
+ */
 export async function showProject(
   transport: Transport,
   workspace: Pick<Workspace, "project" | "openPath" | "mode">,
   project: ProjectId,
+  arrive?: () => void,
 ): Promise<void> {
   const opened = (await transport.call({ method: "projects.open", params: { id: project } })).data;
   workspace.openPath = null;
   workspace.mode = "view";
   workspace.project = opened;
+  arrive?.();
 }
 
 /**

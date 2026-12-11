@@ -497,7 +497,7 @@ $effect(() => {
       shows: (view) =>
         blocks.list.some((p) => p.id === view.project) &&
         (view.selected === "coordinator" || sessions.byId.has(view.selected)),
-      showProject: (project) => showProject(transport, workspace, project),
+      showProject: (project, arrive) => showProject(transport, workspace, project, arrive),
     }),
     registerCommand({
       id: "agents.history",

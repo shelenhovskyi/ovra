@@ -25,8 +25,9 @@ async function settle(): Promise<void> {
 function setup(gone: string[] = []) {
   const workspace = new Workspace();
   workspace.project = project("p");
-  const showProject = vi.fn(async (id: string) => {
+  const showProject = vi.fn(async (id: string, arrive: () => void) => {
     workspace.project = project(id);
+    arrive();
   });
   cleanups.push(
     registerGoBack(workspace, { shows: (view) => !gone.includes(view.selected), showProject }),
@@ -117,7 +118,7 @@ describe("Go back and Go forward in the window", () => {
     await settle();
     key("BracketLeft");
     await settle();
-    expect(showProject).toHaveBeenCalledWith("p");
+    expect(showProject).toHaveBeenCalledWith("p", expect.any(Function));
     expect(workspace.project?.id).toBe("p");
     expect(workspace.selected).toBe("s1");
   });

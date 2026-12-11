@@ -67,8 +67,9 @@ function review(id: PermissionId): void {
 }
 
 async function openReview(lead: SessionId): Promise<void> {
-  await intoProjectOf(transport, workspace, lead);
-  workspace.openSheet({ kind: "task", session: lead, tab: "review" });
+  await intoProjectOf(transport, workspace, lead, () =>
+    workspace.openSheet({ kind: "task", session: lead, tab: "review" }),
+  );
 }
 
 $effect(() => watchAgents(transport, notifier, review, openReview));

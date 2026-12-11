@@ -181,12 +181,10 @@ function projectOf(need: Need): Project | null {
 async function openProposed(project: Project): Promise<void> {
   close();
   try {
-    await intoProject(transport, workspace, project.id);
+    await intoProject(transport, workspace, project.id, () => workspace.openCoordinator());
   } catch (err) {
     announce(`Could not open the project: ${err instanceof Error ? err.message : String(err)}`);
-    return;
   }
-  workspace.openCoordinator();
 }
 
 /** The row opens its task at the thing that waits, scrolled to it and focused: also when that task is open already. */

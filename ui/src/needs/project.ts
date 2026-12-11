@@ -19,16 +19,20 @@ export function projectOfNeed(transport: Transport, need: Need): ProjectId | nul
 
 /**
  * Opens `project` in the window when another one is open, and waits until the
- * window has settled on it (it opens on the Coordinator), so what opens next
- * stays open.
+ * window has settled on it; `arrive` shows what opens there, in the same step
+ * as the project (`showProject`), and runs as well when no project changes.
  */
 export async function intoProject(
   transport: Transport,
   workspace: Pick<Workspace, "project" | "openPath" | "mode">,
   project: ProjectId | null,
+  arrive?: () => void,
 ): Promise<void> {
-  if (project === null || !workspace.project || workspace.project.id === project) return;
-  await showProject(transport, workspace, project);
+  if (project === null || !workspace.project || workspace.project.id === project) {
+    arrive?.();
+    return;
+  }
+  await showProject(transport, workspace, project, arrive);
   await tick();
 }
 
@@ -42,11 +46,13 @@ export async function towardProject(
   transport: Transport,
   workspace: Pick<Workspace, "project" | "openPath" | "mode">,
   project: ProjectId | null,
+  arrive?: () => void,
 ): Promise<boolean> {
   try {
-    await intoProject(transport, workspace, project);
+    await intoProject(transport, workspace, project, arrive);
     return true;
   } catch {
+    arrive?.();
     return false;
   }
 }
@@ -56,6 +62,7 @@ export function intoProjectOf(
   transport: Transport,
   workspace: Pick<Workspace, "project" | "openPath" | "mode">,
   session: SessionId,
+  arrive?: () => void,
 ): Promise<boolean> {
-  return towardProject(transport, workspace, agentSessions(transport).byId.get(session)?.project ?? null);
+  return towardProject(transport, workspace, agentSessions(transport).byId.get(session)?.project ?? null, arrive);
 }

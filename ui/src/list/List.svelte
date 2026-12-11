@@ -220,19 +220,16 @@ function onkeydown(event: KeyboardEvent): void {
 /** Opens a block's Coordinator: each project keeps its own (owner, 2026-12-04); another block's first opens its project. */
 async function openCoordinatorOf(project: ProjectId): Promise<void> {
   try {
-    await intoProject(transport, workspace, project);
+    await intoProject(transport, workspace, project, () => workspace.openCoordinator());
   } catch (err) {
     announce(`Could not open the project: ${err instanceof Error ? err.message : String(err)}`);
-    return;
   }
-  workspace.openCoordinator();
 }
 
 /** Opens a task; one of another block first makes its project the window's, or opens here when that project does not open. */
 async function open(id: SessionId): Promise<void> {
   if (flashIfOpen(workspace, id)) return;
-  await intoProjectOf(transport, workspace, id);
-  workspace.openTask(id);
+  await intoProjectOf(transport, workspace, id, () => workspace.openTask(id));
 }
 
 /** A row's menu: open it, stop it while it works, take back its keep until that is committed, or put it in Earlier tasks. */

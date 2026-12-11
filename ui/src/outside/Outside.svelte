@@ -123,7 +123,7 @@ $effect(() =>
     }
     const lead = [...sessions.byId.keys()].find((id) => workingKey(id) === key);
     if (lead)
-      void intoProjectOf(transport, workspace, lead).then(() =>
+      void intoProjectOf(transport, workspace, lead, () =>
         workspace.openSheet({ kind: "task", session: lead, tab: "conversation" }),
       );
   }),

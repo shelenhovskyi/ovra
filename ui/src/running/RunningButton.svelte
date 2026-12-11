@@ -87,12 +87,12 @@ async function go(project: ProjectId | null | undefined, act: () => void): Promi
   close();
   if (project && project !== here) {
     try {
-      await showProject(transport, workspace, project);
+      await showProject(transport, workspace, project, act);
       await tick();
     } catch (err) {
       announce(`Could not open its project: ${err instanceof Error ? err.message : String(err)}`);
-      return;
     }
+    return;
   }
   act();
 }

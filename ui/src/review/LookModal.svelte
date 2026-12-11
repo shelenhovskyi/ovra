@@ -138,8 +138,7 @@ async function askForChanges(words = ""): Promise<void> {
   before = null;
   queue.close();
   if (task === null) return;
-  await intoProjectOf(transport, workspace, task);
-  workspace.openTask(task);
+  await intoProjectOf(transport, workspace, task, () => workspace.openTask(task));
   // Words from the Summary (a second opinion's problem) wait in the reply box, for the person to send.
   draftReply(task, words);
   await tick();

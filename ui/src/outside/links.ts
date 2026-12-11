@@ -31,9 +31,15 @@ async function findSession(transport: Transport, id: SessionId): Promise<Session
   return null;
 }
 
-/** Shows `project` in the window, unless it shows it already. */
-async function into(transport: Transport, workspace: Workspace, project: Project["id"]): Promise<void> {
-  if (workspace.project?.id !== project) await showProject(transport, workspace, project);
+/** Shows `project` in the window, unless it shows it already; `arrive` shows what opens there, with it. */
+async function into(
+  transport: Transport,
+  workspace: Workspace,
+  project: Project["id"],
+  arrive?: () => void,
+): Promise<void> {
+  if (workspace.project?.id !== project) await showProject(transport, workspace, project, arrive);
+  else arrive?.();
   await tick();
 }
 
@@ -43,11 +49,10 @@ export async function openLink(transport: Transport, workspace: Workspace, link:
     case "task": {
       const session = await findSession(transport, link.id).catch(() => null);
       if (!session) return { kind: "missing", what: "task" };
-      await into(transport, workspace, session.project);
       // A part's link opens its task; the lead is known once its project's tasks are.
       const sessions = agentSessions(transport);
       await sessions.show(session.project).catch(() => {});
-      workspace.openTask(sessions.leadOf(session.id));
+      await into(transport, workspace, session.project, () => workspace.openTask(sessions.leadOf(session.id)));
       return null;
     }
     case "project": {
