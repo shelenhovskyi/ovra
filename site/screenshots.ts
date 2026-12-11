@@ -141,8 +141,8 @@ export default async function screenshots(session: Session): Promise<void> {
         .click();
     }
     await page.keyboard.press("Alt+P");
-    await page.getByRole("combobox").fill("crates/core/src/path.rs");
-    await page.getByRole("option", { name: "crates/core/src/path.rs" }).click();
+    await page.getByRole("combobox").fill("crates/core/src/lib.rs");
+    await page.getByRole("option", { name: "crates/core/src/lib.rs" }).click();
     await full.locator(".tok-keyword").first().waitFor();
   } catch (err) {
     await page.screenshot({ path: join(OUT, "../../../target/code-failed.png") });
