@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { test as base, type ConsoleMessage, expect, type Locator, type Page } from "@playwright/test";
 import type { AxeResults, RunOptions } from "axe-core";
 import { controlsOutOfBox } from "./boxed";
+import { offCentreIcons } from "./centred";
 import { startSharedDaemon } from "./daemon";
 import { contentAtEdge, PADDED } from "./edges";
 import { crampedButtons, crampedPills } from "./insets";
@@ -333,7 +334,8 @@ const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/
  * every step, on a control that sticks out of the box drawn around it
  * (boxed.ts), text stuck to its island's edge (edges.ts) or a button label
  * cramped against its capsule's ends, or a file pill's icon or name against
- * its ground's (insets.ts): cheap looks on
+ * its ground's (insets.ts), or an icon-only button's icon off its middle or
+ * wider than its room (centred.ts): cheap looks on
  * every screen axe already visits.
  */
 export async function expectAccessible(
@@ -348,6 +350,7 @@ export async function expectAccessible(
     await page.evaluate(`window.ovraAtEdge = ${contentAtEdge}`);
     await page.evaluate(`window.ovraCramped = ${crampedButtons}`);
     await page.evaluate(`window.ovraPills = ${crampedPills}`);
+    await page.evaluate(`window.ovraOffCentre = ${offCentreIcons}`);
   }
   const options: RunOptions = {
     runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
@@ -358,12 +361,13 @@ export async function expectAccessible(
   };
   const { found: violations, boxed } = await page.evaluate(
     async ({ given, within, steps, padded }) => {
-      const { axe, ovraOutOfBox, ovraAtEdge, ovraCramped, ovraPills } = window as unknown as {
+      const { axe, ovraOutOfBox, ovraAtEdge, ovraCramped, ovraPills, ovraOffCentre } = window as unknown as {
         axe: { run: (context: Document | Element, options: RunOptions) => Promise<AxeResults> };
         ovraOutOfBox: typeof controlsOutOfBox;
         ovraAtEdge: typeof contentAtEdge;
         ovraCramped: typeof crampedButtons;
         ovraPills: typeof crampedPills;
+        ovraOffCentre: typeof offCentreIcons;
       };
       // axe settles each rule on a zero-delay timer. Under the page clock of
       // `page.clock.install()` those fire one after another, about 0.4 s per
@@ -416,6 +420,10 @@ export async function expectAccessible(
           for (const c of ovraPills(within ?? null))
             boxed.push(
               `${step.name ? `${step.name}: ` : ""}${c.what} cramped: icon ${c.left}px in, name ${c.right}px from the end`,
+            );
+          for (const c of ovraOffCentre(within ?? null))
+            boxed.push(
+              `${step.name ? `${step.name}: ` : ""}${c.what} icon off its middle by ${c.x}px across, ${c.y}px down${c.room ? `, ${c.room}px wider than its room` : ""}`,
             );
         }
       } finally {

@@ -8,12 +8,15 @@
 // - text in a box shorter than its line (the line overflows and the text sits low).
 // And a fourth from 2026-12-01: a title or Close/Hide button that scrolls away
 // with the content under it (tests/e2e/pinned.ts).
-// It also reports any icon whose middle is 1 px or more off its control's middle.
+// It also reports any icon whose middle is 1 px or more off its control's middle,
+// and an icon-only button's icon off its middle across or wider than its room
+// (tests/e2e/centred.ts).
 // It walks the screens of overflow.ts (every menu, popover, the task, each side
 // tab, the approval box, every Settings page) in dark and light.
 // Findings go to <out>/findings.json, screenshots beside them. OVRA_UX_SIZES
 // sets the window sizes (default 1280x800).
 
+import { offCentreIcons } from "../centred.ts";
 import { scrollingHeaders } from "../pinned.ts";
 import { type Finding, report } from "./harsh-kit.ts";
 import { type OnScreen, walkScreens } from "./overflow.ts";
@@ -107,6 +110,12 @@ const offLine: OnScreen = async (page, screen) => {
     }
     return out;
   });
+  for (const c of await page.evaluate(offCentreIcons, null))
+    list.push({
+      kind: "icon-off-centre",
+      what: c.what,
+      detail: `icon ${c.x} px across, ${c.y} px down${c.room ? `, ${c.room} px wider than its room` : ""}`,
+    });
   for (const h of await page.evaluate(scrollingHeaders, null))
     list.push({ kind: "header-scrolls", what: h.header, detail: `scrolls with ${h.scroller}` });
   return list.map((f): Finding => ({ screen, check: f.kind, what: `${f.what}: ${f.detail}` }));

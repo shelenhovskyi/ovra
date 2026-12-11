@@ -95,6 +95,11 @@ Rules (owner, 2026-12-01: "not symmetric, extra space in many places"):
   next filled control; inside a field or capsule that holds it, `--sp-1`.
   Give the room to the container's padding, never take it from the button's.
   `just ux tests/e2e/ux/clearance.ts` sweeps every screen for it.
+- An icon-only button's icon sits in its middle, across and down, and fits
+  the room its padding leaves: buttons take no padding from the browser
+  (theme.css), so an icon button sized by width and height alone has all of
+  it. `expectAccessible` checks it on every screen it visits
+  (tests/e2e/centred.ts).
 - Dialogs and Settings panes take `--pad-dialog`.
 - Icons in one column share one axis: the rail's top and bottom buttons, a
   tree's folder and file icons, a menu's items.

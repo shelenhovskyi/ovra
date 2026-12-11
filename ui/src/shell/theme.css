@@ -708,8 +708,14 @@ textarea:focus-visible {
 /* A button no panel styles gets the theme's plain look, not the browser's
    grey bevel; most often a component that uses its parent's class names,
    which scoped styles do not pass down. Zero specificity: any panel rule
-   wins. The transparent border shows in forced colours. */
+   wins. The transparent border shows in forced colours. No padding of the
+   browser's own either: it differs by engine (6 px a side in WebKit and
+   Chromium), and an icon button sized by width alone kept it, so a 16 px
+   icon in a 24 px button had 12 px of room and WebKit set it off to one side
+   (the list's fold chevron, owner 2026-12-11; tests/e2e/centred.ts). A
+   button's room is its own --btn-pad or the panel's padding. */
 :where(button) {
+  padding: 0;
   color: var(--text);
   background-color: var(--s3);
   border: 1px solid transparent;

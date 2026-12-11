@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { offCentreIcons } from "../centred";
 import { expect, expectAccessible, loadProject, openByPath, shortcutLabel, skipFirstTask, test } from "../test";
 
 function daemonUrl(): URL {
@@ -159,6 +160,8 @@ test("the project name switches projects, each open one is a block, closing one 
   // A kept draft makes the window's block a card.
   await centre.getByRole("textbox").first().fill("Tidy the readme");
   await expect.poll(async () => await insets()).toEqual([0]);
+  // The chevron in the middle of its fill, across and down: no browser padding squeezes it to one side (owner, 2026-12-11).
+  expect(await page.evaluate(offCentreIcons, 'nav[aria-label="Tasks"]')).toEqual([]);
   await page.reload();
   await expect(name).toContainText(basename(second));
   await expect(centre).toBeVisible();
