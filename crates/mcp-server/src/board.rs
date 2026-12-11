@@ -126,6 +126,8 @@ pub(crate) fn call(
                 settings: Vec::new(),
                 agreement: false,
                 covers: a.covers.into_iter().map(EntryId).collect(),
+                // Only Ovra sets why a report's question asks.
+                context: None,
             };
             let (entry, later) = core
                 .board_ask_choosing(caller, &a.to, &a.question, choices)

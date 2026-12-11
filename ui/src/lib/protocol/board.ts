@@ -49,6 +49,8 @@ export type Choices = {
   agreement?: boolean;
   /** Agents' questions this one puts to the person: the person's answer reaches them too. */
   covers?: EntryId[];
+  /** Why a question made from a lead's report asks: the report's words before its Needs you. Only Ovra sets it. */
+  context?: string;
 };
 
 /**
@@ -102,7 +104,10 @@ export type BoardRequest =
   /** The person's note. */
   | { method: "board.post"; params: { task: TaskId; text: string } }
   /** The person's answer to a question. */
-  | { method: "board.answer"; params: { task: TaskId; question: EntryId; text: string } }
+  | {
+      method: "board.answer";
+      params: { task: TaskId; question: EntryId; text: string };
+    }
   /** Whether Ovra takes the recommendation of a question nobody answered in 30 minutes. */
   | { method: "board.take_recommended" }
   | { method: "board.set_take_recommended"; params: { on: boolean } };
@@ -124,7 +129,12 @@ export type BoardResponse =
 export type BoardEvent = {
   type: "board.changed";
   /** `open_for_person`: the questions for the person that wait after this entry, as in `board.entries`. */
-  data: { project: ProjectId; task: TaskId; entry: BoardEntry; open_for_person: EntryId[] };
+  data: {
+    project: ProjectId;
+    task: TaskId;
+    entry: BoardEntry;
+    open_for_person: EntryId[];
+  };
 };
 
 export type BoardResponseFor<M extends BoardRequest["method"]> = M extends "board.list"

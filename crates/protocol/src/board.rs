@@ -129,6 +129,12 @@ pub struct Choices {
     /// puts to the person: the person's answer reaches each of them too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub covers: Vec<EntryId>,
+    /// Why a question made from a lead's report asks: the report's words
+    /// before its `## Needs you`, for a card shown away from that report
+    /// (the Coordinator's conversation). Only Ovra sets it; agents never
+    /// read it back, as it is their own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
 }
 
 /// One change an agent asks the person to make, by key: a closed list,
@@ -329,6 +335,7 @@ mod tests {
                 settings: Vec::new(),
                 agreement: false,
                 covers: vec![EntryId("b2".into())],
+                context: Some("Two flags read the same file.".into()),
             }),
         };
         insta::assert_json_snapshot!(body, @r#"
@@ -354,7 +361,8 @@ mod tests {
           "title": "Keep the old flag?",
           "covers": [
             "b2"
-          ]
+          ],
+          "context": "Two flags read the same file."
         }
         "#);
         let old: Result<EntryBody, _> =
