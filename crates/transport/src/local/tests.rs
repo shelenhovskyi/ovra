@@ -213,7 +213,11 @@ fn the_windows_core_serves_only_ovras_own_window() {
     // Started at login (Open at login).
     assert!(shell("/opt/ovra", &["--at-login"]).is_ok());
     // Replaced by an update while it runs: still the installed program.
-    assert!(shell("/opt/ovra (deleted)", &[]).is_ok());
+    // Only Linux marks such a program so; elsewhere the name is a stranger.
+    assert_eq!(
+        shell("/opt/ovra (deleted)", &[]).is_ok(),
+        cfg!(target_os = "linux")
+    );
     assert!(shell("/usr/bin/nc", &[]).is_err());
     assert!(shell("/opt/ovra-other", &[]).is_err());
     // Helper modes relay sockets; none of them passes as the window.
@@ -242,7 +246,10 @@ fn the_window_attaches_only_to_ovras_own_core() {
     let own = std::path::Path::new("/opt/ovra");
     let core = |exe: &str, args: &[&str]| allowed(&peer(1000, exe, args), 1000, own, Expect::Core);
     assert!(core("/opt/ovra", &[CORE_FLAG, "/data"]).is_ok());
-    assert!(core("/opt/ovra (deleted)", &[CORE_FLAG]).is_ok());
+    assert_eq!(
+        core("/opt/ovra (deleted)", &[CORE_FLAG]).is_ok(),
+        cfg!(target_os = "linux")
+    );
     assert!(core("/opt/ovra", &[]).is_err());
     assert!(core("/opt/ovra", &["--at-login"]).is_err());
     assert!(core("/opt/ovra", &["--ovra-mcp-bridge", CORE_FLAG]).is_err());
