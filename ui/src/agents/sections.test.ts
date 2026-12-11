@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import shared from "../../../crates/core/src/orchestration/needs_you_cases.json";
 import {
   answerScaffold,
   asksAgain,
@@ -197,11 +198,18 @@ it("reads a step for the person and a decision's options from a Needs you list",
         { label: "Leave it open", recommended: false },
       ],
     ],
-    // Sub-points without a recommendation stay details.
-    ["Which name?", false, []],
+    // A question's sub-items are its options with no recommendation too (owner, 2026-12-11).
+    [
+      "Which name?",
+      false,
+      [
+        { label: "One", recommended: false },
+        { label: "Two", recommended: false },
+      ],
+    ],
   ]);
   expect(items[1]?.details).toBe("");
-  expect(items[2]?.details).toBe("- One\n- Two");
+  expect(items[2]?.details).toBe("");
   expect(items[0]?.text).toBe("Update #63890 in Redmine. Both are in development.");
 });
 
@@ -269,4 +277,18 @@ it("knows an answer that asks again under Needs you, a count of what waits inclu
   expect(asksAgain("Built.\n\n## Needs you\n- Ship it?")).toBe(true);
   expect(asksAgain("Three questions wait for you.")).toBe(false);
   expect(asksAgain("Done.\n\n## Needs you\nNothing needs a decision.")).toBe(false);
+});
+
+it("reads Needs you as the cases it shares with the core say", () => {
+  // The core's board questions and these cards read one list the same way (core board.rs `needs_items`).
+  for (const { report, items } of shared.cases) {
+    const body = reportSections(report)?.sections.find((s) => s.needs)?.text ?? "";
+    const got = needsItems(body).map((i) => ({
+      options: i.options.map((o) => o.label),
+      recommended: i.options.some((o) => o.recommended) ? i.options.findIndex((o) => o.recommended) : null,
+      several: i.several,
+      todo: i.todo,
+    }));
+    expect(got, report).toEqual(items);
+  }
 });

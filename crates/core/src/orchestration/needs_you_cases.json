@@ -1,0 +1,47 @@
+{
+  "about": "How a report's Needs you list becomes questions. Core board.rs `needs_items` and ui/src/agents/sections.ts `needsItems` both read it in their tests, so the two can never disagree on which sub-items are a question's options.",
+  "cases": [
+    {
+      "report": "Gathered.\n\n## Needs you\n- What to do with the round table in Desk?\n  - Remove it\n  - Write our own, about 150 lines\n- Start phases 0-1?\n  - Yes, start (recommended)\n  - No, I read the report first\n",
+      "items": [
+        {
+          "options": ["Remove it", "Write our own, about 150 lines"],
+          "recommended": null,
+          "several": false,
+          "todo": false
+        },
+        { "options": ["Yes, start", "No, I read the report first"], "recommended": 0, "several": false, "todo": false }
+      ]
+    },
+    {
+      "report": "## Needs you\n1. Which base?\n   1. main\n   2. dev\n   3. A new branch\n",
+      "items": [{ "options": ["main", "dev", "A new branch"], "recommended": null, "several": false, "todo": false }]
+    },
+    {
+      "report": "## Needs you\n- Keep the old page.\n  - It still has links (recommended)\n  - Nobody reads it\n",
+      "items": [
+        { "options": ["It still has links", "Nobody reads it"], "recommended": 0, "several": false, "todo": false }
+      ]
+    },
+    {
+      "report": "## Needs you\n- What goes in its own change? (pick any)\n  - Packages\n  - Cache\n",
+      "items": [{ "options": ["Packages", "Cache"], "recommended": null, "several": true, "todo": false }]
+    },
+    {
+      "report": "## Needs you\n- The report covers three areas.\n  - Flow\n  - Skills\n",
+      "items": [{ "options": [], "recommended": null, "several": false, "todo": false }]
+    },
+    {
+      "report": "## Needs you\n- Which ones go?\n  - a\n  - b\n  - c\n  - d\n  - e\n",
+      "items": [{ "options": [], "recommended": null, "several": false, "todo": false }]
+    },
+    {
+      "report": "## Needs you\n- Which one?\n  - only\n",
+      "items": [{ "options": [], "recommended": null, "several": false, "todo": false }]
+    },
+    {
+      "report": "## Needs you\n- todo: Sign in to the store. Is it the work account?\n  - Personal\n  - Work\n",
+      "items": [{ "options": [], "recommended": null, "several": false, "todo": true }]
+    }
+  ]
+}

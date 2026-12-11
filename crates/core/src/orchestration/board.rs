@@ -3261,8 +3261,12 @@ fn asked_item(head: &str, rest: &[&str]) -> Asked {
             && s.is_char_boundary(s.len() - 13)
             && s[s.len() - 13..].eq_ignore_ascii_case("(recommended)")
     };
-    let options =
-        !todo && (2..=4).contains(&subs.len()) && (several || subs.iter().any(|s| recommended(s)));
+    // A question's 2 to 4 sub-items are its options, a recommendation or
+    // not: the lead need not favour one to offer a choice (owner,
+    // 2026-12-11). Under words that ask nothing they are details.
+    let options = !todo
+        && (2..=4).contains(&subs.len())
+        && (several || asks(head) || subs.iter().any(|s| recommended(s)));
     let kept: Vec<&str> = rest
         .iter()
         .filter(|l| !(options && list_item(l).is_some()))
@@ -3625,10 +3629,61 @@ mod tests {
             ["Close it after a device check", "Leave it open"]
         );
         assert_eq!(decision.choices.recommended, Some(0));
-        // Sub-points without a recommendation are details, not options.
+        // A question offers its sub-items as options with no recommendation too.
         let open = &asked[2];
-        assert_eq!(open.text, "Which name?\n- One\n- Two");
-        assert_eq!(open.choices, Choices::default());
+        assert_eq!(open.text, "Which name?");
+        assert_eq!(open.choices.options, ["One", "Two"]);
+        assert_eq!(open.choices.recommended, None);
+    }
+
+    #[test]
+    fn a_question_s_options_need_no_recommendation_and_points_under_a_statement_stay_details() {
+        // Owner 2026-12-11: a lead offered two options and recommended
+        // neither; the card showed them as one line of text and a field.
+        let report = "Gathered.\n\n## Needs you\n\
+            - What to do with the round table in Desk?\n  - Remove it\n  - Write our own, about 150 lines\n\
+            - Start phases 0-1?\n  - Yes, start (recommended)\n  - No, I read the report first\n\
+            - The report covers three areas.\n  - Flow\n  - Skills\n";
+        let asked = needs_items(report);
+        assert_eq!(asked[0].text, "What to do with the round table in Desk?");
+        assert_eq!(
+            asked[0].choices.options,
+            ["Remove it", "Write our own, about 150 lines"]
+        );
+        assert_eq!(asked[1].choices.options.len(), 2);
+        // Words that ask nothing keep their points as details: a step for the person.
+        assert_eq!(
+            asked[2].text,
+            "The report covers three areas.\n- Flow\n- Skills"
+        );
+        assert!(asked[2].choices.options.is_empty());
+        // Five points are a list to read, not a choice.
+        let five = needs_items("## Needs you\n- Which?\n  - a\n  - b\n  - c\n  - d\n  - e\n");
+        assert!(five[0].choices.options.is_empty());
+    }
+
+    /// The cases the UI's own Needs you reading meets too (ui/src/agents/sections.test.ts).
+    #[test]
+    fn needs_you_reads_as_the_shared_cases_say() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("needs_you_cases.json")).unwrap_or_default();
+        let cases = cases["cases"].as_array().cloned().unwrap_or_default();
+        assert!(cases.len() >= 8);
+        for case in cases {
+            let report = case["report"].as_str().unwrap_or_default();
+            let got: Vec<serde_json::Value> = needs_items(report)
+                .iter()
+                .map(|a| {
+                    serde_json::json!({
+                        "options": a.choices.options,
+                        "recommended": a.choices.recommended,
+                        "several": a.choices.multiple,
+                        "todo": a.choices.done.is_some(),
+                    })
+                })
+                .collect();
+            assert_eq!(serde_json::Value::from(got), case["items"], "{report}");
+        }
     }
 
     #[test]

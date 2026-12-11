@@ -226,7 +226,7 @@ export interface NeedsItem {
   text: string;
   /** A step only the person's hands can do (`todo:`): Done and Do it for me, not a question. */
   todo: boolean;
-  /** A decision's options (sub-items, one ending in `(recommended)`), as buttons; none for an open question. */
+  /** A decision's options (2 to 4 sub-items of a question), as buttons; none for an open question. */
   options: NeedsOption[];
   /** The person may pick several of the options (the item's first line ends in `(pick any)`). */
   several: boolean;
@@ -249,17 +249,18 @@ const LIST_ITEM = /^(?:[-*+]|\d{1,3}[.)])[ \t]+(\S.*)$/;
 
 /**
  * The options under an item: its sub-items, when there are 2 to 4 of them
- * and one ends in `(recommended)` or several may be picked; otherwise they
- * are details. `more` is what the item holds under its first line, its
- * indent taken off.
+ * and its first line `head` asks a question, one ends in `(recommended)` or
+ * several may be picked; otherwise they are details (core board.rs
+ * `asked_item`, cases in `needs_you_cases.json`). `more` is what the item
+ * holds under its first line, its indent taken off.
  */
-function optionsOf(more: string[], several: boolean): { options: NeedsOption[]; rest: string[] } {
+function optionsOf(head: string, more: string[], several: boolean): { options: NeedsOption[]; rest: string[] } {
   const subs = more.flatMap((line) => {
     const words = LIST_ITEM.exec(line)?.[1];
     return words ? [plain(words)] : [];
   });
-  if (subs.length < 2 || subs.length > 4 || !(several || subs.some((s) => RECOMMENDED.test(s))))
-    return { options: [], rest: more };
+  const decision = several || ASKS.test(head) || subs.some((s) => RECOMMENDED.test(s));
+  if (subs.length < 2 || subs.length > 4 || !decision) return { options: [], rest: more };
   const options = subs.map((s) => ({ label: s.replace(RECOMMENDED, ""), recommended: RECOMMENDED.test(s) }));
   return { options, rest: more.filter((line) => !LIST_ITEM.test(line)) };
 }
@@ -299,7 +300,7 @@ export function needsItems(body: string): NeedsItem[] {
   return items.map((item, i) => {
     const todo = TODO.test(item.head);
     const marked = !todo && PICK_ANY.test(plain(item.head));
-    const { options, rest } = todo ? { options: [], rest: item.more } : optionsOf(item.more, marked);
+    const { options, rest } = todo ? { options: [], rest: item.more } : optionsOf(item.head, item.more, marked);
     // An option with the separator in it could not be told apart in the answer: one pick then (core `asked_item`).
     const several = marked && options.length > 0 && !options.some((o) => o.label.includes(";"));
     item.more = rest;
