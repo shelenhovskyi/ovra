@@ -403,6 +403,19 @@ export type ResponseFor<R extends Request> = R extends InfoRequest
                                                                 ? { type: "ok" }
                                                                 : PhaseThreeResponseFor<R>;
 
+/** What each orchestration request answers, one lookup instead of a conditional per method. */
+type OrchestrationResponses = {
+  "orchestration.start": Extract<Response, { type: "orchestration.task" }>;
+  "orchestration.unlink": Extract<Response, { type: "orchestration.task" }>;
+  "orchestration.list": Extract<Response, { type: "orchestration.list" }>;
+  "orchestration.leftovers": Extract<Response, { type: "orchestration.leftovers" }>;
+  "orchestration.ready": Extract<Response, { type: "orchestration.ready" }>;
+  "orchestration.set_ready": Extract<Response, { type: "orchestration.ready" }>;
+  "orchestration.use_setup": Extract<Response, { type: "orchestration.ready" }>;
+  "orchestration.copies": Extract<Response, { type: "orchestration.copies" }>;
+  "orchestration.clean_up": Extract<Response, { type: "orchestration.copies" }>;
+};
+
 /** `ResponseFor` for the review and orchestration domains. */
 type PhaseThreeResponseFor<R extends Request> = R extends { method: "projects.folders" }
   ? Extract<Response, { type: "projects.folders" }>
@@ -443,42 +456,31 @@ type PhaseThreeResponseFor<R extends Request> = R extends { method: "projects.fo
                                   | "review.undo_discard";
                               }
                             ? Extract<Response, { type: "review.done" }>
-                            : R extends { method: "orchestration.start" | "orchestration.unlink" }
-                              ? Extract<Response, { type: "orchestration.task" }>
-                              : R extends { method: "orchestration.list" }
-                                ? Extract<Response, { type: "orchestration.list" }>
-                                : R extends { method: "orchestration.leftovers" }
-                                  ? Extract<Response, { type: "orchestration.leftovers" }>
-                                  : R extends {
-                                        method:
-                                          | "orchestration.ready"
-                                          | "orchestration.set_ready"
-                                          | "orchestration.use_setup";
-                                      }
-                                    ? Extract<Response, { type: "orchestration.ready" }>
-                                    : R extends { method: "search.start" }
-                                      ? Extract<Response, { type: "search.started" }>
-                                      : R extends { method: "policy.get" | "policy.set" }
-                                        ? Extract<Response, { type: "policy.policy" }>
-                                        : R extends { method: "secrets.list" }
-                                          ? Extract<Response, { type: "secrets.list" }>
-                                          : R extends { method: "secrets.set" | "secrets.remove" }
-                                            ? { type: "ok" }
-                                            : R extends { method: "audit.list" }
-                                              ? Extract<Response, { type: "audit.entries" }>
-                                              : R extends {
-                                                    method: "netproxy.get_allowlist" | "netproxy.set_allowlist";
-                                                  }
-                                                ? Extract<Response, { type: "netproxy.allowlist" }>
-                                                : R extends GitRequest
-                                                  ? GitResponseFor<R["method"]>
-                                                  : R extends { method: "lsp.status" }
-                                                    ? Extract<Response, { type: "lsp.status" }>
-                                                    : R extends { method: "lsp.start" }
-                                                      ? Extract<Response, { type: "lsp.server" }>
-                                                      : R extends { method: "lsp.send" | "lsp.stop" }
-                                                        ? { type: "ok" }
-                                                        : LaterResponseFor<R>;
+                            : R extends { method: keyof OrchestrationResponses }
+                              ? OrchestrationResponses[R["method"]]
+                              : R extends { method: "search.start" }
+                                ? Extract<Response, { type: "search.started" }>
+                                : R extends { method: "policy.get" | "policy.set" }
+                                  ? Extract<Response, { type: "policy.policy" }>
+                                  : R extends { method: "secrets.list" }
+                                    ? Extract<Response, { type: "secrets.list" }>
+                                    : R extends { method: "secrets.set" | "secrets.remove" }
+                                      ? { type: "ok" }
+                                      : R extends { method: "audit.list" }
+                                        ? Extract<Response, { type: "audit.entries" }>
+                                        : R extends {
+                                              method: "netproxy.get_allowlist" | "netproxy.set_allowlist";
+                                            }
+                                          ? Extract<Response, { type: "netproxy.allowlist" }>
+                                          : R extends GitRequest
+                                            ? GitResponseFor<R["method"]>
+                                            : R extends { method: "lsp.status" }
+                                              ? Extract<Response, { type: "lsp.status" }>
+                                              : R extends { method: "lsp.start" }
+                                                ? Extract<Response, { type: "lsp.server" }>
+                                                : R extends { method: "lsp.send" | "lsp.stop" }
+                                                  ? { type: "ok" }
+                                                  : LaterResponseFor<R>;
 
 /** The rest of `ResponseFor`, split off so TypeScript keeps up. */
 type LaterResponseFor<R extends Request> = R extends ServersRequest

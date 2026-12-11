@@ -427,7 +427,7 @@ pub enum OrchestrationResponse {
 
 /// What a project's task copies take on disk: those of its tasks and the
 /// copy made ahead, not the leftovers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Copies {
     /// `None` without a worktrees folder.
     pub disk: Option<DiskUsage>,
@@ -439,6 +439,42 @@ pub struct Copies {
     /// `.git` is not its own folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<DiskUsage>,
+    /// After `orchestration.clean_up`: each task whose copies stayed, with
+    /// why, in the order of its tasks; empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<KeptCopy>,
+}
+
+/// A task whose copy Clean up left, and why (`Copies::kept`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptCopy {
+    pub task: TaskId,
+    /// The task's coordinator (its own agent for a solo task): what the
+    /// window opens and names.
+    pub coordinator: SessionId,
+    pub why: KeptWhy,
+}
+
+/// Why a task's copy stays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum KeptWhy {
+    /// An agent of the task still works, or its lead goes on with it.
+    Working,
+    /// Changes in it wait for Keep or Discard.
+    Changes,
+    /// Some of its changes were kept and the rest wait.
+    PartlyKept,
+    /// A discard or a replace of it can still be undone.
+    CanUndo,
+    /// Its changes were pushed and Create pull request goes on from it.
+    PullRequest,
+    /// A server or preview still runs in it; it goes once that ends.
+    Server,
+    /// Its copy of a linked repository still holds work.
+    Linked,
+    /// Git would not remove it: files only it holds (`reason`, git's words).
+    Git { reason: String },
 }
 
 /// A project's copy made and set up ahead, which the next task takes

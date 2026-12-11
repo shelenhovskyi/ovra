@@ -117,7 +117,28 @@ export type Copies = {
   stopped: number;
   /** The project's git history, which every copy reads and none holds again; absent without copies. */
   history?: DiskUsage;
+  /** After orchestration.clean_up: each task whose copies stayed, with why; absent otherwise. */
+  kept?: KeptCopy[];
 };
+
+/** A task whose copy Clean up left, and why. */
+export type KeptCopy = {
+  task: TaskId;
+  /** The task's coordinator (its own agent for a solo task): what the window opens and names. */
+  coordinator: SessionId;
+  why: KeptWhy;
+};
+
+export type KeptWhy =
+  | { kind: "working" }
+  | { kind: "changes" }
+  | { kind: "partly_kept" }
+  | { kind: "can_undo" }
+  | { kind: "pull_request" }
+  | { kind: "server" }
+  | { kind: "linked" }
+  /** Files only the copy holds, in git's words. */
+  | { kind: "git"; reason: string };
 
 /** A project's copy made and set up ahead, which the next task takes (docs/specs/ready-copy.md). */
 export type ReadyCopy = {
