@@ -176,6 +176,22 @@ pub(crate) struct Git {
     command: Command,
     name: String,
     input: Option<Vec<u8>>,
+    /// For `git worktree`: the repository's lock, held while git runs.
+    one_at_a_time: Option<Arc<Mutex<()>>>,
+}
+
+/// One lock per repository folder for the `git worktree` commands Ovra runs.
+/// git writes a new worktree's entry under `.git/worktrees` file by file and
+/// every `git worktree` command reads all entries, so one that runs while
+/// another adds fails with "failed to read .git/worktrees/<name>/commondir".
+fn worktree_lock(dir: &Path) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+    let key = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let mut locks = LOCKS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    Arc::clone(locks.entry(key).or_default())
 }
 
 impl Git {
@@ -262,6 +278,7 @@ impl Git {
             command,
             name: subcommand.to_owned(),
             input: None,
+            one_at_a_time: (subcommand == "worktree").then(|| worktree_lock(dir)),
         }
     }
 
@@ -294,6 +311,10 @@ impl Git {
 
     /// Runs to the end; fails only if git could not be started.
     pub(crate) fn output(mut self) -> Result<Output> {
+        let lock = self.one_at_a_time.take();
+        let _turn = lock
+            .as_deref()
+            .map(|lock| lock.lock().unwrap_or_else(PoisonError::into_inner));
         let mut child = self
             .command
             .spawn()
@@ -312,6 +333,10 @@ impl Git {
     /// ended. Never waits past that for its output: something a hook left
     /// running may hold the pipes open.
     pub(crate) fn output_until(mut self, stop: &AtomicBool, limit: Duration) -> Result<Ended> {
+        let lock = self.one_at_a_time.take();
+        let _turn = lock
+            .as_deref()
+            .map(|lock| lock.lock().unwrap_or_else(PoisonError::into_inner));
         #[cfg(unix)]
         {
             // Its own process group, so that its hooks end with it.

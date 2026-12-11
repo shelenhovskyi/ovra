@@ -1759,3 +1759,32 @@ async fn git_files_see_through_floods_links_includes_and_submodules() {
     let below = files(root.join("sub")).await;
     assert_eq!(below.hooks_in_tree.as_deref(), Some("hooks"));
 }
+
+/// git writes a new worktree's entry under `.git/worktrees` file by file,
+/// and every `git worktree` command reads all entries: two at once in one
+/// repository failed with "failed to read .git/worktrees/<name>/commondir"
+/// (eight tasks started together, the soak, 2026-12-11).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn copies_made_at_once_in_one_repository_all_succeed() {
+    let repo = Repo::new(&[("a.txt", "a\n")]);
+    let w = std::sync::Arc::new(GitWorktrees::new());
+    let dirs: Vec<PathBuf> = (0..32)
+        .map(|n| repo.tmp.path().join("copies").join(format!("agent{n}")))
+        .collect();
+    let mut made = tokio::task::JoinSet::new();
+    for (n, dir) in dirs.iter().enumerate() {
+        let (w, root, dir) = (w.clone(), repo.root.clone(), dir.clone());
+        made.spawn(async move {
+            w.create(root, dir, format!("ovra/agent{n}"), "HEAD".into())
+                .await
+                .err()
+                .map(|e| e.message)
+        });
+    }
+    let mut failed = Vec::new();
+    while let Some(done) = made.join_next().await {
+        failed.extend(done.unwrap_or_else(|e| panic!("{e}")));
+    }
+    assert_eq!(failed, Vec::<String>::new());
+    assert!(dirs.iter().all(|d| d.join("a.txt").is_file()));
+}
