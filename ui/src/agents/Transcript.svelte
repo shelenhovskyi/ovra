@@ -652,11 +652,14 @@ const LITERAL: ReadonlySet<string> = new Set([
 {/snippet}
 
 {#snippet notesCards(notes: Note[], lines: boolean)}
-  {#each notes as { line, rest, files }, n (n)}
-    {#if lines}<p>{noteLine(line, titled)}</p>{/if}
+  {#each notes as { line, rest, files, reply }, n (n)}
+    {#if reply}
+      <!-- The lead's words in a turn that only stuck notes started: for whoever opens the fold. -->
+      <p class="reply">{rest}</p>
+    {:else if lines}<p>{noteLine(line, titled)}</p>{/if}
     {#if files}
       <pre class="files">{rest}</pre>
-    {:else if rest}
+    {:else if rest && !reply}
       <p class="detail">Message sent to {agent}:</p>
       <pre>{clip(rest)}</pre>
     {/if}
@@ -1615,6 +1618,11 @@ const LITERAL: ReadonlySet<string> = new Set([
   }
   .detail {
     color: var(--text);
+  }
+  /* The lead's folded words: its own text, line breaks kept. */
+  .reply {
+    color: var(--text);
+    white-space: pre-wrap;
   }
   .sub {
     padding-left: var(--sp-3);

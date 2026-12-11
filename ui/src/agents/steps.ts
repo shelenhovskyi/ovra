@@ -20,7 +20,27 @@ export type Step = { use: ToolUse | null; result: ToolResult | null };
 
 /** Ovra's note to an agent: its first line is for the person, the rest (ids, tool hints, a diff) for the agent. */
 /** One of Ovra's notes: its line, and under it the message the agent read or, with `files`, the files it names. */
-export type Note = { line: string; rest: string; files?: true };
+export type Note = { line: string; rest: string; files?: true; reply?: true };
+
+/**
+ * The core's note that a part may be stuck (`orchestration::on_stuck`): its
+ * short first line ("Worker docs may be going in circles."), and the long
+ * one older builds wrote, with counts and what the lead should do, cut to it.
+ */
+const HINT_NOTE =
+  /^(Worker \S+ (?:may be going in circles|seems stuck|keeps failing|has gone quiet))(?:\.$|[.:] |$)|^(Worker \S+) (?:had its last \d+ tool calls fail|has shown nothing for \d+ minutes while it works)\. Read its output/;
+
+/** A stuck note's line for the person, or null for any other note. */
+function hintLine(plain: string): string | null {
+  const first = plain.split("\n", 1)[0] ?? "";
+  const match = HINT_NOTE.exec(first);
+  if (!match) return null;
+  if (match[1]) return `${match[1]}.`;
+  return /tool calls fail/.test(first) ? `${match[2]} keeps failing.` : `${match[2]} has gone quiet.`;
+}
+
+/** A lead's words in a turn that only stuck notes started: folded under their line, the person's ask not. */
+const replyNote = (text: string): Note => ({ line: "", rest: text, reply: true });
 
 /** The person's answer to a question on the task's board, as the agent got it, with the question it answers. */
 type BoardAnswer = {
@@ -285,6 +305,9 @@ function note(text: string): Note {
     };
   }
   const plain = text.startsWith("Ovra: ") ? text.slice("Ovra: ".length) : text;
+  // A part that may be stuck: one short line, said once for a run of them (owner, 2026-12-11).
+  const hint = hintLine(plain);
+  if (hint) return { line: hint, rest: "" };
   // The person's own edit (the core's `edits::note`): their bubble already shows the new words.
   if (plain.startsWith(EDIT_NOTE)) return { line: "Your edit sent", rest: "" };
   // A delivery of the board says what is new on it, not only that something is.
@@ -449,7 +472,9 @@ export function noteLine(line: string, title: Title = (name) => name): string {
  * several workers become one (`Workers docs, tests and lint asked for
  * review · You kept lint`), the others keep their own line.
  */
-export function notesLabel(notes: Note[], title: Title = (name) => name): string {
+export function notesLabel(given: Note[], title: Title = (name) => name): string {
+  // A lead's folded words show under the line, never in it.
+  const notes = given.filter((n) => !n.reply);
   // Parts that changed the same files say so once: "3 parts changed NOTES.md". Keep all stops at a real conflict.
   const both = new Map<string, Set<string>>();
   const rest: Note[] = [];
@@ -529,7 +554,23 @@ export function entries(messages: AgentMessage[]): Entry[] {
   const approved = new Set<string>();
   // Only now are results known: a read that failed keeps its own step.
   const out: Entry[] = [];
+  /** Whether the previous message ended a turn: a note now starts the next one. */
+  let ended = false;
+  /** The stuck notes that started the lead's current turn: its words go under their line (owner, 2026-12-11). */
+  let quiet: Extract<Entry, { kind: "notes" }> | null = null;
   for (const item of flat) {
+    if (item.kind === "message" && item.message.kind === "turn_end") {
+      ended = true;
+      quiet = null;
+      continue;
+    }
+    const starts = ended;
+    ended = false;
+    if (item.kind === "message" && item.message.kind === "user_text" && item.message.from !== "ovra") quiet = null;
+    if (quiet && item.kind === "message" && item.message.kind === "assistant_text" && !item.message.parent) {
+      quiet.notes.push(replyNote(item.message.text));
+      continue;
+    }
     const last = out.at(-1);
     const card =
       item.kind === "message" && item.message.kind === "user_text" && item.message.from === "person"
@@ -591,7 +632,10 @@ export function entries(messages: AgentMessage[]): Entry[] {
       if (answers.length === 0 || answers.length < board.length) {
         if (last?.kind === "notes") last.notes.push(note(message.text));
         else out.push({ kind: "notes", notes: [note(message.text)], first: message });
-      }
+        const target = out.at(-1);
+        const hint = hintLine(message.text.replace(/^Ovra: /, "")) !== null;
+        quiet = hint && (starts || quiet === target) && target?.kind === "notes" ? target : null;
+      } else quiet = null;
       for (const answer of answers) {
         const question = asked.get(answer.question);
         out.push({

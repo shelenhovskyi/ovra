@@ -741,3 +741,46 @@ it("takes the person's own words only: no quote, no card's words nor the files m
     ] as AgentMessage[]),
   ).toEqual(["Xcode 26", "Keep the icon"]);
 });
+
+it("says a part may be stuck in one short line, once, and folds the lead's words in a turn only such notes started", () => {
+  const end: AgentMessage = { kind: "turn_end", usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: null } };
+  const stuck = (n: number) =>
+    ovra(
+      `Worker docs may be going in circles: ${n} steps since it last changed a file, and its files are as they were. Read its output, then send it another way or stop it.\nagent_id is s2.`,
+    );
+  const shown = bursts(
+    entries([
+      { kind: "user_text", from: "person", text: "Look into the process" },
+      { kind: "assistant_text", text: "Four parts are on it." },
+      end,
+      stuck(60),
+      { kind: "assistant_text", text: "Nothing changes for you: it only reads." },
+      end,
+      stuck(63),
+      ovra("Worker docs keeps failing.\nIts last 5 tool calls failed. Read its output.\nagent_id is s2."),
+      use("m1", "mcp__ovra__send_message", { agent_id: "s2", text: "wrap up" }),
+      result("m1"),
+      { kind: "assistant_text", text: "I asked it to wrap up." },
+      end,
+      ovra("Worker docs asked for review and ended its turn.\nagent_id is s2."),
+      { kind: "assistant_text", text: "Docs is ready for review." },
+    ]),
+  );
+  // Between the person's words and the report: one quiet burst, the lead's words in it.
+  expect(shown.map((e) => e.kind)).toEqual(["message", "message", "burst", "message"]);
+  const burst = shown[2];
+  expect(burst?.kind === "burst" && burstLine(burst)).toBe(
+    "Messaged an agent · Agent docs may be going in circles · Agent docs keeps failing · Agent docs asked for review",
+  );
+  expect(burst?.kind === "burst" && burst.notes.filter((n) => n.reply).map((n) => n.rest)).toEqual([
+    "Nothing changes for you: it only reads.",
+    "I asked it to wrap up.",
+  ]);
+  // Mid-turn, a stuck note leaves the lead's words where they are.
+  const mid = entries([
+    { kind: "user_text", from: "person", text: "Go" },
+    stuck(30),
+    { kind: "assistant_text", text: "Checking it." },
+  ]);
+  expect(mid.map((e) => e.kind)).toEqual(["message", "notes", "message"]);
+});

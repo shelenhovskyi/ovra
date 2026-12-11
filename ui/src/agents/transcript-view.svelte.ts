@@ -136,7 +136,10 @@ export class TranscriptModel {
     const messages = this.#messages;
     // Answers given on a report's Needs you cards show on those cards, not again as the person's message.
     const onCards = cardAnswersOnly(messages);
-    const next = entries(withoutEchoes(messages).filter((m) => !HIDDEN.has(m.kind) && !onCards.has(m)));
+    // A turn's end goes in: `entries` reads where turns start from it, and draws none.
+    const next = entries(
+      withoutEchoes(messages).filter((m) => (m.kind === "turn_end" || !HIDDEN.has(m.kind)) && !onCards.has(m)),
+    );
     this.#previous = keepSame(this.#previous, next);
     return this.#props.bursts ? joinBursts(this.#previous) : this.#previous;
   });

@@ -31,7 +31,7 @@ export function stuckLine(stuck: Stuck | null | undefined): string | null {
     case "silent":
       return `No progress for ${stuck.minutes} min`;
     case "spinning":
-      return `It may be going in circles: ${stuck.steps} steps and no file changed.`;
+      return `It may be going in circles: it repeated ${stuck.steps} steps and no file changed.`;
   }
 }
 
