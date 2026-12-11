@@ -13,7 +13,7 @@ import { addCopyButtons } from "../viewers/code-copy";
 import { drawDiagrams } from "../viewers/mermaid";
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { plainChat, renderChatKept } from "./markdown";
-import NeedsCards from "./NeedsCards.svelte";
+import NeedsCards, { type CardAct } from "./NeedsCards.svelte";
 import type { QuotedAnswer } from "./quote";
 import { introParts, needsItems, type Report, type Section, type StatusItem } from "./sections";
 
@@ -29,8 +29,11 @@ let {
   toLead = false,
   asksOnBoard = false,
   fold = false,
+  acts,
 }: {
   report: Report;
+  /** Each Needs you card's own press, by its number (`NeedsCards`). */
+  acts?: ReadonlyMap<number, CardAct>;
   /**
    * Its agent's Needs you is the core's: it put each item on the task's board, where the cards at the end
    * of the conversation ask it and answer it by its id (docs/specs/flow-state.md, D). The report then
@@ -185,6 +188,7 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
               {answered}
               {typed}
               quiet={toLead}
+              {acts}
               onsend={settled ? undefined : onsend}
               onreply={settled ? undefined : onreply}
             />

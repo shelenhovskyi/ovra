@@ -1568,3 +1568,52 @@ it("an answer that comes while the window is behind another app waits under a Ne
   expect(divider?.nextElementSibling?.getAttribute("data-entry")).toBe(String(answer.id));
   expect(core.sent("coordinator.read")).toHaveLength(1);
 });
+
+// Owner 2026-12-11: "I understood nothing here": a status whose Needs you said what to do with nothing to press.
+it("gives each Needs you item of a status its press: Open the task, Archive with Undo, or an answer for the Coordinator", async () => {
+  const core = new FakeAgentCore();
+  const polish = core.addSession("p1", "Polish", { state: "idle" });
+  const old = core.addSession("p1", "Old fix", { state: "idle" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  core.say("p1", { kind: "you", text: "status?" });
+  const text =
+    "Two things wait.\n\n## Needs you\n1. «Polish» has changes for you to look at.\n" +
+    "2. «Old fix» is already in the project: archive it.\n3. Ship on Friday?";
+  const reply = core.say("p1", { kind: "reply", reply_to: 1, text });
+  core.say("p1", {
+    kind: "needs_acts",
+    reply_to: 1,
+    acts: [
+      { item: 1, sessions: [polish.id] },
+      { item: 2, sessions: [old.id], archive: true },
+    ],
+  });
+  await settle();
+  const press = (n: number) =>
+    target.querySelectorAll<HTMLElement>(`[data-entry="${reply.id}"] [data-testid=needs-card]`)[n - 1];
+  const act = (n: number) => press(n)?.querySelector<HTMLButtonElement>("[data-testid=needs-act]");
+  expect([act(1)?.textContent, act(2)?.textContent, act(3)]).toEqual(["Open", "Archive", null]);
+  act(2)?.click();
+  await settle();
+  expect(act(2)?.textContent).toBe("Undo");
+  act(2)?.click();
+  await settle();
+  expect(act(2)?.textContent).toBe("Archive");
+  // The Coordinator's own question takes the answer where it stands, as the person's next message.
+  const field = press(3)?.querySelector<HTMLInputElement>("input");
+  if (!field) throw new Error("no answer field");
+  field.value = "Yes";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  field.form?.requestSubmit();
+  await settle();
+  expect(core.sent("coordinator.send").at(-1)?.params).toMatchObject({
+    project: "p1",
+    text: "> Ship on Friday?\n\nYes",
+  });
+  act(1)?.click();
+  expect(workspace.selected).toBe(polish.id);
+});

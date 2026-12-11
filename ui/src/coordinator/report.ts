@@ -251,7 +251,7 @@ export function keptWords(files: readonly string[] | undefined): string | null {
 }
 
 /** Lines the conversation draws nothing for: a report before them still hangs under the words that follow. */
-const UNSEEN = new Set<CoordinatorEntry["kind"]>(["applied", "lesson", "reacted", "edited", "proposed"]);
+const UNSEEN = new Set<CoordinatorEntry["kind"]>(["applied", "lesson", "reacted", "edited", "proposed", "needs_acts"]);
 
 /**
  * The reports whose tasks hang under the Coordinator's words that follow them, by the reply's entry id

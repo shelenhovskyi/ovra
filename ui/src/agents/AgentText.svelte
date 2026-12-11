@@ -7,6 +7,7 @@ import { addCopyButtons } from "../viewers/code-copy";
 import { drawDiagrams } from "../viewers/mermaid";
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { renderChat, renderChatKept } from "./markdown";
+import type { CardAct } from "./NeedsCards.svelte";
 import type { QuotedAnswer } from "./quote";
 import ReportSections from "./ReportSections.svelte";
 import { leadsWithResult, reportSections } from "./sections";
@@ -37,7 +38,10 @@ let {
   asksOnBoard = false,
   fold = false,
   tasks,
+  acts,
 }: {
+  /** Each Needs you card's own press, by its number (`NeedsCards`). */
+  acts?: ReadonlyMap<number, CardAct>;
   text: string;
   streaming?: boolean;
   onlink?: (href: string) => void;
@@ -138,7 +142,7 @@ function onclick(event: MouseEvent): void {
   }}
 >
   {#if report}
-    <ReportSections {report} {fold} {onanswer} {onstart} {answered} {typed} {onsend} {onreply} {settled} {toLead} {asksOnBoard} />
+    <ReportSections {report} {fold} {onanswer} {onstart} {answered} {typed} {onsend} {onreply} {settled} {toLead} {asksOnBoard} {acts} />
   {:else}
     <!-- Safe: renderChat escapes raw HTML and keeps only an allowlist of tags and attributes. -->
     {@html html}

@@ -295,3 +295,19 @@ it("leaves a Needs you the task's board asks to the board's cards, and folds an 
   expect(document.querySelector("[data-testid=needs-card]")).toBeNull();
   unmount(app);
 });
+
+// Owner 2026-12-11: the Coordinator's status listed things to do with nothing to press.
+it("gives a Needs you card about a thing its own press, in place of an answer field", () => {
+  const text = "Status.\n\n## Needs you\n- «Polish» has changes for you to look at.\n- Ship on Friday?";
+  const run = vi.fn();
+  const acts = new Map([[1, { label: "Look", run }]]);
+  const app = mount(AgentText, { target: document.body, props: { text, fold: true, acts, onsend: () => {} } });
+  flushSync();
+  const [look, ask] = [...document.querySelectorAll("[data-testid=needs-card]")];
+  expect(look?.querySelector("input")).toBeNull();
+  look?.querySelector<HTMLButtonElement>("[data-testid=needs-act]")?.click();
+  expect(run).toHaveBeenCalledOnce();
+  expect(ask?.querySelector("[data-testid=needs-act]")).toBeNull();
+  expect(ask?.querySelector("input")).not.toBeNull();
+  unmount(app);
+});

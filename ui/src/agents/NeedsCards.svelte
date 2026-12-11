@@ -11,6 +11,9 @@ const DONE = "Done";
 const HAND_BACK = "Do it for me";
 /** What a chip shows for an answer: a press as its button's label (older answers said "Ovra: the person pressed Done."). */
 const shown = (answer: string) => /^Ovra: the person pressed (.+)\.$/.exec(answer)?.[1] ?? answer;
+
+/** The press a card's thing gets where the card stands (the Coordinator's Needs you: Look, Answer, Archive). */
+export type CardAct = { label: string; run: () => void };
 </script>
 
 <script lang="ts">
@@ -32,9 +35,15 @@ let {
   typed = [],
   onsend,
   onreply,
+  acts,
   quiet = false,
 }: {
   items: NeedsItem[];
+  /**
+   * The press of each card that is about a thing of its own (a task to look at or answer, tasks to archive), by
+   * its number: the card's one action, in place of an answer field (owner, 2026-12-11).
+   */
+  acts?: ReadonlyMap<number, CardAct>;
   /** Nothing here waits for the person (a part's, which its lead has): no warm edge or numbers. */
   quiet?: boolean;
   /** What the person's later messages quoted and said. */
@@ -54,10 +63,12 @@ let {
 const sent = $derived.by(() => {
   const quoted = items.map((item) => [...answered].reverse().find((a) => quotes(a.quote, item.text))?.answer ?? null);
   let next = 0;
-  return quoted.map((answer) => answer ?? typed[next++] ?? null);
+  // A card with a press of its own takes no typed words: its press answers it.
+  return quoted.map((answer, i) => answer ?? (acts?.has(items[i]?.n ?? 0) ? null : (typed[next++] ?? null)));
 });
 const draftOf = (item: NeedsItem) => drafts.get(item.text) ?? null;
-const open = $derived(items.filter((item, i) => sent[i] === null));
+/** The cards that wait for an answer: one with a press of its own is answered by that press. */
+const open = $derived(items.filter((item, i) => sent[i] === null && !acts?.has(item.n)));
 const ready = $derived(open.filter((item) => draftOf(item) !== null));
 
 let opened = $state<number | null>(null);
@@ -90,6 +101,7 @@ const next = $derived(open.find((item) => draftOf(item) === null)?.n ?? null);
 <div class="cards" class:quiet role="list" data-testid="needs-cards">
   {#each items as item, i (item.n)}
     {@const answer = sent[i] ?? draftOf(item)}
+    {@const act = acts?.get(item.n)}
     {#if answer !== null}
       <div role="listitem" class="chip" class:sent={sent[i] !== null} data-testid="needs-answered">
         <span class="num">{item.n}</span>
@@ -146,7 +158,11 @@ const next = $derived(open.find((item) => draftOf(item) === null)?.n ?? null);
               {@html renderChatKept(item.details)}
             </div>
           {/if}
-          {#if onsend && item.todo}
+          {#if act}
+            <div class="buttons" data-find-skip>
+              <button type="button" class="btn" data-testid="needs-act" onclick={act.run}>{act.label}</button>
+            </div>
+          {:else if onsend && item.todo}
             <!-- A step only the person's hands can do: no question to answer, a press when it is done or to hand it back. -->
             <div class="buttons" data-find-skip>
               <button type="button" class="btn" data-testid="needs-done" onclick={() => save(item, DONE)}
@@ -180,7 +196,7 @@ const next = $derived(open.find((item) => draftOf(item) === null)?.n ?? null);
               {/each}
             </div>
           {/if}
-          {#if onsend && !item.todo}
+          {#if onsend && !item.todo && !act}
             <form
               class="answer-row"
               data-find-skip

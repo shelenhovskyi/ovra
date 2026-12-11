@@ -20,8 +20,8 @@ export function coordinatorRows(
 ): { entry: CoordinatorEntry; said: Said }[] {
   const shown = shownReports(entries);
   return entries.flatMap((entry): { entry: CoordinatorEntry; said: Said }[] => {
-    // An edit shows only as "edited" on the line it changed.
-    if (entry.kind === "edited") return [];
+    // An edit shows only as "edited" on the line it changed; presses add no words to their reply.
+    if (entry.kind === "edited" || entry.kind === "needs_acts") return [];
     if (entry.kind !== "report") return [{ entry, said: blockOf(entry, title, []) }];
     const items = shown.get(entry.id);
     return items ? [{ entry, said: blockOf(entry, title, items) }] : [];
@@ -29,7 +29,7 @@ export function coordinatorRows(
 }
 
 function blockOf(
-  entry: Exclude<CoordinatorEntry, { kind: "edited" }>,
+  entry: Exclude<CoordinatorEntry, { kind: "edited" | "needs_acts" }>,
   title: (session: SessionId) => string,
   items: ReportItem[],
 ): Said {

@@ -27,6 +27,7 @@ import { noteOf } from "../agents/inline";
 import { chatLink, linkTo } from "../agents/links";
 import MessageBar from "../agents/MessageBar.svelte";
 import { plainChat } from "../agents/markdown";
+import type { CardAct } from "../agents/NeedsCards.svelte";
 import { findQuoted, outOfContext, showQuoted } from "../agents/quote";
 import Reactions from "../agents/Reactions.svelte";
 import ReplyPoint from "../agents/ReplyPoint.svelte";
@@ -78,6 +79,7 @@ import { coordinatorNotes, memoryPage } from "./memory/notes.svelte";
 import PlanButton from "./memory/PlanButton.svelte";
 import PlanOffer from "./memory/PlanOffer.svelte";
 import { coordinatorPlans } from "./memory/plan.svelte";
+import { actsByReply, openLabel } from "./needs-acts";
 import { ofProject } from "./of-project";
 import Proposal from "./Proposal.svelte";
 import { FIRST, MORE, PageModel } from "./page-view.svelte";
@@ -578,6 +580,59 @@ $effect(() => {
   });
 });
 
+/** Each reply's Needs you presses, by the reply's line. */
+const replyActs = $derived(actsByReply(entries));
+/** Needs you items whose tasks were archived here, by reply line and item: their press is Undo. */
+const archivedHere = new SvelteSet<string>();
+/** The Coordinator's latest reply that the person has not written after: its Needs you cards take answers. */
+const lastReply = $derived.by(() => {
+  for (let n = entries.length - 1; n >= 0; n--) {
+    const e = entries[n];
+    if (e?.kind === "you") return null;
+    if (e?.kind === "reply") return e.id;
+  }
+  return null;
+});
+
+/**
+ * The press of each Needs you card of reply `id` that is about tasks: Look, Answer or Open the first, by what it
+ * waits for now; or Archive them all at once, with Undo in its place (owner, 2026-12-01: no confirmation for
+ * what can be undone).
+ */
+function cardActs(id: number): Map<number, CardAct> | undefined {
+  const acts = replyActs.get(id);
+  if (!acts) return undefined;
+  const out = new Map<number, CardAct>();
+  for (const act of acts) {
+    const [first] = act.sessions;
+    if (!first) continue;
+    const key = `${id}:${act.item}`;
+    if (!act.archive) {
+      out.set(act.item, {
+        label: openLabel(wordNow(first)),
+        run: () => workspace.openTask(first, model.lastReport(first)),
+      });
+    } else if (archivedHere.has(key)) {
+      out.set(act.item, {
+        label: "Undo",
+        run: () => {
+          for (const lead of act.sessions) for (const s of [lead, ...sessions.workers(lead)]) sessions.reopen(s);
+          archivedHere.delete(key);
+        },
+      });
+    } else {
+      out.set(act.item, {
+        label: "Archive",
+        run: async () => {
+          for (const lead of act.sessions) await sessions.close(lead);
+          archivedHere.add(key);
+        },
+      });
+    }
+  }
+  return out;
+}
+
 /** A next step pressed: sent to the Coordinator as the person's own message. */
 let nextSent = $state(false);
 async function sendNext(step: string): Promise<void> {
@@ -1068,7 +1123,15 @@ export function focus(): void {
             {:else if entry.kind === "reply"}
               <li class="said" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" data-testid="coordinator-reply" in:rise>
                 <p class="who" data-copy-skip>Coordinator</p>
-                <AgentText text={entry.text} onlink={openLink} fold tasks={named} />
+                <AgentText
+                  text={entry.text}
+                  onlink={openLink}
+                  fold
+                  tasks={named}
+                  acts={cardActs(entry.id)}
+                  onsend={entry.id === lastReply && project ? (text) => void sessions.tellCoordinator(project.id, text) : undefined}
+                  onreply={entry.id === lastReply ? (quote) => replyTo(quote) : undefined}
+                />
                 <Reactions
                   reactions={entry.reactions ?? []}
                   agent="Coordinator"
@@ -1212,6 +1275,8 @@ export function focus(): void {
               {#if !footed.has(entry.id)}{@render report(entry, false)}{/if}
             {:else if entry.kind === "skill"}
               <!-- Only Home and groups draft skills (OverPage); a project's conversation never holds one. -->
+            {:else if entry.kind === "needs_acts"}
+              <!-- The presses of the reply above's Needs you cards: drawn on them. -->
             {:else if entry.message === NOT_NOW}
               {@const begun = entries.some((e) => e.kind === "started" && e.reply_to === entry.reply_to)}
               <!-- The person said not now: only the way back, until it is started after all. -->

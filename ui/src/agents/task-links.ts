@@ -15,12 +15,23 @@ export const TASK_LINK = "task:";
 /** A title in quotes: guillemets, typographic or straight double quotes. */
 const QUOTED = /«([^«»\n]{2,120})»|“([^“”\n]{2,120})”|"([^"\n]{2,120})"/g;
 
-/** The titles of `tasks` that `text` names in quotes, each once, in the order it names them. */
+/**
+ * The key of `tasks` that `title` names: the title as listed, else the one that differs only in letter case
+ * (owner, 2026-12-11: a sentence starting with the task "gather facts" in capitals was no link). Null for none.
+ */
+function keyOf(tasks: ReadonlyMap<string, unknown>, title: string): string | null {
+  if (tasks.has(title)) return title;
+  const lower = title.toLocaleLowerCase();
+  for (const key of tasks.keys()) if (key.toLocaleLowerCase() === lower) return key;
+  return null;
+}
+
+/** The titles of `tasks` that `text` names in quotes, each once, as listed, in the order it names them. */
 export function namedTitles(text: string, tasks: ReadonlyMap<string, unknown>): string[] {
   const out = new Set<string>();
   for (const match of text.matchAll(QUOTED)) {
-    const title = (match[1] ?? match[2] ?? match[3] ?? "").trim();
-    if (tasks.has(title)) out.add(title);
+    const key = keyOf(tasks, (match[1] ?? match[2] ?? match[3] ?? "").trim());
+    if (key !== null) out.add(key);
   }
   return [...out];
 }
@@ -53,7 +64,8 @@ function split(text: Text, tasks: ReadonlyMap<string, NamedTask>): void {
   let at = 0;
   for (const match of text.data.matchAll(QUOTED)) {
     const title = match[1] ?? match[2] ?? match[3] ?? "";
-    const task = tasks.get(title.trim());
+    const key = keyOf(tasks, title.trim());
+    const task = key === null ? undefined : tasks.get(key);
     if (!task) continue;
     const start = (match.index ?? 0) + 1;
     parts.push(text.data.slice(at, start));
