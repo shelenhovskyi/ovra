@@ -39,6 +39,43 @@ impl AgentRuntime for ByPrompt {
 }
 
 async fn core_with(scripts: Vec<(Vec<&'static str>, Vec<Vec<Step>>)>) -> (Core, Arc<ByPrompt>) {
+    core_with_tools(scripts, None).await
+}
+
+/// Ovra's `ask` tool for scripted agents, as the MCP server answers it.
+#[derive(Debug)]
+struct AskTool;
+
+impl crate::services::IdeTools for AskTool {
+    fn handle(
+        &self,
+        core: Core,
+        caller: ToolCaller,
+        message: serde_json::Value,
+    ) -> BoxFuture<'_, Option<serde_json::Value>> {
+        Box::pin(async move {
+            let mut args = message["params"]["arguments"].clone();
+            let to = args["to"].as_str()?.to_owned();
+            let question = args["question"].as_str()?.to_owned();
+            let fields = args.as_object_mut()?;
+            fields.remove("to");
+            fields.remove("question");
+            let choices = serde_json::from_value(args).ok()?;
+            let text = match core.board_ask_choosing(&caller, &to, &question, choices) {
+                Ok((entry, note)) => json!({"question_id": entry.id.0, "note": note}).to_string(),
+                Err(e) => e.message,
+            };
+            Some(
+                json!({"id": message["id"], "result": {"content": [{"type": "text", "text": text}]}}),
+            )
+        })
+    }
+}
+
+async fn core_with_tools(
+    scripts: Vec<(Vec<&'static str>, Vec<Vec<Step>>)>,
+    tools: Option<Arc<dyn crate::services::IdeTools>>,
+) -> (Core, Arc<ByPrompt>) {
     let agent = Arc::new(ByPrompt {
         scripts: scripts
             .into_iter()
@@ -50,12 +87,15 @@ async fn core_with(scripts: Vec<(Vec<&'static str>, Vec<Vec<Step>>)>) -> (Core, 
     });
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");
-    let core = Core::builder("test")
+    let mut builder = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .agents(agent.clone())
         .worktrees(wt)
-        .worktrees_dir(PathBuf::from(WORKTREES))
-        .build();
+        .worktrees_dir(PathBuf::from(WORKTREES));
+    if let Some(tools) = tools {
+        builder = builder.ide_tools(tools);
+    }
+    let core = builder.build();
     ok(
         &core,
         json!({"method": "projects.add", "params": {"root": ROOT}}),
@@ -1433,6 +1473,104 @@ async fn a_lead_s_report_that_needs_the_person_asks_on_the_board_until_they_repl
     .await;
     next_report(&mut rx).await;
     assert!(open_asks(&core).is_empty());
+}
+
+/// Owner 2026-12-11 (spark-ios t83): the lead asked with `ask`, then its
+/// report's Needs you said the same in other words; the person answered
+/// the `ask` card and the report's twin still waited. A turn that asked
+/// the person with a tool puts its Needs you on no card, whatever its
+/// words, and the lead hears so with its next message.
+#[tokio::test(start_paused = true)]
+async fn a_turn_that_asked_with_ask_puts_its_needs_you_on_no_second_card() {
+    let (core, _) = core_with_tools(vec![(
+        vec!["switches"],
+        vec![
+            vec![
+                Step::Use {
+                    tool: "mcp__ovra__ask",
+                    input: json!({"to": "person", "title": "Which switches did you mean?",
+                        "question": "The screenshot shows a picker. Change the toggles too?",
+                        "options": ["Only the picker", "The toggles too"], "recommended": 0}),
+                },
+                Step::Say(
+                    "The picker moves to pills.\n\n## Needs you\n- Which switches did you mean: \
+                     the picker only, or the toggles too? It is on the board with options.",
+                ),
+            ],
+            vec![Step::Say("Only the picker, then.")],
+        ],
+    )], Some(Arc::new(AskTool)))
+    .await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Replace the system switches").await;
+    next_report(&mut rx).await;
+    let asked = crate::orchestration::board::open_questions(&core, &ProjectId("p1".into()));
+    assert_eq!(
+        asked.iter().map(|q| q.text.as_str()).collect::<Vec<_>>(),
+        ["The screenshot shows a picker. Change the toggles too?"],
+        "one card: the `ask`"
+    );
+    // Told again that it is idle, the lead is not told twice.
+    crate::orchestration::on_status(&core, &lead, &AgentStatus::Idle);
+    ok(
+        &core,
+        json!({"method": "board.answer", "params": {
+            "task": asked[0].task.0, "question": asked[0].id.0, "text": "Only the picker"}}),
+    )
+    .await;
+    until_status(&mut rx, &lead, AgentStatus::Idle).await;
+    assert!(
+        open_asks(&core).is_empty(),
+        "nothing waits once the card is answered"
+    );
+    let heard: Vec<String> = core
+        .sessions()
+        .find(&lead, |s| s.transcript())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    let told = heard
+        .iter()
+        .map(|t| t.matches("went on no card").count())
+        .sum::<usize>();
+    assert_eq!(
+        told, 1,
+        "the lead hears once that its Needs you asked nothing: {heard:?}"
+    );
+}
+
+/// Owner 2026-12-11 (spark-ios t82): the card read "Take G-10 and D-167
+/// from Design 63 as a separate task?" on the Coordinator's page, while
+/// only the lead's report, in the task, said what they are. A card made
+/// from a report carries the report's words before its Needs you.
+#[tokio::test(start_paused = true)]
+async fn a_card_made_from_a_report_carries_why_it_asks_in_the_report_s_words() {
+    let (core, _) = core_with(vec![(
+        vec!["wave"],
+        vec![vec![Step::Say(
+            "The wave gesture is in.\n\nDesign 63 has two more things: the sheet when the Studio \
+             closes after a failed save (G-10) and fade bounds (D-167).\n\n## Needs you\n\
+             - Take G-10 and D-167 as a separate task?\n  - Yes, both now (recommended)\n  - Later",
+        )]],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    start(&core, "Do the wave gesture").await;
+    next_report(&mut rx).await;
+    let asked = crate::orchestration::board::open_questions(&core, &ProjectId("p1".into()));
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        asked[0].choices.context.as_deref(),
+        Some(
+            "The wave gesture is in.\n\nDesign 63 has two more things: the sheet when the Studio \
+             closes after a failed save (G-10) and fade bounds (D-167)."
+        )
+    );
+    assert_eq!(asked[0].choices.options, ["Yes, both now", "Later"]);
 }
 
 #[tokio::test(start_paused = true)]

@@ -2041,6 +2041,8 @@ fn check_choices(choices: &Choices) -> Result<()> {
         agreement: _,
         // Checked against the board in `ask` (`check_covers`).
         covers: _,
+        // Never from an agent: the MCP server's `ask` has no such field.
+        context: _,
     } = choices;
     if !settings.is_empty() {
         return Err(bad("ask takes no settings; use request_settings_change"));
@@ -2738,6 +2740,25 @@ pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
     let Some((at, mut asked)) = report_needs(&transcript) else {
         return;
     };
+    // The same turn asked the person with a tool already (`ask`,
+    // `request_settings_change`): those cards are the questions, and the
+    // report's Needs you only says them again in other words, which no
+    // text match can tell (owner 2026-12-11: answered on the `ask` card,
+    // the report's twin still waited). One channel per turn: the items go
+    // on no card, and the lead hears so with its next message, to `ask`
+    // what else it needs.
+    let by_tool = asked_with_tools(core, &task.id, &transcript[..at]);
+    if !by_tool.is_empty() {
+        told_not_asked(core, &task, lead, &by_tool);
+        return;
+    }
+    // Why it asks, in the lead's words: a card away from the report (the
+    // Coordinator's conversation) shows it (owner 2026-12-11: the card
+    // read "G-10 and D-167", the report said what they are).
+    let context = report_context(&transcript, at);
+    for item in &mut asked {
+        item.choices.context.clone_from(&context);
+    }
     // The window draws a lead's Needs you only from the board
     // (`docs/specs/flow-state.md`, D): an item too long for a board entry
     // is cut, never left out.
@@ -3125,6 +3146,115 @@ fn report_needs(transcript: &[AgentMessage]) -> Option<(usize, Vec<Asked>)> {
     (!asked.is_empty()).then_some((at, asked))
 }
 
+/// Longest context a question made from a report carries, in characters.
+const MAX_CONTEXT: usize = 1500;
+
+/// The words of the lead's report at `at` in `transcript` before its
+/// `## Needs you` heading, cut to [`MAX_CONTEXT`]: why its questions ask.
+fn report_context(transcript: &[AgentMessage], at: usize) -> Option<String> {
+    let Some(AgentMessage::AssistantText { text, .. }) = transcript.get(at) else {
+        return None;
+    };
+    let before: Vec<&str> = text.lines().take_while(|l| !needs_heading(l)).collect();
+    let before = before.join("\n");
+    let before = before.trim();
+    if before.is_empty() {
+        return None;
+    }
+    if before.chars().count() <= MAX_CONTEXT {
+        return Some(before.to_owned());
+    }
+    let cut: String = before.chars().take(MAX_CONTEXT - 1).collect();
+    Some(format!("{}…", cut.trim_end()))
+}
+
+/// The questions for the person the lead asked with a tool in the turn
+/// `turn` (the lead's messages since it last got one): each such call's
+/// result names its question on the board (as the lead's, or as a solo
+/// task's agent's).
+fn asked_with_tools(core: &Core, task: &TaskId, turn: &[AgentMessage]) -> Vec<EntryId> {
+    let start = turn
+        .iter()
+        .rposition(|m| matches!(m, AgentMessage::UserText { .. }))
+        .map_or(0, |i| i + 1);
+    let named: Vec<EntryId> = turn[start..]
+        .iter()
+        .filter_map(|m| match m {
+            AgentMessage::ToolResult {
+                output,
+                is_error: false,
+                parent: None,
+                ..
+            } => serde_json::from_str::<serde_json::Value>(output)
+                .ok()?
+                .get("question_id")?
+                .as_str()
+                .map(|id| EntryId(id.to_owned())),
+            _ => None,
+        })
+        .collect();
+    if named.is_empty() {
+        return named;
+    }
+    entries_of(core, task)
+        .into_iter()
+        .filter(|e| named.contains(&e.id))
+        .filter(|e| {
+            matches!(
+                &e.body,
+                EntryBody::Question {
+                    to: Recipient::Person,
+                    ..
+                }
+            )
+        })
+        .map(|e| e.id)
+        .collect()
+}
+
+/// Tells the lead `lead` of `task`, with its next message, that its
+/// report's Needs you went on no card because its turn asked the person
+/// `by_tool` already; the board records it.
+fn told_not_asked(core: &Core, task: &tasks::Entry, lead: &SessionId, by_tool: &[EntryId]) {
+    let ids: Vec<&str> = by_tool.iter().map(|q| q.0.as_str()).collect();
+    let seat = Seat {
+        task: task.clone(),
+        author: Author::Ovra,
+        phone: None,
+    };
+    let text = format!(
+        "Your answer's Needs you went on no card: this turn asked the person {} already. \
+         Ask anything else it lists with `ask`.",
+        ids.join(", ")
+    );
+    // Once a turn: an idle lead may be told idle again.
+    let said = text.clone();
+    let once = |board: &mut Board| {
+        let told = board
+            .entries
+            .iter()
+            .any(|e| matches!(&e.body, EntryBody::Ovra { text } if *text == said));
+        if told {
+            return Err(conflict("the lead was told already"));
+        }
+        Ok(())
+    };
+    let Ok((_, index)) = push(core, &seat, EntryBody::Ovra { text }, once) else {
+        return;
+    };
+    let state = core.orchestration_state();
+    let mut guard = state.lock();
+    guard
+        .boards
+        .entry(task.id.clone())
+        .or_default()
+        .pending
+        .entry(lead.clone())
+        .or_default()
+        .push(index);
+    state.save(&guard);
+}
+
 /// Whether the lead's answer since the person last wrote still asks under
 /// `## Needs you`: new requests, or only `Still waiting: N earlier.` (the
 /// window draws the questions that wait under it, `ui/src/agents/sections.ts`
@@ -3175,14 +3305,7 @@ const TODO_HAND_BACK: &str = "Do it for me";
 /// one per top-level list item, or the whole text as one when it is prose.
 fn needs_items(report: &str) -> Vec<Asked> {
     let heading = |line: &str| line.trim_start().starts_with('#');
-    let needs = |line: &str| {
-        heading(line)
-            && line
-                .trim()
-                .trim_start_matches('#')
-                .trim()
-                .eq_ignore_ascii_case("needs you")
-    };
+    let needs = needs_heading;
     // The lead's own count of what waits ("Still waiting: 1 earlier.",
     // agents/roles/answers.md) asks nothing: never part of a question.
     let body: Vec<&str> = report
@@ -3224,6 +3347,16 @@ fn needs_items(report: &str) -> Vec<Asked> {
         .into_iter()
         .map(|(head, rest)| asked_item(head, &rest))
         .collect()
+}
+
+/// Whether `line` is the heading `## Needs you`, at any level.
+fn needs_heading(line: &str) -> bool {
+    line.trim_start().starts_with('#')
+        && line
+            .trim()
+            .trim_start_matches('#')
+            .trim()
+            .eq_ignore_ascii_case("needs you")
 }
 
 /// The line `Still waiting: N earlier.` (agents/roles/answers.md), which

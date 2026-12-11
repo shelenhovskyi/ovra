@@ -82,6 +82,20 @@ waiting: N earlier.`) keeps them, and the window draws their cards under
 it. Not built yet (owner 2026-12-10: wait for the task graph ADR, which
 owns the orchestration data model): E and F below are the plan.
 
+One channel per turn (owner 2026-12-11): a turn that asked the person with
+a tool (`ask`, `request_settings_change`, found by the question ids their
+results name) puts its report's `## Needs you` on no card, whatever its
+words; the lead hears so with its next message and asks anything else
+with `ask`. Before, a report that said the `ask` again in other words made
+a second card that the answer on the first never closed.
+
+A card made from a report carries the report's words before its
+`## Needs you` (`Choices.context`): the Coordinator's conversation shows
+them once above that report's cards, folded to three lines, so a card
+that names ids (G-10, D-167) says what they are where it is answered.
+After the person's answer asks back ("what is this?"), the lead's
+explanation and its question asked again come to that place together.
+
 ## E. The core sends a task's phase (planned)
 
 Each task in `orchestration.list` carries its `phase`, and
