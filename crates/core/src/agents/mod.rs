@@ -689,11 +689,20 @@ impl Sessions {
     }
 
     /// The process of some running session of `agent`, the newest first.
-    pub(crate) fn any_running(&self, agent: AgentKind) -> Option<Arc<dyn RunningAgent>> {
+    /// The newest running session of `agent` with the account `account`
+    /// ([`DEFAULT_ACCOUNT`](crate::protocol::agents::DEFAULT_ACCOUNT) for
+    /// the built-in one).
+    pub(crate) fn running_with(
+        &self,
+        agent: AgentKind,
+        account: &str,
+    ) -> Option<Arc<dyn RunningAgent>> {
+        let default = crate::protocol::agents::DEFAULT_ACCOUNT;
         lock(&self.list)
             .iter()
             .rev()
             .filter(|s| s.info.agent == agent && !s.stopping && !s.info.status.is_ended())
+            .filter(|s| s.info.account.as_deref().unwrap_or(default) == account)
             .find_map(|s| s.process.clone())
     }
 

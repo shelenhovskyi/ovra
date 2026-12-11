@@ -15,7 +15,7 @@ const settle = async () => {
   flushSync();
 };
 
-it("one button by Start holds the plan's use, model, effort and, one press deeper, the account", async () => {
+it("one button by Start holds the plan's use, model, effort and, one press deeper, the account whose plan it shows", async () => {
   const core = new FakeAgentCore();
   core.accounts = [
     ...core.accounts,
@@ -26,9 +26,20 @@ it("one button by Start holds the plan's use, model, effort and, one press deepe
   ];
   const transport: Transport = {
     ...core,
+    // Each account pays from its own plan.
     call: ((request: Request) =>
       request.method === "agents.plan_usage"
-        ? Promise.resolve({ type: "agents.plan_usage", data: { windows: [{ name: "5 hours", used_percent: 42 }] } })
+        ? Promise.resolve({
+            type: "agents.plan_usage",
+            data: {
+              windows: [
+                {
+                  name: "5 hours",
+                  used_percent: "account" in request.params && request.params.account === "work" ? 7 : 42,
+                },
+              ],
+            },
+          })
         : core.call(request)) as Transport["call"],
     onEvent: core.onEvent.bind(core),
   };
@@ -72,6 +83,8 @@ it("one button by Start holds the plan's use, model, effort and, one press deepe
     ?.click();
   flushSync();
   expect(composer.account).toBe("work");
+  await settle();
+  expect(target.querySelector("[role=meter]")?.getAttribute("aria-valuenow")).toBe("7");
   expect(button?.textContent).toBe("WorkFableHigh");
   expect(button?.getAttribute("aria-label")).toBe("Run settings: Work, Fable, High");
   unmount(app);

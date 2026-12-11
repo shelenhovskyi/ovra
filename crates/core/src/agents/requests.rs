@@ -211,8 +211,12 @@ pub(crate) async fn agents(
         }
         AgentsRequest::SetProjectAccount { project, account } => {
             ctx.projects.get(&project)?;
+            let known = accounts::known(ctx)?;
             super::change_settings(ctx.projects, |s| {
-                accounts::set_project(s, &project, account)
+                accounts::set_project(s, &project, account)?;
+                // The first account the person picks is the one new projects start with.
+                accounts::settle(s, &known);
+                Ok(())
             })?;
             Ok(OK)
         }
@@ -434,9 +438,11 @@ pub(crate) async fn agents(
             super::background::stop(ctx, &session, &job)?;
             Ok(OK)
         }
-        AgentsRequest::PlanUsage { session } => Ok(Response::Agents(AgentsResponse::PlanUsage {
-            windows: super::usage::plan(ctx, session.as_ref()).await?,
-        })),
+        AgentsRequest::PlanUsage { session, account } => {
+            Ok(Response::Agents(AgentsResponse::PlanUsage {
+                windows: super::usage::plan(ctx, session.as_ref(), account.as_deref()).await?,
+            }))
+        }
         AgentsRequest::CancelPlanWait { session } => {
             super::plan_wait::cancel(ctx, &session)?;
             Ok(OK)

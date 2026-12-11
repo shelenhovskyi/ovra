@@ -602,9 +602,9 @@ export type AgentsRequest =
   | { method: "agents.remove_account"; params: { id: string } }
   /** Runs the account's own sign-in for sandboxed agents, which opens the browser, and waits for it to end. Answers `agents.accounts`. */
   | { method: "agents.sign_in"; params: { account: string } }
-  /** The account every project starts with unless it has its own; `account: null` is the built-in default account. Answers `ok`. */
+  /** The account every project starts with unless it has its own; "default" keeps the built-in account as the choice, `null` clears the choice. Answers `ok`. */
   | { method: "agents.set_default_account"; params: { account: string | null } }
-  /** The project's own account, over the default one; `account: null` goes back to the default account. Answers `ok`. */
+  /** The project's own account, over the default one; `account: null` goes back to the default account. With no default chosen, the account most projects picked becomes it. Answers `ok`. */
   | { method: "agents.set_project_account"; params: { project: ProjectId; account: string | null } }
   | { method: "agents.project_config"; params: { project: ProjectId } }
   | { method: "agents.list"; params: { project: ProjectId } }
@@ -671,7 +671,7 @@ export type AgentsRequest =
   | { method: "agents.background_output"; params: { session: SessionId; job: string } }
   /** Stops one background command or subagent; the session goes on. */
   | { method: "agents.stop_background"; params: { session: SessionId; job: string } }
-  | { method: "agents.plan_usage"; params: { session?: SessionId } }
+  | { method: "agents.plan_usage"; params: { session: SessionId } | { account: string } }
   /** Lets a planning session change files and tells it to go ahead; `conflict` while a turn runs. */
   | { method: "agents.approve_plan"; params: { session: SessionId } }
   | { method: "agents.rename"; params: { session: SessionId; title: string } }

@@ -8,8 +8,11 @@ async fn a_running_session_says_what_fills_its_context_and_how_much_of_the_plan_
     let core = core_with(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
     project(&core).await;
     // Nothing runs yet: nobody can say.
-    let plan = json!({"method": "agents.plan_usage", "params": {}});
+    let plan = json!({"method": "agents.plan_usage", "params": {"account": "default"}});
     assert_eq!(code(&core, plan.clone()).await, ErrorCode::Unavailable);
+    // Each account pays from its own plan: whose is asked is said.
+    let whose = json!({"method": "agents.plan_usage", "params": {}});
+    assert_eq!(code(&core, whose).await, ErrorCode::BadRequest);
     let mut rx = core.subscribe();
     ok(&core, start("go")).await;
     until(&mut rx, AgentStatus::Idle).await;
@@ -33,7 +36,7 @@ async fn a_running_session_says_what_fills_its_context_and_how_much_of_the_plan_
         used_percent: 42,
         resets_at_ms: Some(1_795_000_000_000),
     };
-    for params in [json!({}), json!({"session": "s1"})] {
+    for params in [json!({"account": "default"}), json!({"session": "s1"})] {
         let Response::Agents(AgentsResponse::PlanUsage { windows }) = ok(
             &core,
             json!({"method": "agents.plan_usage", "params": params}),
@@ -44,6 +47,9 @@ async fn a_running_session_says_what_fills_its_context_and_how_much_of_the_plan_
         };
         assert_eq!(windows[0], five_hours);
     }
+    // Another account's plan is not this session's to tell.
+    let work = json!({"method": "agents.plan_usage", "params": {"account": "account-1"}});
+    assert_eq!(code(&core, work).await, ErrorCode::Unavailable);
 
     // An ended session is not asked.
     ok(

@@ -1701,6 +1701,51 @@ async fn accounts(core: &Core, project: Option<&str>) -> crate::protocol::agents
 }
 
 #[tokio::test]
+async fn a_project_added_after_the_person_picked_an_account_starts_with_it() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![], vec![]]));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    project(&core).await;
+    let add = |root: &str| json!({"method": "projects.add", "params": {"root": root}});
+    ok(&core, add(crate::test_path!("/work/b"))).await;
+    ok(
+        &core,
+        json!({"method": "agents.save_account", "params": {"account": {
+            "id": "", "name": "Work", "config_dir": crate::test_path!("/home/me/.claude-work")}}}),
+    )
+    .await;
+    // The person picks Work in p1 only.
+    ok(
+        &core,
+        json!({"method": "agents.set_project_account", "params": {"project": "p1", "account": "account-1"}}),
+    )
+    .await;
+    let overview = accounts(&core, None).await;
+    assert_eq!(overview.default_account.as_deref(), Some("account-1"));
+
+    // A project added afterwards starts with Work; p2, which ran with the
+    // built-in account until now, keeps it.
+    ok(&core, add(crate::test_path!("/work/c"))).await;
+    assert_eq!(accounts(&core, Some("p3")).await.project_account, None);
+    let mut rx = core.subscribe();
+    for (project, account) in [("p3", Some("account-1")), ("p2", None)] {
+        let started = ok(
+            &core,
+            json!({"method": "agents.start", "params": {
+                "project": project, "agent": "claude", "mode": "direct", "prompt": "go"}}),
+        )
+        .await;
+        let Response::Agents(AgentsResponse::Session(session)) = started else {
+            panic!("unexpected {started:?}");
+        };
+        assert_eq!(session.account.as_deref(), account, "{project}");
+        until(&mut rx, AgentStatus::Idle).await;
+    }
+}
+
+#[tokio::test]
 async fn sessions_run_with_their_accounts_folder_and_resume_only_with_it() {
     let agent = Arc::new(ScriptedAgent::new(vec![vec![], vec![]]));
     let work = std::path::PathBuf::from(crate::test_path!("/home/me/.claude-work"));

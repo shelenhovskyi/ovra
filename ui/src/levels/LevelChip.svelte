@@ -8,6 +8,7 @@
 // in Settings: how full the context is, and a word near the plan's limit.
 
 import { agentSessions } from "../agents/sessions.svelte";
+import { DEFAULT_ACCOUNT } from "../agents/setup/claude-accounts.svelte";
 import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
@@ -77,7 +78,7 @@ async function choose(level: Level): Promise<void> {
     {#if open}
       <div class="place" class:up {@attach inside} {@attach scrollEnd}>
         <Popover label="Model and effort" onclose={() => (open = false)}>
-          <div class="meters"><PlanMeters session={session.id} /></div>
+          <div class="meters"><PlanMeters account={session.account ?? DEFAULT_ACCOUNT} session={session.id} /></div>
           <LevelMenu
             {session}
             {parts}

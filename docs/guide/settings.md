@@ -144,7 +144,9 @@ Who does your tasks.
 
 - Claude: whether it is ready and with which account, **Path to claude**
   and **Check again**; **Manage** your Claude accounts (**Add account**,
-  **Make default**). Gemini CLI and Codex each have a card here too.
+  **Make default**). New projects start with the default account; until
+  you make one the default, the first account you pick for a project
+  becomes it. Gemini CLI and Codex each have a card here too.
 - **Model and effort** for new tasks (Auto, Auto at most, Always).
 - **Keep changes**: **Automatically** or **After I review them**.
 - **Archive finished tasks**.

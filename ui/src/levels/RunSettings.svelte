@@ -47,7 +47,8 @@ const other = $derived(
 const model = $derived(composer.model ? MODEL_NAMES[composer.model] : "Default model");
 const effort = $derived(composer.effort ? EFFORT_NAMES[composer.effort] : null);
 const words = $derived([other, withModel ? model : null, effort].filter((w) => w !== null));
-const near = $derived(agentPrefs.planLimits && planUsageNow.windows ? planWord(planUsageNow.windows) : null);
+const heard = $derived(planUsageNow.of(account));
+const near = $derived(agentPrefs.planLimits && heard ? planWord(heard.windows) : null);
 const nearPercent = $derived(near?.match(/\d+%/)?.[0] ?? null);
 
 const models: { id: AgentModel | null; name: string }[] = [
@@ -96,7 +97,7 @@ function manage(): void {
     <div class="up">
       <Popover label="Run settings" onclose={close}>
         <div class="panel">
-          <PlanMeters />
+          <PlanMeters {account} />
           {#if withModel}
           <div class="group">
             <span class="label" aria-hidden="true">Model</span>

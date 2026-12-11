@@ -25,7 +25,8 @@ pub(super) async fn leaves_room(core: &Core, lead: &SessionId) -> Result<()> {
         .and_then(|s| s.more.get(&project).and_then(|m| m.leave_for_me));
     let Some(keep) = keep else { return Ok(()) };
     let ctx = core.agents_ctx();
-    let Ok(windows) = crate::agents::plan_usage(&ctx, None).await else {
+    // The lead's own plan: another account's sessions pay from another plan.
+    let Ok(windows) = crate::agents::plan_usage(&ctx, Some(lead), None).await else {
         return Ok(());
     };
     let Some(used) = windows

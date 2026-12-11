@@ -3,6 +3,7 @@
 // limit: "Limit 86% · resets 18:40" (Settings > Extras > Plan limits, off by
 // default). Asked again after each turn; below 80% it says nothing.
 import { agentPrefs } from "../agents/prefs.svelte";
+import { DEFAULT_ACCOUNT } from "../agents/setup/claude-accounts.svelte";
 import type { PlanWindow, SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { planUsageNow } from "./plan.svelte";
@@ -27,7 +28,7 @@ $effect(() => {
     .then((reply) => {
       if (gone) return;
       windows = reply.data.windows;
-      planUsageNow.heard(windows);
+      planUsageNow.heard(session.account ?? DEFAULT_ACCOUNT, windows);
     })
     .catch(() => {
       // An older claude, or the task ended: nothing to say.

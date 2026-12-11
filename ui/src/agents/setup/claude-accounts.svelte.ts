@@ -104,10 +104,11 @@ export class Accounts {
   /**
    * Makes `id` the account every project starts with, and `project`'s too:
    * an account the project kept for itself would hide the choice there.
+   * The built-in account is sent by its id: choosing it is a choice too,
+   * which a later pick in one project does not replace.
    */
   async makeDefault(id: string, project: ProjectId | null): Promise<void> {
-    const account = id === DEFAULT_ACCOUNT ? null : id;
-    await this.transport.call({ method: "agents.set_default_account", params: { account } });
+    await this.transport.call({ method: "agents.set_default_account", params: { account: id } });
     if (project)
       await this.transport.call({ method: "agents.set_project_account", params: { project, account: null } });
     await this.load(project ?? this.wanted);

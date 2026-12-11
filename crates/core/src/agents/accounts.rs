@@ -81,10 +81,18 @@ pub(crate) async fn overview(
     ctx: &Ctx<'_>,
     project: Option<&ProjectId>,
 ) -> Result<AccountsOverview> {
-    let settings = ctx.projects.agent_settings()?;
     if let Some(project) = project {
         ctx.projects.get(project)?;
     }
+    // Settings saved before new projects followed the person's picks.
+    if unsettled(&ctx.projects.agent_settings()?) {
+        let known = known(ctx)?;
+        super::change_settings(ctx.projects, |s| {
+            settle(s, &known);
+            Ok(())
+        })?;
+    }
+    let settings = ctx.projects.agent_settings()?;
     let mut accounts = Vec::new();
     for account in settings.all_accounts() {
         let setup = ctx
@@ -122,6 +130,11 @@ pub(crate) async fn overview(
         project_account,
         default_account,
     })
+}
+
+/// Every project the person added.
+pub(crate) fn known(ctx: &Ctx<'_>) -> Result<Vec<ProjectId>> {
+    Ok(ctx.projects.list()?.into_iter().map(|p| p.id).collect())
 }
 
 /// Adds `account` (an empty id) or renames the one with its id: an
@@ -195,15 +208,54 @@ pub(crate) fn remove(settings: &mut AgentSettings, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Sets the account every project starts with; `None` or the built-in
-/// default account clears it.
+/// Sets the account every project starts with. The built-in account is
+/// kept as a choice (`Some`), so that a later pick in one project does not
+/// take its place ([`settle`]); `None` clears the choice.
 pub(crate) fn set_default(settings: &mut AgentSettings, account: Option<String>) -> Result<()> {
-    let account = account.filter(|id| id != DEFAULT_ACCOUNT);
     if let Some(id) = &account {
         settings.account(Some(id)).ok_or_else(|| missing(id))?;
     }
     settings.default_account = account;
     Ok(())
+}
+
+/// Whether [`settle`] would choose the account new projects start with:
+/// the person never chose one but picked accounts in projects.
+pub(crate) fn unsettled(settings: &AgentSettings) -> bool {
+    default_of(settings).is_none() && !settings.project_accounts.is_empty()
+}
+
+/// Chooses the account every project starts with from the person's own
+/// picks when they never chose one: the account most of their projects
+/// picked (none on a tie). A project that picked no account (`known` and
+/// not listed) is kept on the account it ran with until now, so only
+/// projects added from now on start with the chosen one. Before this, a
+/// person who picked Work in every project still had each new project
+/// start with the built-in account and bill their personal plan.
+pub(crate) fn settle(settings: &mut AgentSettings, known: &[ProjectId]) {
+    if !unsettled(settings) {
+        return;
+    }
+    let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+    for id in settings.project_accounts.values() {
+        if settings.account(Some(id)).is_some() {
+            *counts.entry(id.as_str()).or_default() += 1;
+        }
+    }
+    let most = counts.values().copied().max().unwrap_or(0);
+    let mut top = counts.iter().filter(|(_, n)| **n == most);
+    let (Some((&chosen, _)), None) = (top.next(), top.next()) else {
+        return;
+    };
+    let chosen = chosen.to_owned();
+    // Unlisted projects followed the built-in account: keep them on it.
+    for project in known {
+        settings
+            .project_accounts
+            .entry(project.clone())
+            .or_insert_with(|| DEFAULT_ACCOUNT.to_owned());
+    }
+    settings.default_account = Some(chosen);
 }
 
 /// Sets `project`'s own account, kept even when it is the built-in default
@@ -434,13 +486,76 @@ mod tests {
         let loaded: AgentSettings = serde_json::from_str(&saved).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(id(&loaded, &one).as_deref(), Some("account-1"));
 
+        // Choosing the built-in account is kept as a choice.
         set_default(&mut settings, Some(DEFAULT_ACCOUNT.into()))
             .unwrap_or_else(|e| panic!("{e:?}"));
-        assert_eq!(settings.default_account, None);
+        assert_eq!(settings.default_account.as_deref(), Some(DEFAULT_ACCOUNT));
+        assert!(!unsettled(&settings));
         set_default(&mut settings, Some("account-1".into())).unwrap_or_else(|e| panic!("{e:?}"));
         remove(&mut settings, "account-1").unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(settings.default_account, None);
         assert_eq!(id(&settings, &one), None);
+    }
+
+    #[test]
+    fn new_projects_start_with_the_account_the_person_picks_not_the_built_in_one() {
+        let (old, picked, added) = (
+            ProjectId("old".into()),
+            ProjectId("picked".into()),
+            ProjectId("added".into()),
+        );
+        let known = [old.clone(), picked.clone()];
+        let id = |s: &AgentSettings, p: &ProjectId| {
+            choose(s, p, None).unwrap_or_else(|e| panic!("{e:?}")).id
+        };
+        let mut settings = AgentSettings::default();
+        save(&mut settings, work()).unwrap_or_else(|e| panic!("{e:?}"));
+        // Nothing picked yet: nothing to settle.
+        settle(&mut settings, &known);
+        assert_eq!(settings.default_account, None);
+
+        // The person picks Work in one project: projects added later start with it,
+        // the one that ran with the built-in account keeps it.
+        set_project(&mut settings, &picked, Some("account-1".into()))
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        settle(&mut settings, &known);
+        assert_eq!(id(&settings, &added).as_deref(), Some("account-1"));
+        assert_eq!(id(&settings, &picked).as_deref(), Some("account-1"));
+        assert_eq!(id(&settings, &old), None);
+
+        // Once chosen, a later pick elsewhere does not move it.
+        set_project(&mut settings, &old, Some(DEFAULT_ACCOUNT.into()))
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        settle(&mut settings, &known);
+        assert_eq!(id(&settings, &added).as_deref(), Some("account-1"));
+
+        // A person who chose the built-in account keeps new projects on it.
+        let mut chose = AgentSettings::default();
+        save(&mut chose, work()).unwrap_or_else(|e| panic!("{e:?}"));
+        set_default(&mut chose, Some(DEFAULT_ACCOUNT.into())).unwrap_or_else(|e| panic!("{e:?}"));
+        set_project(&mut chose, &picked, Some("account-1".into()))
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        settle(&mut chose, &known);
+        assert_eq!(id(&chose, &added), None);
+
+        // Saved settings: the account most projects picked; a tie chooses nothing.
+        let mut saved = AgentSettings::default();
+        save(&mut saved, work()).unwrap_or_else(|e| panic!("{e:?}"));
+        saved
+            .project_accounts
+            .insert(old.clone(), DEFAULT_ACCOUNT.into());
+        saved
+            .project_accounts
+            .insert(picked.clone(), "account-1".into());
+        let mut tie = saved.clone();
+        settle(&mut tie, &known);
+        assert_eq!(tie.default_account, None);
+        saved
+            .project_accounts
+            .insert(added.clone(), "account-1".into());
+        settle(&mut saved, &known);
+        assert_eq!(saved.default_account.as_deref(), Some("account-1"));
+        assert_eq!(id(&saved, &old), None);
     }
 
     #[test]

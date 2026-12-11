@@ -23,4 +23,4 @@ let {
 provideOvra({ transport, workspace });
 </script>
 
-{#if session}<LevelChip {session} {running} />{:else if composer}<RunSettings {composer} />{:else}<PlanUsage />{/if}
+{#if session}<LevelChip {session} {running} />{:else if composer}<RunSettings {composer} />{:else}<PlanUsage account="default" />{/if}

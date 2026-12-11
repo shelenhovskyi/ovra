@@ -23,12 +23,30 @@ pub(crate) async fn context(ctx: &Ctx<'_>, session: &SessionId) -> Result<Contex
     running(ctx, session)?.context().await
 }
 
-pub(crate) async fn plan(ctx: &Ctx<'_>, session: Option<&SessionId>) -> Result<Vec<PlanWindow>> {
-    let process = match session {
-        Some(session) => running(ctx, session)?,
-        None => ctx.sessions.any_running(AgentKind::Claude).ok_or_else(|| {
-            ProtocolError::new(ErrorCode::Unavailable, "no task is running to ask")
-        })?,
+/// The plan of `session`, else of `account`: never of whichever session
+/// runs, as each account pays from its own plan.
+pub(crate) async fn plan(
+    ctx: &Ctx<'_>,
+    session: Option<&SessionId>,
+    account: Option<&str>,
+) -> Result<Vec<PlanWindow>> {
+    let process = match (session, account) {
+        (Some(session), _) => running(ctx, session)?,
+        (None, Some(account)) => ctx
+            .sessions
+            .running_with(AgentKind::Claude, account)
+            .ok_or_else(|| {
+                ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    "no task of this account is running to ask",
+                )
+            })?,
+        (None, None) => {
+            return Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                "say whose plan: a session or an account",
+            ));
+        }
     };
     process.plan_usage().await
 }

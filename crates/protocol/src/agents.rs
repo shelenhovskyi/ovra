@@ -1048,7 +1048,8 @@ pub struct AgentSettings {
     pub accounts: Vec<Account>,
     /// The account ([`Account::id`]) every project's sessions start with
     /// when neither the session nor the project chose one; `None` is
-    /// [`DEFAULT_ACCOUNT`].
+    /// [`DEFAULT_ACCOUNT`], not chosen yet: the person's picks in projects
+    /// choose it (`agents::accounts::settle`).
     pub default_account: Option<String>,
     /// Each project's account ([`Account::id`]) for sessions started
     /// without one, over [`Self::default_account`]; a project not listed
@@ -1465,11 +1466,15 @@ pub enum AgentsRequest {
     #[serde(rename = "agents.sign_in")]
     SignIn { account: String },
     /// Sets the account every project's sessions start with unless the
-    /// project has its own; `null` is the default account. Answers `ok`.
+    /// project has its own; `"default"` keeps the built-in account as the
+    /// person's choice, `null` clears the choice (the first account picked
+    /// for a project then becomes it). Answers `ok`.
     #[serde(rename = "agents.set_default_account")]
     SetDefaultAccount { account: Option<String> },
     /// Sets (or with `null` clears) the account `project`'s sessions start
-    /// with when none is chosen, over the default account. Answers `ok`.
+    /// with when none is chosen, over the default account. While the person
+    /// has chosen no default, the account most projects picked becomes it,
+    /// and projects that picked none keep the built-in one. Answers `ok`.
     #[serde(rename = "agents.set_project_account")]
     SetProjectAccount {
         project: ProjectId,
@@ -1650,15 +1655,19 @@ pub enum AgentsRequest {
     /// session goes on. Answers `ok`; `agents.background` follows.
     #[serde(rename = "agents.stop_background")]
     StopBackground { session: SessionId, job: String },
-    /// The usage windows of the plan that pays for `session`, or for any
-    /// running Claude session when `None`. Asks the agent, which asks the
-    /// plan; empty when the plan has no windows (an API key).
+    /// The usage windows of the plan that pays for `session`, else for
+    /// `account` ([`Account::id`], [`DEFAULT_ACCOUNT`] for the built-in
+    /// one): each account has its own plan, so one of the two is needed
+    /// (`bad_request`). Asks a running session of that account, which
+    /// asks the plan; empty when the plan has no windows (an API key).
     /// `unavailable` when no running session can say. Answers
     /// `agents.plan_usage`.
     #[serde(rename = "agents.plan_usage")]
     PlanUsage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session: Option<SessionId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
     },
     /// The person approves the plan of a session in plan first: Ovra lets
     /// it change files again and tells it to go ahead. Refused (`conflict`)

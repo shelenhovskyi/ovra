@@ -128,7 +128,7 @@ async function savePath(value: string | null): Promise<void> {
         <button type="button" class="btn sm" onclick={() => (editing = true)}>Set path…</button>
       </div>
     {/if}
-    {#if agentPrefs.planLimits}<PlanUsage />{/if}
+    {#if agentPrefs.planLimits}<PlanUsage account={accounts.projectAccount} />{/if}
     <Accounts quiet plain />
   {:else}
     <!-- Something is wrong: the setup card says what, and how to fix it. -->
