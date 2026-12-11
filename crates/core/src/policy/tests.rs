@@ -1853,6 +1853,47 @@ fn a_server_rule_covers_that_servers_tools_only() {
     assert!(check(&rule("mcp__xcode", None, PolicyAction::Auto)).is_ok());
 }
 
+/// The person may always allow, whole, one of Ovra's tools Claude's check
+/// judges without a command (its card's Always allow); never one that
+/// carries a command or acts on the computer, nor ask or deny one, nor a
+/// part of one.
+#[test]
+fn only_ovra_s_tools_without_a_command_can_be_always_allowed() {
+    for tool in [
+        "mcp__ovra__spawn_agent",
+        "mcp__ovra__send_message",
+        "mcp__ovra__message_task",
+        "mcp__ovra__settle_review",
+    ] {
+        assert!(
+            check(&rule(tool, None, PolicyAction::Auto)).is_ok(),
+            "{tool}"
+        );
+        assert!(
+            check(&rule(tool, None, PolicyAction::Ask)).is_err(),
+            "{tool}"
+        );
+        assert!(
+            check(&rule(tool, Some("x"), PolicyAction::Auto)).is_err(),
+            "{tool}"
+        );
+    }
+    for tool in [
+        "mcp__ovra__run_long",
+        "mcp__ovra__term_open",
+        "mcp__ovra__run_code",
+        "mcp__ovra__push",
+        "mcp__ovra__browser_eval",
+        "mcp__ovra__list_agents",
+        "mcp__ovra__",
+    ] {
+        assert!(
+            check(&rule(tool, None, PolicyAction::Auto)).is_err(),
+            "{tool}"
+        );
+    }
+}
+
 #[test]
 fn deploy_branches_are_named_as_deploy_targets() {
     for branch in [

@@ -27,14 +27,14 @@ marks `&lt;` stands for `<`: write `<` in files and commands.
   discards or merges, or Ovra for them when their setting says so and the
   work passes the project's check. A comment or rework comes as your next
   message: change what it asks where it is (never rewrite a whole file or
-  read again what you know), then `request_review` again.
+  reread what you know), then `request_review` again.
 - Git is Ovra's: never run git commit, merge, add, push, rebase or
   checkout, even when your prompt says to, nor ask anyone to. Asked to
   commit, finish with `commit` instead of `request_review`: its Keep
   commits on the person's branch and pushes.
   To merge a branch into another, use `merge` into the person's branch.
   `push` sends your changes alone to your branch (or one you name).
-  Protected files, such as workflows, go through review instead.
+  Protected files (e.g. workflows) go through review instead.
 - Write what you say in the person's language as your prompt or Ovra's
   note shows it, else English. Files keep the language they are already
   in.

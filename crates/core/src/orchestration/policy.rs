@@ -162,6 +162,112 @@ const WORKER_TOOLS: [&str; 30] = [
     "debug_eval",
 ];
 
+/// Ovra's tools that only read Ovra's own state, write its board, or talk
+/// to or show the person. Ovra decides each call by the caller's role and
+/// its task's limits ([`decide`], and again when the tool runs), and
+/// Claude's permission check has nothing to judge in them: the settings
+/// Ovra passes allow them for the roles that have them ([`ovra_decides`]).
+const OVRA_RUNS: [&str; 18] = [
+    "list_agents",
+    "read_output",
+    "set_steps",
+    "list_tasks",
+    "read_task",
+    "request_review",
+    "claim",
+    "release",
+    "ask",
+    "answer",
+    "post",
+    "read_board",
+    "show_image",
+    "about_ovra",
+    "react",
+    "open_in_ui",
+    "request_settings_change",
+    "propose_agreement",
+];
+
+/// Ovra's tools that direct other agents or act on the project's work
+/// without a command: Claude's check judges them (owner, 2026-12-11), and
+/// when it stops one the person may run it once or always allow it in
+/// the project (`agents::blocked`), a rule Ovra then passes to Claude
+/// ([`always_allowable`]). Tools that carry a command or act on the
+/// computer are never always allowed: a rule would let any command by.
+const ALWAYS_ALLOWABLE: [&str; 7] = [
+    "spawn_agent",
+    "send_message",
+    "stop_agent",
+    "message_task",
+    "settle_review",
+    "start_task",
+    "clean_up_copies",
+];
+
+/// Whether the person may always allow Ovra's tool `tool` (Claude's
+/// name, `mcp__ovra__<name>`) in a project ([`ALWAYS_ALLOWABLE`]).
+pub(crate) fn always_allowable(tool: &str) -> bool {
+    tool.strip_prefix(IDE_TOOL_PREFIX)
+        .is_some_and(|name| ALWAYS_ALLOWABLE.contains(&name))
+}
+
+/// Claude's names (`mcp__ovra__<tool>`) of the tools of [`OVRA_RUNS`]
+/// that `role` may call: what the settings of its sessions allow, so
+/// Claude's own check (its auto mode classifier, a permission prompt)
+/// never stops Ovra's own work. A person's own Claude deny rule still
+/// wins over them, as it does in Claude.
+pub fn ovra_decides(role: ToolRole) -> Vec<String> {
+    OVRA_RUNS
+        .iter()
+        .filter(|name| refused_for(role, name).is_none())
+        .map(|name| format!("{IDE_TOOL_PREFIX}{name}"))
+        .collect()
+}
+
+/// The tools a session of `role` gets past Claude's own check
+/// ([`crate::services::AgentSpec::allowed_tools`]): [`ovra_decides`], and
+/// each of [`ALWAYS_ALLOWABLE`] the role may call that the person always
+/// allowed in the project's `policy` (an `auto` rule for the whole tool).
+pub(crate) fn allowed_tools(
+    role: ToolRole,
+    policy: &crate::protocol::policy::Policy,
+) -> Vec<String> {
+    let mut tools = ovra_decides(role);
+    for rule in &policy.rules {
+        let always = rule.action == crate::protocol::policy::PolicyAction::Auto
+            && rule.pattern.is_none()
+            && always_allowable(&rule.tool);
+        let name = rule.tool.trim_start_matches(IDE_TOOL_PREFIX);
+        if always && refused_for(role, name).is_none() && !tools.contains(&rule.tool) {
+            tools.push(rule.tool.clone());
+        }
+    }
+    tools
+}
+
+/// Why `role` may never call Ovra's tool `name`, whatever its task.
+fn refused_for(role: ToolRole, name: &str) -> Option<String> {
+    let coordinator_only = COORDINATOR_TOOLS.contains(&name);
+    let worker_only =
+        SIMULATOR_TOOLS.contains(&name) || DB_TOOLS.contains(&name) || WORKER_TOOLS.contains(&name);
+    if !coordinator_only && !worker_only && !SHARED_TOOLS.contains(&name) {
+        return Some(format!("Ovra has no tool named {name}"));
+    }
+    match role {
+        ToolRole::Worker if coordinator_only => {
+            Some(format!("only the task's coordinator may use {name}"))
+        }
+        ToolRole::Worker => None,
+        ToolRole::Coordinator if worker_only => Some(format!(
+            "only a worker may use {name}; hand the work to one"
+        )),
+        ToolRole::Coordinator if name == "push" => {
+            Some("a coordinator has no changes of its own; a worker pushes its work".to_owned())
+        }
+        ToolRole::Coordinator => None,
+    }
+}
+
 /// Decides a call of the IDE tool `name` (without the prefix) by `session`.
 pub(crate) fn decide(
     core: &Core,
@@ -190,29 +296,17 @@ fn decide_for(
     let Some(role) = role else {
         return Err("this session has no Ovra tools".to_owned());
     };
-    let coordinator_only = COORDINATOR_TOOLS.contains(&name);
-    let worker_only =
-        SIMULATOR_TOOLS.contains(&name) || DB_TOOLS.contains(&name) || WORKER_TOOLS.contains(&name);
-    if !coordinator_only && !worker_only && !SHARED_TOOLS.contains(&name) {
-        return Err(format!("Ovra has no tool named {name}"));
+    if let Some(reason) = refused_for(role, name) {
+        return Err(reason);
     }
     if name == "open_in_ui" {
         shown_inside(input)?;
     }
     match role {
-        ToolRole::Worker if coordinator_only => {
-            Err(format!("only the task's coordinator may use {name}"))
-        }
         ToolRole::Worker if name == "request_review" && input.get("agent_id").is_some() => {
             Err("a worker may ask for a review of its own work only".to_owned())
         }
         ToolRole::Worker => Ok(()),
-        ToolRole::Coordinator if worker_only => Err(format!(
-            "only a worker may use {name}; hand the work to one"
-        )),
-        ToolRole::Coordinator if name == "push" => {
-            Err("a coordinator has no changes of its own; a worker pushes its work".to_owned())
-        }
         ToolRole::Coordinator => {
             let task = tasks::of_coordinator(core, session).map_err(|e| e.message)?;
             let max = super::pace::task_parts(core, &task);
@@ -270,6 +364,113 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// Each of Ovra's tools is put on one side: allowed at once (it only
+    /// reads Ovra's state or talks to the person), judged by Claude's check
+    /// with Always allow on its card, or acting and judged as a Bash call.
+    /// A new tool, or a new group, must be placed. Claude's auto mode once
+    /// stopped a lead's `spawn_agent` and the lead asked the person to edit
+    /// Claude's settings (owner, 2026-12-11).
+    #[test]
+    fn every_tool_is_ovra_s_own_work_or_claude_s_to_judge() {
+        // Groups of tools that run Ovra's own work: each is allowed at once
+        // or may be always allowed when Claude's check stops it.
+        const OWN_GROUPS: [&str; 4] = ["lead", "tasks", "board", "ovra"];
+        const ACTING_GROUPS: [&str; 14] = [
+            "git",
+            "servers",
+            "browser",
+            "logs",
+            "shell",
+            "simulator",
+            "terminal",
+            "app",
+            "database",
+            "extensions",
+            "profiler",
+            "tunnel",
+            "desktop",
+            "debugger",
+        ];
+        let tools: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../mcp-server/src/tools.json"))
+                .unwrap_or_else(|e| panic!("{e}"));
+        let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
+        for name in OVRA_RUNS.iter().chain(&ALWAYS_ALLOWABLE) {
+            assert!(names.contains(name), "{name} is not one of Ovra's tools");
+        }
+        for tool in &tools {
+            let name = tool["name"].as_str().unwrap_or("");
+            let group = tool["group"].as_str().unwrap_or("");
+            let own = OVRA_RUNS.contains(&name);
+            let allowable = ALWAYS_ALLOWABLE.contains(&name);
+            if OWN_GROUPS.contains(&group) {
+                assert_ne!(
+                    own, allowable,
+                    "{name}: put it in OVRA_RUNS or ALWAYS_ALLOWABLE"
+                );
+            } else {
+                assert!(
+                    ACTING_GROUPS.contains(&group),
+                    "{name}: group {group} is new; say whether its tools act"
+                );
+                assert!(!own && !allowable, "{name} acts: Claude's check judges it");
+            }
+        }
+    }
+
+    /// What the settings allow for a role is exactly Ovra's own tools that
+    /// role may call: the lead gets all of them, a worker the board's and
+    /// those that talk to the person, never a lead's.
+    #[test]
+    fn each_role_is_allowed_its_own_work_tools() {
+        let lead = ovra_decides(ToolRole::Coordinator);
+        assert_eq!(lead.len(), OVRA_RUNS.len());
+        assert!(lead.contains(&"mcp__ovra__list_agents".to_owned()));
+        assert!(!lead.contains(&"mcp__ovra__spawn_agent".to_owned()));
+        let worker = ovra_decides(ToolRole::Worker);
+        for name in OVRA_RUNS {
+            let full = format!("{IDE_TOOL_PREFIX}{name}");
+            assert_eq!(
+                worker.contains(&full),
+                !COORDINATOR_TOOLS.contains(&name),
+                "{name}"
+            );
+        }
+        assert!(worker.contains(&"mcp__ovra__ask".to_owned()));
+    }
+
+    /// What the person always allowed joins what Ovra decides, for the
+    /// roles that may call it: a worker never gets a lead's tool, and a
+    /// rule with a match or for another tool adds nothing.
+    #[test]
+    fn the_person_s_always_allow_joins_for_the_roles_that_have_the_tool() {
+        use crate::protocol::policy::{Policy, PolicyAction, PolicyRule};
+        let rule = |tool: &str, pattern: Option<&str>| PolicyRule {
+            tool: tool.to_owned(),
+            pattern: pattern.map(str::to_owned),
+            action: PolicyAction::Auto,
+            exact: false,
+            from_approval: false,
+            added_ms: None,
+        };
+        let policy = Policy {
+            rules: vec![
+                rule("mcp__ovra__spawn_agent", None),
+                rule("mcp__ovra__message_task", Some("x")),
+                rule("mcp__ovra__run_long", None),
+                rule("Bash", None),
+            ],
+            ..Policy::default()
+        };
+        let lead = allowed_tools(ToolRole::Coordinator, &policy);
+        assert_eq!(lead.len(), ovra_decides(ToolRole::Coordinator).len() + 1);
+        assert!(lead.contains(&"mcp__ovra__spawn_agent".to_owned()));
+        assert_eq!(
+            allowed_tools(ToolRole::Worker, &policy),
+            ovra_decides(ToolRole::Worker)
+        );
     }
 
     #[test]

@@ -77,7 +77,16 @@ export type SettingsChange =
   /** Pushes to each part's own branch without asking; only in an agreement. */
   | { key: "push_branch" }
   /** One call Claude's auto mode stopped, run once; only Ovra asks for one, and applying it changes no setting. */
-  | { key: "once"; action: string; reason: string; summary?: string };
+  | {
+      key: "once";
+      action: string;
+      reason: string;
+      summary?: string;
+      /** The words one of Ovra's tools carries and `action` leaves out (a part's task), under Details. */
+      text?: string;
+      /** One of Ovra's tools the person may always allow in the project instead (an `auto` rule for it). */
+      tool?: string;
+    };
 
 export type EntryBody =
   /** A worker takes these paths (relative, globs allowed). */

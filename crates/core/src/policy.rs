@@ -325,9 +325,15 @@ pub(crate) fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
     if rule.tool.trim().is_empty() || rule.tool.trim() != rule.tool {
         return bad("the tool name is empty or has spaces around it");
     }
-    // `mcp__ovra` would name every one of Ovra's tools.
-    if rule.tool.starts_with(crate::orchestration::IDE_TOOL_PREFIX)
-        || rule.tool == crate::orchestration::IDE_TOOL_PREFIX.trim_end_matches('_')
+    // `mcp__ovra` would name every one of Ovra's tools. The person may
+    // only always allow, whole, one of those Claude's check judges without
+    // a command (ADR 0032, amendment 2026-12-11).
+    let always = rule.action == PolicyAction::Auto
+        && rule.pattern.is_none()
+        && crate::orchestration::always_allowable(&rule.tool);
+    if !always
+        && (rule.tool.starts_with(crate::orchestration::IDE_TOOL_PREFIX)
+            || rule.tool == crate::orchestration::IDE_TOOL_PREFIX.trim_end_matches('_'))
     {
         return bad("Ovra's own tools follow their role's rules, not policies");
     }

@@ -2090,6 +2090,23 @@ async fn run(
         }
         _ => Default::default(),
     };
+    // A provider that cannot reach Ovra's IDE tools works without them
+    // in its role (`docs/specs/more-agents.md`).
+    let tools = launch.tools.filter(|_| {
+        (agent == AgentKind::Claude && !target.terminal)
+            || super::terminal::providers_as(ctx.runtime, target.terminal)
+                .iter()
+                .any(|p| p.id == agent && p.capabilities.ide_tools)
+    });
+    // Ovra's own tools Claude's check lets by: an unreadable policy keeps
+    // only those Ovra decides itself.
+    let allowed_tools = match tools {
+        Some(role) => match ctx.projects.policy(&project) {
+            Ok(policy) => crate::orchestration::allowed_tools(role, &policy),
+            Err(_) => crate::orchestration::ovra_decides(role),
+        },
+        None => Vec::new(),
+    };
     let spec = AgentSpec {
         session: id.clone(),
         agent,
@@ -2101,14 +2118,8 @@ async fn run(
             .chain(claude_dirs.iter().cloned())
             .collect(),
         walled,
-        // A provider that cannot reach Ovra's IDE tools works without them
-        // in its role (`docs/specs/more-agents.md`).
-        tools: launch.tools.filter(|_| {
-            (agent == AgentKind::Claude && !target.terminal)
-                || super::terminal::providers_as(ctx.runtime, target.terminal)
-                    .iter()
-                    .any(|p| p.id == agent && p.capabilities.ide_tools)
-        }),
+        tools,
+        allowed_tools,
         prompt,
         executable: target.account.executable.map(PathBuf::from),
         config_dir,

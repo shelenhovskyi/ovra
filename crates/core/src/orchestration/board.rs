@@ -620,9 +620,12 @@ fn answer_once(
     text: &str,
     action: &str,
 ) -> Result<BoardEntry> {
-    let words = text
-        .starts_with("Applied:")
-        .then(|| format!("{}`{action}`", crate::provenance::APPROVE_ONCE));
+    let applied = text.starts_with("Applied:");
+    let words = applied.then(|| format!("{}`{action}`", crate::provenance::APPROVE_ONCE));
+    // A step of Ovra's own tool then runs with the words the person saw.
+    if applied && let Some(asker) = asker_of(core, seat, question) {
+        crate::agents::approved_once(core, &asker, action);
+    }
     answer_said(core, seat, question, text, words)
 }
 
@@ -631,14 +634,9 @@ fn answer_once(
 /// outside every board mark (`words`, or their answer as they gave it),
 /// then the board's entry. A press is the person's answer: nothing should
 /// make an agent ask them to type it again (owner 2026-12-07).
-fn answer_said(
-    core: &Core,
-    seat: &Seat,
-    question: &EntryId,
-    text: &str,
-    words: Option<String>,
-) -> Result<BoardEntry> {
-    let asker = (seat.author == Author::Person)
+/// The session that asked `question`, when the person answers it.
+fn asker_of(core: &Core, seat: &Seat, question: &EntryId) -> Option<SessionId> {
+    (seat.author == Author::Person)
         .then(|| {
             entries_of(core, &seat.task.id)
                 .iter()
@@ -649,7 +647,17 @@ fn answer_said(
                     Author::Person | Author::Ovra => None,
                 })
         })
-        .flatten();
+        .flatten()
+}
+
+fn answer_said(
+    core: &Core,
+    seat: &Seat,
+    question: &EntryId,
+    text: &str,
+    words: Option<String>,
+) -> Result<BoardEntry> {
+    let asker = asker_of(core, seat, question);
     let entry = answer_holding(core, seat, question, text, asker.as_ref())?;
     if let Some(asker) = asker {
         // An option's words may be an agent's: never a mark of their own.
@@ -1650,16 +1658,10 @@ pub(crate) fn ask_for_folder(
 pub(crate) fn ask_once(
     core: &Core,
     asker: (&SessionId, &ProjectId),
-    once: (String, String, String),
+    once: SettingsChange,
     text: &str,
 ) -> Option<Result<BoardEntry>> {
-    let (action, reason, summary) = once;
-    let change = SettingsChange::Once {
-        action,
-        reason,
-        summary,
-    };
-    ovra_asks(core, asker, change, text)
+    ovra_asks(core, asker, once, text)
 }
 
 /// A settings question only Ovra posts, on the board of `session`'s task,

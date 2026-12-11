@@ -228,6 +228,7 @@ pub(super) async fn once_spec(
         mode: SessionMode::Research,
         cwd: root,
         add_dirs: claude_dirs,
+        allowed_tools: Vec::new(),
         walled,
         prompt,
         executable: account.executable.map(PathBuf::from),

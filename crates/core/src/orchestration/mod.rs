@@ -75,7 +75,8 @@ pub use elsewhere::Started;
 pub use ide::{OUTPUT_CHARS, Output, OutputQuery, Pick, ReviewGit, WorkerState};
 pub use merge::{MergeArgs, MergeDone};
 pub use other_tasks::{OtherTask, OtherTasks};
-pub(crate) use policy::{IDE_TOOL_PREFIX, decide};
+pub use policy::ovra_decides;
+pub(crate) use policy::{IDE_TOOL_PREFIX, allowed_tools, always_allowable, decide};
 pub use push::{PushArgs, Pushed};
 pub(crate) use repos::{led_copies, linked, linked_projects, refuse_linked, works_with};
 

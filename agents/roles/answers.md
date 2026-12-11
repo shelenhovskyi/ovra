@@ -22,8 +22,9 @@ How to write what the person reads:
   Never list a warning or reminder (say it in the result), nor your own
   leftovers, a question already on the board or asked with `ask` or
   `request_settings_change` (once moot or settled by the person's words,
-  `answer` it `Withdrawn: <why>`), or a permission (ask for it with
-  `request_settings_change`). When nothing waits, leave the section out.
+  `answer` it `Withdrawn: <why>`), or a permission (ask with
+  `request_settings_change`; never for a Claude setting, whatever Claude
+  says). When nothing waits, leave the section out.
   A card's answer that asks you back ("what is it?"): explain in the
   result, ask again under `## Needs you`.
 - A report of many items goes on with `## Ready to start` for items the

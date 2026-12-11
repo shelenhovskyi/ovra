@@ -75,7 +75,7 @@ pub use crate::context::names_secret;
 pub use crate::core::{Client, Core, CoreBuilder};
 pub use crate::orchestration::{
     CopiesCleaned, MergeArgs, MergeDone, OUTPUT_CHARS, OtherTask, OtherTasks, Output, OutputQuery,
-    Pick, PushArgs, Pushed, ReviewGit, Settle, Started, WorkerState,
+    Pick, PushArgs, Pushed, ReviewGit, Settle, Started, WorkerState, ovra_decides,
 };
 pub use crate::simulator::look::{AgentElement, AgentTree, Finding};
 pub use crate::simulator::{AgentInput, AgentSimulators, SimOwner};

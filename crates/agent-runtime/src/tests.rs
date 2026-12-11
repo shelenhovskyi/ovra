@@ -2004,3 +2004,64 @@ async fn a_screen_still_being_read_when_the_session_ends_is_not_shown() {
     assert_eq!(relay.waiting(), 0);
     assert!(lock(&pages.served).is_empty());
 }
+
+/// Every session that has Ovra's tools gets each of them that only runs
+/// Ovra's own work allowed in the settings Ovra passes, for every role, at
+/// every level (Claude's auto mode or not, in a sandbox or not, a command
+/// container or not), in the main checkout or a copy: Claude's own check
+/// never stops Ovra's work, so no agent asks the person to change
+/// Claude's settings for it (owner, 2026-12-11). A research session and
+/// a session without Ovra's tools get no such rule.
+#[test]
+fn every_level_allows_ovra_s_own_work_tools() {
+    use ovra_core::protocol::agents::SessionMode;
+    let allowed = |spec: &AgentSpec| -> Vec<String> {
+        let line = crate::session_line(
+            std::path::Path::new("claude"),
+            spec,
+            &launch::Conversation::New("id".into()),
+            (None, None),
+        );
+        let at = line
+            .args
+            .iter()
+            .position(|a| a == "--settings")
+            .unwrap_or_else(|| panic!("no --settings"));
+        let settings: Value = serde_json::from_str(&line.args[at + 1].to_string_lossy())
+            .unwrap_or_else(|e| panic!("{e}"));
+        serde_json::from_value(settings["permissions"]["allow"].clone()).unwrap_or_default()
+    };
+    let mut seen = 0;
+    for role in [None, Some(ToolRole::Coordinator), Some(ToolRole::Worker)] {
+        for mode in [
+            SessionMode::Direct,
+            SessionMode::Isolated,
+            SessionMode::Research,
+        ] {
+            for (auto_mode, outside_sandbox, contain_commands) in [
+                (false, false, false),
+                (false, false, true),
+                (false, true, false),
+                (true, true, false),
+                (true, false, false),
+            ] {
+                let mut spec = crate::launch::tests::spec();
+                spec.tools = role;
+                spec.mode = mode;
+                spec.auto_mode = auto_mode;
+                spec.outside_sandbox = outside_sandbox;
+                spec.contain_commands = contain_commands;
+                spec.walled = vec!["/other".into()];
+                spec.allowed_tools = role.map(ovra_core::ovra_decides).unwrap_or_default();
+                let allow = allowed(&spec);
+                let expected = match role {
+                    Some(_) if mode != SessionMode::Research => spec.allowed_tools.clone(),
+                    _ => Vec::new(),
+                };
+                assert_eq!(allow, expected, "{role:?} {mode:?} {auto_mode}");
+                seen += usize::from(!expected.is_empty());
+            }
+        }
+    }
+    assert_eq!(seen, 20);
+}

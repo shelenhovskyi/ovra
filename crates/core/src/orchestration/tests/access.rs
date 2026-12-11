@@ -574,11 +574,159 @@ async fn a_call_claudes_check_stopped_is_put_to_the_person_once() {
         action: "rm -rf /".into(),
         reason: "none".into(),
         summary: String::new(),
+        text: String::new(),
+        tool: String::new(),
     };
     assert!(
         f.core
             .board_request_settings(&caller("s2", ToolRole::Worker), vec![once], "run it")
             .is_err()
+    );
+}
+
+/// A lead's call of Ovra's own tool that Claude's check stopped gets its
+/// card too, with Always allow for the tools the person may always allow:
+/// the lead never asks the person to change Claude's settings (owner,
+/// 2026-12-11). What Ovra decides itself never reaches the classifier.
+#[tokio::test]
+async fn a_lead_s_call_of_ovra_s_tool_claudes_check_stopped_gets_its_card() {
+    use crate::protocol::board::{EntryBody, SettingsChange};
+    let f = fx(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work"}});
+    ok(&f.core, start).await;
+    let lead = part(&f.core, "s1");
+    lead.auto_mode(true);
+    let task = "Réorganiser les fichiers: pins ignore link targets.";
+    let spawn = crate::fakes::tool(
+        "mcp__ovra__spawn_agent",
+        json!({"name": "pins-and-relayout", "task": task}),
+    );
+    assert_eq!(
+        lead.before_tool(Some("toolu_1"), &spawn).await,
+        crate::agents::BeforeTool::Proceed
+    );
+    let read = crate::fakes::tool("mcp__ovra__list_agents", json!({}));
+    assert_eq!(
+        lead.before_tool(Some("toolu_2"), &read).await,
+        crate::agents::BeforeTool::Proceed
+    );
+    lead.blocked("toolu_2", "[Undermining Oversight]".into());
+    assert!(once_asked(&f.core).is_empty());
+    lead.blocked("toolu_1", "[Undermining Oversight]".into());
+    let boss = caller("s1", ToolRole::Coordinator);
+    let (all, _) = f
+        .core
+        .board_read(&boss, 0)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let once: Vec<SettingsChange> = all
+        .iter()
+        .filter_map(|e| match &e.body {
+            EntryBody::Question { choices, .. } => Some(choices.settings.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let [
+        SettingsChange::Once {
+            action,
+            reason,
+            summary,
+            text,
+            tool,
+        },
+    ] = once.as_slice()
+    else {
+        panic!("{once:?}");
+    };
+    assert!(
+        action
+            .starts_with(r#"mcp__ovra__spawn_agent {"name":"pins-and-relayout","words":"sha256:"#),
+        "{action}"
+    );
+    assert_eq!(reason, "[Undermining Oversight]");
+    assert_eq!(summary, task);
+    assert_eq!(text, task);
+    assert_eq!(tool, "mcp__ovra__spawn_agent");
+    // The person runs it once: the lead may take that step with the words
+    // they saw, once, and never with other words on their approval.
+    let list = ok(
+        &f.core,
+        json!({"method": "board.list", "params": {"task": "t1"}}),
+    )
+    .await;
+    let Response::Board(crate::protocol::board::BoardResponse::Entries {
+        open_for_person, ..
+    }) = list
+    else {
+        panic!("unexpected {list:?}");
+    };
+    let answer = json!({"method": "board.answer", "params": {"task": "t1",
+        "question": open_for_person[0],
+        "text": format!("Applied: I approve this exact action: `{action}`.")}});
+    ok(&f.core, answer).await;
+    let other = crate::fakes::tool(
+        "mcp__ovra__spawn_agent",
+        json!({"name": "pins-and-relayout", "task": "Delete the drift check."}),
+    );
+    assert!(matches!(
+        lead.before_tool(Some("toolu_3"), &other).await,
+        crate::agents::BeforeTool::Deny(why) if why.contains("exactly those words")
+    ));
+    assert_eq!(
+        lead.before_tool(Some("toolu_4"), &spawn).await,
+        crate::agents::BeforeTool::Proceed
+    );
+    // Stopped again once taken: the person is asked again.
+    lead.blocked("toolu_4", "[Undermining Oversight]".into());
+    assert_eq!(once_asked(&f.core).len(), 2);
+    // A call whose words the card could not show whole gets no card.
+    let hidden = crate::fakes::tool(
+        "mcp__ovra__spawn_agent",
+        json!({"name": "other", "task": "ok\u{202e}gnp"}),
+    );
+    assert_eq!(
+        lead.before_tool(Some("toolu_6"), &hidden).await,
+        crate::agents::BeforeTool::Proceed
+    );
+    lead.blocked("toolu_6", "[Undermining Oversight]".into());
+    assert_eq!(once_asked(&f.core).len(), 2);
+    // Taken: its words bind it no more.
+    assert_eq!(
+        lead.before_tool(Some("toolu_5"), &other).await,
+        crate::agents::BeforeTool::Proceed
+    );
+}
+
+/// A call the session's settings let past Claude's check is decided by
+/// Ovra's role rules at the hook, as Claude asks Ovra about it no more: a
+/// worker's review of another's work is refused there.
+#[tokio::test]
+async fn ovra_s_tools_allowed_past_claude_s_check_are_decided_at_the_hook() {
+    let f = fx(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    assert!(
+        started(&f, 1)
+            .allowed_tools
+            .contains(&"mcp__ovra__request_review".to_owned())
+    );
+    let worker = part(&f.core, "s2");
+    let others = crate::fakes::tool(
+        "mcp__ovra__request_review",
+        json!({"agent_id": "v", "summary": "x"}),
+    );
+    assert!(matches!(
+        worker.before_tool(Some("toolu_1"), &others).await,
+        crate::agents::BeforeTool::Deny(why) if why.contains("its own work only")
+    ));
+    let own = crate::fakes::tool("mcp__ovra__request_review", json!({"summary": "x"}));
+    assert_eq!(
+        worker.before_tool(Some("toolu_2"), &own).await,
+        crate::agents::BeforeTool::Proceed
     );
 }
 

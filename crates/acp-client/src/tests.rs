@@ -787,6 +787,7 @@ fn spec() -> AgentSpec {
         executable: None,
         config_dir: None,
         tools: None,
+        allowed_tools: Vec::new(),
         trusted: true,
         resume: None,
         resume_at: None,

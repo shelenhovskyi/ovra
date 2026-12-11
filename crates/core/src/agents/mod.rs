@@ -10,6 +10,7 @@ mod app_screens;
 mod aside;
 pub(crate) mod background;
 mod blocked;
+pub(crate) use blocked::approved_once;
 pub(crate) mod claude_deny;
 pub(crate) mod claude_dirs;
 mod crossing;
@@ -307,6 +308,10 @@ struct Session {
     /// Actions Ovra asked the person to run once, in this run of Ovra
     /// (`blocked`): each is asked once.
     asked_once: Vec<String>,
+    /// Steps of Ovra's own tools the person ran once and the agent has not
+    /// taken again yet, as (step, action) (`blocked::own_action`): it takes
+    /// each with the words the person saw.
+    approved_once: Vec<(String, String)>,
     /// Its turn ended while work it left in the background ran: what a
     /// finished turn sets off (the coordinator hears, the review opens) waits
     /// until that work ends too (`background`).
@@ -479,6 +484,7 @@ impl Sessions {
                 classified: std::collections::VecDeque::new(),
                 prompted: std::collections::VecDeque::new(),
                 asked_once: Vec::new(),
+                approved_once: Vec::new(),
             };
             // What a go-back restored is kept with the checkpoints, if it
             // still can be undone.
@@ -619,6 +625,7 @@ impl Sessions {
             classified: std::collections::VecDeque::new(),
             prompted: std::collections::VecDeque::new(),
             asked_once: Vec::new(),
+            approved_once: Vec::new(),
         };
         let _ = self.store.save(&session.stored());
         list.push(session);
@@ -2254,6 +2261,10 @@ impl AgentHost {
                 self.audit_tool(tool, false, by).await;
                 return BeforeTool::Deny(why);
             }
+        } else if matches!(verdict, BeforeTool::Proceed)
+            && let Some(refused) = self.own_tool(id, tool).await
+        {
+            return refused;
         }
         if let Some(rule) = contained {
             self.audit_tool(tool, true, DecidedBy::Policy { rule })
@@ -2275,6 +2286,55 @@ impl AgentHost {
                 .await;
         }
         verdict
+    }
+
+    /// The hook's part for a call of one of Ovra's own tools (ADR 0032,
+    /// amendment 2026-12-11), `Some` when it refuses it. One the session's
+    /// settings let past Claude's check (`AgentSpec::allowed_tools`) is
+    /// decided here by role and limits, and recorded, as Claude asks Ovra
+    /// about it no more. One the person ran once must carry the words
+    /// they saw. Any other is judged by Claude's classifier in auto mode,
+    /// and a block of it is put to the person (`Self::blocked`).
+    async fn own_tool(&self, id: Option<&str>, tool: &ToolRequest) -> Option<BeforeTool> {
+        let (auto_mode, allowed) = self
+            .sessions
+            .find(&self.session, |s| {
+                let spec = s.spec();
+                (
+                    s.auto_mode() || spec.as_ref().is_some_and(|spec| spec.auto_mode),
+                    spec.is_some_and(|spec| spec.allowed_tools.contains(&tool.name)),
+                )
+            })
+            .unwrap_or((false, false));
+        if allowed {
+            let name = tool
+                .name
+                .strip_prefix(crate::orchestration::IDE_TOOL_PREFIX)
+                .unwrap_or(&tool.name);
+            let core = self.sessions.core()?;
+            let answer = crate::orchestration::decide(&core, &self.session, name, &tool.input);
+            let allows = answer.decision == crate::protocol::permissions::Decision::Allow;
+            // The person's own rule, when theirs let it past.
+            let by = if crate::orchestration::always_allowable(&tool.name) {
+                DecidedBy::Policy {
+                    rule: format!("{} auto", tool.name),
+                }
+            } else {
+                DecidedBy::Role
+            };
+            self.audit_tool(tool, allows, by).await;
+            return (!allows).then(|| {
+                BeforeTool::Deny(answer.message.unwrap_or_else(|| "Ovra refused this".into()))
+            });
+        }
+        if let Some(why) = self.not_as_approved(tool) {
+            self.audit_tool(tool, false, DecidedBy::Role).await;
+            return Some(BeforeTool::Deny(why));
+        }
+        if auto_mode && let Some(id) = id {
+            self.classified(id, tool);
+        }
+        None
     }
 
     /// A build or a simulator boot takes a place on this computer

@@ -190,11 +190,20 @@ pub enum SettingsChange {
     /// `reason`. Only Ovra asks for one; applying it changes no setting.
     /// `summary`: the agent's own one-line description of the call, when
     /// it gave one; the card's title, with `action` under Details.
+    /// `text`: the words one of Ovra's tools carries and `action` leaves
+    /// out (a part's task, a message to an agent), under Details too.
+    /// `tool`: one of Ovra's tools the person may always allow in the
+    /// project instead (an `auto` rule for it, ADR 0032, amendment
+    /// 2026-12-11); empty for any other call.
     Once {
         action: String,
         reason: String,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         summary: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        text: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        tool: String,
     },
 }
 

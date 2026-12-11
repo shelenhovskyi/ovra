@@ -36,6 +36,12 @@ pub struct AgentSpec {
     /// Ovra's IDE tools for the session, offered as the in-process MCP
     /// server `ovra` (`docs/specs/orchestration.md`); `None` for none.
     pub tools: Option<ToolRole>,
+    /// Ovra's tools of `tools` that Claude's own check lets by, as Claude
+    /// names them (`mcp__ovra__<tool>`): those that only read Ovra's state
+    /// or talk to the person, which Ovra decides by role, and those the
+    /// person always allowed in the project (ADR 0032, amendment
+    /// 2026-12-11). A runtime passes them as Claude's allow rules.
+    pub allowed_tools: Vec<String>,
     /// Whether the project's own agent configuration may load: the user
     /// trusts the project and it has not changed since. Otherwise only the
     /// user's own settings load.

@@ -537,8 +537,34 @@ pub(crate) fn settings_args(settings: serde_json::Value) -> Vec<OsString> {
 /// projects on the other side of the wall between groups (ADR 0038,
 /// amendment 2026-12-10), in the `--settings` value: its file tools never
 /// read or change them, whatever the mode or the person's own rules.
-pub(crate) fn with_walls(mut args: Vec<OsString>, walled: &[std::path::PathBuf]) -> Vec<OsString> {
-    if walled.is_empty() {
+pub(crate) fn with_walls(args: Vec<OsString>, walled: &[std::path::PathBuf]) -> Vec<OsString> {
+    let rules = walled
+        .iter()
+        .flat_map(|folder| {
+            let folder = rule_path(folder);
+            ["Read", "Edit"].map(|tool| format!("{tool}({folder}/**)"))
+        })
+        .collect();
+    with_rules(args, "deny", rules)
+}
+
+/// `args` with Claude's own allow rules for `spec`'s
+/// [`AgentSpec::allowed_tools`], when its session has Ovra's tools (none in
+/// a research session): Claude's check (its auto mode classifier, at any
+/// level) never stops those, so an agent never asks the person to change
+/// Claude's settings for them. The person's own deny rules still win, as
+/// in Claude.
+pub(crate) fn with_own_tools(args: Vec<OsString>, spec: &AgentSpec) -> Vec<OsString> {
+    if spec.tools.is_none() || spec.mode == SessionMode::Research {
+        return args;
+    }
+    with_rules(args, "allow", spec.allowed_tools.clone())
+}
+
+/// `args` with `rules` added to the `permissions` list `kind` (`allow`,
+/// `deny`) of the `--settings` value Ovra passes.
+fn with_rules(mut args: Vec<OsString>, kind: &str, rules: Vec<String>) -> Vec<OsString> {
+    if rules.is_empty() {
         return args;
     }
     let Some(at) = args.iter().position(|a| a == "--settings") else {
@@ -552,13 +578,6 @@ pub(crate) fn with_walls(mut args: Vec<OsString>, walled: &[std::path::PathBuf])
     else {
         return args;
     };
-    let rules: Vec<serde_json::Value> = walled
-        .iter()
-        .flat_map(|folder| {
-            let folder = rule_path(folder);
-            ["Read", "Edit"].map(|tool| serde_json::Value::from(format!("{tool}({folder}/**)")))
-        })
-        .collect();
     let Some(object) = settings.as_object_mut() else {
         return args;
     };
@@ -569,14 +588,14 @@ pub(crate) fn with_walls(mut args: Vec<OsString>, walled: &[std::path::PathBuf])
         *permissions = serde_json::json!({});
     }
     if let Some(permissions) = permissions.as_object_mut() {
-        let deny = permissions
-            .entry("deny")
+        let list = permissions
+            .entry(kind)
             .or_insert_with(|| serde_json::json!([]));
-        if !deny.is_array() {
-            *deny = serde_json::json!([]);
+        if !list.is_array() {
+            *list = serde_json::json!([]);
         }
-        if let serde_json::Value::Array(list) = deny {
-            list.extend(rules);
+        if let serde_json::Value::Array(list) = list {
+            list.extend(rules.into_iter().map(serde_json::Value::from));
         }
     }
     *value = OsString::from(settings.to_string());
@@ -1161,6 +1180,7 @@ pub(crate) mod tests {
             mode: ovra_core::protocol::agents::SessionMode::Direct,
             cwd: "/work".into(),
             tools: None,
+            allowed_tools: Vec::new(),
             prompt: "go".into(),
             executable: None,
             config_dir: None,
