@@ -5867,9 +5867,9 @@ async fn a_press_on_a_question_reaches_its_asker_as_the_persons_own_words() {
             matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person, .. } if *text == words)
         })
         .unwrap_or_else(|| panic!("{said:?}"));
-    // In the same message as the board's answer, never asked again.
+    // Said once: the board's own answer entry never brings it again.
     assert!(
-        matches!(&said[at + 1], AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("kind=\"answer\"")),
+        !said[at..].iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("kind=\"answer\""))),
         "{said:?}"
     );
     assert!(!words.contains("</ovra-note>"));

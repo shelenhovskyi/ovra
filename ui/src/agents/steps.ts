@@ -201,13 +201,14 @@ function pickedIn(text: string, question: Asked | undefined): string[] {
 
 /**
  * The words a press on a question's card sends the agent as the person's (the core's `board::answer_said`):
- * the question's id and the answer, which the board's own answer entry brings again.
+ * the question's id and the answer. Conversations from before 2026-12-11 have the board's answer entry
+ * after them too.
  */
 const CARD_WORDS = /^My answer to your question (\S+): ([\s\S]+)$/;
 
 /**
  * The words "Run once" on a call Claude's check stopped sends as the person's (the core's
- * `board::answer_once`, ui/src/requests/changes.ts): the board's "Applied: …" answer brings them again.
+ * `board::answer_once`, ui/src/requests/changes.ts); before 2026-12-11 the board's "Applied: …" answer followed.
  */
 const APPROVE_WORDS = /^I approve this exact action: `([^`\n]+)`$/;
 

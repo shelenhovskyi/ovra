@@ -567,13 +567,9 @@ async fn a_call_claudes_check_stopped_is_put_to_the_person_once() {
     };
     let said = transcript(&f.core, "s2").await;
     assert!(approved(said.clone()));
-    // In the same message as the board's answer.
-    let at = said
-        .iter()
-        .position(|m| matches!(m, AgentMessage::UserText { text, .. } if text == approval))
-        .unwrap_or(0);
+    // Once: the board's "Applied:" answer never brings it again.
     assert!(
-        matches!(&said[at + 1], AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("Applied: I approve")),
+        !said.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("Applied: I approve"))),
         "{said:?}"
     );
     assert!(!approved(transcript(&f.core, "s3").await));

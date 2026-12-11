@@ -630,10 +630,10 @@ fn answer_once(
 }
 
 /// The person's answer `text` to `question`, a press on its card or their
-/// words. Its asker hears it in one message: the person's own words first,
-/// outside every board mark (`words`, or their answer as they gave it),
-/// then the board's entry. A press is the person's answer: nothing should
-/// make an agent ask them to type it again (owner 2026-12-07).
+/// words. Its asker hears it once, as the person's own words outside every
+/// board mark (`words`, or their answer as they gave it); the board's entry
+/// reaches only the agents it covers. A press is the person's answer:
+/// nothing should make an agent ask them to type it again (owner 2026-12-07).
 /// The session that asked `question`, when the person answers it.
 fn asker_of(core: &Core, seat: &Seat, question: &EntryId) -> Option<SessionId> {
     (seat.author == Author::Person)
@@ -678,12 +678,21 @@ fn answer_said(
         if lead {
             by_card(core, &seat.task.id, question, &words, true);
         }
-        // The board's answer, held above, goes with these words.
+        // The board's answer, held above, is said by these words alone: the
+        // asker never reads it twice. Only when they cannot reach it does
+        // the entry wait for its next delivery.
         let sent = agents::send(
             &core.agents_ctx(),
             asker.clone(),
             vec![(words.clone(), MessageFrom::Person)],
         );
+        if sent.is_err()
+            && let Some(index) = entries_of(core, &seat.task.id)
+                .iter()
+                .position(|e| e.id == entry.id)
+        {
+            queue(core, &seat.task.id, &asker, index);
+        }
         if lead && sent.is_err() {
             by_card(core, &seat.task.id, question, &words, false);
         }
@@ -1123,11 +1132,26 @@ fn now_ms() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
+/// Puts entry `index` of `task`'s board in `session`'s next delivery.
+fn queue(core: &Core, task: &TaskId, session: &SessionId, index: usize) {
+    let state = core.orchestration_state();
+    let mut guard = state.lock();
+    guard
+        .boards
+        .entry(task.clone())
+        .or_default()
+        .pending
+        .entry(session.clone())
+        .or_default()
+        .push(index);
+    state.save(&guard);
+}
+
 /// Queues entry `index` for the agents it concerns and gives every one
 /// that works now what waits for it. An idle coordinator gets it now too
 /// when it is `urgent` for it; an idle worker only the person's answer to
-/// its own question. `held` gets it only with the next message its caller
-/// sends it.
+/// its own question. `held` gets it in no delivery: its caller says it in
+/// the message it sends that session.
 fn deliver(core: &Core, task: &tasks::Entry, index: usize, urgent: bool, held: Option<&SessionId>) {
     let entries = entries_of(core, &task.id);
     let Some(entry) = entries.get(index) else {
@@ -1135,21 +1159,12 @@ fn deliver(core: &Core, task: &tasks::Entry, index: usize, urgent: bool, held: O
     };
     let targets = targets(core, task, &entries, entry, urgent);
     for (session, wake) in targets {
-        {
-            let state = core.orchestration_state();
-            let mut guard = state.lock();
-            guard
-                .boards
-                .entry(task.id.clone())
-                .or_default()
-                .pending
-                .entry(session.clone())
-                .or_default()
-                .push(index);
-            state.save(&guard);
-        }
-        // A held entry goes with the message its caller sends that session.
+        // A held entry is said in the message its caller sends that session
+        // (the person's answer, in their words): it never reaches it twice.
         let send = held != Some(&session);
+        if send {
+            queue(core, &task.id, &session, index);
+        }
         let running = core
             .sessions()
             .find(&session, |s| !s.status().is_ended())
