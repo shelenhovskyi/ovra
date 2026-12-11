@@ -16,7 +16,10 @@ export default defineConfig({
   // Workers as Playwright picks them (half the cores). The e2e budget is
   // counted on one worker by `just e2e-budget` (scripts/test-budgets.json).
   // Hard limits; budgets are in scripts/test-budgets.json.
-  timeout: 10_000,
+  // WebKit runs every step ~1.6x slower than Chromium; its limit scales
+  // with it (coordinator, 2026-12-11). Chromium's 10 s still catches a
+  // slow test; the budgets in scripts/test-budgets.json are unchanged.
+  timeout: webkit ? 15_000 : 10_000,
   globalTimeout: 180_000,
   // An assertion that fails polls again after 20, 50, 100, 100 ms, then
   // every 500 ms, but leaves out any step over a fifth of its timeout: under

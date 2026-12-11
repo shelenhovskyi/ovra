@@ -257,7 +257,7 @@ The suite must stay fast; slow tests are bugs.
   the machine. Each prints the five slowest tests. Raising a budget needs a
   human.
 - Hard limits: Rust tests are killed after 3 s (`.config/nextest.toml`),
-  Vitest after 1 s, Playwright after 10 s.
+  Vitest after 1 s, Playwright after 10 s (15 s in WebKit, ~1.6x slower).
 - No `sleep` or fixed waits: use fake clocks (`tokio::time::pause`,
   `vi.useFakeTimers`) and wait on conditions.
 - A flaky test is a bug: find its cause and fix it, never skip, ignore or
