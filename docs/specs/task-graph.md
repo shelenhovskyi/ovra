@@ -464,10 +464,11 @@ the scheduler, and carries over to nodes.
   wait.
 - **A report belongs to its dispatch** (A2). A dispatch is one assignment
   of a part: the lead's brief or `send_message`, or the person's message
-  to it. A `request_review` belongs to the dispatch it was made in. When a
-  later dispatch ends without a request of its own, the earlier request is
-  void: the item waits for the part's next `request_review`, and neither
-  the lead's `settle_review` nor Ovra's Keep takes the half-done copy. In
+  to it. A `request_review` records the copy (its tree) it describes. When
+  a later turn ends with the copy changed and no request of its own, the
+  earlier request is void: the item waits for the part's next
+  `request_review`, and neither the lead's `settle_review` nor Ovra's Keep
+  takes the half-done copy, nor anything while that end is being read. In
   the graph, a node's `result` carries its dispatch number, and only the
   current dispatch's result moves the node to `finished`.
 - **One report contract** (A3). A part with changes ends each dispatch
@@ -486,7 +487,8 @@ the scheduler, and carries over to nodes.
   and the lead hears once: plan another way (another part with a new
   brief, within the task's cap) or ask the person. The person's own
   message to the part still reaches it and clears the count. In the
-  graph: the node is `failed`, and a retry is a new node.
+  graph: the node is `failed`, and a retry is a new node. The count lives
+  in memory and starts again after a restart.
 - **Nesting depth only the person changes** (A5). A task that an agent
   started with `start_task` is one level deeper than the task of the agent
   that started it; a person's or schedule's task is level 0. `start_task`

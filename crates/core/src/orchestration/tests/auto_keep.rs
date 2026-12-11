@@ -415,24 +415,75 @@ async fn work_after_a_discard_waits_for_the_person() {
     assert!(!states.contains(&ReviewState::Approved), "{states:?}");
 }
 
+/// ADR 0042 decision 8 (A3, A4): a part that ends with changes and no
+/// report gets Ovra's finish note, not its lead's wake; three such ends stop
+/// it, its lead hears that once, and nothing of it is kept or resumed.
 #[tokio::test]
-async fn a_part_that_never_asked_is_asked_for_once_its_lead_ends_its_turn() {
-    // The lead forgot `request_review`: its task's Keep must not wait on that.
+async fn a_part_that_never_reports_gets_finish_notes_and_stops_after_three() {
     let f = fx(say()).await;
     set_auto_keep(&f.core, true).await;
     worker(&f, &[("b.rs", "new\n")]).await;
-    let mut rx = f.core.subscribe();
-    // The part's turn ends; the lead hears it and ends its own.
     let boss = caller("s1", ToolRole::Coordinator);
+    let before = turn_notes(&f.core, "s1").await.len();
     let sent = f
         .core
         .send_message(&boss, &SessionId("s2".into()), "go on")
         .await;
     assert!(sent.is_ok(), "{sent:?}");
+    let told = turn_notes_past(&f.core, "s1", before).await;
+    assert_eq!(told.len(), before + 1, "{told:?}");
+    assert!(told[before].contains("failed 3 times in a row"), "{told:?}");
+    let finish = transcript(&f.core, "s2")
+        .await
+        .into_iter()
+        .filter(|m| matches!(m, AgentMessage::UserText { text, .. } if text == crate::orchestration::parts::FINISH))
+        .count();
+    assert_eq!(finish, 2, "two notes, then the third end stops it");
+    let item = first(&f.core).await;
+    assert_eq!(item.state, ReviewState::Open, "{item:?}");
+    let again = f
+        .core
+        .send_message(&boss, &SessionId("s2".into()), "try again")
+        .await;
+    assert_eq!(code(again), ErrorCode::Conflict);
+}
 
-    let item = decided(&f.core, &mut rx).await;
-    assert_eq!(item.state, ReviewState::Approved);
-    assert!(item.auto_kept, "{item:?}");
+/// ADR 0042 decision 8 (A2): a request for review describes the copy it was
+/// made for. Rework that changes the copy and ends without a new request
+/// voids it, so neither Ovra's Keep nor the lead's takes the half-done copy.
+#[tokio::test(start_paused = true)]
+async fn rework_that_ends_without_a_request_voids_the_earlier_one() {
+    let rework = vec![Step::Say("on it"), Step::Wait(5_000), Step::Say("halfway")];
+    let f = fx(vec![vec![Step::Say("x")], rework]).await;
+    let dir = worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let sent = f
+        .core
+        .send_message(&boss, &SessionId("s2".into()), "also c.rs")
+        .await;
+    assert!(sent.is_ok(), "{sent:?}");
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    f.wt.put(&dir, "c.rs", "half\n");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    wait::until("the turn's end read", || {
+        !crate::orchestration::parts::ending(&f.core, &SessionId("s2".into()))
+    })
+    .await;
+    let requested = f.core.orchestration_state().lock().reviews[0].requested;
+    assert!(
+        !requested,
+        "the request described the copy before the rework"
+    );
+    set_auto_keep(&f.core, true).await;
+    let settled = f
+        .core
+        .settle_review(&boss, &[SessionId("s2".into())], crate::Settle::Keep)
+        .await;
+    assert!(settled.is_err(), "{settled:?}");
+    assert_eq!(first(&f.core).await.state, ReviewState::Open);
 }
 
 /// The project's "Checks before Keep" step names a Claude template.

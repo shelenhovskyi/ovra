@@ -1737,6 +1737,7 @@ async fn the_coordinator_hears_when_a_worker_asks_for_review_or_stops() {
     let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
     let worker = worker.unwrap_or_else(|e| panic!("{e}"));
     until(&mut rx, "s2", AgentStatus::Idle).await;
+    turn_notes_past(&f.core, "s1", 0).await;
     f.wt.put(&worker.worktree, "b.rs", "new\n");
     let me = caller("s2", ToolRole::Worker);
     let asked = f.core.request_review(&me, None, "done").await;
@@ -1769,7 +1770,10 @@ async fn the_coordinator_hears_when_a_worker_asks_for_review_or_stops() {
     // Its first turn's end, then the review it asked for while idle, then
     // the stop.
     assert_eq!(notes.len(), 3, "{notes:?}");
-    assert!(notes[0].starts_with("Ovra: Worker w ended its turn without asking for review.\n"));
+    assert!(
+        notes[0].starts_with("Ovra: Worker w ended its turn without changes; "),
+        "{notes:?}"
+    );
     assert!(notes[1].starts_with("Ovra: Worker w asked for review.\n"));
     assert!(notes[2].starts_with("Ovra: Worker w stopped.\n"));
     assert!(
@@ -4425,6 +4429,16 @@ async fn what_waits_comes_with_the_next_turn_and_only_some_entries_wake_the_coor
 }
 
 /// The Ovra notes in `session`'s transcript that say a worker's turn ended.
+/// [`turn_notes`] once there are more than `n`: a part's end without a
+/// report is read in the background (`super::parts`).
+async fn turn_notes_past(core: &Core, session: &str, n: usize) -> Vec<String> {
+    crate::fakes::wait::until_some_async("a note to the lead", async || {
+        let notes = turn_notes(core, session).await;
+        (notes.len() > n).then_some(notes)
+    })
+    .await
+}
+
 async fn turn_notes(core: &Core, session: &str) -> Vec<String> {
     transcript(core, session)
         .await
@@ -4553,12 +4567,15 @@ async fn a_board_entry_mid_turn_does_not_hide_who_started_the_parts_turn() {
     // The lead's note reaches lint while it works, as the latest message.
     assert!(f.core.board_post(&boss, "halfway").is_ok());
     until(&mut rx, "s2", AgentStatus::Idle).await;
-    let told = turn_notes(&f.core, "s1").await;
+    let told = turn_notes_past(&f.core, "s1", before).await;
     assert!(
         told.len() > before,
         "the lead's message started that turn: {told:?}"
     );
-    assert!(told[before].starts_with("Ovra: Worker lint ended its turn without asking"));
+    assert!(
+        told[before].starts_with("Ovra: Worker lint ended its turn without changes"),
+        "{told:?}"
+    );
 }
 
 #[test]
@@ -5418,12 +5435,16 @@ async fn a_stale_hunk_is_refused_and_an_undone_discard_is_not_told() {
                 m,
                 AgentMessage::UserText {
                     from: MessageFrom::Ovra,
+                    text,
                     ..
-                }
+                } if !text.starts_with(crate::orchestration::parts::FINISH)
             )
         })
         .count();
-    assert_eq!(notes, 0);
+    assert_eq!(
+        notes, 0,
+        "no note about the discard (a finish note may come)"
+    );
 }
 
 #[tokio::test]

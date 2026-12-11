@@ -67,6 +67,11 @@ pub(super) struct Entry {
     /// The task of another project an agent started this one for.
     #[serde(default)]
     pub(super) serves: Option<crate::protocol::orchestration::Serves>,
+    /// How many agents' `start_task` calls led to it: 0 for a person's or
+    /// a schedule's task (ADR 0042 decision 8); kept apart from `serves`,
+    /// which a separate task does not set.
+    #[serde(default)]
+    pub(super) depth: u32,
     /// Workers that could not start, latest attempt per name.
     #[serde(default)]
     failed: Vec<FailedWorker>,
@@ -223,6 +228,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                         access,
                         after,
                         serves: None,
+                        depth: 0,
                     };
                     start_solo(core, project, prompt, context, solo).await
                 } else {
@@ -522,6 +528,7 @@ async fn start(
             prompt: None,
             steps: Vec::new(),
             serves: None,
+            depth: 0,
         };
         state.tasks.push(entry.clone());
         orchestration.save(&state);
@@ -705,6 +712,8 @@ pub(crate) struct Solo {
     pub(crate) after: Option<After>,
     /// The task of another project an agent started it for (`start_task`).
     pub(crate) serves: Option<crate::protocol::orchestration::Serves>,
+    /// [`Entry::depth`].
+    pub(crate) depth: u32,
 }
 
 /// Starts one agent of `agent`'s provider in its own worktree, without a
@@ -729,6 +738,7 @@ pub(crate) async fn start_solo(
         access,
         after,
         serves,
+        depth,
     } = solo;
     agents::check_text(&prompt)?;
     // Only a lead's part goes to the cloud, never one agent alone (ADR 0035).
@@ -808,6 +818,7 @@ pub(crate) async fn start_solo(
             after_done: false,
             steps: Vec::new(),
             serves,
+            depth,
         };
         guard.tasks.push(entry.clone());
         (entry, queued, port)
@@ -1001,10 +1012,21 @@ pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
         return;
     };
     let senders = turn_senders(&transcript);
+    // The person's own message to a part is a new start (ADR 0042 decision 8).
+    if senders.contains(&MessageFrom::Person) {
+        super::parts::person_wrote(core, worker);
+    }
+    // Ovra's finish note started it: its end is read like a dispatch's.
+    let finishing = super::parts::take_finishing(core, worker);
     // A report that asks something (`## Needs you`) is for the lead,
     // whatever started the turn: a part never asks the person (ADR 0027).
     let asks = super::board::report_asks(&transcript);
-    if !asked && !answered && asks == 0 && senders.iter().all(|f| *f == MessageFrom::Ovra) {
+    if !asked
+        && !answered
+        && !finishing
+        && asks == 0
+        && senders.iter().all(|f| *f == MessageFrom::Ovra)
+    {
         return;
     }
     let waits = asks_person_of(core, worker);
@@ -1036,11 +1058,51 @@ pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
              the person answers",
             first.0
         )
+    } else if is_part(core, worker) && !in_the_cloud(core, worker) && !asks_anyone(core, worker) {
+        // Its lead sleeps until mail: Ovra reads the end, and tells the
+        // lead only what it needs (ADR 0042 decision 8).
+        let dispatch = finishing
+            || senders
+                .iter()
+                .any(|f| matches!(f, MessageFrom::Coordinator | MessageFrom::Person));
+        super::parts::ended_without_report(core, worker, dispatch);
+        return;
     } else {
-        super::lead::ended_unasked(core, worker);
         "ended its turn without asking for review".to_owned()
     };
     tell_coordinator(core, worker, &what);
+}
+
+/// Whether `session` is a part of a task with a lead.
+pub(super) fn is_part(core: &Core, session: &SessionId) -> bool {
+    core.orchestration_state()
+        .lock()
+        .tasks
+        .iter()
+        .any(|t| !t.solo && t.workers.iter().any(|w| &w.session == session))
+}
+
+/// Whether `session` runs in Claude's cloud: its report is its commit's
+/// `Ovra-Part:` line (`docs/specs/cloud-parts.md`), not `request_review`.
+fn in_the_cloud(core: &Core, session: &SessionId) -> bool {
+    core.sessions()
+        .find(session, |s| {
+            s.info().agent == crate::protocol::agents::AgentKind::ClaudeCloud
+        })
+        .unwrap_or(false)
+}
+
+/// Whether the part `worker` waits on an answer to a question it asked
+/// anyone on its task's board.
+fn asks_anyone(core: &Core, worker: &SessionId) -> bool {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    state.tasks.iter().any(|t| {
+        t.workers
+            .iter()
+            .find(|w| &w.session == worker)
+            .is_some_and(|w| super::board::asks_open(&state, &t.id, &w.name))
+    })
 }
 
 /// Who wrote the messages of the turn that just ended in `transcript`:

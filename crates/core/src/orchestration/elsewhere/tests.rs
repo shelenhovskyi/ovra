@@ -919,3 +919,40 @@ async fn a_worktree_of_a_listed_project_never_becomes_a_project() {
     assert_eq!(request.input["new_project"], true);
     assert!(started.is_ok(), "{started:?}");
 }
+
+/// ADR 0042 decision 8 (A5, from Orca): tasks agents start in other
+/// projects nest at most four deep. The count rides on the task, not on
+/// its link back, and a task at the limit starts none, before any card.
+#[tokio::test]
+async fn tasks_agents_start_nest_at_most_four_deep() {
+    let f = fx().await;
+    let (_, started) = answered(&f, "allow").await;
+    let started = started.unwrap_or_else(|e| panic!("{e}"));
+    let depth_of = |task: &crate::protocol::orchestration::TaskId| {
+        let state = f.core.orchestration_state();
+        let guard = state.lock();
+        guard.tasks.iter().find(|t| &t.id == task).map(|t| t.depth)
+    };
+    assert_eq!(depth_of(&started.task.id), Some(1));
+    // The asking task is at the limit: refused at once, with no card.
+    {
+        let state = f.core.orchestration_state();
+        let mut guard = state.lock();
+        if let Some(task) = guard
+            .tasks
+            .iter_mut()
+            .find(|t| t.has_session(&lead().session))
+        {
+            task.depth = super::MAX_DEPTH;
+        }
+    }
+    let refused = f
+        .core
+        .start_task_elsewhere(&lead(), "product-docs", TASK, SUMMARY, true)
+        .await;
+    let err = refused
+        .err()
+        .unwrap_or_else(|| panic!("a fifth level started"));
+    assert_eq!(err.code, ErrorCode::Forbidden);
+    assert!(err.message.contains("4 agents"), "{}", err.message);
+}

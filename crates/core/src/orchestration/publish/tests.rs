@@ -550,6 +550,15 @@ async fn an_update_fast_forwards_and_never_overwrites_someone_elses_push() {
     )
     .await;
     until(&mut rx, "s2", AgentStatus::Idle).await;
+    // This agent never asks for review: Ovra's finish notes run out
+    // (ADR 0042 decision 8) before the person updates the pull request.
+    let s2 = SessionId("s2".into());
+    crate::fakes::wait::until("the finish notes run out", || {
+        crate::orchestration::parts::stopped_by_failures(&f.core, &s2)
+            && !crate::orchestration::parts::ending(&f.core, &s2)
+            && !super::super::review::busy(&f.core, &s2)
+    })
+    .await;
     f.wt.put(dir(), "c.rs", "three\n");
     let shown = item(&f.core).await;
     assert_eq!(

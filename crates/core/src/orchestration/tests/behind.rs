@@ -121,7 +121,13 @@ async fn conflicts_are_written_only_when_the_person_asks_and_the_agent_hears_of_
             _ => None,
         })
         .collect();
-    let note = &sent[sent.len() - 1];
+    // Ovra's finish note may follow it: the turn changed files and asked
+    // for no review (ADR 0042 decision 8).
+    let note = sent
+        .iter()
+        .rev()
+        .find(|(_, text)| !text.starts_with(crate::orchestration::parts::FINISH))
+        .unwrap_or_else(|| panic!("no note: {sent:?}"));
     assert_eq!(note.0, MessageFrom::Ovra);
     assert!(
         note.1

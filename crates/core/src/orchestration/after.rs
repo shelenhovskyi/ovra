@@ -402,6 +402,7 @@ async fn again(core: &Core, entry: &tasks::Entry) -> Result<Task> {
         access,
         after: None,
         serves: None,
+        depth: 0,
     };
     let task = tasks::start_solo(core, entry.project.clone(), prompt, None, solo).await?;
     drop_task(core, entry, &worker.session).await;

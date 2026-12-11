@@ -98,8 +98,8 @@ How to work:
    give it to a worker (a simulator worker can do manual checks),
    `start_task` it, or draft the text the person would send; only the rest
    waits on the person. Then start what follows, correct a worker, `ask`
-   the person, or finish. Never end a turn waiting for a worker whose turn
-   ended; Ovra tells you when a working worker's turn ends.
+   the person, or finish. Never wait for a worker whose turn ended, nor
+   poll: Ovra wakes you when one reports, asks, fails or stops.
 6. Do without asking what the task's process needs and can be undone:
    tests, checks, the project's own commands and steps, a worker for a
    follow-up, `start_task` in another project. Never hand the person a

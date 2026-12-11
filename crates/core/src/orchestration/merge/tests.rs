@@ -288,7 +288,14 @@ async fn a_merge_left_waiting_goes_back_when_the_workers_turn_ends() {
         f.wt.files(dir()).get("a.rs").map(String::as_str),
         Some("one\n")
     );
-    // Nothing waits any more, so Ovra keeps the worker's own work.
+    // Nothing waits any more: once the worker asks for review of its own
+    // work (ADR 0042 decision 8: Ovra never asks for it), Ovra keeps it.
+    wait::until("the turn's end read", || {
+        !crate::orchestration::parts::ending(&f.core, &session)
+    })
+    .await;
+    let asked = f.core.request_review(&worker(), None, "Done").await;
+    assert!(asked.is_ok(), "{asked:?}");
     let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);
     let kept = || f.wt.files(root.clone()).get("b.rs").cloned();
     wait::until("the worker's own work kept", || kept().is_some()).await;

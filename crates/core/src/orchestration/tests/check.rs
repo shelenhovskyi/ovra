@@ -54,13 +54,19 @@ async fn checked_on(check: Option<&str>, agent: ScriptedAgent, dev: FakeDevServe
 
 /// Starts a task with one worker, `s2`, that changed a file and is idle.
 async fn worker(f: &Checked, rx: &mut broadcast::Receiver<Event>) -> ToolCaller {
+    let (me, copy) = idle_worker(f, rx).await;
+    f.wt.put(&copy, "a.rs", "two\n");
+    me
+}
+
+/// Starts a task with one worker, `s2`, idle with no changes yet; its copy.
+async fn idle_worker(f: &Checked, rx: &mut broadcast::Receiver<Event>) -> (ToolCaller, String) {
     start_task(&f.core, 3).await;
     let boss = caller("s1", ToolRole::Coordinator);
     let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
     let worker = worker.unwrap_or_else(|e| panic!("{e}"));
     until(rx, "s2", AgentStatus::Idle).await;
-    f.wt.put(&worker.worktree, "a.rs", "two\n");
-    caller("s2", ToolRole::Worker)
+    (caller("s2", ToolRole::Worker), worker.worktree)
 }
 
 async fn check(core: &Core) -> Option<ReviewCheck> {
@@ -445,7 +451,9 @@ async fn a_queued_check_asks_when_the_level_fell_below_auto_before_it_starts() {
     dev.no_sandbox = true;
     let f = checked_on(Some(r#"{"command": ["just", "check"]}"#), agent, dev).await;
     let mut rx = f.core.subscribe();
-    let me = worker(&f, &mut rx).await;
+    // It changes its copy only in the turn that asks for review: a turn
+    // that ends with changes and no request would get finish notes.
+    let (me, copy) = idle_worker(&f, &mut rx).await;
     let auto = json!({"method": "agents.set_access", "params": {"session": "s2", "level": "auto"}});
     ok(&f.core, auto).await;
     tokio::time::pause();
@@ -462,6 +470,7 @@ async fn a_queued_check_asks_when_the_level_fell_below_auto_before_it_starts() {
     until(&mut rx, "s2", AgentStatus::Idle).await;
     let more = f.core.send_message(&boss, &sid("s2"), "build more").await;
     assert!(more.is_ok(), "{more:?}");
+    f.wt.put(&copy, "a.rs", "two\n");
     assert!(f.core.request_review(&me, None, "done").await.is_ok());
     let running = check(&f.core).await.map(|c| c.state);
     assert_eq!(running, Some(ReviewCheckState::Running), "queued at Auto");
@@ -716,13 +725,18 @@ async fn a_coordinators_worker_is_checked_only_when_review_is_asked() {
     );
     until(&mut rx, "s2", AgentStatus::Working).await;
     until(&mut rx, "s2", AgentStatus::Idle).await;
-    // Its lead heard that it ended its turn without asking, and ended its
-    // own without asking either: Ovra asks for it, and only then it runs.
+    // Ending a turn without asking runs no check (Ovra sends the part its
+    // finish note, ADR 0042 decision 8); its own request does.
+    crate::fakes::wait::until("the turn's end read", || {
+        !crate::orchestration::parts::ending(&f.core, &sid("s2"))
+    })
+    .await;
+    assert!(check(&f.core).await.is_none());
+    let me = caller("s2", ToolRole::Worker);
+    assert!(f.core.request_review(&me, None, "done").await.is_ok());
     while check(&f.core).await.is_none() {
         assert!(Core::next_event(&mut rx).await.is_some(), "core closed");
     }
-    let asked = reviews(&f.core).await.into_iter().next();
-    assert!(asked.is_some_and(|i| i.summary.is_some()));
 }
 
 #[tokio::test]

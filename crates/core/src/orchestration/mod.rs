@@ -44,6 +44,7 @@ mod other_tasks;
 pub(crate) mod over;
 mod overlap;
 pub(crate) mod pace;
+pub(crate) mod parts;
 mod plan;
 mod plan_check;
 mod policy;
@@ -229,6 +230,15 @@ struct State {
     /// Messages each session sent to each other task (`message_task`,
     /// [`other_tasks`]); not saved.
     task_messages: BTreeMap<(SessionId, SessionId), u32>,
+    /// Each part's copy tree as its turn started ([`parts`]); not saved.
+    turn_trees: BTreeMap<SessionId, String>,
+    /// Each part's failed attempts in a row ([`parts`]); not saved: a
+    /// restart starts the count again.
+    failures: BTreeMap<SessionId, u32>,
+    /// Parts whose turn end is being read ([`parts::ending`]); not saved.
+    ending: BTreeSet<SessionId>,
+    /// Parts Ovra sent its finish note ([`parts`]); not saved.
+    finishing: BTreeSet<SessionId>,
     /// Each task's numbers ([`numbers`]), kept after the task is gone.
     numbers: BTreeMap<crate::protocol::orchestration::TaskId, crate::protocol::stats::TaskNumbers>,
 }
@@ -559,7 +569,6 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
             board::settle_from_report(core, session, true);
             board::settle_quoted(core, session);
             board::ask_from_report(core, session);
-            lead::review_what_parts_left(core, session);
             tasks::turn_ended(core, session);
             numbers::refresh(core, session);
             landed::consider(core, session);
@@ -583,7 +592,17 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
                 .take(200)
                 .collect();
             let message = crate::provenance::escaped(&line);
-            tasks::tell_coordinator(core, session, &format!("failed: {message}"));
+            // A failure Ovra does not retry by itself is a failed attempt
+            // of a part (ADR 0042 decision 8): the third stops it.
+            let last = !crate::agents::plan_wait::passing_failure(&line)
+                && tasks::is_part(core, session)
+                && parts::failed(core, session);
+            let what = if last {
+                format!("failed: {message}. It {}", parts::stop_line())
+            } else {
+                format!("failed: {message}")
+            };
+            tasks::tell_coordinator(core, session, &what);
         }
         _ => {}
     }

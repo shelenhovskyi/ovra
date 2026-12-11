@@ -1,0 +1,199 @@
+//! The contract between a lead and its parts (ADR 0042 decision 8, from
+//! Orca; `docs/specs/task-graph.md`, "Contracts for parts").
+//!
+//! - A part's request for review describes its copy as the request found
+//!   it: a later dispatch (the lead's or the person's message) that changes
+//!   the copy and ends without a request of its own voids it, so neither
+//!   the lead's `settle_review` nor Ovra's Keep takes half-done rework.
+//! - A part that ends with changes, no request and no open question of its
+//!   own gets one finish note from Ovra; its lead is not woken for it (a
+//!   lead sleeps until mail).
+//! - Three failed attempts in a row (an end without the report, or a
+//!   failure Ovra does not retry) stop the part: no more finish notes, and
+//!   its lead's `send_message` no longer reaches it. The lead hears it
+//!   once. The person's own message to the part clears the count.
+
+use super::review::{self, live};
+use super::tasks;
+use crate::Core;
+use crate::protocol::agents::{MessageFrom, SessionId, SessionMode};
+use crate::protocol::review::ReviewState;
+
+/// Failed attempts that stop a part.
+pub(crate) const MAX_FAILURES: u32 = 3;
+
+/// The note a part gets when it ended with changes and no report.
+pub(crate) const FINISH: &str = "Ovra: your turn ended with changes in your copy and no \
+     request_review, so they cannot be kept. Finish your subtask, then call request_review with \
+     Done:, Checked: and Left:. If you cannot finish, call it anyway with Left: saying what \
+     blocks you.";
+
+/// The copy of `session`'s live isolated item, if it has one.
+fn copy_of(core: &Core, session: &SessionId) -> Option<(review::Entry, std::path::PathBuf)> {
+    review::of_session(core, session)
+        .filter(|e| e.mode == SessionMode::Isolated && live(e.state))
+        .map(|e| {
+            let dir = e.workspace.dir.clone();
+            (e, dir)
+        })
+}
+
+/// A part's turn started: its copy's tree as the turn found it, so its end
+/// can tell whether the turn changed the copy. Soon: an agent needs a
+/// model's answer before its first tool runs (as `super::step` assumes).
+pub(super) fn turn_started(core: &Core, session: &SessionId) {
+    let Some((_, dir)) = copy_of(core, session) else {
+        return;
+    };
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let core = core.clone();
+    let session = session.clone();
+    runtime.spawn(async move {
+        if let Ok(tree) = core.worktrees().look(dir).await {
+            core.orchestration_state()
+                .lock()
+                .turn_trees
+                .insert(session, tree);
+        }
+    });
+}
+
+/// The part `worker` asked for review: its copy as it is now is what the
+/// request describes, and its run of failures ends.
+pub(super) async fn requested(core: &Core, worker: &SessionId) {
+    core.orchestration_state().lock().failures.remove(worker);
+    let Some((entry, dir)) = copy_of(core, worker) else {
+        return;
+    };
+    if let Ok(tree) = core.worktrees().look(dir).await {
+        let _ = review::update_unseen(core, &entry.id, |e| e.requested_tree = Some(tree));
+    }
+}
+
+/// Whether `worker`'s turn end is still being read: what Ovra and the lead
+/// would keep may yet lose its request ([`ended_without_report`]).
+pub(crate) fn ending(core: &Core, worker: &SessionId) -> bool {
+    core.orchestration_state().lock().ending.contains(worker)
+}
+
+/// The person wrote to `worker`: their message is a new start, and the
+/// part's failures are forgotten.
+pub(super) fn person_wrote(core: &Core, worker: &SessionId) {
+    core.orchestration_state().lock().failures.remove(worker);
+}
+
+/// Whether `worker` failed [`MAX_FAILURES`] times in a row.
+pub(crate) fn stopped_by_failures(core: &Core, worker: &SessionId) -> bool {
+    core.orchestration_state()
+        .lock()
+        .failures
+        .get(worker)
+        .is_some_and(|n| *n >= MAX_FAILURES)
+}
+
+/// One more failed attempt of `worker`; `true` when it is the one that
+/// stops the part.
+pub(super) fn failed(core: &Core, worker: &SessionId) -> bool {
+    let state = core.orchestration_state();
+    let mut guard = state.lock();
+    let n = guard.failures.entry(worker.clone()).or_default();
+    *n += 1;
+    *n == MAX_FAILURES
+}
+
+/// What its lead hears when `worker` failed for the last time.
+pub(super) fn stop_line() -> String {
+    format!(
+        "failed {MAX_FAILURES} times in a row, so Ovra stops it here and will not resume it. Plan \
+         another way (another worker with a new brief, or request_review its work if it is usable) \
+         or ask the person"
+    )
+}
+
+/// The part `worker` of a led task ended a turn with no request for review
+/// in it and no open question of its own. `dispatch`: the turn was started
+/// by its lead's or the person's message, or by Ovra's finish note. Marks
+/// the end as being read at once, so neither Ovra's Keep nor the lead's
+/// settles it meanwhile, then reads it in the background.
+pub(super) fn ended_without_report(core: &Core, worker: &SessionId, dispatch: bool) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    core.orchestration_state()
+        .lock()
+        .ending
+        .insert(worker.clone());
+    let core = core.clone();
+    let worker = worker.clone();
+    runtime.spawn(async move {
+        let what = read_end(&core, &worker, dispatch).await;
+        core.orchestration_state().lock().ending.remove(&worker);
+        if let Some(what) = what {
+            tasks::tell_coordinator(&core, &worker, &what);
+        }
+        // Ovra's Keep looks again now that the end is read.
+        super::auto_keep::consider(&core, &worker);
+    });
+}
+
+/// [`ended_without_report`]'s reading: what the lead hears, if anything.
+async fn read_end(core: &Core, worker: &SessionId, dispatch: bool) -> Option<String> {
+    let started = core.orchestration_state().lock().turn_trees.remove(worker);
+    let Some((entry, dir)) = copy_of(core, worker) else {
+        return Some(READ_ONLY.to_owned());
+    };
+    let changed = review::item(core, &entry)
+        .await
+        .is_ok_and(|i| !i.files.is_empty() || !i.git_changes.is_empty());
+    if !changed {
+        return Some(READ_ONLY.to_owned());
+    }
+    let now = core.worktrees().look(dir).await.ok();
+    // A request stands while the copy is the one it described.
+    let stands = entry.state == ReviewState::Open
+        && entry.requested
+        && match (&entry.requested_tree, &now) {
+            (Some(asked), Some(now)) => asked == now,
+            // Asked before Ovra kept trees: a turn that left the copy as it
+            // found it changed nothing the request said.
+            (None, Some(now)) => !dispatch || started.as_ref() == Some(now),
+            (_, None) => true,
+        };
+    if stands {
+        return Some("ended its turn; its request for review stands".to_owned());
+    }
+    if entry.requested {
+        let _ = review::update(core, &entry.id, |e| {
+            e.requested = false;
+            e.requested_tree = None;
+        });
+    }
+    if failed(core, worker) {
+        return Some(stop_line());
+    }
+    if stopped_by_failures(core, worker) {
+        return None;
+    }
+    let parts = vec![(FINISH.to_owned(), MessageFrom::Ovra)];
+    core.orchestration_state()
+        .lock()
+        .finishing
+        .insert(worker.clone());
+    if review::continue_session(core, worker, parts).await.is_err() {
+        core.orchestration_state().lock().finishing.remove(worker);
+        return Some("ended its turn with changes and without asking for review".to_owned());
+    }
+    None
+}
+
+/// What a lead hears of a part that ended changing no files: its last
+/// message is its report.
+const READ_ONLY: &str = "ended its turn without changes; its last message is its report";
+
+/// Whether Ovra's finish note started `worker`'s turn that just ended;
+/// forgets it.
+pub(super) fn take_finishing(core: &Core, worker: &SessionId) -> bool {
+    core.orchestration_state().lock().finishing.remove(worker)
+}

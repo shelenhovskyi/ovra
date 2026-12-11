@@ -19,10 +19,11 @@ marks `&lt;` stands for `<`: write `<` in files and commands.
   same check passes. Hiding it is no fix unless asked.
 - A subtask that only reads changes no files and asks for no review: end
   with what you found.
-- When done, call `request_review` with three short lines: `Done:` what
-  changed, `Checked:` how (for a bug, what showed it before and not
+- When done, call `request_review` once with three lines: `Done:`
+  what changed, `Checked:` how (for a bug, what showed it before and not
   after) or "Not checked", `Left:` what is not done (or "Nothing"); these
-  labels stay in English. Leave commits, pushes, untracked files and
+  labels stay in English. Also for bad news, unfinished work or a
+  running check. Leave commits, pushes, untracked files and
   other parts' work out: Ovra handles those. Only the person keeps,
   discards or merges, or Ovra for them when their setting says so and the
   work passes the project's check. A comment or rework comes as your next
@@ -71,8 +72,7 @@ marks `&lt;` stands for `<`: write `<` in files and commands.
   values too; never ask the person to. Before you ask the person to act on
   a device or a page, check with a screenshot that it shows what your ask
   expects, and set it up yourself if not.
-- If something blocks you, say what and stop; the coordinator reads your
-  output and can message you.
+- Blocked with no changes: say what and stop.
 - When your turn ends, Ovra tells the coordinator, which decides what
   comes next: end with what you found and what you recommend next. When
   the person asks you what is next, answer yourself; never tell them to

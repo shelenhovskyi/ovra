@@ -32,6 +32,10 @@ const MAX_SUMMARY: usize = 600;
 const MAX_REPORT: usize = 8_000;
 /// How many project names a refusal lists.
 const MAX_LISTED: usize = 20;
+/// How deep tasks that agents start in other projects may nest: a task at
+/// this depth starts none (ADR 0042 decision 8, from Orca). A constant no
+/// agent, tool or setting an agent may ask for can raise.
+pub(crate) const MAX_DEPTH: u32 = 4;
 /// How many tasks one session starts by a `StartTask` rule; past that the
 /// person is asked again, so a loop cannot queue tasks unseen.
 const MAX_BY_RULE: u32 = 2;
@@ -68,6 +72,15 @@ impl Core {
                 "Plan first: the person has not approved your plan yet, so no task starts \
                  elsewhere. Put it in the plan and wait for their answer.",
             ));
+        }
+        // Refused before any card: a chain of agents starting tasks ends
+        // here, whatever the level or rule.
+        let depth = depth_of(self, &caller.session);
+        if depth >= MAX_DEPTH {
+            return Err(forbidden(format!(
+                "this task was started by {depth} agents' start_task in a row, the most Ovra \
+                 allows: do the work here or report what is needed to the task that asked"
+            )));
         }
         let target = target(self, caller, project)?;
         let name = target.name();
@@ -178,6 +191,7 @@ impl Core {
                 access,
                 after: None,
                 serves,
+                depth: depth + 1,
             }
         };
         let task = match tasks::start_solo(
@@ -230,6 +244,17 @@ impl Core {
             project: target.name,
         })
     }
+}
+
+/// The depth of the task `session` works in ([`MAX_DEPTH`]); 0 outside a
+/// task.
+fn depth_of(core: &Core, session: &SessionId) -> u32 {
+    core.orchestration_state()
+        .lock()
+        .tasks
+        .iter()
+        .find(|t| t.has_session(session))
+        .map_or(0, |t| t.depth)
 }
 
 fn bad(why: &str) -> ProtocolError {

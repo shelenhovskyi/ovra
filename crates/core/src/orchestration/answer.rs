@@ -340,6 +340,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
                     }),
                     after: None,
                     serves: None,
+                    depth: 0,
                 };
                 let task = match attached(core, &project, &again).await {
                     Ok(context) => {

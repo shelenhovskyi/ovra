@@ -2745,6 +2745,19 @@ pub(super) fn open_question_in(state: &State, task: &TaskId) -> Option<String> {
         })
 }
 
+/// Whether worker `name` asked anyone a question on `task`'s board that
+/// has no answer yet.
+pub(super) fn asks_open(state: &State, task: &TaskId, name: &str) -> bool {
+    let Some(board) = state.boards.get(task) else {
+        return false;
+    };
+    board.entries.iter().any(|e| {
+        matches!(&e.author, Author::Worker { name: n } if n == name)
+            && matches!(e.body, EntryBody::Question { .. })
+            && !answered(&board.entries, &e.id)
+    })
+}
+
 /// The questions for the person that worker `name` asked on `task`'s board
 /// and nobody answered yet, oldest first: it waits for the person.
 pub(super) fn asks_person(state: &State, task: &TaskId, name: &str) -> Vec<EntryId> {

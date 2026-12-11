@@ -242,6 +242,13 @@ impl Core {
         text: &str,
     ) -> Result<()> {
         let worker = self.worker_of(caller, agent)?;
+        // Three failed attempts stop a part: only the person goes on with it.
+        if super::parts::stopped_by_failures(self, &worker.session) {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                format!("worker {} {}", worker.name, super::parts::stop_line()),
+            ));
+        }
         let parts = vec![(text.to_owned(), MessageFrom::Coordinator)];
         let session = worker.session.clone();
         // The lead's reply after this call stays in the person's language.
@@ -450,6 +457,8 @@ impl Core {
             None => None,
         };
         let entry = review::request(self, &session, summary.to_owned(), wants)?;
+        // The request describes the copy as it is now (ADR 0042 decision 8).
+        super::parts::requested(self, &session).await;
         // The lead hears of keys in the agent's lines with the request, so
         // it can have them taken out before the person looks.
         if caller.role == ToolRole::Worker

@@ -44,6 +44,11 @@ pub(super) struct Entry {
     pub(super) summary: Option<String>,
     /// The agent asked for a review, so the item shows even without changes.
     pub(super) requested: bool,
+    /// The copy's tree the request described (ADR 0042 decision 8): a
+    /// later turn that changes it and asks for nothing voids the request
+    /// (`super::parts`); `None` until read, and for older items.
+    #[serde(default)]
+    pub(super) requested_tree: Option<String>,
     /// The diff of the last reject, sent with the next comment.
     rejected: Option<String>,
     /// The files as they were when the person decided, kept as the record
@@ -370,6 +375,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         state: ReviewState::Open,
         summary: None,
         requested: false,
+        requested_tree: None,
         rejected: None,
         not_copied: Vec::new(),
         taken: None,
@@ -409,7 +415,10 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
 /// what it changes makes its items ready anew when it stops.
 pub(super) fn turn_started(core: &Core, session: &SessionId) {
     let orchestration = core.orchestration_state();
-    orchestration.lock().turned.insert(session.clone());
+    let new = orchestration.lock().turned.insert(session.clone());
+    if new {
+        super::parts::turn_started(core, session);
+    }
 }
 
 /// `session`'s turn, or the session itself, ended: its open items wait for
@@ -2245,12 +2254,15 @@ pub(super) async fn servers_stopped(core: &Core, session: &SessionId) -> Result<
 }
 
 pub(super) fn busy(core: &Core, session: &SessionId) -> bool {
-    core.sessions()
-        .find(session, |s| {
-            // A long run outlives the process, and may still write.
-            (!s.status().is_ended() && s.busy()) || s.has_long_runs()
-        })
-        .unwrap_or(false)
+    // Its turn's end is still being read: it may lose its request.
+    super::parts::ending(core, session)
+        || core
+            .sessions()
+            .find(session, |s| {
+                // A long run outlives the process, and may still write.
+                (!s.status().is_ended() && s.busy()) || s.has_long_runs()
+            })
+            .unwrap_or(false)
 }
 
 /// `review.take`: the worker's version over the person's, for what a partly
@@ -3044,6 +3056,7 @@ pub(super) fn request(
     let entry = update(core, &entry.id, |e| {
         e.summary = Some(summary.clone());
         e.requested = true;
+        e.requested_tree = None;
         e.state = state;
         e.wants = wants.clone();
         ready_now(e);
@@ -3110,6 +3123,7 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         state: ReviewState::Open,
         summary: None,
         requested: false,
+        requested_tree: None,
         rejected: None,
         not_copied: Vec::new(),
         taken: None,
