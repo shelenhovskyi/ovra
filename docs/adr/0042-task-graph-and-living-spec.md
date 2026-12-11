@@ -2,7 +2,9 @@
 
 - Status: accepted (owner, 2026-12-10, with the four decisions of the spec's
   section 9 as recommended); amended 2026-12-10 after the owner's review
-  (Home narrowed to ungrouped projects, his eight points)
+  (Home narrowed to ungrouped projects, his eight points); amended
+  2026-12-11 with the owner's yes to the contracts for parts taken from
+  Orca (decision 8)
 - Date: 2026-12-10
 - Spec: `docs/specs/task-graph.md` (model, scenarios on paper, stages)
 - Amends: ADR 0012 and 0027 (board questions become question objects), ADR
@@ -109,6 +111,23 @@ restart. The scenarios come from the person's own transcripts.
    takes the person's message by id, never text. A lead or a lone node that
    gets a person's message meant for another task hands it, by id, to its
    task's Coordinator (`not_mine`), which alone passes it on.
+
+8. **Contracts for parts** (from Orca, MIT, owner 2026-12-11). A lead
+   sleeps until mail: it wakes for a part's report, question, failure or
+   stop and for the person's words, never for a turn that ended with
+   nothing to say. A part's work is one dispatch at a time: a request for
+   review belongs to the dispatch it was made in, and a new dispatch (the
+   lead's or the person's message) voids it until the part asks again, so
+   a stale request never keeps work. A part with changes ends each dispatch
+   with exactly one `request_review` (`Done:`, `Checked:`, `Left:`); one
+   that ends without it gets one finish note from Ovra, not its lead. A
+   part that fails three times (a failure Ovra does not retry, or an end
+   without its report) is not resumed by its lead or by Ovra; the lead
+   hears it once. Tasks that agents start in other projects nest at most
+   four deep, a limit no agent can raise. The first answer to a question
+   wins: a second, different answer is refused, whoever gives it. If parts
+   ever get the built-in `AskUserQuestion` (native first), Ovra routes it
+   to the lead as a question `to: Lead`; until then parts ask with `ask`.
 
 ## Consequences
 

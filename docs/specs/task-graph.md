@@ -3,7 +3,8 @@
 Status: accepted with ADR 0042 (owner, 2026-12-10, all four decisions of
 section 9 as recommended); amended the same day after the owner's review
 (decision 2 narrowed for Home, the owner's eight points, a message in the
-wrong place). Code starts with stage 1 once the measurements (thread
+wrong place); contracts for parts from Orca added 2026-12-11 (owner's yes,
+section 6). Code starts with stage 1 once the measurements (thread
 "measure every task") have collected their baseline.
 
 ## 1. What it replaces
@@ -448,6 +449,63 @@ questions. The graph only keeps room for them:
   questions and failures go to the task's Coordinator, no new node is added
   until the person or the Coordinator resumes the lead, and the report says
   the lead failed.
+
+### Contracts for parts (from Orca, 2026-12-11)
+
+Taken from Orca's orchestration (stablyai/orca, MIT; owner's yes
+2026-12-11, items A1 to A7 of the comparison). Each holds today, before
+the scheduler, and carries over to nodes.
+
+- **A lead sleeps until mail** (A1). Mail is a part's report
+  (`request_review`, `commit`), its question, its failure or stop, a stuck
+  hint, a kept or discarded note, and the person's words. A part's turn
+  that ends with none of these wakes nobody: Ovra handles it (the finish
+  note below). The lead never polls `list_agents` or sleeps in Bash to
+  wait.
+- **A report belongs to its dispatch** (A2). A dispatch is one assignment
+  of a part: the lead's brief or `send_message`, or the person's message
+  to it. A `request_review` belongs to the dispatch it was made in. When a
+  later dispatch ends without a request of its own, the earlier request is
+  void: the item waits for the part's next `request_review`, and neither
+  the lead's `settle_review` nor Ovra's Keep takes the half-done copy. In
+  the graph, a node's `result` carries its dispatch number, and only the
+  current dispatch's result moves the node to `finished`.
+- **One report contract** (A3). A part with changes ends each dispatch
+  with exactly one `request_review` (`Done:`, `Checked:`, `Left:`): also
+  when what it found is bad news, and also when a long check still runs
+  (`Left:` says so). It does not finish only when it cannot go on; then
+  `Left:` says what blocks it. A part that reads changes nothing and its
+  last message is its report. A part that ends a dispatch with changes, no
+  request and no open question of its own gets one finish note from Ovra
+  that asks for the request, or for what blocks it; that counts as a
+  failed attempt.
+- **Three failures stop a part** (A4). A failed attempt is a failure Ovra
+  does not retry by itself (not a passing error such as a busy service, ADR 0006)
+  or an end without the report above. After the third, Ovra sends no
+  finish note, the lead's `send_message` no longer resumes or reaches it,
+  and the lead hears once: plan another way (another part with a new
+  brief, within the task's cap) or ask the person. The person's own
+  message to the part still reaches it and clears the count. In the
+  graph: the node is `failed`, and a retry is a new node.
+- **Nesting depth only the person changes** (A5). A task that an agent
+  started with `start_task` is one level deeper than the task of the agent
+  that started it; a person's or schedule's task is level 0. `start_task`
+  from a task at level 4 is refused with that reason, at every access
+  level and by every rule. No agent tool or setting an agent can ask for
+  raises it.
+- **The first answer wins** (A6). A question has one answer. A second
+  answer with other words, from anyone (the person, an agent, Ovra's
+  default, a settle from the conversation), is refused as
+  `answer_conflict` naming the first; the same words again are accepted
+  and change nothing. A change of mind is a new message or note (the
+  person's Change posts one), never a second answer. The rule lives where
+  the board adds an entry, so no path can skip it.
+- **A part's built-in question goes to its lead** (A7). Parts run without
+  Claude's `AskUserQuestion` (ADR 0027): the lead cannot see it. If the
+  "native first" approach gives it to parts, Ovra turns each call into a
+  question `to: Lead` with its options before the tool answers, so the
+  part keeps working; until that routing exists the tool stays off for
+  parts.
 
 ## 7. Scenarios on paper
 
