@@ -37,6 +37,14 @@ describe("groups of projects", () => {
       projects: [{ id: "a" }, { id: "b" }],
     });
     expect(offer(open, [], ["/w/spark"])?.name).toBe("gym");
-    expect(offer(open, [g("g1", ["a"]), g("g2", ["d"])], [])).toBeNull();
+    // A folder whose open project is in a group already: the others go into that group, even one alone,
+    // never into a second group of the same name.
+    expect(offer(open, [g("g1", ["a"]), g("g2", ["d"])], [])).toMatchObject({
+      path: "/w/spark",
+      projects: [{ id: "b" }],
+      into: { id: "g1" },
+    });
+    expect(offer(open, [g("g1", ["a"]), g("g2", ["d"])], ["/w/spark"])).toMatchObject({ into: { id: "g2" } });
+    expect(offer(open, [g("g1", ["a", "b"]), g("g2", ["d", "e"])], [])).toBeNull();
   });
 });

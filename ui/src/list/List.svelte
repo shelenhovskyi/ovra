@@ -344,15 +344,18 @@ async function undoUngroup(): Promise<void> {
   await tried(groups.create(name, ids));
 }
 
-/** Groups the offered projects under their folder's name. */
+/** Groups the offered projects under their folder's name, or adds them to the group their folder already has. */
 async function groupOffered(): Promise<void> {
   if (!offered) return;
-  await tried(
-    groups.create(
-      offered.name,
-      offered.projects.map((p) => p.id),
-    ),
-  );
+  const { into, name, projects: offeredProjects } = offered;
+  const ids = offeredProjects.map((p) => p.id);
+  if (into)
+    await tried(
+      (async () => {
+        for (const id of ids) await groups.move(id, into.id);
+      })(),
+    );
+  else await tried(groups.create(name, ids));
 }
 
 /** A new group of the window's project, named at once. */
@@ -575,9 +578,13 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   <div class="body">
     {#if !settled}<!-- Nothing yet: see `settled`. -->{:else if offered}
       <div class="offer">
-        <span>{offered.projects.map((p) => p.name).join(", ")} are in one folder, {offered.name}. Group them?</span>
+        {#if offered.into}
+          <span>{offered.projects.map((p) => p.name).join(", ")} {offered.projects.length > 1 ? "are" : "is"} in the folder {offered.name}. Add to {offered.into.name}?</span>
+        {:else}
+          <span>{offered.projects.map((p) => p.name).join(", ")} are in one folder, {offered.name}. Group them?</span>
+        {/if}
         <span class="acts">
-          <button type="button" class="btn sm primary" onclick={() => void groupOffered()}>Group</button>
+          <button type="button" class="btn sm primary" onclick={() => void groupOffered()}>{offered.into ? "Add" : "Group"}</button>
           <button type="button" class="btn sm" onclick={() => offered && groups.decline(offered.path)}>Not now</button>
         </span>
       </div>

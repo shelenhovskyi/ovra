@@ -41,25 +41,37 @@ export function parentOf(root: string): { path: string; name: string } | null {
   return name && !name.endsWith(":") ? { path, name } : null;
 }
 
+/** The list's one-line offer: open projects of one folder to group, or to add to the group their folder has. */
+export type Offer = { path: string; name: string; projects: Project[]; into?: Group };
+
 /**
- * Open projects in no group that sit in the same folder, two or more: the
- * first such folder not turned down, for the list's one-line offer.
+ * Open projects in no group that sit in the same folder: when an open project
+ * of that folder is in a group already, one or more go into that group (a new
+ * group would only be a second one of the same name); else two or more make a
+ * new one. The first such folder not turned down.
  */
-export function offer(
-  open: Project[],
-  groups: Group[],
-  declined: string[],
-): { path: string; name: string; projects: Project[] } | null {
-  const grouped = new Set(groups.flatMap((g) => g.projects));
-  const byParent = new Map<string, { name: string; projects: Project[] }>();
+export function offer(open: Project[], groups: Group[], declined: string[]): Offer | null {
+  const groupOf = new Map<ProjectId, Group>();
+  for (const g of groups) for (const id of g.projects) groupOf.set(id, g);
+  const byParent = new Map<string, Offer>();
+  const into = new Map<string, Group>();
   for (const p of open) {
     const parent = parentOf(p.root);
-    if (!parent || grouped.has(p.id) || declined.includes(parent.path)) continue;
-    const entry = byParent.get(parent.path) ?? { name: parent.name, projects: [] };
+    if (!parent || declined.includes(parent.path)) continue;
+    const group = groupOf.get(p.id);
+    if (group) {
+      if (!into.has(parent.path)) into.set(parent.path, group);
+      continue;
+    }
+    const entry = byParent.get(parent.path) ?? { path: parent.path, name: parent.name, projects: [] };
     entry.projects.push(p);
     byParent.set(parent.path, entry);
   }
-  for (const [path, entry] of byParent) if (entry.projects.length > 1) return { path, ...entry };
+  for (const [path, entry] of byParent) {
+    const group = into.get(path);
+    if (group) return { ...entry, into: group };
+    if (entry.projects.length > 1) return entry;
+  }
   return null;
 }
 
