@@ -73,9 +73,14 @@ were text, matched by quotes, and worked out in several places.
   older one folds read only under "Asked". A part's report, whose Needs you
   goes to its lead, keeps its own quiet cards.
 
-Not built yet (owner 2026-12-10: wait for the task graph ADR, which owns
-the orchestration data model): typed words without a quote still settle the
-question the person was on by the rule in B; E and F below are the plan.
+Typed words without a quote settle no question by themselves (owner
+2026-12-11: "repeat my questions" closed the first and, at the turn's end,
+the rest, while the lead said three still waited): the lead withdraws what
+they settled, and the questions left close when its turn ends only if its
+answer has no `## Needs you`; one that does (new items, or only `Still
+waiting: N earlier.`) keeps them, and the window draws their cards under
+it. Not built yet (owner 2026-12-10: wait for the task graph ADR, which
+owns the orchestration data model): E and F below are the plan.
 
 ## E. The core sends a task's phase (planned)
 

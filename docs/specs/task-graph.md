@@ -319,10 +319,11 @@ Question {
   (`settings_twins` today) show as one question; one answer settles them
   all.
 - **Words without an id.** Words the person types in the task's reply box
-  without quoting a question settle the question the person was on, as today
-  (`flow-state.md` B, `settle_from_report`); the others stay open until the
-  lead's turn that read those words ends, and the lead answers them by id or
-  leaves them open.
+  without quoting a question settle none by themselves, as today
+  (`flow-state.md` B, `settle_from_report`): only the lead can tell whether
+  they answer one, ask about them ("repeat my questions", owner 2026-12-11)
+  or say something else. The lead answers by id what they settled and
+  leaves the rest open.
 - A part's report items that need someone (today its `## Needs you` sent to
   the lead as text) become questions `to: Lead`.
 - `withdrawn` when the asker's node or the task stops, is dropped or

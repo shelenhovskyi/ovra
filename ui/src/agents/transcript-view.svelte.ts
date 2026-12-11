@@ -11,7 +11,7 @@ import { turnsOf } from "./checkpoints";
 import { isInterrupt, withoutEchoes } from "./errors";
 import { plainChat } from "./markdown";
 import { quotedAnswers } from "./quote";
-import { cardAnswersOnly } from "./sections";
+import { asksAgain, cardAnswersOnly } from "./sections";
 import { allSeen, type Seen, shownIn } from "./seen";
 import { isBusy } from "./status";
 import { type Burst, entries, bursts as joinBursts, keepSame, ownWords, type Step } from "./steps";
@@ -239,12 +239,27 @@ export class TranscriptModel {
     this.#trim = { head: this.head, at: count };
   }
 
-  /** The entry what waits goes before: the first message after it began to wait; -1 after them all. */
+  /**
+   * The entry what waits goes before: the first message after it began to wait, or after the agent's latest
+   * answer with a Needs you, if later (it asks those questions again there, as when the person asks what waits:
+   * the cards follow it, so the questions it names are under it, not far up); -1 after them all.
+   */
   readonly waitsAt = $derived.by(() => {
     const { waits, waitsSince } = this.#props;
     if (!waits || waitsSince === null) return -1;
-    const at = this.shown.findIndex((e) => isTalk(e, waitsSince));
+    const since = Math.max(waitsSince, this.#askedAgain);
+    const at = this.shown.findIndex((e) => isTalk(e, since));
     return at < 0 ? -1 : Math.max(at, this.from);
+  });
+
+  /** When the agent last wrote an answer with a Needs you (ms), -1 if never (`asksAgain`). */
+  readonly #askedAgain = $derived.by(() => {
+    for (let i = this.shown.length - 1; i >= 0; i--) {
+      const e = this.shown[i];
+      if (e?.kind !== "message" || e.message.kind !== "assistant_text" || e.message.parent) continue;
+      if (asksAgain(e.message.text)) return e.message.at_ms ?? -1;
+    }
+    return -1;
   });
 
   /**

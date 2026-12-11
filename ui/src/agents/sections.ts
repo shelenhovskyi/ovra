@@ -198,6 +198,15 @@ export function needsQuestions(text: string): string[] | null {
 }
 
 /**
+ * Whether an answer has a Needs you: it asks there, new questions or only `Still waiting: N earlier.`
+ * when the person asked what waits (agents/roles/answers.md). The questions that wait on the board are
+ * drawn under it then, so what it says waits is right below it.
+ */
+export function asksAgain(text: string): boolean {
+  return reportSections(text)?.sections.some((s) => s.needs) ?? false;
+}
+
+/**
  * The line a lead opens its Needs you with when earlier questions still wait (agents/roles/answers.md,
  * core board.rs `still_waiting`): it asks nothing, so it is never part of a question.
  */

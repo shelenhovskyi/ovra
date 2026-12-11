@@ -2727,7 +2727,7 @@ pub(super) fn asks_person(state: &State, task: &TaskId, name: &str) -> Vec<Entry
 /// show it like an `ask` (ADR 0027), unless the lead already waits on a
 /// question there. The lead has it in its own words already, so it is not
 /// delivered to it. A person's message to the lead after the report
-/// settles it ([`settle_from_report`]).
+/// settles what it quotes ([`settle_from_report`]).
 pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
     let Ok(task) = tasks::of_coordinator(core, lead) else {
         return;
@@ -2812,11 +2812,16 @@ pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
 
 /// The person wrote to the lead `lead` after the report whose questions
 /// still wait on the board. Each message in their own words answers what
-/// it quotes of the report's questions, or else the first that still waits
-/// (the card the person is on), and only that: the others still wait
-/// (owner 2026-12-08). Once the lead's turn ends (`turn_ended`) after the
-/// person wrote, the ones left no longer wait: the lead went on, and asks
-/// again what it still needs. Ovra says so on the board, not to the lead.
+/// it quotes of the report's questions, and only that: words that quote
+/// none may answer one, ask about them ("repeat my questions") or say
+/// something else, which only the lead can tell, so they settle nothing
+/// here; the lead withdraws what they settled (agents/roles/answers.md).
+/// Once the lead's turn ends (`turn_ended`) after the person wrote, the
+/// ones left no longer wait unless its answer still has a `## Needs you`:
+/// the lead went on, and asks again what it still needs. Ovra says so on
+/// the board, not to the lead. Owner 2026-12-11: Ovra took "repeat my
+/// questions" for the answer to the first and closed the rest, while the
+/// lead said three still waited.
 pub(super) fn settle_from_report(core: &Core, lead: &SessionId, turn_ended: bool) {
     let Ok(task) = tasks::of_coordinator(core, lead) else {
         return;
@@ -2835,13 +2840,12 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId, turn_ended: bool
     let Ok(transcript) = core.sessions().find(lead, |s| s.transcript()) else {
         return;
     };
-    // Each question's words, and whether it is answered in words only (a card with buttons asks the rest).
-    let texts: BTreeMap<EntryId, (String, bool)> = entries_of(core, &task.id)
+    // Each question's words, to find it quoted.
+    let texts: BTreeMap<EntryId, String> = entries_of(core, &task.id)
         .into_iter()
         .filter_map(|e| match e.body {
-            EntryBody::Question { text, choices, .. } if report.questions.contains(&e.id) => {
-                let words = choices.options.is_empty() && choices.done.is_none();
-                Some((e.id, (text, words)))
+            EntryBody::Question { text, .. } if report.questions.contains(&e.id) => {
+                Some((e.id, text))
             }
             _ => None,
         })
@@ -2871,25 +2875,13 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId, turn_ended: bool
         replied = true;
         let quoted: Vec<EntryId> = open
             .iter()
-            .filter(|q| texts.get(*q).is_some_and(|(t, _)| quotes_question(text, t)))
+            .filter(|q| texts.get(*q).is_some_and(|t| quotes_question(text, t)))
             .cloned()
             .collect();
-        // Else the first one the report itself asks in words: the card the person is on there
-        // (one with buttons is a card of its own, at the conversation's end).
-        let these = if quoted.is_empty() {
-            open.iter()
-                .find(|q| texts.get(*q).is_some_and(|(_, words)| *words))
-                .or(open.first())
-                .cloned()
-                .into_iter()
-                .collect()
-        } else {
-            quoted
-        };
-        open.retain(|q| !these.contains(q));
-        settled.extend(these);
+        open.retain(|q| !quoted.contains(q));
+        settled.extend(quoted);
     }
-    let left = if turn_ended && replied {
+    let left = if turn_ended && replied && !still_asks(&transcript) {
         std::mem::take(&mut open)
     } else {
         Vec::new()
@@ -3131,6 +3123,38 @@ fn report_needs(transcript: &[AgentMessage]) -> Option<(usize, Vec<Asked>)> {
             })?;
     let asked = needs_items(text);
     (!asked.is_empty()).then_some((at, asked))
+}
+
+/// Whether the lead's answer since the person last wrote still asks under
+/// `## Needs you`: new requests, or only `Still waiting: N earlier.` (the
+/// window draws the questions that wait under it, `ui/src/agents/sections.ts`
+/// `asksAgain`).
+fn still_asks(transcript: &[AgentMessage]) -> bool {
+    let start = transcript
+        .iter()
+        .rposition(|m| matches!(m, AgentMessage::UserText { .. }))
+        .map_or(0, |i| i + 1);
+    transcript[start..].iter().any(|m| match m {
+        AgentMessage::AssistantText {
+            text, parent: None, ..
+        } => !needs_items(text).is_empty() || waits_line(text),
+        _ => false,
+    })
+}
+
+/// Whether `report`'s `## Needs you` opens with `Still waiting: N earlier.`.
+fn waits_line(report: &str) -> bool {
+    report
+        .lines()
+        .skip_while(|l| {
+            !l.trim()
+                .trim_start_matches('#')
+                .trim()
+                .eq_ignore_ascii_case("needs you")
+        })
+        .skip(1)
+        .take_while(|l| !l.trim_start().starts_with('#'))
+        .any(still_waiting)
 }
 
 /// One request of a report's `## Needs you`, as its board question: a step
@@ -3503,6 +3527,31 @@ mod tests {
         // A board saved before has none.
         let old: Board = serde_json::from_str(r#"{"entries":[]}"#).unwrap_or_default();
         assert!(old.from_report.is_none());
+    }
+
+    #[test]
+    fn the_lead_still_asks_with_a_needs_you_since_the_person_wrote() {
+        let person = |text: &str| AgentMessage::UserText {
+            text: text.into(),
+            from: MessageFrom::Person,
+            at_ms: None,
+        };
+        let lead = |text: &str| AgentMessage::AssistantText {
+            text: text.into(),
+            parent: None,
+            at_ms: None,
+        };
+        let asked = lead("Built.\n\n## Needs you\n- Ship it?");
+        let again = lead("Here.\n\n## Needs you\nStill waiting: 3 earlier.");
+        assert!(still_asks(&[person("Repeat them"), again.clone()]));
+        assert!(still_asks(&[person("Go"), asked.clone()]));
+        // Its Needs you before the person wrote, or words that ask nothing, do not count.
+        assert!(!still_asks(&[
+            asked,
+            person("Repeat them"),
+            lead("Three wait.")
+        ]));
+        assert!(!still_asks(&[again, person("Thanks")]));
     }
 
     #[test]

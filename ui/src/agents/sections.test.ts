@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   answerScaffold,
+  asksAgain,
   introParts,
   leadsWithResult,
   needsItems,
@@ -261,4 +262,11 @@ it("an answer leads with its result only when more follows it", () => {
   // An answer that opens with a heading or a list has no result line to lift.
   expect(leadsWithResult("## Plan\n\nOne.\n\nTwo.")).toBe(false);
   expect(leadsWithResult("- one\n\n- two\n\n- three")).toBe(false);
+});
+
+it("knows an answer that asks again under Needs you, a count of what waits included", () => {
+  expect(asksAgain("Here.\n\n## Needs you\nStill waiting: 3 earlier.")).toBe(true);
+  expect(asksAgain("Built.\n\n## Needs you\n- Ship it?")).toBe(true);
+  expect(asksAgain("Three questions wait for you.")).toBe(false);
+  expect(asksAgain("Done.\n\n## Needs you\nNothing needs a decision.")).toBe(false);
 });

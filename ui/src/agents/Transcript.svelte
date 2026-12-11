@@ -79,7 +79,8 @@ import { baseName, canOpen, capital, clip, fileOf, lines, spawnedIn, TranscriptM
  * `tail`: what follows the last answer, such as its items to start as tasks.
  * `waits`: what waits for the person (a task's question cards), drawn where it began to wait (`waitsSince`, ms):
  *   before the first message after then, else after the last entry; the person's later lines go under it
- *   (owner, 2026-12-09, variant A).
+ *   (owner, 2026-12-09, variant A). An answer of the agent's with a Needs you after that asks them again, so
+ *   they go under it (owner, 2026-12-11: "repeat my questions" got a count and no card).
  * `onanswer`, `onstartitems`: what the last answer's report sections offer (Answer in reply,
  *   Start as tasks); `onsendanswers`: the answers written on the latest answer's Needs you cards that
  *   still wait. Left out, they offer nothing. An earlier answer's Needs you, and every one once

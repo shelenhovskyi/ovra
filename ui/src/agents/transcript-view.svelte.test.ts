@@ -135,6 +135,24 @@ it("puts what waits before the first message after it began to wait, else after 
   expect(view.waitsAt).toBe(-1);
 });
 
+it("moves what waits under the agent's later answer that asks again, as when the person asks what waits", () => {
+  // Owner, 2026-12-11: "repeat my questions" got "Three questions wait" and no card under it; they stood far up.
+  const asked = [person("Fix it", 10), answer("Asking", 20), person("Also this", 40), answer("On it.", 50)];
+  const again = "Here is what waits.\n\n## Needs you\nStill waiting: 3 earlier.";
+  const { input, view } = model({
+    messages: [...asked, person("Repeat my questions", 60), answer(again, 70), person("Thanks", 80)],
+    waits: true,
+    waitsSince: 30,
+  });
+  expect(texts(view)[view.waitsAt]).toBe("Thanks");
+  // An answer with no Needs you leaves them where they were asked.
+  input.messages = [...asked, person("Repeat my questions", 60), answer("Three questions wait.", 70)];
+  expect(view.waitsAt).toBe(2);
+  // A Needs you before they were asked moves nothing.
+  input.messages = [person("Fix it", 10), answer(again, 20), person("Also this", 40)];
+  expect(view.waitsAt).toBe(2);
+});
+
 it("reads out the agent's last words, named and cut short", () => {
   const { input, view } = model({ messages: [person("Hi"), answer("**Done.**")] });
   expect(view.spoken).toBe("Claude: Done.");
