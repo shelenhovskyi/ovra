@@ -692,7 +692,9 @@ fn server_line(name: &str, server: &Value) -> String {
             }
         }
     }
-    let line = without_secret_words(&line);
+    let masked = without_secret_words(&line);
+    let hid = hid || masked != line;
+    let line = masked;
     match hid {
         true => format!("{line} #{}", digest(name, &server.to_string())),
         false => line,
