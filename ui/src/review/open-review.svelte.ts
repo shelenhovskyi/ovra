@@ -377,7 +377,9 @@ export class OpenReview {
     const left: string[] = [];
     this.stuck = null;
     for (const item of parts) {
-      if (!(await this.inbox.approve(item.id, null, false))) {
+      // A part whose work was already in the project, the core closes by
+      // itself meanwhile (after the part before it landed the same lines).
+      if (!(await this.inbox.approve(item.id, null, false)) && !(await this.closedMeanwhile(item))) {
         this.stuck = item.session;
         const done = kept.length > 0 ? `Kept ${kept.join(", ")}. ` : "";
         this.said = `${done}${this.nameOf(item)} needs its own decision.`;
@@ -388,6 +390,15 @@ export class OpenReview {
     }
     const all = parts.length === 1 ? "Kept." : `Kept the work of all ${parts.length} agents.`;
     this.said = left.length > 0 ? `${all} Left for you to merge: ${left.join(", ")}.` : all;
+    return true;
+  }
+
+  /** Whether a refused Keep of `item` found it kept already: nothing is left to decide. */
+  private async closedMeanwhile(item: ReviewItem): Promise<boolean> {
+    await this.inbox.recheck();
+    const now = this.inbox.items.find((i) => i.id === item.id);
+    if (now?.state !== "approved") return false;
+    this.inbox.error = null;
     return true;
   }
 

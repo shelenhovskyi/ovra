@@ -375,6 +375,24 @@ describe("a split task's one review of its parts", () => {
     expect(task.open).toEqual([]);
   });
 
+  it("goes on past a part the core closed meanwhile because its work was already in the project", async () => {
+    const { core, task, see } = await split([part("r2", "s2"), part("r3", "s3")]);
+    see("s2");
+    see("s3");
+    let calls = 0;
+    const approve = core.call.bind(core);
+    core.call = (async (request: Parameters<typeof approve>[0]) => {
+      if (request.method === "review.approve" && ++calls === 2) {
+        core.items = core.items.map((i) => (i.id === "r3" ? { ...i, state: "approved" } : i));
+        core.failNext.set("review.approve", new CoreError({ code: "conflict", message: "only an open review" }));
+      }
+      return approve(request);
+    }) as typeof core.call;
+    expect(await task.keep()).toBe(true);
+    expect(task.said).toBe("Kept the work of all 2 agents.");
+    expect(task.stuck).toBe(null);
+  });
+
   it("stops at a part that cannot be kept and sends the person to it; what was kept stays", async () => {
     const { core, task, see } = await split([
       part("r2", "s2"),

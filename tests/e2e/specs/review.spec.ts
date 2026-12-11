@@ -216,8 +216,24 @@ test("a task's parts are kept with Undo after the Keep, and sent back for change
   const dir = await openGitProject(page, "ovra-review-parts-");
   await start(page, "Write the notes");
   await allowParts(page, 3);
-  let chat = await openPart(page, "docs");
+  // Ask for changes closes the window and puts the person in the part's own reply box; the rework shows in
+  // the same review once the write is allowed. First: once docs is kept, lint's first notes (the same lines)
+  // would already be in the project, and Ovra closes such work by itself.
+  let chat = await openPart(page, "lint");
+  await expect(chat).toContainText("Write the lint notes.");
   let look = await lookAt(page, chat);
+  await look.getByRole("button", { name: "Ask for changes" }).click();
+  await expect(look).toBeHidden();
+  const field = chat.getByTestId("task-composer").getByRole("textbox");
+  await expect(field).toBeFocused();
+  await field.fill("Say what lint checks.");
+  await page.keyboard.press("Enter");
+  const rework = chat.getByRole("group", { name: "Approval: Wants to change a file" });
+  await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }), { goOn: true });
+  await expect(chat).toContainText("Reworked NOTES.md.");
+
+  chat = await openPart(page, "docs");
+  look = await lookAt(page, chat);
   await expect(look.getByTestId("look-summary")).toContainText("Wrote NOTES.md.");
   await look.getByRole("button", { name: /^Keep changes/ }).click();
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
@@ -231,20 +247,7 @@ test("a task's parts are kept with Undo after the Keep, and sent back for change
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
   await closeLook(page);
 
-  // Ask for changes closes the window and puts the person in the part's own reply box; the rework shows in
-  // the same review once the write is allowed.
   chat = await openPart(page, "lint");
-  await expect(chat).toContainText("Write the lint notes.");
-  look = await lookAt(page, chat);
-  await look.getByRole("button", { name: "Ask for changes" }).click();
-  await expect(look).toBeHidden();
-  const field = chat.getByTestId("task-composer").getByRole("textbox");
-  await expect(field).toBeFocused();
-  await field.fill("Say what lint checks.");
-  await page.keyboard.press("Enter");
-  const rework = chat.getByRole("group", { name: "Approval: Wants to change a file" });
-  await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }), { goOn: true });
-  await expect(chat).toContainText("Reworked NOTES.md.");
   look = await lookAt(page, chat);
   await look.getByRole("tab", { name: /^Changes/ }).click();
   await expect(look.getByRole("tabpanel")).toContainText("Notes reworked after your comment.");
