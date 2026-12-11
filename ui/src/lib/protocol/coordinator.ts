@@ -65,10 +65,15 @@ export type Said =
   | { kind: "digest"; settled: number; waiting: number }
   /** Next steps the Coordinator offers after its reply to line `reply_to` (`NEXT` lines): each a message the person sends with one press. */
   | { kind: "next"; reply_to: number; steps: string[] }
+  /** What the items of the Needs you in the Coordinator's reply to line `reply_to` are about, each with its press. */
+  | { kind: "needs_acts"; reply_to: number; acts: NeedsAct[] }
   /** The person's 👍 or ✅ on the Coordinator's latest answer `to`: a yes it answers; the page shows only the reaction. */
   | { kind: "reacted"; to: number; emoji: string }
   /** The person edited their line `to` while the Coordinator answered nothing: it answers the edit; the page shows only "edited" on the line. */
   | { kind: "edited"; to: number };
+
+/** One item of the Coordinator's Needs you (from 1): its press opens the first of `sessions`, or with `archive` archives them all. */
+export type NeedsAct = { item: number; sessions: SessionId[]; archive?: boolean };
 
 /** A project's plan, kept in `.ovra/plan.md` while the person keeps one (ADR 0034). */
 export type Plan = {

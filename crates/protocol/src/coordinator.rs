@@ -211,6 +211,22 @@ pub enum Said {
     /// line `reply_to` (`NEXT` lines): each a short message the person can
     /// send it with one press, as their own.
     Next { reply_to: u64, steps: Vec<String> },
+    /// What the items of the `## Needs you` in the Coordinator's reply to
+    /// the person's line `reply_to` are about, each with its press (owner,
+    /// 2026-12-11: an item that only points elsewhere cannot be acted on).
+    NeedsActs { reply_to: u64, acts: Vec<NeedsAct> },
+}
+
+/// One item of the Coordinator's `## Needs you` and the press it gets: it
+/// opens the first of `sessions` (a task waiting for the person's look or
+/// answer), or with `archive` archives them all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NeedsAct {
+    /// The item, from 1, as the Needs you list numbers it.
+    pub item: u32,
+    pub sessions: Vec<SessionId>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub archive: bool,
 }
 
 /// A project's plan (ADR 0034, `docs/specs/plan-and-memory.md`): kept in
@@ -407,7 +423,11 @@ impl Said {
     pub fn is_reply(&self) -> bool {
         !matches!(
             self,
-            Self::You { .. } | Self::Reacted { .. } | Self::Edited { .. } | Self::Fresh
+            Self::You { .. }
+                | Self::Reacted { .. }
+                | Self::Edited { .. }
+                | Self::Fresh
+                | Self::NeedsActs { .. }
         )
     }
 
@@ -455,6 +475,7 @@ impl Said {
             | Self::Settings { reply_to, .. }
             | Self::Skill { reply_to, .. }
             | Self::Next { reply_to, .. }
+            | Self::NeedsActs { reply_to, .. }
             | Self::Lesson { reply_to, .. }
             | Self::Proposed { reply_to } => Some(*reply_to),
         }
@@ -1121,5 +1142,32 @@ mod tests {
             .is_news()
         );
         assert!(!Said::Fresh.is_news());
+    }
+
+    /// The presses under a reply are no line of their own: never unread,
+    /// and they say what they answer as `{"kind":"needs_acts",...}`.
+    #[test]
+    fn needs_acts_are_no_news_and_keep_their_wire_format() {
+        let said = Said::NeedsActs {
+            reply_to: 3,
+            acts: vec![
+                NeedsAct {
+                    item: 1,
+                    sessions: vec![SessionId("s1".into())],
+                    archive: false,
+                },
+                NeedsAct {
+                    item: 2,
+                    sessions: vec![SessionId("s2".into()), SessionId("s3".into())],
+                    archive: true,
+                },
+            ],
+        };
+        assert!(!said.is_reply() && !said.is_news());
+        assert_eq!(said.reply_to(), Some(3));
+        assert_eq!(
+            serde_json::to_string(&said).unwrap_or_default(),
+            r#"{"kind":"needs_acts","reply_to":3,"acts":[{"item":1,"sessions":["s1"]},{"item":2,"sessions":["s2","s3"],"archive":true}]}"#
+        );
     }
 }
