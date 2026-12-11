@@ -1,5 +1,5 @@
 //! The Coordinator leads the tasks it started
-//! (`docs/specs/coordinator-lead.md`): reports, holds, retries and passes
+//! (`docs/specs/coordinator-lead.md`): reports, retries and passes
 //! follow-ups on.
 
 use super::*;
@@ -175,7 +175,7 @@ async fn a_task_whose_changes_were_kept_says_kept_when_it_settles_again() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn results_wait_for_tasks_still_working_at_most_ten_minutes() {
+async fn a_settled_task_is_reported_at_once_while_others_work() {
     let (core, _) = core_with(vec![(
         vec!["Slow"],
         vec![vec![Step::Partial("Reading the code")]],
@@ -184,11 +184,17 @@ async fn results_wait_for_tasks_still_working_at_most_ten_minutes() {
     let mut rx = core.subscribe();
     let slow = start(&core, "Slow refactor").await;
     until(&mut rx, &slow.0, AgentStatus::Working).await;
+    let since = tokio::time::Instant::now();
     let quick = start(&core, "fix the login").await;
-    until(&mut rx, &quick.0, AgentStatus::Idle).await;
-    // Held while the slow one works; one report when the hold ends, which
-    // lists it as still working.
+    // Owner 2026-12-11: a finished task's line turned done while its words
+    // waited ten minutes for the slow one. Said at once, the slow task
+    // listed as still working.
     let (items, working) = next_report(&mut rx).await;
+    assert!(
+        since.elapsed() < std::time::Duration::from_secs(60),
+        "{:?}",
+        since.elapsed()
+    );
     assert_eq!(
         items.iter().map(|i| &i.session).collect::<Vec<_>>(),
         [&quick]
@@ -215,7 +221,7 @@ async fn what_needs_the_person_is_reported_at_once_while_others_work() {
     until(&mut rx, &slow.0, AgentStatus::Working).await;
     let since = tokio::time::Instant::now();
     let build = start(&core, "Build it").await;
-    // No ten-minute hold for an approval: it goes now, the slow task
+    // An approval goes now too, the slow task
     // listed as still working.
     let (items, working) = next_report(&mut rx).await;
     assert!(
@@ -382,7 +388,7 @@ async fn a_message_passed_on_to_a_task_says_what_it_does_and_notes_what_it_answe
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stop_of_the_last_working_task_sends_what_was_held_and_is_not_reported() {
+async fn a_stop_of_the_last_working_task_is_not_reported() {
     let (core, _) = core_with(vec![(
         vec!["Slow"],
         vec![vec![Step::Partial("Reading the code")]],
@@ -391,21 +397,17 @@ async fn a_stop_of_the_last_working_task_sends_what_was_held_and_is_not_reported
     let mut rx = core.subscribe();
     let slow = start(&core, "Slow refactor").await;
     until(&mut rx, &slow.0, AgentStatus::Working).await;
-    let quick = start(&core, "fix the login").await;
-    until(&mut rx, &quick.0, AgentStatus::Idle).await;
+    start(&core, "fix the login").await;
+    next_report(&mut rx).await;
     ok(
         &core,
         json!({"method": "agents.stop", "params": {"session": slow.0}}),
     )
     .await;
-    // No ten minutes: the held result goes when nothing works any more,
-    // and the person's own Stop is not reported.
-    let (items, working) = next_report(&mut rx).await;
-    assert_eq!(
-        items.iter().map(|i| &i.session).collect::<Vec<_>>(),
-        [&quick]
-    );
-    assert!(working.is_empty());
+    until(&mut rx, &slow.0, AgentStatus::Stopped).await;
+    // The person's own Stop is not reported.
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    assert_eq!(reports(&core), 1);
 }
 
 #[tokio::test(start_paused = true)]

@@ -1,7 +1,7 @@
 //! The Coordinator leads the work it started
 //! (`docs/specs/coordinator-lead.md`): when a task it started settles, it
-//! says in the conversation what the task came to, holding the results
-//! while other tasks still work, and resumes a lead that failed in passing
+//! says in the conversation what the task came to at once, naming the
+//! tasks still working, and resumes a lead that failed in passing
 //! a few times, with a pause before each try.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,9 +19,6 @@ use crate::protocol::projects::ProjectId;
 use crate::protocol::review::ReviewState;
 use crate::untrusted::untrusted;
 
-/// How long a settled task's result waits for the others still working.
-const HOLD: Duration = Duration::from_secs(10 * 60);
-
 /// How long a task stays settled before it is looked at: a lead often ends
 /// a turn with a message already waiting (a part's note), and works on.
 const SETTLE: Duration = Duration::from_millis(1500);
@@ -31,17 +28,12 @@ const MAX_TEXT: usize = 300;
 /// The most characters of a task's answer the conversation shows.
 const MAX_ANSWER: usize = 6_000;
 
-/// What the Coordinator holds back and has said; in memory only.
+/// What the Coordinator has said; in memory only.
 #[derive(Debug, Default)]
 pub(super) struct Lead(Mutex<Inner>);
 
 #[derive(Debug, Default)]
 struct Inner {
-    /// Settled tasks not reported yet, per project.
-    held: BTreeMap<ProjectId, Vec<ReportItem>>,
-    /// The hold running for a project, by its number.
-    timers: BTreeMap<ProjectId, u64>,
-    timers_made: u64,
     /// Projects whose digest of quiet reports is due ([`super::reports`]).
     digests: BTreeSet<ProjectId>,
     /// What each task was last reported as, until it works again; an
@@ -71,7 +63,7 @@ struct Inner {
     /// asking for review ([`review_what_parts_left`]).
     unasked: BTreeSet<SessionId>,
     /// Looks not taken yet, per task: a task that just changed may still
-    /// be about to work (or be retried), so others' results wait for it.
+    /// be about to work (or be retried), so reports name it as working.
     pending: BTreeMap<TaskId, u32>,
 }
 
@@ -211,7 +203,7 @@ fn working(core: &Core, task: &Followed) -> bool {
         && asks(core, task).is_none()
 }
 
-/// Whether the task works on for the hold of other tasks' results: also a
+/// Whether a report names the task as still working: also a
 /// task that changed and was not looked at yet, and a lead that failed in a
 /// way Ovra will retry, or is resuming, until the resumed run starts and its
 /// own status says.
@@ -248,21 +240,9 @@ async fn settle(core: &Core, task: &TaskId) {
             }
         }
     });
-    let Some(task) = followed else {
-        return;
-    };
-    // Whatever came of it, held results go once nothing works any more (a
-    // person's Stop of the last working task, too).
-    let held = core
-        .orchestration_state()
-        .lead
-        .with(|i| i.held.get(&task.project).is_some_and(|h| !h.is_empty()));
-    if held && still_working(core, &task.project).is_empty() {
-        flush(core, &task.project, Vec::new());
-    }
 }
 
-/// Holds what the settled `task` came to, or forgets its last result when
+/// Says what the settled `task` came to, or forgets its last result when
 /// it works again.
 async fn look(core: &Core, task: &Followed) {
     let lead = &core.orchestration_state().lead;
@@ -279,9 +259,6 @@ async fn look(core: &Core, task: &Followed) {
                 Some(Outcome::Approval | Outcome::Question)
             ) {
                 i.reported.remove(&task.id);
-            }
-            if let Some(held) = i.held.get_mut(&task.project) {
-                held.retain(|item| item.task != task.id);
             }
         });
         return;
@@ -329,31 +306,24 @@ async fn look(core: &Core, task: &Followed) {
         by_you,
         answer,
     };
-    let needs_person = matches!(
-        item.outcome,
-        Outcome::Review | Outcome::Approval | Outcome::Question
-    );
     let new = lead.with(|i| {
         if i.reported.get(&task.id) == Some(&item.outcome) {
             return false;
         }
         i.reported.insert(task.id.clone(), item.outcome.clone());
-        let held = i.held.entry(task.project.clone()).or_default();
-        held.retain(|h| h.task != task.id);
-        held.push(item);
         true
     });
     if !new {
         return;
     }
-    let working = still_working(core, &task.project);
-    if needs_person && !working.is_empty() {
-        // What needs the person never waits for the others (owner,
-        // 2026-12-10): it goes now, with whatever else was held.
-        flush(core, &task.project, working);
-    } else if !working.is_empty() {
-        hold(core, &task.project);
-    }
+    // Nothing waits for the other tasks (owner, 2026-12-11): the person
+    // sees the task's line turn done at once, so its words come with it.
+    say(
+        core,
+        &task.project,
+        vec![item],
+        still_working(core, &task.project),
+    );
 }
 
 /// Says the lead's reply to the person's words at once when its turn
@@ -379,12 +349,12 @@ fn replied(core: &Core, task: &Followed) -> bool {
         by_you: false,
         answer: Some(answer_text(&said)),
     };
-    lead.with(|i| {
-        let held = i.held.entry(task.project.clone()).or_default();
-        held.retain(|h| h.task != task.id);
-        held.push(item);
-    });
-    flush(core, &task.project, still_working(core, &task.project));
+    say(
+        core,
+        &task.project,
+        vec![item],
+        still_working(core, &task.project),
+    );
     true
 }
 
@@ -592,46 +562,8 @@ fn still_working(core: &Core, project: &ProjectId) -> Vec<SessionId> {
         .collect()
 }
 
-/// Holds `project`'s results for [`HOLD`] unless a hold already runs.
-fn hold(core: &Core, project: &ProjectId) {
-    let lead = &core.orchestration_state().lead;
-    let Some(number) = lead.with(|i| {
-        if i.timers.contains_key(project) {
-            return None;
-        }
-        i.timers_made += 1;
-        i.timers.insert(project.clone(), i.timers_made);
-        Some(i.timers_made)
-    }) else {
-        return;
-    };
-    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-        return;
-    };
-    let (weak, project) = (core.downgrade(), project.clone());
-    runtime.spawn(async move {
-        tokio::time::sleep(HOLD).await;
-        let Some(core) = weak.upgrade() else { return };
-        let ours = core
-            .orchestration_state()
-            .lead
-            .with(|i| i.timers.get(&project) == Some(&number));
-        if ours {
-            let working = still_working(&core, &project);
-            flush(&core, &project, working);
-        }
-    });
-}
-
-/// Says what `project` held, with the tasks still `working`.
-fn flush(core: &Core, project: &ProjectId, mut working: Vec<SessionId>) {
-    let items = core.orchestration_state().lead.with(|i| {
-        i.timers.remove(project);
-        i.held.remove(project).unwrap_or_default()
-    });
-    if items.is_empty() {
-        return;
-    }
+/// Says what `items` came to in `project`, with the tasks still `working`.
+fn say(core: &Core, project: &ProjectId, items: Vec<ReportItem>, mut working: Vec<SessionId>) {
     // A task the report names (a lead that answered the person while its
     // parts work) is not named again as still working: one task, one line.
     working.retain(|s| !items.iter().any(|i| &i.session == s));

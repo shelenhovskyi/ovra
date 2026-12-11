@@ -16,7 +16,7 @@ Its coordinator acknowledges a start in one line, then stays quiet while the
 work runs. When work finishes, is blocked or fails, it says so in the
 conversation: the outcome in a sentence or three, with a link to the thread,
 and only what the person must do. When several threads run, it does not post
-each one: it holds results and writes once. Asked "what's going on?", it
+each one: it holds results and writes once (Ovra does not: item 3). Asked "what's going on?", it
 answers from the threads' live state, what waits for the person first. A
 message about running work goes to that thread instead of starting a new one.
 
@@ -60,12 +60,13 @@ before.
      with `answer` (the lead's whole reply) and the tasks still working,
      without waiting for the parts or a hold: what the lead made for the
      person (a message to send, a text) is in the Coordinator's note, whole.
-3. **Batching.** A settled item is held while another followed task of the
-   project still works. All held items go out as one `report` line when the
-   last one settles, or ten minutes after the first was held, with the
-   tasks still working listed last. One task alone reports at once. What
-   needs the person (Keep or Discard, an approval, a question) never waits:
-   it goes at once, with whatever else was held (owner, 2026-12-10).
+3. **At once.** A settled item is said as soon as the task settles, with
+   the followed tasks of the project that still work listed last. Nothing
+   waits for the other tasks (owner, 2026-12-11: the task's line under the
+   Coordinator's words turned done while its result waited ten minutes for
+   a slow task, so the person had to open the task to see it; the
+   ten-minute hold of 2026-12-02 is gone, and with it the held results a
+   restart lost).
 4. **Unblocking.** A lead that fails with a passing error (overload, a
    5xx, a timeout, a dropped connection: an allow-list, never one that also
    names a limit, signing in, billing or access) is resumed by Ovra with a note ("the last turn
@@ -151,15 +152,13 @@ only the person's own text goes to the task.
   `{state: "failed", message, retried}`.
 - `forwarded {reply_to, task, session}`.
 
-Held items and the retry marks live in memory only: after a restart a task
-that settles again is reported again.
+The retry marks and what was last reported live in memory only: after a
+restart a task that settles again is reported again.
 
 ## Assumptions
 
 - Review counts as _Needs you_ (as in the Needs you list, ADR 0022): the
   person must Keep or Discard.
-- The ten-minute hold also holds Needs you items; the page's live list of
-  what waits shows them at once anyway.
 - The "Needs you" heading and counter in the list count the same cards: a
   mouse click no longer holds the list's order (only keyboard focus does).
 - A retry is the person's task going on, not a new agent: it uses the
