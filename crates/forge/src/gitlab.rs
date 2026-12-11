@@ -480,7 +480,7 @@ fn project_facts(json: &Value) -> RepoFacts {
             .unwrap_or(0)
     };
     RepoFacts {
-        public: json["visibility"].as_str() == Some("public"),
+        private: matches!(json["visibility"].as_str(), Some("private" | "internal")),
         methods,
         auto_merge: true,
         deletes_branch: json["remove_source_branch_after_merge"]
@@ -601,7 +601,7 @@ mod tests {
         .unwrap_or_default();
         let facts = project_facts(&json);
         assert_eq!(facts.methods, [MergeMethod::Squash, MergeMethod::Merge]);
-        assert!(!facts.public && facts.deletes_branch && facts.can_push);
+        assert!(facts.private && facts.deletes_branch && facts.can_push);
         let json: Value = serde_json::from_str(
             r#"{"visibility":"public","squash_option":"never",
                 "permissions":{"project_access":{"access_level":20}}}"#,
@@ -609,7 +609,9 @@ mod tests {
         .unwrap_or_default();
         let facts = project_facts(&json);
         assert_eq!(facts.methods, [MergeMethod::Merge]);
-        assert!(facts.public && !facts.can_push);
+        assert!(!facts.private && !facts.can_push);
+        let silent: Value = serde_json::from_str("{}").unwrap_or_default();
+        assert!(!project_facts(&silent).private);
     }
 
     #[test]

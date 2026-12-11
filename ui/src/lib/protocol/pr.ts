@@ -15,6 +15,8 @@ export type GhStatus = {
   version: string | null;
   /** The remote's host, such as `github.com`. */
   host: string | null;
+  /** The remote's repository as `HOST/OWNER/REPO`; absent before. */
+  repo?: string | null;
   /** The account `gh` is signed in with on that host. */
   login: string | null;
   signed_in: boolean;

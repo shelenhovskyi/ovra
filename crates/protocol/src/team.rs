@@ -172,6 +172,18 @@ pub enum AfterKeep {
     PullRequest,
 }
 
+/// Where a task's work lands (ADR 0045, `docs/specs/pr-first.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Lands {
+    /// A pull request where the project's forge can open one, else Keep.
+    Auto,
+    /// Always a pull request; a task waits with one line when it can't.
+    PullRequest,
+    /// Keep into the project, as before.
+    Keep,
+}
+
 /// The Coordinator's More settings for one project
 /// (`docs/specs/coordinator-setup.md` section 6); the default is today's
 /// behaviour.
@@ -197,6 +209,9 @@ pub struct More {
     pub done_means: Vec<String>,
     #[serde(skip_serializing_if = "is_default")]
     pub after_keep: AfterKeep,
+    /// Where tasks land; `None` is Ovra's default for every project.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lands: Option<Lands>,
     #[serde(skip_serializing_if = "is_default")]
     pub reports: Reports,
     /// Hours when what can wait waits: news of tasks and questions that
@@ -253,6 +268,11 @@ pub enum Setting {
     },
     AfterKeep {
         after_keep: AfterKeep,
+    },
+    /// `None` goes back to Ovra's default.
+    Lands {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lands: Option<Lands>,
     },
     /// `None` waits for the reset.
     AtLimit {
@@ -406,6 +426,7 @@ mod tests {
                 to: "08:00".into(),
             }),
             time_zone: Some("Europe/Kyiv".into()),
+            lands: Some(Lands::PullRequest),
         };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [

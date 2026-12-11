@@ -47,6 +47,7 @@ expression: report
       "installed": true,
       "version": "2.60.0",
       "host": "github.com",
+      "repo": "github.com/o/r",
       "login": "octo",
       "signed_in": true
     }

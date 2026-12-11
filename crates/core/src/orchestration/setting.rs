@@ -8,7 +8,7 @@ use crate::Core;
 use crate::protocol::coordinator::{CoordinatorRequest, Decides, Said};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::team::{
-    AfterKeep, Computer, Pace, QuietHours, Reports, Setting, Setup, TeamRequest,
+    AfterKeep, Computer, Lands, Pace, QuietHours, Reports, Setting, Setup, TeamRequest,
 };
 use crate::protocol::{Request, Response};
 
@@ -142,6 +142,15 @@ fn parse(line: &str) -> Option<Setting> {
                 _ => return None,
             },
         },
+        "lands" => Setting::Lands {
+            lands: match value {
+                "default" => None,
+                "auto" => Some(Lands::Auto),
+                "pull_request" => Some(Lands::PullRequest),
+                "keep" => Some(Lands::Keep),
+                _ => return None,
+            },
+        },
         "at_limit" => Setting::AtLimit {
             template: if value == "wait" {
                 None
@@ -229,6 +238,7 @@ pub(super) async fn apply(
             Setting::CheckIn { hours } => more.check_in_after = hours,
             Setting::LeaveForMe { percent } => more.leave_for_me = percent,
             Setting::AfterKeep { after_keep } => more.after_keep = after_keep,
+            Setting::Lands { lands } => more.lands = lands,
             Setting::AtLimit { template } => more.at_limit = template,
             other => rest.push(other),
         }
@@ -328,5 +338,22 @@ mod tests {
                 Setting::AtLimit { template: None }
             ]
         );
+    }
+
+    #[test]
+    fn where_tasks_land_is_said_in_one_set_line() {
+        assert_eq!(
+            proposed("SET lands pull_request\nSET lands default\nSET lands keep").1,
+            [
+                Setting::Lands {
+                    lands: Some(Lands::PullRequest)
+                },
+                Setting::Lands { lands: None },
+                Setting::Lands {
+                    lands: Some(Lands::Keep)
+                },
+            ]
+        );
+        assert!(proposed("SET lands github").1.is_empty());
     }
 }

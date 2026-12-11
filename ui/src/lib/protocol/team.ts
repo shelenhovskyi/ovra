@@ -72,6 +72,9 @@ export type Setup = {
 /** What the Coordinator does with a task's changes once kept; "nothing" is today's. */
 export type AfterKeep = "nothing" | "commit" | "push" | "pull_request";
 
+/** Where a task's work lands (ADR 0045): a pull request where the forge can open one, always one, or Keep. */
+export type Lands = "auto" | "pull_request" | "keep";
+
 /** The Coordinator's More settings for one project (spec section 6); each left out is the default. */
 /** One change the Coordinator proposes in words (`SET` lines); applied only by the person's Apply. */
 export type Setting =
@@ -85,6 +88,7 @@ export type Setting =
   | { key: "check_in"; hours?: number }
   | { key: "leave_for_me"; percent?: number }
   | { key: "after_keep"; after_keep: AfterKeep }
+  | { key: "lands"; lands?: Lands }
   | { key: "at_limit"; template?: string };
 
 /** When the Coordinator says how its tasks go: also each step, when a task settles (default), or finished work once a day. */
@@ -103,6 +107,8 @@ export type More = {
   /** At most 8 lines of at most 200 characters. */
   done_means?: string[];
   after_keep?: AfterKeep;
+  /** Left out: Ovra's default. */
+  lands?: Lands;
   reports?: Reports;
   /** Quiet hours in `time_zone`: news that can wait counts as read and reaches no phone. */
   quiet?: QuietHours;

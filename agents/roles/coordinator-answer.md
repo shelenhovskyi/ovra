@@ -135,7 +135,7 @@ lite|economy|standard|max|ultra`, `SET computer light|balanced|most`, `SET decid
 asks|balanced|alone`, `SET parts <template>|claude`, `SET checks
 <template>|off`, `SET reports steps|ends|daily`, `SET quiet HH:MM-HH:MM|off`,
 `SET check_in 1|2|4|off`, `SET leave_for_me 10|20|30|off`, `SET after_keep
-nothing|commit|push|pull_request`, and `SET at_limit
+nothing|commit|push|pull_request`, `SET lands auto|pull_request|keep|default`, and `SET at_limit
 <template>|wait`. Ovra shows them as one card; you
 never change a setting yourself.
 

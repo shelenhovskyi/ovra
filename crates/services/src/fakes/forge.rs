@@ -74,6 +74,7 @@ impl Default for MemoryForge {
                 installed: true,
                 version: Some("2.60.0".into()),
                 host: Some("github.com".into()),
+                repo: Some(Self::REPO.into()),
                 login: Some("octo".into()),
                 signed_in: true,
             }),
@@ -93,7 +94,7 @@ impl Default for MemoryForge {
             refuse_clone: Mutex::default(),
             messages: Mutex::default(),
             facts: Mutex::new(RepoFacts {
-                public: false,
+                private: true,
                 methods: vec![MergeMethod::Squash, MergeMethod::Merge],
                 auto_merge: true,
                 deletes_branch: false,
@@ -139,6 +140,11 @@ impl MemoryForge {
             None => Err(not_found(format!("pull request {number}"))),
         }
     }
+}
+
+fn any_failed(checks: &[PrCheck]) -> bool {
+    use crate::protocol::pr::CheckState;
+    checks.iter().any(|c| c.state == CheckState::Failed)
 }
 
 fn all_passed(checks: &[PrCheck]) -> bool {
@@ -228,6 +234,12 @@ impl Forge for MemoryForge {
                     ErrorCode::Conflict,
                     format!("pull request {number} is not open"),
                 ))
+            } else if merge.auto && any_failed(&pull.checks) {
+                // GitHub refuses auto-merge while a check fails.
+                Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    "checks are not passing",
+                ))
             } else if merge.auto && !all_passed(&pull.checks) {
                 Ok(Merged::Queued)
             } else {
@@ -284,7 +296,12 @@ impl Forge for MemoryForge {
     ) -> BoxFuture<'_, Result<()>> {
         let mut branches = lock(&self.branches);
         let key = (remote.clone(), branch.clone());
-        let result = if branches.get(&key) == Some(&expect) {
+        let result = if !branch.starts_with("ovra/") {
+            Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                format!("{branch} is not a branch Ovra made"),
+            ))
+        } else if branches.get(&key) == Some(&expect) {
             branches.remove(&key);
             Ok(())
         } else {
@@ -577,5 +594,58 @@ mod tests {
             forge.gh.lock().map(|g| g.kind).ok(),
             Some(ForgeKind::Github)
         );
+    }
+
+    #[tokio::test]
+    async fn auto_merge_waits_for_running_checks_and_refuses_a_failed_one() {
+        use crate::protocol::pr::{CheckState, PrCheck};
+        let forge = MemoryForge::default();
+        let root = PathBuf::from("/p");
+        let pull = |state| PrStatus {
+            state: PrState::Open,
+            draft: false,
+            url: "u".into(),
+            head: "c2".into(),
+            checks: vec![PrCheck {
+                name: "test".into(),
+                state,
+                url: None,
+                run: None,
+            }],
+            review_decision: None,
+            merge_state: None,
+        };
+        let auto = PrMerge {
+            method: MergeMethod::Squash,
+            head: "c2".into(),
+            auto: true,
+        };
+        lock(&forge.pulls).insert(3, pull(CheckState::Pending));
+        let queued = forge.merge(root.clone(), MemoryForge::REPO.into(), 3, auto.clone());
+        assert_eq!(queued.await.ok(), Some(Merged::Queued));
+        lock(&forge.pulls).insert(3, pull(CheckState::Failed));
+        let failed = forge.merge(root, MemoryForge::REPO.into(), 3, auto).await;
+        assert_eq!(failed.err().map(|e| e.code), Some(ErrorCode::Conflict));
+        assert_eq!(lock(&forge.merges).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn only_ovras_own_branches_are_deleted_and_only_where_it_left_them() {
+        let forge = MemoryForge::default();
+        let root = PathBuf::from("/p");
+        for branch in ["main", "ovra/t1/w"] {
+            let key = ("origin".to_owned(), branch.to_owned());
+            lock(&forge.branches).insert(key, "c1".into());
+        }
+        let delete = |branch: &str, expect: &str| {
+            forge.delete_branch(root.clone(), "origin".into(), branch.into(), expect.into())
+        };
+        let theirs = delete("main", "c1").await;
+        assert_eq!(theirs.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+        let moved = delete("ovra/t1/w", "c0").await;
+        assert_eq!(moved.err().map(|e| e.code), Some(ErrorCode::Conflict));
+        assert!(delete("ovra/t1/w", "c1").await.is_ok());
+        let left: Vec<String> = lock(&forge.branches).keys().map(|k| k.1.clone()).collect();
+        assert_eq!(left, ["main"]);
     }
 }

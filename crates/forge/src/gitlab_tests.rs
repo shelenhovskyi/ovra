@@ -282,7 +282,7 @@ async fn ready_takes_the_draft_mark_off_the_title_and_repo_reads_the_project() {
     );
     let facts = ok(forge.repo(dir.path().into(), REPO.into()).await);
     assert_eq!(facts.methods, [MergeMethod::Squash]);
-    assert!(!facts.public && !facts.can_push);
+    assert!(facts.private && !facts.can_push);
     assert_eq!(fake.calls()[3], api("GET", "projects/g%2Fsub%2Fp", &[]));
 }
 

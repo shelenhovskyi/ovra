@@ -29,6 +29,10 @@ pub struct GhStatus {
     /// The remote's host, such as `github.com`; `None` when the remote's
     /// URL names none.
     pub host: Option<String>,
+    /// The remote's repository as `HOST/OWNER/REPO`, the name the forge's
+    /// other calls take; `None` when the remote's URL names none.
+    #[serde(default)]
+    pub repo: Option<String>,
     /// The account `gh` is signed in with on that host.
     pub login: Option<String>,
     pub signed_in: bool,
@@ -117,8 +121,10 @@ pub enum MergeMethod {
 /// What a repository allows, as its server says (`Forge::repo`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoFacts {
-    /// Anyone can read it: a pull request opens only when ready.
-    pub public: bool,
+    /// The forge said only the people it grants can read it (private or
+    /// internal); `false` when it said public or nothing, so a pull
+    /// request opens before the task is ready only where this is `true`.
+    pub private: bool,
     /// The methods it allows, the one to use first.
     pub methods: Vec<MergeMethod>,
     /// It allows auto-merge (GitHub) or "merge when the pipeline
@@ -439,6 +445,7 @@ mod tests {
                     installed: true,
                     version: Some("2.60.0".into()),
                     host: Some("github.com".into()),
+                    repo: Some("github.com/o/r".into()),
                     login: Some("octo".into()),
                     signed_in: true,
                 })),

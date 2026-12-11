@@ -72,7 +72,8 @@ pub trait Forge: Send + Sync + Debug {
         no_call("marks nothing ready")
     }
     /// Merges pull request `number` of `repo` as `merge` says, only while
-    /// its head is `merge.head` (`Conflict` otherwise). Never bypasses the
+    /// its head is `merge.head` (`Conflict` otherwise). With `auto`, it is
+    /// `Queued` while checks run and `Conflict` while one fails. Never bypasses the
     /// repository's rules: no admin merge.
     fn merge(
         &self,
@@ -109,7 +110,8 @@ pub trait Forge: Send + Sync + Debug {
         no_call("posts no replies")
     }
     /// Deletes `branch` on `remote`, only while it is at `expect`
-    /// (`Conflict` otherwise).
+    /// (`Conflict` otherwise), and only a branch Ovra made, under `ovra/`
+    /// (`BadRequest` otherwise).
     fn delete_branch(
         &self,
         root: PathBuf,

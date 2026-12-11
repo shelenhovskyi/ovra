@@ -3,7 +3,18 @@
 // line shows under the picked one only, and as its tooltip.
 
 import { providerName } from "../../agents/providers.svelte";
-import type { AfterKeep, Computer, Decides, Does, More, Pace, Reports, Setting, Template } from "../../lib/protocol";
+import type {
+  AfterKeep,
+  Computer,
+  Decides,
+  Does,
+  Lands,
+  More,
+  Pace,
+  Reports,
+  Setting,
+  Template,
+} from "../../lib/protocol";
 
 export type Choice<T extends string> = readonly [T, string, string];
 
@@ -68,6 +79,17 @@ export const AFTER_KEEP: readonly Choice<AfterKeep>[] = [
     "Pull request",
     "Also opens a pull request from the task's own branch, as Create pull request would.",
   ],
+];
+
+/** "Tasks end as" (More settings): where a task's work lands (ADR 0045). */
+const LANDS: readonly Choice<Lands>[] = [
+  [
+    "auto",
+    "Pull request when possible",
+    "A pull request on GitHub or GitLab when gh or glab is signed in; otherwise Keep.",
+  ],
+  ["pull_request", "Pull request", "Always a pull request; a task waits with one line when it can't open one."],
+  ["keep", "Keep here", "Changes land in your project folder, as Keep does."],
 ];
 
 /**
@@ -140,6 +162,8 @@ export function settingWords(change: Setting): string {
       return `Keep some of my plan: ${change.percent ? `${change.percent}%` : "No"}`;
     case "after_keep":
       return `After Keep: ${labelOf(AFTER_KEEP, change.after_keep)}`;
+    case "lands":
+      return `Tasks end as: ${change.lands ? labelOf(LANDS, change.lands) : "Default"}`;
     case "at_limit":
       return `When Claude hits its limit: ${change.template ?? "Wait"}`;
   }

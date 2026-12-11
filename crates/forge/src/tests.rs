@@ -435,6 +435,7 @@ async fn status_asks_gh_about_the_remotes_host_without_the_token_flag() {
       "installed": true,
       "version": "2.60.0",
       "host": "github.com",
+      "repo": null,
       "login": "octo",
       "signed_in": true
     }

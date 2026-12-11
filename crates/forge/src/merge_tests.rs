@@ -144,7 +144,7 @@ async fn repo_and_ready_ask_for_exactly_what_they_read() {
     let forge = fake.forge(false);
     let facts = ok(forge.repo(dir.path().into(), REPO.into()).await);
     assert_eq!(facts.methods, [MergeMethod::Squash, MergeMethod::Merge]);
-    assert!(facts.public && facts.deletes_branch && facts.can_push && !facts.auto_merge);
+    assert!(!facts.private && facts.deletes_branch && facts.can_push && !facts.auto_merge);
     ok(forge.ready(dir.path().into(), REPO.into(), 7).await);
     let fields = "visibility,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,\
                   autoMergeAllowed,deleteBranchOnMerge,viewerPermission";

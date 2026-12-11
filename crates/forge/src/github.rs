@@ -333,7 +333,7 @@ fn repo_facts(stdout: &str) -> Result<RepoFacts> {
     .collect();
     let permission = json["viewerPermission"].as_str().unwrap_or_default();
     Ok(RepoFacts {
-        public: json["visibility"].as_str() == Some("PUBLIC"),
+        private: matches!(json["visibility"].as_str(), Some("PRIVATE" | "INTERNAL")),
         methods,
         auto_merge: yes("autoMergeAllowed"),
         deletes_branch: yes("deleteBranchOnMerge"),
@@ -423,7 +423,7 @@ mod tests {
         assert_eq!(
             facts,
             RepoFacts {
-                public: false,
+                private: true,
                 methods: vec![MergeMethod::Merge, MergeMethod::Rebase],
                 auto_merge: true,
                 deletes_branch: false,
@@ -433,8 +433,16 @@ mod tests {
         let read = r#"{"visibility":"PUBLIC","squashMergeAllowed":true,
           "viewerPermission":"READ"}"#;
         let facts = repo_facts(read).unwrap_or_else(|e| panic!("{e:?}"));
-        assert!(facts.public && !facts.can_push);
+        assert!(!facts.private && !facts.can_push);
         assert_eq!(facts.methods, [MergeMethod::Squash]);
+        // A visibility gh does not name, or none, is never taken as private.
+        for unknown in [
+            r#"{"viewerPermission":"WRITE"}"#,
+            r#"{"visibility":"SECRET"}"#,
+        ] {
+            let facts = repo_facts(unknown).unwrap_or_else(|e| panic!("{e:?}"));
+            assert!(!facts.private, "{unknown}");
+        }
         assert!(repo_facts("nope").is_err());
     }
 
