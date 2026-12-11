@@ -3,7 +3,7 @@
 Status: checked 2026-12-10. The queue written on 2026-11-25 (tasks 1 to 8
 below) has landed; this page keeps only what is still open from it. New
 work comes from the owner through the project's coordinator, one thread
-per area (CLAUDE.md, "Parallel work"). Larger work in progress has its own
+per area (`docs/agents/parallel-work.md`). Larger work in progress has its own
 steps:
 
 - One task graph run by a scheduler (ADR 0042): stages in

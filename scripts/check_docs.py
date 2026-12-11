@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when the documents every agent reads point at things that moved.
 
-Three checks, all on text only (well under a second):
+Five checks, all on text only (well under a second):
 
 1. Amendments link back. An ADR that amends or supersedes another ADR or a
    spec (an `- Amends:` or `- Supersedes:` field in its header, or an
@@ -15,7 +15,9 @@ Three checks, all on text only (well under a second):
 4. Paths exist, and the crate map is whole. Every repository path in
    backticks in the agent-read documents exists (globs and placeholders
    are skipped), and `docs/architecture.md` names every crate in
-   `crates/`.
+   `crates/`. The pages under `docs/agents/` count as agent-read.
+5. No orphan agent page. Every page under `docs/agents/` is named in
+   `CLAUDE.md`, the only file every agent is sure to read.
 
 Usage: check_docs.py
 """
@@ -37,6 +39,8 @@ AGENT_READ = [
     "docs/testing.md",
     "docs/roadmap-next.md",
 ]
+# The pages CLAUDE.md sends an agent to before a kind of change.
+AGENT_READ_DIR = "docs/agents"
 ARCHITECTURE = "docs/architecture.md"
 # Build output a document may name that a fresh checkout lacks.
 BUILT = ("ui/dist", "target")
@@ -223,9 +227,22 @@ def check_crate_map(root):
     return errors
 
 
+def check_agent_pages(root):
+    """Every page under docs/agents/ is named in CLAUDE.md, so no agent rule
+    sits in a page no agent is sent to."""
+    claude = root / "CLAUDE.md"
+    text = claude.read_text(encoding="utf-8") if claude.is_file() else ""
+    return [
+        f"CLAUDE.md does not name `{rel}`"
+        for rel in sorted(p.relative_to(root).as_posix() for p in (root / AGENT_READ_DIR).glob("*.md"))
+        if f"`{rel}`" not in text
+    ]
+
+
 def check(root):
     adrs = adr_files(root)
     agent_read = [rel for rel in AGENT_READ if (root / rel).is_file()]
+    agent_read += sorted(p.relative_to(root).as_posix() for p in (root / AGENT_READ_DIR).glob("*.md"))
     numbered = agent_read + list(adrs.values())
     numbered += sorted(p.relative_to(root).as_posix() for p in (root / SPEC_DIR).glob("*.md"))
     return (
@@ -234,6 +251,7 @@ def check(root):
         + check_adr_index(root, adrs)
         + check_paths(root, agent_read)
         + check_crate_map(root)
+        + check_agent_pages(root)
     )
 
 

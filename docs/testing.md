@@ -1,4 +1,58 @@
-# Flaky tests
+# Testing
+
+Read this before you add or change a test, and when a test fails or runs
+slow. `CLAUDE.md` holds the short form of these rules.
+
+## What a test must be
+
+Every behaviour change comes with a test (`CLAUDE.md`), and every test must
+earn its place:
+
+- It fails when the fix or feature is reverted. Revert once and watch it
+  fail before you land it.
+- Its expectations are written out in the test. Never compute the expected
+  value with the production code under test.
+- It runs the real code. Fakes stand in only at the edges Ovra does not
+  own (the OS, agents, the network, the clock), and a test never asserts
+  only that a fake was called.
+- It goes through the module's own seams, never into private state, and
+  production code gets no item made public or exported only for a test.
+- It does not pin copy, constants or how many entries a list has. Word
+  budgets (`tests/e2e/specs/words.spec.ts`) are the one exception: the count
+  is their point.
+- One invariant beats many examples: no tables that try every combination
+  (`it.each` over a cross product); state the rule once, in a property test
+  (`props.rs`) when the input is open-ended.
+- It never waits on the wall clock (see "Test speed").
+- A low-value test you touch (one that breaks the rules above) is rewritten
+  to meet them or deleted, not updated as it is.
+
+Test logic at the lowest level that can catch the bug: unit tests first,
+integration tests for crate seams, e2e only for user-visible flows.
+
+## Test speed
+
+The suite must stay fast; slow tests are bugs.
+
+- Budgets are in `scripts/test-budgets.json`: a mean time per test for each
+  suite (so adding tests needs no raise, slower tests fail) and a limit per
+  test (run time, compilation excluded; Rust and UI count CPU time, so other
+  agents' load on the machine does not fail them; e2e counts wall time on
+  one Playwright worker, so tests do not slow each other down). `just test`
+  fails on the Rust budget; `just ui-budget` and `just e2e-budget` fail on
+  theirs. `just test` (UI) and `just e2e` only warn, as one run's sum
+  depends on the machine. Each prints the five slowest tests. Raising a
+  budget needs a human.
+- Hard limits: Rust tests are killed after 3 s (`.config/nextest.toml`),
+  Vitest after 1 s, Playwright after 10 s (15 s in WebKit, ~1.6x slower).
+- No `sleep` or fixed waits: use fake clocks (`tokio::time::pause`,
+  `vi.useFakeTimers`) and wait on conditions.
+- Use fakes instead of real processes, network or agents. Share expensive
+  setup (one daemon per e2e run, not per test).
+- When you add tests, check the printed slowest list; if your tests are on
+  it, make them faster before pushing.
+
+## Flaky tests
 
 A test that sometimes fails on the same code is a bug, in the test or in
 Ovra. Find the cause and fix it. Never skip, ignore, quarantine or loosen a

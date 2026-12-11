@@ -120,6 +120,20 @@ class Docs(unittest.TestCase):
             ],
         )
 
+    def test_agent_pages_are_checked_and_named_in_claude_md(self):
+        self.mark()
+        (self.root / "docs/agents").mkdir()
+        self.write("CLAUDE.md", "Before tests read `docs/agents/tests.md`.\n")
+        self.write("docs/agents/tests.md", "See `docs/gone.md`.\n")
+        self.write("docs/agents/orphan.md", "Nothing points here.\n")
+        self.assertEqual(
+            docs.check(self.root),
+            [
+                "docs/agents/tests.md:1: `docs/gone.md` does not exist",
+                "CLAUDE.md does not name `docs/agents/orphan.md`",
+            ],
+        )
+
     def test_the_repository_passes(self):
         self.assertEqual(docs.check(docs.ROOT), [])
 

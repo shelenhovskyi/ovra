@@ -1,5 +1,5 @@
 // Workspace state shared by panels. Changing the shape of this class is a
-// shared hot spot (see CLAUDE.md, "Parallel work"): do it in its own commit.
+// shared hot spot (see `docs/agents/parallel-work.md`): do it in its own commit.
 
 import type { Project, ProjectId, SessionId } from "../lib/protocol";
 
