@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use serde_json::json;
 
 use super::super::publish::tests::{Fx, call, dir, fx_mode, lock, ok};
@@ -273,13 +274,7 @@ async fn a_merge_left_waiting_goes_back_when_the_workers_turn_ends() {
     );
     let waits =
         || super::review::of_session(&f.core, &session).is_some_and(|e| e.merging.is_some());
-    for _ in 0..1000 {
-        if !waits() {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    assert!(!waits());
+    wait::until("nothing waits to merge", || !waits()).await;
     assert_eq!(
         f.wt.files(dir()).get("a.rs").map(String::as_str),
         Some("one\n")
@@ -287,12 +282,7 @@ async fn a_merge_left_waiting_goes_back_when_the_workers_turn_ends() {
     // Nothing waits any more, so Ovra keeps the worker's own work.
     let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);
     let kept = || f.wt.files(root.clone()).get("b.rs").cloned();
-    for _ in 0..1000 {
-        if kept().is_some() {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    wait::until("the worker's own work kept", || kept().is_some()).await;
     assert_eq!(kept().as_deref(), Some("two\n"));
     assert_eq!(
         f.wt.files(root).get("a.rs").map(String::as_str),

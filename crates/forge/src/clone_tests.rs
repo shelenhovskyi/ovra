@@ -1,6 +1,7 @@
 //! `clone_repo` against a fake `git` script and, for what git itself
 //! refuses, the real one.
 
+use ovra_services::fakes::wait;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
@@ -306,16 +307,11 @@ async fn cancel_ends_git_and_what_it_started_and_removes_the_folder() {
     assert!(!fake.dest().exists());
     let child = fake.read("child");
     let stat = format!("/proc/{}/stat", child.trim());
-    let begun = std::time::Instant::now();
-    loop {
+    wait::until_blocking(&format!("{stat} to end"), || {
         let state = std::fs::read_to_string(&stat).unwrap_or_default();
         let state = state.rsplit(") ").next().and_then(|s| s.chars().next());
-        if matches!(state, None | Some('Z' | 'X')) {
-            break;
-        }
-        assert!(begun.elapsed().as_secs() < 2, "{stat} still runs");
-        std::thread::yield_now();
-    }
+        matches!(state, None | Some('Z' | 'X'))
+    });
 }
 
 /// The real git, with a global config of the test's own in which an https

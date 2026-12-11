@@ -2,6 +2,7 @@
 
 use base64::Engine as _;
 use ovra_services::Browser;
+use ovra_services::fakes::wait;
 use ovra_services::protocol::browser::PageId;
 use serde_json::{Value, json};
 
@@ -43,21 +44,19 @@ async fn open(s: &Setup) -> PageId {
 
 /// Where each frame of error `n` went, once mapping is done.
 async fn places(s: &Setup, page: &PageId, n: u64) -> Vec<Option<String>> {
-    loop {
+    wait::until_some(&format!("error {n} mapped"), || {
         let entries = s.browser.console(page, n - 1, 1).expect("console");
         let busy = s.browser.page(page).expect("page").mapping();
-        if let (Some(entry), false) = (entries.first(), busy) {
-            return entry
-                .stack
-                .iter()
-                .map(|f| {
-                    let p = f.source.as_ref()?;
-                    Some(format!("{}:{}:{}", p.path, p.line, p.column))
-                })
-                .collect();
-        }
-        tokio::task::yield_now().await;
-    }
+        let (Some(entry), false) = (entries.first(), busy) else {
+            return None;
+        };
+        let places = entry.stack.iter().map(|f| {
+            let p = f.source.as_ref()?;
+            Some(format!("{}:{}:{}", p.path, p.line, p.column))
+        });
+        Some(places.collect())
+    })
+    .await
 }
 
 #[tokio::test]
@@ -140,9 +139,10 @@ async fn one_map_read_at_a_time_and_sixteen_stacks_wait() {
     for _ in 0..19 {
         let _ = s.inject.send(thrown(&["1"]));
     }
-    while s.browser.console(&page, 0, 100).expect("console").len() < 20 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("20 console entries", || {
+        s.browser.console(&page, 0, 100).expect("console").len() >= 20
+    })
+    .await;
     s.release.notify_one();
     let mut mapped = Vec::new();
     for n in 1..=20 {

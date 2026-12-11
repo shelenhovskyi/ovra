@@ -4,6 +4,7 @@
 use super::*;
 use crate::agents::now_ms;
 use crate::agents::plan_wait::{MARGIN_MS, NOTE, RETRY_AFTER_MS, RETRY_NOTE};
+use crate::fakes::wait;
 
 const HOUR_MS: u64 = 3_600_000;
 
@@ -71,7 +72,7 @@ async fn a_cancelled_wait_sends_nothing_when_the_limit_resets() {
     .await;
     assert_eq!(wait_event(&mut rx).await, None);
     tokio::time::advance(std::time::Duration::from_millis(HOUR_MS + MARGIN_MS)).await;
-    tokio::task::yield_now().await;
+    wait::settle().await;
     assert_eq!(sessions(&core).await[0].status, AgentStatus::Idle);
     assert!(!transcript(&core).await.iter().any(|m| matches!(
         m,
@@ -93,7 +94,7 @@ async fn the_persons_own_message_ends_the_wait() {
     assert_eq!(wait_event(&mut rx).await, None);
     until(&mut rx, AgentStatus::Idle).await;
     tokio::time::advance(std::time::Duration::from_millis(HOUR_MS + MARGIN_MS)).await;
-    tokio::task::yield_now().await;
+    wait::settle().await;
     let notes = transcript(&core)
         .await
         .iter()
@@ -217,7 +218,7 @@ async fn tries_wait_longer_each_time_and_stop_after_the_last() {
         assert_eq!(retry_event(&mut rx).await, (None, false));
     }
     failed_turn(&core, BUSY);
-    tokio::task::yield_now().await;
+    wait::settle().await;
     assert_eq!(sessions(&core).await[0].plan_wait_ms, None);
 
     // A turn that ends well starts the count over.
@@ -242,7 +243,7 @@ async fn an_error_the_person_must_act_on_is_not_tried_again() {
         "API Error: 401 authentication_error: Invalid bearer token",
     );
     failed_turn(&core, "Prompt is too long");
-    tokio::task::yield_now().await;
+    wait::settle().await;
     assert_eq!(sessions(&core).await[0].plan_wait_ms, None);
 }
 

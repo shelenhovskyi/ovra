@@ -1,5 +1,6 @@
 //! The project's check before review (`docs/specs/review-check.md`).
 
+use crate::fakes::wait;
 use std::sync::atomic::Ordering;
 
 use super::*;
@@ -112,12 +113,7 @@ async fn a_workers_review_runs_the_check_in_its_worktrees_pod() {
     );
     // It runs in the background: the pod gets it soon after.
     let setups = || f.dev.setups.lock().map(|s| s.clone()).unwrap_or_default();
-    for _ in 0..100 {
-        if !setups().is_empty() {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    wait::until("the pod's run", || !setups().is_empty()).await;
     let setups = setups();
     let [(pod, steps)] = setups.as_slice() else {
         panic!("{setups:?}");
@@ -290,9 +286,10 @@ async fn a_check_far_slower_than_usual_says_so_and_a_passed_one_counts() {
     }
     f.dev.hold_setup.store(true, Ordering::SeqCst);
     assert!(f.core.request_review(&me, None, "done").await.is_ok());
-    while f.dev.setups.lock().map(|s| s.is_empty()).unwrap_or(true) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the pod's run", || {
+        !f.dev.setups.lock().map(|s| s.is_empty()).unwrap_or(true)
+    })
+    .await;
     tokio::time::advance(std::time::Duration::from_secs(60)).await;
     f.dev.finish_setup();
     let done = settled(&f.core, &mut rx).await;
@@ -362,16 +359,9 @@ async fn the_check_goes_once_the_worker_works_again() {
     assert_eq!(check(&f.core).await, None);
 }
 
-/// Waits until the fake pod got `n` runs.
-async fn setups(f: &Checked, n: usize) -> usize {
-    let count = || f.dev.setups.lock().map(|s| s.len()).unwrap_or(0);
-    for _ in 0..100 {
-        if count() >= n {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    count()
+/// The runs the fake pod got.
+fn setups(f: &Checked) -> usize {
+    f.dev.setups.lock().map(|s| s.len()).unwrap_or(0)
 }
 
 #[tokio::test]
@@ -381,14 +371,16 @@ async fn a_new_request_replaces_the_running_check_and_a_stop_ends_it() {
     let me = worker(&f, &mut rx).await;
     f.dev.hold_setup.store(true, Ordering::SeqCst);
     assert!(f.core.request_review(&me, None, "done").await.is_ok());
-    assert_eq!(setups(&f, 1).await, 1);
+    wait::until("the pod's run", || setups(&f) >= 1).await;
+    assert_eq!(setups(&f), 1);
     assert!(
         f.core
             .request_review(&me, None, "done, really")
             .await
             .is_ok()
     );
-    assert_eq!(setups(&f, 2).await, 2);
+    wait::until("the pod's second run", || setups(&f) >= 2).await;
+    assert_eq!(setups(&f), 2);
     let running = check(&f.core).await.map(|c| c.state);
     assert_eq!(running, Some(ReviewCheckState::Running));
 
@@ -427,7 +419,8 @@ async fn a_request_during_the_turn_runs_once_the_turn_ends() {
         }
     };
     assert!(f.core.request_review(&me, None, "done").await.is_ok());
-    assert_eq!(setups(&f, 1).await, 0, "not during the turn");
+    wait::settle().await;
+    assert_eq!(setups(&f), 0, "not during the turn");
     let running = check(&f.core).await.map(|c| c.state);
     assert_eq!(running, Some(ReviewCheckState::Running));
 
@@ -437,7 +430,8 @@ async fn a_request_during_the_turn_runs_once_the_turn_ends() {
     until(&mut rx, "s2", AgentStatus::Idle).await;
     let done = settled(&f.core, &mut rx).await.map(|c| c.state);
     assert_eq!(done, Some(ReviewCheckState::Passed));
-    assert_eq!(setups(&f, 1).await, 1);
+    wait::until("the pod's run", || setups(&f) >= 1).await;
+    assert_eq!(setups(&f), 1);
 }
 
 /// A run asked for during a turn at Auto, without a sandbox, asks the

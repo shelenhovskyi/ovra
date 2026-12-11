@@ -1,6 +1,7 @@
 //! `agents.rename`: the person names a task.
 
 use super::*;
+use crate::fakes::wait;
 
 fn rename(title: &str) -> serde_json::Value {
     json!({"method": "agents.rename", "params": {"session": "s1", "title": title}})
@@ -114,9 +115,10 @@ async fn the_agent_never_names_over_the_person() {
     ok(&core, start("go")).await;
     until(&mut rx, AgentStatus::WaitingForApproval).await;
     // The agent's name comes while the first turn works…
-    while sessions(&core).await[0].title != "Agent name" {
-        tokio::task::yield_now().await;
-    }
+    wait::until_async("the agent's name as the title", async || {
+        sessions(&core).await[0].title == "Agent name"
+    })
+    .await;
     // …and the person's replaces it, for good.
     ok(&core, rename("Mine")).await;
     let id = pending_id(&core).await;
@@ -136,10 +138,11 @@ async fn a_runtime_that_cannot_name_leaves_the_first_sentence() {
     let mut rx = core.subscribe();
     ok(&core, start("Go on with it. Then stop\nand more")).await;
     until(&mut rx, AgentStatus::Idle).await;
-    while agent.asked_once.lock().expect("lock").is_empty() {
-        tokio::task::yield_now().await;
-    }
-    tokio::task::yield_now().await;
+    wait::until("the naming turn", || {
+        !agent.asked_once.lock().expect("lock").is_empty()
+    })
+    .await;
+    wait::settle().await;
     let info = &sessions(&core).await[0];
     assert_eq!((info.title.as_str(), info.named), ("Go on with it", false));
 }

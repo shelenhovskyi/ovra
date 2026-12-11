@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -261,14 +262,18 @@ async fn running_sessions_are_sampled_and_sampling_stops_with_them() {
             break;
         }
     }
-    while super::sampling(&core) {
-        tokio::time::advance(super::INTERVAL).await;
-        tokio::task::yield_now().await;
-    }
+    wait::until_async("sampling stopped", async || {
+        let stopped = !super::sampling(&core);
+        if !stopped {
+            tokio::time::advance(super::INTERVAL).await;
+        }
+        stopped
+    })
+    .await;
     let asked = resources.asked().len();
     for _ in 0..5 {
         tokio::time::advance(super::INTERVAL).await;
-        tokio::task::yield_now().await;
+        wait::settle().await;
     }
     assert_eq!(resources.asked().len(), asked, "no session, no samples");
 }

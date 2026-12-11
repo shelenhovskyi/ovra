@@ -1,6 +1,7 @@
 //! Contract tests: recorded sessions (`fixtures/`) replayed against the
 //! driver through the core, plus the process seam with a stand-in `claude`.
 
+use ovra_core::fakes::wait;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use ovra_core::Core;
@@ -1998,9 +1999,7 @@ async fn a_screen_still_being_read_when_the_session_ends_is_not_shown() {
             .unwrap_or_else(|e| panic!("{e}")),
         None => panic!("the session did not start"),
     }
-    while lock(&runtime.ended).is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the session ended", || !lock(&runtime.ended).is_empty()).await;
     // The page read was stopped, not left waiting for the server.
     assert_eq!(relay.waiting(), 0);
     assert!(lock(&pages.served).is_empty());

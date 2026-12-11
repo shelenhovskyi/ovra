@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::sync::Arc;
 
 use serde_json::json;
@@ -603,15 +604,14 @@ async fn an_agent_that_sees_images_gets_them_with_the_message() {
     .await
     .unwrap_or_else(|e| panic!("{e}"));
     let resume = json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "go on"}});
-    let resumed = async {
-        loop {
-            match call(&core, resume.clone()).await {
-                Err(e) if e.code == ErrorCode::Conflict => tokio::task::yield_now().await,
-                other => break other,
-            }
+    wait::until_some_async("the resume taken", async || {
+        match call(&core, resume.clone()).await {
+            Err(e) if e.code == ErrorCode::Conflict => None,
+            other => Some(other),
         }
-    };
-    resumed.await.unwrap_or_else(|e| panic!("{e}"));
+    })
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
     let specs = agent
         .started
         .lock()
@@ -814,15 +814,14 @@ async fn a_task_the_person_names_goes_with_its_state_and_its_report_as_data() {
     )
     .await
     .unwrap_or_else(|e| panic!("{e}"));
-    let started = async {
-        loop {
-            match call(&core, start_with(task.clone())).await {
-                Err(e) if e.code == ErrorCode::Conflict => tokio::task::yield_now().await,
-                other => break other,
-            }
+    wait::until_some_async("the start taken", async || {
+        match call(&core, start_with(task.clone())).await {
+            Err(e) if e.code == ErrorCode::Conflict => None,
+            other => Some(other),
         }
-    };
-    started.await.unwrap_or_else(|e| panic!("{e}"));
+    })
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
     let prompt = agent
         .started
         .lock()

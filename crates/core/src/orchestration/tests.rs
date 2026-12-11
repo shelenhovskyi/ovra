@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -3660,7 +3661,7 @@ async fn a_worker_spawned_while_its_task_stops_is_stopped_too() {
     f.wt.slow_snapshot
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let stop = async {
-        tokio::task::yield_now().await;
+        wait::a_turn().await;
         ok(
             &f.core,
             json!({"method": "orchestration.stop", "params": {"task": "t1"}}),
@@ -4989,7 +4990,7 @@ async fn a_coordinator_that_fails_while_a_worker_is_set_up_leaves_it_working() {
     f.wt.slow_snapshot
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let fail = async {
-        tokio::task::yield_now().await;
+        wait::a_turn().await;
         let send = json!({"method": "agents.send", "params": {"session": "s1", "text": "go"}});
         ok(&f.core, send).await;
     };
@@ -5703,9 +5704,7 @@ async fn a_kept_look_is_shown_but_never_kept() {
         removed: Vec::new(),
         version: 1,
     });
-    for _ in 0..10 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     let shown = fingerprint(reviews(&f.core).await);
     assert!(shown.is_some());
 

@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::sync::Arc;
 
 use serde_json::json;
@@ -326,13 +327,7 @@ async fn an_idle_session_stays_idle_while_a_key_is_asked_about() {
             .unwrap_or_else(|e| panic!("{e}"))
     };
     // The scripted turn ends: the session waits for a message.
-    for _ in 0..100 {
-        if status() == AgentStatus::Idle {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(status(), AgentStatus::Idle);
+    wait::until("the session idle", || status() == AgentStatus::Idle).await;
     let mut rx = w.core.subscribe();
     let asked = tokio::spawn(w.reporter().key_consent(&gh()));
     let request = requested(&mut rx).await;
@@ -405,12 +400,7 @@ async fn a_turn_started_while_a_key_is_asked_about_shows_working() {
             .find(&s1, |s| s.status().clone())
             .unwrap_or_else(|e| panic!("{e}"))
     };
-    for _ in 0..100 {
-        if status() == AgentStatus::Idle {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    wait::until("the session idle", || status() == AgentStatus::Idle).await;
     let mut rx = w.core.subscribe();
     let asked = tokio::spawn(w.reporter().key_consent(&gh()));
     let request = requested(&mut rx).await;

@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -29,13 +30,6 @@ fn watched() -> (Arc<Looks>, broadcast::Sender<Event>) {
     (looks, tx)
 }
 
-/// Lets the reader task take what was sent.
-async fn settle() {
-    for _ in 0..10 {
-        tokio::task::yield_now().await;
-    }
-}
-
 async fn shown(looks: &Looks, wt: &MemoryWorktrees) -> String {
     looks.shown(wt, Path::new(DIR)).await.expect("look")
 }
@@ -53,7 +47,7 @@ async fn a_look_is_kept_until_the_watch_reports_a_change() {
     assert_ne!(first, second);
 
     tx.send(files_changed().into()).expect("send");
-    settle().await;
+    wait::settle().await;
     let kept = shown(&looks, &wt).await;
     // Unreported, the change below is not seen: the look is reused.
     wt.put(DIR, "a.rs", "three");
@@ -65,7 +59,7 @@ async fn a_look_is_kept_until_the_watch_reports_a_change() {
         paths: vec!["a.rs".into()],
     };
     tx.send(other.into()).expect("send");
-    settle().await;
+    wait::settle().await;
     assert_eq!(shown(&looks, &wt).await, kept);
 
     for event in [
@@ -78,7 +72,7 @@ async fn a_look_is_kept_until_the_watch_reports_a_change() {
         wt.put(DIR, "a.rs", &format!("{event:?}"));
         let before = shown(&looks, &wt).await;
         tx.send(event.into()).expect("send");
-        settle().await;
+        wait::settle().await;
         let after = shown(&looks, &wt).await;
         assert_ne!(after, before, "a change is seen");
         wt.put(DIR, "a.rs", "later");
@@ -131,9 +125,9 @@ async fn polled_folders_lost_events_and_ended_watches_keep_nothing() {
     fresh(&looks, &wt, 2).await;
     let (looks, tx) = watched();
     tx.send(files_changed().into()).expect("send");
-    settle().await;
+    wait::settle().await;
     drop(tx);
-    settle().await;
+    wait::settle().await;
     fresh(&looks, &wt, 3).await;
 }
 
@@ -163,7 +157,7 @@ async fn a_change_while_looking_is_not_kept() {
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let looking = looks.take(&wt, dir);
     let change = async {
-        tokio::task::yield_now().await;
+        wait::a_turn().await;
         looks.heard(dir, Some(&FsEvent::GitChanged { project: watch() }));
     };
     let (taken, ()) = tokio::join!(looking, change);

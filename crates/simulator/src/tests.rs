@@ -1,4 +1,5 @@
 use ovra_services::Simulators as _;
+use ovra_services::fakes::wait;
 use ovra_services::protocol::simulator::{DeviceId, SimInput, SimKey};
 
 use super::{XcodeSimulators, args, parse};
@@ -1610,13 +1611,13 @@ async fn a_grab_that_ended_is_tried_again() {
     fake.then(Some(small_jpeg()));
     assert!(streams.frame(None, &id(), 0).await.is_some());
     fake.end();
-    tokio::task::yield_now().await;
+    wait::settle().await;
     fake.then(Some(small_jpeg()));
     let again = streams.frame(None, &id(), 0).await.map(|f| f.seq);
     assert_eq!(again, Some(1), "a new grab, from its first frame");
 
     fake.end();
-    tokio::task::yield_now().await;
+    wait::settle().await;
     fake.then(None);
     fake.then(Some(small_jpeg()));
     assert!(streams.frame(None, &id(), 0).await.is_none());
@@ -1625,7 +1626,7 @@ async fn a_grab_that_ended_is_tried_again() {
     assert!(streams.frame(None, &id(), 0).await.is_some(), "tried again");
 
     fake.end();
-    tokio::task::yield_now().await;
+    wait::settle().await;
     fake.then(None);
     fake.then(Some(small_jpeg()));
     assert!(streams.frame(None, &id(), 0).await.is_none());
@@ -1651,6 +1652,5 @@ async fn a_grab_no_frame_is_asked_of_stops() {
     tokio::time::advance(std::time::Duration::from_secs(2)).await;
     assert!(!stop.load(Ordering::Relaxed));
     tokio::time::advance(std::time::Duration::from_secs(2)).await;
-    tokio::task::yield_now().await;
-    assert!(stop.load(Ordering::Relaxed));
+    wait::until("the grab stopped", || stop.load(Ordering::Relaxed)).await;
 }

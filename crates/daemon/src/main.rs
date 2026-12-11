@@ -2032,7 +2032,7 @@ impl ovra_core::services::DevServers for PresetServers {
         self.0.start(pod, server, sink)?;
         let servers = self.0.clone();
         tokio::spawn(async move {
-            tokio::task::yield_now().await;
+            ovra_core::fakes::wait::a_turn().await;
             servers.output(&id, &["\u{1b}[32mfake\u{1b}[0m starting"]);
             let status = match preset.as_str() {
                 "ready" => {

@@ -2,6 +2,7 @@
 //! amendment 2026-12-06).
 
 use super::*;
+use crate::fakes::wait;
 use crate::fakes::{FakeExtensions, FakeLongRuns};
 use crate::protocol::ext::ExtResponse;
 use crate::protocol::projects::ProjectId;
@@ -170,9 +171,9 @@ async fn tool(fx: &Fx, name: &str, arguments: serde_json::Value) -> (String, boo
         tokio::spawn(async move { rpc(&core, "tools/call", params).await })
     };
     let before = fx.runs.started.lock().map(|s| s.len()).unwrap_or(0);
-    loop {
+    wait::until("the run started or the call over", || {
         if call.is_finished() {
-            break;
+            return true;
         }
         let id = fx
             .runs
@@ -182,10 +183,11 @@ async fn tool(fx: &Fx, name: &str, arguments: serde_json::Value) -> (String, boo
             .and_then(|s| s.get(before).map(|r| r.0.clone()));
         if let Some(id) = id {
             fx.runs.end(&id, Some(0), "line <one>\n");
-            break;
+            return true;
         }
-        tokio::task::yield_now().await;
-    }
+        false
+    })
+    .await;
     let reply = call.await.unwrap_or_else(|e| panic!("{e}"));
     let result = &reply["result"];
     (
@@ -415,21 +417,24 @@ async fn asked(core: &Core, name: &str, input: serde_json::Value) -> bool {
     let asking = host(core);
     let request = crate::fakes::tool(name, input);
     let answer = tokio::spawn(async move { asking.ask(request, None, None).await });
-    loop {
+    let denied = wait::until_some_async("an answer or an ask", async || {
         if answer.is_finished() {
-            let decision = answer.await.unwrap_or_else(|e| panic!("{e}")).decision;
-            assert_eq!(decision, Decision::Allow, "{name}");
-            return false;
+            return Some(false);
         }
         if let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.try_recv() {
             let deny = json!({"method": "permissions.answer",
                 "params": {"id": r.id.0, "decision": "deny"}});
             ok(core, deny).await;
-            let _ = answer.await;
-            return true;
+            return Some(true);
         }
-        tokio::task::yield_now().await;
+        None
+    })
+    .await;
+    let decision = answer.await.unwrap_or_else(|e| panic!("{e}")).decision;
+    if !denied {
+        assert_eq!(decision, Decision::Allow, "{name}");
     }
+    denied
 }
 
 #[tokio::test]

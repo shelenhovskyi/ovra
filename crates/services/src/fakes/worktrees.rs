@@ -309,7 +309,7 @@ impl Worktrees for MemoryWorktrees {
     fn snapshot(&self, dir: PathBuf) -> BoxFuture<'_, Result<String>> {
         Box::pin(async move {
             if self.slow_snapshot.load(Ordering::Relaxed) {
-                tokio::task::yield_now().await;
+                super::wait::a_turn().await;
             }
             let files = self.tree(&dir)?;
             Ok(self.record(files))
@@ -356,7 +356,7 @@ impl Worktrees for MemoryWorktrees {
     fn look(&self, dir: PathBuf) -> BoxFuture<'_, Result<String>> {
         Box::pin(async move {
             if self.slow_snapshot.load(Ordering::Relaxed) {
-                tokio::task::yield_now().await;
+                super::wait::a_turn().await;
             }
             let files = self.tree(&dir)?;
             let seen = lock(&self.commits).iter().position(|c| *c == files);

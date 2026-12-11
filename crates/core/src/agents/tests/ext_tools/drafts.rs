@@ -3,6 +3,7 @@
 //! asks again when it does, and never takes a person's extension's id.
 
 use super::*;
+use crate::fakes::wait;
 use crate::protocol::agents::SessionId;
 use crate::protocol::permissions::{PermissionRequest, PermissionsEvent};
 use crate::services::{Extensions as _, ToolCaller, ToolRole};
@@ -77,9 +78,9 @@ async fn try_with(
     };
     let before = fx.runs.started.lock().map(|s| s.len()).unwrap_or(0);
     let mut asked = Vec::new();
-    loop {
+    wait::until_async("the call, every ask answered", async || {
         if call.is_finished() {
-            break;
+            return true;
         }
         if let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.try_recv() {
             let reply = json!({"method": "permissions.answer",
@@ -96,8 +97,9 @@ async fn try_with(
         if let Some(id) = id {
             fx.runs.end(&id, Some(0), "hi\n");
         }
-        tokio::task::yield_now().await;
-    }
+        false
+    })
+    .await;
     (call.await.unwrap_or_else(|e| panic!("{e}")), asked)
 }
 
@@ -205,12 +207,13 @@ async fn the_draft_card_is_answered_on_the_computer_only() {
         let core = fx.core.clone();
         tokio::spawn(async move { core.ext_try(&worker(), DRAFT, None, None, json!({})).await })
     };
-    let request = loop {
+    let request = wait::until_some("the ask", || {
         if let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.try_recv() {
-            break r;
+            return Some(r);
         }
-        tokio::task::yield_now().await;
-    };
+        None
+    })
+    .await;
     assert!(!crate::companion::shows(&Event::Permissions(
         PermissionsEvent::Requested(request.clone())
     )));

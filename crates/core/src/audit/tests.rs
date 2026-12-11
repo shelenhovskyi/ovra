@@ -565,6 +565,7 @@ mod inputs {
 }
 
 mod recording {
+    use crate::fakes::wait;
     use std::sync::Arc;
 
     use serde_json::json;
@@ -656,7 +657,7 @@ mod recording {
             json!({"method": "agents.interrupt", "params": {"session": "s1"}}),
         )
         .await;
-        let decided = loop {
+        let decided = wait::until_some("the decision in the log", || {
             let entries = log
                 .list(&project("p1"), Default::default(), 100)
                 .unwrap_or_else(|e| panic!("{e}"));
@@ -664,10 +665,11 @@ mod recording {
                 .into_iter()
                 .find(|e| matches!(e.event, AuditEvent::ToolDecided { .. }))
             {
-                break e.event;
+                return Some(e.event);
             }
-            tokio::task::yield_now().await;
-        };
+            None
+        })
+        .await;
         let AuditEvent::ToolDecided {
             allowed,
             by,

@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use serde_json::json;
 use tokio::sync::broadcast;
 
@@ -706,9 +707,7 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
     assert!(call(&f.core, allow).await.is_ok());
     // Waits on the push itself, not a count of yields: a loaded machine
     // runs the steps before it slower (the test's time limit bounds it).
-    while lock(&f.forge.pushed).is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the push", || !lock(&f.forge.pushed).is_empty()).await;
     assert_eq!(
         *lock(&f.forge.pushed),
         [("origin".to_owned(), head.clone(), "main".to_owned())]

@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -94,13 +95,11 @@ async fn ready(core: &Core) -> ReadyCopy {
 
 /// Waits until the copy made ahead is in `want`.
 async fn until(core: &Core, want: ReadyState) -> ReadyCopy {
-    loop {
+    wait::until_some_async(&format!("the copy ahead {want:?}"), async || {
         let now = ready(core).await;
-        if now.state == want {
-            return now;
-        }
-        tokio::task::yield_now().await;
-    }
+        (now.state == want).then_some(now)
+    })
+    .await
 }
 
 /// The `OVRA_PORT` of the setup in `dir`.
@@ -277,9 +276,10 @@ async fn a_failed_setup_leaves_no_copy() {
         json!({"method": "orchestration.set_ready", "params": {"project": "p1", "on": true}}),
     )
     .await;
-    while f.wt.removed.lock().map(|r| r.is_empty()).unwrap_or(true) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a copy removed", || {
+        !f.wt.removed.lock().map(|r| r.is_empty()).unwrap_or(true)
+    })
+    .await;
     let none = until(&f.core, ReadyState::None).await;
     assert!(none.on);
     let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
@@ -293,16 +293,18 @@ async fn a_heavy_setup_keeps_no_copy_until_the_person_turns_it_on_and_off_remove
     f.dev.hold_setup.store(true, Ordering::SeqCst);
     let core = f.core.clone();
     let first = tokio::spawn(async move { solo(&core).await });
-    while f.dev.setups.lock().map(|s| s.len()).unwrap_or_default() < 2 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("two setup runs", || {
+        f.dev.setups.lock().map(|s| s.len()).unwrap_or_default() >= 2
+    })
+    .await;
     tokio::time::advance(Duration::from_secs(6 * 60)).await;
     f.dev.finish_setup();
     f.dev.finish_setup();
     assert!(first.await.is_ok());
-    while f.wt.removed.lock().map(|r| r.is_empty()).unwrap_or(true) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a copy removed", || {
+        !f.wt.removed.lock().map(|r| r.is_empty()).unwrap_or(true)
+    })
+    .await;
     let off = until(&f.core, ReadyState::None).await;
     assert!(!off.on);
     f.dev.hold_setup.store(false, Ordering::SeqCst);
@@ -332,9 +334,10 @@ async fn a_heavy_setup_keeps_no_copy_until_the_person_turns_it_on_and_off_remove
         json!({"method": "orchestration.set_ready", "params": {"project": "p1", "on": true}}),
     )
     .await;
-    while f.dev.setups.lock().map(|s| s.len()).unwrap_or_default() < 4 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("four setup runs", || {
+        f.dev.setups.lock().map(|s| s.len()).unwrap_or_default() >= 4
+    })
+    .await;
     tokio::time::advance(Duration::from_secs(6 * 60)).await;
     f.dev.finish_setup();
     // The person said on: it stays, heavy or not.
@@ -353,9 +356,7 @@ async fn a_project_without_setup_steps_gets_no_copy_ahead() {
     let f = fx().await;
     f.fs.put(Path::new(ROOT), ".ovra/worktree.json", "{}");
     solo(&f.core).await;
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     let none = ready(&f.core).await;
     assert_eq!((none.needed, none.state), (false, ReadyState::None));
     assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or_default(), 1);
@@ -377,9 +378,10 @@ async fn a_copy_left_half_made_or_half_taken_goes_after_a_restart() {
         super::restore(&f.core, &mut guard);
         assert!(guard.ready.values().all(|r| r.copy.is_none()));
     }
-    while f.wt.removed.lock().map(|r| r.is_empty()).unwrap_or(true) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a copy removed", || {
+        !f.wt.removed.lock().map(|r| r.is_empty()).unwrap_or(true)
+    })
+    .await;
     let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
     assert_eq!(removed[0].0, copy(1));
 }
@@ -402,9 +404,7 @@ async fn a_copy_a_worker_holds_stays_after_a_restart() {
         super::restore(&f.core, &mut guard);
         assert!(guard.ready.values().all(|r| r.copy.is_none()));
     }
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
     assert!(
         removed.iter().all(|(dir, _)| dir != &copy(1)),

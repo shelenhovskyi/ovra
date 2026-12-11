@@ -2,6 +2,7 @@
 //! (the pod shares this test's network), `sh -c` servers.
 #![cfg(unix)]
 
+use ovra_services::fakes::wait;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -360,9 +361,10 @@ async fn dropping_the_servers_ends_their_pods() {
     // Its pod-init kills the server once its control closes; what is
     // left is at most a zombie.
     let stat = format!("/proc/{pid}/stat");
-    while std::fs::read_to_string(&stat).is_ok_and(|s| !s.contains(") Z ")) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the process a zombie or gone", || {
+        !std::fs::read_to_string(&stat).is_ok_and(|s| !s.contains(") Z "))
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -443,9 +445,7 @@ async fn a_pod_in_the_temp_folder_gives_its_servers_a_temp_folder_of_their_own()
     );
     // Pod-init removes it once its last server ended.
     let own = own.expect("its TMPDIR");
-    while own.exists() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("its own folder gone", || !own.exists()).await;
 }
 
 #[test]
@@ -604,9 +604,10 @@ async fn dropping_the_setup_kills_its_running_step() {
     };
     s.servers.pod_ended(s.work.path().into()).await;
     let stat = format!("/proc/{pid}/stat");
-    while std::fs::read_to_string(&stat).is_ok_and(|s| !s.contains(") Z ")) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the process a zombie or gone", || {
+        !std::fs::read_to_string(&stat).is_ok_and(|s| !s.contains(") Z "))
+    })
+    .await;
 }
 
 #[tokio::test]

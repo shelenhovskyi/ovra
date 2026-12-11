@@ -202,6 +202,8 @@ fn descendants(processes: &[(u32, u32)], root: u32) -> Vec<u32> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    use ovra_core::fakes::wait;
 
     #[test]
     fn descendants_are_children_and_theirs_only() {
@@ -228,21 +230,15 @@ mod tests {
         assert_eq!(parent_in_stat("42 (sh)"), None);
     }
 
-    /// Whether `pid` is gone or a zombie nobody reaped yet, waiting at
-    /// most 2 s for it.
+    /// Waits until `pid` is gone or a zombie nobody reaped yet.
     #[cfg(target_os = "linux")]
-    fn ends(pid: &str) -> bool {
+    fn ends(pid: &str) {
         let stat = format!("/proc/{pid}/stat");
-        let begun = std::time::Instant::now();
-        while begun.elapsed().as_secs() < 2 {
+        wait::until_blocking(&format!("{pid} to end"), || {
             let state = std::fs::read_to_string(&stat).unwrap_or_default();
             let state = state.rsplit(") ").next().and_then(|s| s.chars().next());
-            if matches!(state, None | Some('Z' | 'X')) {
-                return true;
-            }
-            std::thread::yield_now();
-        }
-        false
+            matches!(state, None | Some('Z' | 'X'))
+        });
     }
 
     /// A stand-in for `claude` that starts a command in a session of its
@@ -264,9 +260,7 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     async fn written(pid: &std::path::Path) -> String {
-        while !pid.exists() {
-            tokio::task::yield_now().await;
-        }
+        wait::until("the child's pid written", || pid.exists()).await;
         std::fs::read_to_string(pid)
             .unwrap_or_default()
             .trim()
@@ -280,7 +274,7 @@ mod tests {
         let (owned, pid) = started(dir.path());
         let command = written(&pid).await;
         drop(owned);
-        assert!(ends(&command), "{command} still runs");
+        ends(&command);
     }
 
     #[cfg(target_os = "linux")]
@@ -291,7 +285,7 @@ mod tests {
         let command = written(&pid).await;
         let root = owned.id().unwrap_or_default().to_string();
         owned.end_commands();
-        assert!(ends(&command), "{command} still runs");
+        ends(&command);
         assert!(!ends_now(&root), "claude was killed");
         owned.kill();
         assert!(owned.wait().await.is_ok_and(|exit| !exit.success()));
@@ -317,7 +311,7 @@ mod tests {
         owned.end_commands();
         assert!(!ends_now(&claude), "claude was killed");
         owned.kill();
-        assert!(ends(&claude), "{claude} still runs");
+        ends(&claude);
         assert!(owned.wait().await.is_ok());
     }
 

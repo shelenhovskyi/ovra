@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -415,9 +416,10 @@ async fn a_server_that_was_starting_as_its_project_was_removed_leaves_no_cache()
     let gate = test.servers.hold_starts();
     let core = test.core.clone();
     let starting = tokio::spawn(async move { start(&core, "rust").await });
-    while test.core.lsp_servers().lock().servers.is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a language server started", || {
+        !test.core.lsp_servers().lock().servers.is_empty()
+    })
+    .await;
     let remove = json!({"method": "projects.remove", "params": {"id": "p1"}});
     ok(call(&test.core, remove).await);
     assert_eq!(test.servers.forgotten(), [ProjectId("p1".into())]);
@@ -439,9 +441,10 @@ async fn a_start_that_fails_after_its_project_was_removed_leaves_no_cache() {
     let core = test.core.clone();
     // No fake server for python: the start fails once let through.
     let starting = tokio::spawn(async move { start(&core, "python").await });
-    while test.core.lsp_servers().lock().servers.is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a language server started", || {
+        !test.core.lsp_servers().lock().servers.is_empty()
+    })
+    .await;
     let remove = json!({"method": "projects.remove", "params": {"id": "p1"}});
     ok(call(&test.core, remove).await);
     gate.add_permits(1);

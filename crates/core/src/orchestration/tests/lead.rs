@@ -3,6 +3,7 @@
 //! follow-ups on.
 
 use super::*;
+use crate::fakes::wait;
 use crate::protocol::coordinator::{CoordinatorEvent, Outcome, ReportItem, Said};
 use crate::protocol::policy::AccessLevel;
 use crate::services::BoxFuture;
@@ -159,7 +160,7 @@ async fn a_task_that_settles_alone_is_reported_at_once_with_its_done_line() {
     // Settling again the same way says nothing new.
     let status = AgentStatus::Idle;
     crate::orchestration::on_status(&core, &lead, &status);
-    tokio::task::yield_now().await;
+    wait::settle().await;
     assert_eq!(reports(&core), 1);
 }
 
@@ -1096,17 +1097,14 @@ async fn the_coordinator_sees_a_task_whose_copy_holds_work_not_kept() {
         json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Is a done?"}}),
     )
     .await;
-    loop {
-        if agent
+    wait::until("the lead's turn", || {
+        agent
             .answered_once
             .lock()
             .map(|a| !a.is_empty())
             .unwrap_or(false)
-        {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    })
+    .await;
     let prompt = agent
         .answered_once
         .lock()
@@ -1299,9 +1297,7 @@ async fn stop_ends_the_coordinator_s_look_after_a_report_before_it_says_anything
         })
     };
     // The look is under way, waiting on its answer.
-    while follows() == 0 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a follow-up", || follows() != 0).await;
     ok(
         &core,
         json!({"method": "coordinator.stop", "params": {"project": "p1"}}),
@@ -1905,9 +1901,10 @@ async fn once_a_day_finished_work_counts_as_read_until_the_days_line() {
 
     // The day's line comes at 09:00 in the person's zone, once.
     tokio::time::advance(std::time::Duration::from_secs(25 * 3600)).await;
-    while !said(&core).iter().any(|s| matches!(s, Said::Digest { .. })) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the digest", || {
+        said(&core).iter().any(|s| matches!(s, Said::Digest { .. }))
+    })
+    .await;
     let digests: Vec<Said> = said(&core)
         .into_iter()
         .filter(|s| matches!(s, Said::Digest { .. }))
@@ -1943,9 +1940,10 @@ async fn in_quiet_hours_a_report_waits_for_their_end() {
         Some(Said::Report { quiet: true, .. })
     ));
     tokio::time::advance(std::time::Duration::from_secs(3 * 60)).await;
-    while !said(&core).iter().any(|s| matches!(s, Said::Digest { .. })) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the digest", || {
+        said(&core).iter().any(|s| matches!(s, Said::Digest { .. }))
+    })
+    .await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -2054,12 +2052,8 @@ async fn a_plan_that_fits_the_ask_brings_the_lead_no_note() {
             .lock()
             .is_ok_and(|a| a.iter().any(|s| s.prompt.contains("<asked>\n")))
     };
-    while !checked() {
-        tokio::task::yield_now().await;
-    }
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the plan check", checked).await;
+    wait::settle().await;
     let told = transcript(&core, &lead.0).await.into_iter().any(
         |m| matches!(m, AgentMessage::UserText { text, .. } if text.contains("compared your plan")),
     );

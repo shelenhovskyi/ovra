@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -96,14 +97,11 @@ async fn runs(core: &Core) -> Vec<RunInfo> {
 
 /// Run `id` once it ended.
 async fn ended(core: &Core, id: RunId) -> RunInfo {
-    for _ in 0..200 {
+    wait::until_some_async(&format!("run {id:?} to end"), async || {
         let found = runs(core).await.into_iter().find(|r| r.id == id);
-        if let Some(run) = found.filter(|r| r.state != RunState::Running) {
-            return run;
-        }
-        tokio::task::yield_now().await;
-    }
-    panic!("run {id:?} did not end");
+        found.filter(|r| r.state != RunState::Running)
+    })
+    .await
 }
 
 async fn send(core: &Core, text: &str) {
@@ -504,17 +502,13 @@ async fn the_coordinator_box_runs_in_the_project_folder_and_its_next_message_car
     // Before the first line of the conversation.
     assert_eq!(info.after_seq, 0);
     let list = json!({"method": "shell.list", "params": {"project": "p1"}});
-    let mut done = None;
-    for _ in 0..200 {
-        if let Response::Shell(ShellResponse::Runs { runs }) = ok(&core, list.clone()).await
-            && let Some(run) = runs.into_iter().find(|r| r.state != RunState::Running)
-        {
-            done = Some(run);
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    let done = done.unwrap_or_else(|| panic!("the command did not end"));
+    let done = wait::until_some_async("the command to end", async || {
+        let Response::Shell(ShellResponse::Runs { runs }) = ok(&core, list.clone()).await else {
+            return None;
+        };
+        runs.into_iter().find(|r| r.state != RunState::Running)
+    })
+    .await;
     assert_eq!(done.lines, ["README.md"]);
     // In the project's own folder, as no task's.
     let cwd = dev.setups.lock().unwrap_or_else(|e| e.into_inner())[0].1[0]
@@ -528,19 +522,14 @@ async fn the_coordinator_box_runs_in_the_project_folder_and_its_next_message_car
         json!({"method": "coordinator.send", "params": {"project": "p1", "text": "What is here?"}}),
     )
     .await;
-    let mut prompt = None;
-    for _ in 0..400 {
-        prompt = agent
+    let prompt = wait::until_some("the Coordinator asked", || {
+        agent
             .answered_once
             .lock()
             .ok()
-            .and_then(|a| a.first().map(|s| s.prompt.clone()));
-        if prompt.is_some() {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    let prompt = prompt.unwrap_or_else(|| panic!("the Coordinator was not asked"));
+            .and_then(|a| a.first().map(|s| s.prompt.clone()))
+    })
+    .await;
     assert!(
         prompt.contains(
             "What is here?\n\n<ovra-note>\nThe person ran this command in the project's folder"
@@ -595,12 +584,10 @@ async fn a_queued_message_takes_the_output_when_it_goes() {
     let queue = json!({"method": "agents.queue", "params": {"session": "s1", "text": "later"}});
     ok(&f.core, queue).await;
     // It goes once the turn ends, with the output beside it.
-    for _ in 0..200 {
-        if runs(&f.core).await[0].to_agent == ToAgent::Sent {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    wait::until_async("the output sent", async || {
+        runs(&f.core).await[0].to_agent == ToAgent::Sent
+    })
+    .await;
     let texts = user_texts(&f.core).await;
     let later = texts.iter().position(|(_, t)| t == "later");
     let note = texts.iter().position(|(from, _)| from == "ovra");

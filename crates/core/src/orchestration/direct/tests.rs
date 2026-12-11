@@ -1000,6 +1000,7 @@ mod through_the_core {
     use super::*;
     use crate::Core;
     use crate::fakes::MemoryProjects;
+    use crate::fakes::wait;
     use crate::protocol::agents::AgentStatus;
     use crate::protocol::permissions::PermissionsResponse;
     use crate::protocol::review::{ReviewResponse, ReviewState};
@@ -1088,12 +1089,13 @@ mod through_the_core {
                     .await
             }
         });
-        let id = loop {
+        let id = wait::until_some_async("the approval card", async || {
             if let Some(id) = pending(&core).await.pop() {
-                break id;
+                return Some(id);
             }
-            tokio::task::yield_now().await;
-        };
+            None
+        })
+        .await;
         // The person edits while the approval card is open.
         trees.put(DIR, "a.rs", "mine\n");
         let answered = call(

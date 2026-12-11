@@ -1,5 +1,6 @@
 //! The browser against a scripted CDP peer: no Chromium runs.
 
+use ovra_services::fakes::wait;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -361,7 +362,7 @@ impl Setup {
     /// Waits until a command sent so far, as `session method params`,
     /// contains `needle`; all of them, without taking them.
     async fn until(&self, needle: &str) -> Vec<String> {
-        loop {
+        wait::until_some(&format!("a command with {needle}"), || {
             let sent: Vec<String> = lock(&self.sent)
                 .iter()
                 .map(|m| {
@@ -369,11 +370,9 @@ impl Setup {
                     format!("{session} {} {}", m.method, m.params)
                 })
                 .collect();
-            if sent.iter().any(|m| m.contains(needle)) {
-                return sent;
-            }
-            tokio::task::yield_now().await;
-        }
+            sent.iter().any(|m| m.contains(needle)).then_some(sent)
+        })
+        .await
     }
 }
 
@@ -666,9 +665,10 @@ async fn screencast_frames_reach_the_sink_and_are_acked_ten_a_second() {
         "{frames:?}"
     );
     s.browser.screencast(&page, false).expect("off");
-    while s.sent(&["Page.stopScreencast"]).is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the screencast stopped", || {
+        !s.sent(&["Page.stopScreencast"]).is_empty()
+    })
+    .await;
     assert!(start.elapsed() >= Duration::from_millis(100));
 }
 
@@ -721,9 +721,10 @@ async fn a_browser_that_goes_away_closes_its_pages() {
         .id;
     s.sink.take();
     s.crash.notify_one();
-    while !lock(&s.browser.sessions).is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("no browser session left", || {
+        lock(&s.browser.sessions).is_empty()
+    })
+    .await;
     assert_eq!(s.sink.take(), [format!("closed {}", again.0)]);
 }
 

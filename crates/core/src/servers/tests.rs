@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -606,7 +607,7 @@ async fn a_worktree_counts_as_stopped_only_once_its_pod_ended() {
     assert!(!crate::servers::worktree_stopped(&f.core, &worker).await);
     let waiting = crate::servers::worktree_stopped(&f.core, &worker);
     let release = async {
-        tokio::task::yield_now().await;
+        wait::a_turn().await;
         f.dev.release_pod(&dir);
     };
     let (stopped, ()) = tokio::join!(waiting, release);
@@ -634,9 +635,7 @@ async fn an_ended_tasks_worktree_goes_only_after_its_pod_ended_without_making_an
     assert!(f.wt.has(&dir));
     f.dev.release_pod(&dir);
     // Its clean-up runs again by itself once the pod ended.
-    while f.wt.has(&dir) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the copy removed", || !f.wt.has(&dir)).await;
 }
 
 #[tokio::test]
@@ -783,13 +782,7 @@ async fn a_dropped_run_of_steps_ends_its_pods_proxy_too() {
         .await
     });
     let proxies = || f.net.running.lock().map(|r| r.len()).unwrap_or_default();
-    for _ in 0..100 {
-        if proxies() == 1 {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(proxies(), 1);
+    wait::until("the step's proxy", || proxies() == 1).await;
     // Aborted while the step runs, as a replaced check is.
     run.abort();
     assert!(run.await.is_err_and(|e| e.is_cancelled()));

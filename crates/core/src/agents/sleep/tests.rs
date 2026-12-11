@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::sync::Arc;
 
 use serde_json::json;
@@ -69,15 +70,9 @@ fn asleep(core: &Core) -> bool {
         .unwrap_or(false)
 }
 
-/// Lets the fake's stop reach the core.
+/// Waits until the fake's stop reached the core.
 async fn settle(core: &Core) {
-    for _ in 0..100 {
-        if asleep(core) {
-            return;
-        }
-        tokio::task::yield_now().await;
-    }
-    panic!("it never fell asleep");
+    wait::until("the session asleep", || asleep(core)).await;
 }
 
 fn statuses(rx: &mut broadcast::Receiver<Event>) -> Vec<AgentStatus> {

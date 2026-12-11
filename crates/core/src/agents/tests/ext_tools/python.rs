@@ -3,6 +3,7 @@
 //! reaches only what `uses` names, and the reading ones run unasked.
 
 use super::*;
+use crate::fakes::wait;
 use crate::fakes::{FakeCodeRunner, FakeNetProxy};
 
 /// A tool per kind: one that reads files, logs and settings, one that
@@ -196,15 +197,16 @@ async fn a_draft_s_reading_python_tool_runs_unasked_once_the_draft_is_live() {
         })
     };
     let mut asked = 0;
-    while !call.is_finished() {
+    wait::until_async("the call, every ask allowed", async || {
         if let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.try_recv() {
             asked += 1;
             let reply = json!({"method": "permissions.answer",
                 "params": {"id": r.id.0, "decision": "allow"}});
             ok(&fx.core, reply).await;
         }
-        tokio::task::yield_now().await;
-    }
+        call.is_finished()
+    })
+    .await;
     let text = call
         .await
         .unwrap_or_else(|e| panic!("{e}"))
@@ -263,15 +265,16 @@ async fn live_draft(fx: &Fx, tool: serde_json::Value, script: &str) -> Vec<Strin
         tokio::spawn(async move { core.ext_try(&worker(), draft, None, None, json!({})).await })
     };
     let mut said = Vec::new();
-    while !call.is_finished() {
+    wait::until_async("the call, every ask allowed", async || {
         if let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.try_recv() {
             said.push(r.reason.map(|r| r.text).unwrap_or_default());
             let reply = json!({"method": "permissions.answer",
                 "params": {"id": r.id.0, "decision": "allow"}});
             ok(&fx.core, reply).await;
         }
-        tokio::task::yield_now().await;
-    }
+        call.is_finished()
+    })
+    .await;
     assert!(call.await.is_ok_and(|r| r.is_ok()));
     said
 }

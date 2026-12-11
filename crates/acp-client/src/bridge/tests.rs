@@ -1,3 +1,4 @@
+use ovra_core::fakes::wait;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
 
 use super::*;
@@ -188,16 +189,9 @@ async fn a_connection_runs_only_so_many_calls_at_once() {
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     let count = || started.load(std::sync::atomic::Ordering::SeqCst);
-    while count() < MAX_CALLS {
-        tokio::task::yield_now().await;
-    }
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(count(), MAX_CALLS);
+    wait::until("every call the cap lets in", || count() >= MAX_CALLS).await;
+    wait::stays("the calls under way", || count() == MAX_CALLS).await;
     release.notify_one();
-    while count() < MAX_CALLS + 1 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the call over the cap", || count() > MAX_CALLS).await;
     drop(read);
 }

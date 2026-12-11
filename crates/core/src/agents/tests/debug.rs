@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::agents::debug::{Adapter, Launch, words};
+use crate::fakes::wait;
 use crate::fakes::{FakeDebugStep, FakeDebuggers};
 use crate::services::{ToolCaller, ToolRole};
 
@@ -374,12 +375,10 @@ async fn stopping_the_agent_asks_the_debugger_to_end_its_program() {
         json!({"method": "agents.stop", "params": {"session": "s1"}}),
     )
     .await;
-    for _ in 0..50 {
-        if requests(&fx.dbg).contains(&"disconnect".to_owned()) {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    wait::until("the debugger's disconnect", || {
+        requests(&fx.dbg).contains(&"disconnect".to_owned())
+    })
+    .await;
     assert_eq!(last(&fx.dbg, "disconnect")["terminateDebuggee"], true);
     let nothing = fx.core.debug_stack(&caller(), None).await;
     assert_eq!(nothing.err().map(|e| e.code), Some(ErrorCode::Conflict));

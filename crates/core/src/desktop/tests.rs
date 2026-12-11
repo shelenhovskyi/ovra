@@ -1,5 +1,6 @@
 //! Desktop apps agents launch (`docs/specs/desktop-apps.md`).
 
+use crate::fakes::wait;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -364,9 +365,10 @@ async fn an_app_whose_session_ends_while_it_starts_is_closed() {
     }
     let command = app();
     let end_meanwhile = async {
-        while f.apps.running.lock().is_ok_and(|r| r.is_empty()) {
-            tokio::task::yield_now().await;
-        }
+        wait::until("the app running", || {
+            !f.apps.running.lock().is_ok_and(|r| r.is_empty())
+        })
+        .await;
         stop(&f, &me).await;
         hold.notify_one();
     };
@@ -411,13 +413,15 @@ async fn a_dropped_launch_closes_what_it_started() {
     }
     let command = app();
     let mut launch = Box::pin(f.core.desktop_launch(&me, &command, None));
-    while f.apps.running.lock().is_ok_and(|r| r.is_empty()) {
+    wait::until_async("the app running", async || {
         tokio::select! {
             biased;
             _ = &mut launch => panic!("the launch finished while held"),
-            () = tokio::task::yield_now() => {}
+            () = wait::a_turn() => {}
         }
-    }
+        f.apps.running.lock().is_ok_and(|r| !r.is_empty())
+    })
+    .await;
     drop(launch);
     assert!(f.apps.running.lock().is_ok_and(|r| r.is_empty()));
     assert_eq!(f.apps.closed.lock().map(|c| c.len()).unwrap_or_default(), 1);

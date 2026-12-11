@@ -11,6 +11,7 @@
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used)]
 
+use ovra_core::fakes::wait;
 use std::fs;
 use std::net::TcpListener;
 use std::os::unix::net::UnixListener;
@@ -456,11 +457,9 @@ fn a_hostile_repository_cannot_widen_what_later_runs_outside_the_sandbox() {
     // The last sandbox of the project is over: its cleaner removes the
     // folders planning made (the record says which), then empties the record.
     let record = world.data.join("sandbox-made").join(&key);
-    let start = std::time::Instant::now();
-    while fs::metadata(&record).is_ok_and(|m| m.len() > 0) {
-        assert!(start.elapsed() < std::time::Duration::from_secs(2));
-        std::thread::yield_now();
-    }
+    wait::until_blocking("the cleaner's record emptied", || {
+        !fs::metadata(&record).is_ok_and(|m| m.len() > 0)
+    });
     let after = world.files();
     let changed: Vec<String> = after
         .iter()
@@ -524,11 +523,9 @@ fn missing_protected_files_cannot_be_created() {
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
     let record = world.data.join("sandbox-made").join(&key);
-    let start = std::time::Instant::now();
-    while fs::metadata(&record).is_ok_and(|m| m.len() > 0) {
-        assert!(start.elapsed() < std::time::Duration::from_secs(2));
-        std::thread::yield_now();
-    }
+    wait::until_blocking("the cleaner's record emptied", || {
+        !fs::metadata(&record).is_ok_and(|m| m.len() > 0)
+    });
     let after = world.files();
     let changed: Vec<String> = after
         .iter()
@@ -615,11 +612,10 @@ fn nothing_the_agent_starts_outlives_its_session() {
     };
     // bubblewrap returns with the agent's exit status; the kernel ends the
     // rest of the namespace right after, so wait for that, with a bound.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    while alive() && std::time::Instant::now() < deadline {
-        std::thread::yield_now();
-    }
-    if alive() {
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait::until_blocking("the session's processes to end", || !alive());
+    }));
+    if ended.is_err() {
         let _ = Command::new("pkill").args(["-f", &marker]).status();
         panic!("a process of the session is still running");
     }

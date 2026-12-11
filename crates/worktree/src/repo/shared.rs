@@ -54,6 +54,7 @@ impl SharedStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ovra_services::fakes::wait;
     use std::sync::atomic::AtomicUsize;
     use tokio::sync::Notify;
 
@@ -80,20 +81,16 @@ mod tests {
             })
         };
         let first = read(Arc::clone(&shared));
-        while runs.load(Ordering::SeqCst) == 0 {
-            tokio::task::yield_now().await;
-        }
+        wait::until("the first run", || runs.load(Ordering::SeqCst) != 0).await;
         // Asked while the first run was under way: it may miss their change.
         let later = [read(Arc::clone(&shared)), read(Arc::clone(&shared))];
-        tokio::task::yield_now().await;
+        wait::settle().await;
         go.notify_one();
         let branch = |a: std::result::Result<Answer, tokio::task::JoinError>| {
             a.expect("joins").expect("reads").and_then(|s| s.branch)
         };
         assert_eq!(branch(first.await).as_deref(), Some("run-1"));
-        while runs.load(Ordering::SeqCst) < 2 {
-            tokio::task::yield_now().await;
-        }
+        wait::until("the second run", || runs.load(Ordering::SeqCst) >= 2).await;
         go.notify_one();
         for answer in later {
             assert_eq!(branch(answer.await).as_deref(), Some("run-2"));

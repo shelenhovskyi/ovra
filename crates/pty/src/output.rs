@@ -117,6 +117,7 @@ fn emit_all(rx: &Receiver<Chunk>, id: &TerminalId, sink: &EventSink, output: &Mu
 
 #[cfg(test)]
 mod tests {
+    use ovra_services::fakes::wait;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use ovra_core::Core;
@@ -163,9 +164,10 @@ mod tests {
             .expect("send");
         // A slow subscriber: read nothing until the output is held back
         // for it (or, without backpressure, until the flood is over).
-        while !(done.load(Ordering::SeqCst) || lock(&output).held_back) {
-            tokio::task::yield_now().await;
-        }
+        wait::until("the output done or held back", || {
+            done.load(Ordering::SeqCst) || lock(&output).held_back
+        })
+        .await;
 
         let (mut text, mut events) = (String::new(), 0u64);
         loop {

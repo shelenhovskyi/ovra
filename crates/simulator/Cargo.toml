@@ -23,6 +23,7 @@ block2 = "=0.6.2"
 jpeg-encoder = { version = "=0.7.1", default-features = false, features = ["std", "simd"] }
 
 [dev-dependencies]
+ovra-services = { workspace = true, features = ["fakes"] }
 jpeg-encoder = { version = "=0.7.1", default-features = false, features = ["std", "simd"] }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 

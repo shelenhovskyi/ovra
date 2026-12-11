@@ -207,6 +207,8 @@ pub(crate) fn commit_tree(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
+    use ovra_services::fakes::wait;
     use ovra_services::{CommitAuthor, Picked, Worktrees};
 
     use crate::GitWorktrees;
@@ -471,22 +473,18 @@ mod tests {
         let base = git(root, &["rev-parse", "HEAD"]);
 
         let mut picked = w.pick(root.clone(), base, start, reviewed, "x".into(), None);
-        let waiting = std::time::Instant::now();
-        let gpg_pid = loop {
+        let gpg_pid = wait::until_some("gpg started", || {
             if let Ok(pid) = std::fs::read_to_string(&pid) {
-                break pid.trim().to_owned();
+                return Some(pid.trim().to_owned());
             }
-            assert!(waiting.elapsed().as_secs() < 2, "gpg never started");
             let poll = futures_poll(&mut picked);
             assert!(poll.is_none(), "the pick ended: {poll:?}");
-            tokio::task::yield_now().await;
-        };
+            None
+        })
+        .await;
         assert!(runs(&gpg_pid));
         drop(picked);
-        while runs(&gpg_pid) {
-            assert!(waiting.elapsed().as_secs() < 2, "gpg still runs");
-            tokio::task::yield_now().await;
-        }
+        wait::until("gpg ended", || !runs(&gpg_pid)).await;
     }
 
     /// Polls `future` once without waiting.

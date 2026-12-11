@@ -1,3 +1,4 @@
+use ovra_core::fakes::wait;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -195,9 +196,10 @@ impl Proxy {
 
     /// The first `n` rows reported as passed, once there are that many.
     async fn rows(&self, n: usize) -> Vec<ovra_core::services::NetRecord> {
-        while lock(&self.passed).len() < n {
-            tokio::task::yield_now().await;
-        }
+        wait::until(&format!("{n} requests passed"), || {
+            lock(&self.passed).len() >= n
+        })
+        .await;
         lock(&self.passed).clone()
     }
 
@@ -228,21 +230,20 @@ impl Proxy {
 
     /// Waits until the pods' servers kept `n` heads.
     async fn heads(&self, n: usize) -> Vec<String> {
-        loop {
+        wait::until_some(&format!("{n} heads"), || {
             let heads = lock(&self.heads).clone();
-            if heads.len() >= n {
-                return heads;
-            }
-            tokio::task::yield_now().await;
-        }
+            (heads.len() >= n).then_some(heads)
+        })
+        .await
     }
 }
 
 impl Proxy {
     async fn dialled(&self, n: usize) {
-        while self.dials.load(Ordering::SeqCst) < n {
-            tokio::task::yield_now().await;
-        }
+        wait::until(&format!("{n} dials"), || {
+            self.dials.load(Ordering::SeqCst) >= n
+        })
+        .await;
     }
 }
 
@@ -289,9 +290,7 @@ async fn a_granted_get_reaches_the_pod_as_one_request() {
     assert!(lock(&p.host.connected).is_empty(), "never a host port");
     assert!(p.refused().is_empty(), "allowed requests are not logged");
     // Both are rows of the Network tab, with what passed each way.
-    while lock(&p.passed).len() < 2 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("two requests passed", || lock(&p.passed).len() >= 2).await;
     let mut rows: Vec<_> = lock(&p.passed)
         .iter()
         .map(|r| (r.method.clone(), r.path.clone(), r.status, r.port))
@@ -358,9 +357,7 @@ async fn a_websocket_upgrade_is_relayed_both_ways() {
     "#);
     // Once the socket closes it is one row: the upgrade and every frame.
     drop(stream);
-    while lock(&p.passed).is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a request passed", || !lock(&p.passed).is_empty()).await;
     let row = lock(&p.passed)[0].clone();
     assert_eq!((row.status, row.error.as_deref()), (Some(101), None));
     let frames = ("frame one".len() + "frame two".len()) as u64;

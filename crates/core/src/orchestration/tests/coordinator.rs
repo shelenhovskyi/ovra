@@ -2,6 +2,7 @@
 //! `docs/specs/redesign-list.md`).
 
 use super::*;
+use crate::fakes::wait;
 use crate::protocol::coordinator::{
     CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, Said, Thread,
 };
@@ -321,17 +322,18 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
         json!({"method": "coordinator.send", "params": {"project": "home", "text": "[Fine.]"}}),
     )
     .await;
-    let home = loop {
+    let home = wait::until_some("Home's turn", || {
         let asked = agent
             .answered_once
             .lock()
             .map(|a| a.clone())
             .unwrap_or_default();
         if let Some(home) = asked.iter().find(|a| a.prompt.contains("Home: all")) {
-            break home.clone();
+            return Some(home.clone());
         }
-        tokio::task::yield_now().await;
-    };
+        None
+    })
+    .await;
     assert_eq!(home.cwd, PathBuf::from(crate::test_path!("/other")));
     assert!(home.add_dirs.is_empty());
     assert_eq!(home.walled, [PathBuf::from(ROOT), PathBuf::from(api)]);
@@ -352,7 +354,7 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
         json!({"method": "coordinator.send", "params": {"project": "home", "text": "[Fine again.]"}}),
     )
     .await;
-    let alone = loop {
+    let alone = wait::until_some("Home's second turn", || {
         let asked = agent
             .answered_once
             .lock()
@@ -363,10 +365,11 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
             .filter(|a| a.prompt.contains("Home: all"))
             .collect();
         if let [_, second, ..] = homes[..] {
-            break second.clone();
+            return Some(second.clone());
         }
-        tokio::task::yield_now().await;
-    };
+        None
+    })
+    .await;
     assert!(alone.cwd.ends_with("home"), "{:?}", alone.cwd);
     assert_eq!(alone.sandbox.work_dir, alone.cwd);
     assert!(alone.add_dirs.is_empty());
@@ -1689,14 +1692,11 @@ async fn set_to_ask_first_the_rules_answer_nothing_for_the_person() {
             choices,
         )
         .unwrap_or_else(|e| panic!("{e}"));
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
-    // The rules were never asked: the person answers.
-    assert_eq!(
-        f.agent.answered_once.lock().map(|a| a.len()).unwrap_or(0),
-        0
-    );
+    // The rules are never asked: the person answers.
+    wait::stays("no turn of the rules", || {
+        f.agent.answered_once.lock().map(|a| a.len()).unwrap_or(0) == 0
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -1717,9 +1717,11 @@ async fn a_question_no_rule_settles_waits_for_the_person() {
             choices,
         )
         .unwrap_or_else(|e| panic!("{e}"));
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the rules' turn", || {
+        f.agent.answered_once.lock().map(|a| a.len()).unwrap_or(0) == 1
+    })
+    .await;
+    wait::settle().await;
     assert_eq!(
         f.agent.answered_once.lock().map(|a| a.len()).unwrap_or(0),
         1
@@ -3335,17 +3337,18 @@ async fn a_task_from_a_short_reply_is_named_by_what_the_coordinator_said_it_does
         Some("A task marks questions with no addressee as errors")
     );
     // The agent names it by that sentence too.
-    let asked = loop {
+    let asked = wait::until_some("the task's agent", || {
         if let Some(spec) = agent
             .asked_once
             .lock()
             .ok()
             .and_then(|a| a.first().cloned())
         {
-            break spec;
+            return Some(spec);
         }
-        tokio::task::yield_now().await;
-    };
+        None
+    })
+    .await;
     assert!(
         asked.prompt.contains("never words that only answer, correct or point back")
             && asked.prompt.ends_with(
@@ -3900,9 +3903,7 @@ async fn an_edit_while_the_coordinator_answers_waits_for_the_next_message_and_th
     let send = |text: &str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
     let edit = |text: &str| json!({"method": "coordinator.edit", "params": {"project": "p1", "id": 1, "text": text}});
     ok(&core, send("Which branch?")).await;
-    while turns(&agent).is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the Coordinator's turn", || !turns(&agent).is_empty()).await;
     ok(&core, edit("Which tag?")).await;
     ok(&core, edit("Which commit?")).await;
     // No line of its own while it answers.
@@ -3916,13 +3917,12 @@ async fn an_edit_while_the_coordinator_answers_waits_for_the_next_message_and_th
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     gate.notify_waiters();
-    while !history(&core).await.answering.is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until_async("no line being answered", async || {
+        history(&core).await.answering.is_empty()
+    })
+    .await;
     ok(&core, send("And now?")).await;
-    while turns(&agent).len() < 2 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the Coordinator's second turn", || turns(&agent).len() >= 2).await;
     let prompt = turns(&agent)[1].prompt.clone();
     assert!(
         prompt.contains("«Which tag?». It now reads:\n<edited>\nWhich commit?\n</edited>"),
@@ -4100,20 +4100,19 @@ async fn stop_leaves_the_line_being_answered_and_the_waiting_ones_without_an_ans
     let (_, answering) = next_line(&mut events).await;
     assert_eq!(answering.len(), 2);
     // The first turn is under way, the second waits for it.
-    while turns(&agent).is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the Coordinator's turn", || !turns(&agent).is_empty()).await;
     ok(
         &core,
         json!({"method": "coordinator.stop", "params": {"project": "p1"}}),
     )
     .await;
-    while !history(&core).await.answering.is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until_async("no line being answered", async || {
+        history(&core).await.answering.is_empty()
+    })
+    .await;
     // Neither got an answer, and the second never ran.
     gate.notify_waiters();
-    tokio::task::yield_now().await;
+    wait::settle().await;
     let thread = history(&core).await;
     assert!(
         said(&thread).iter().all(|s| matches!(s, Said::You { .. })),
@@ -4165,9 +4164,10 @@ async fn a_stop_pressed_as_the_line_shows_is_not_missed() {
         json!({"method": "coordinator.stop", "params": {"project": "p1"}}),
     )
     .await;
-    while !history(&core).await.answering.is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until_async("no line being answered", async || {
+        history(&core).await.answering.is_empty()
+    })
+    .await;
     assert!(turns(&agent).is_empty());
     let thread = history(&core).await;
     assert!(
@@ -4207,17 +4207,13 @@ async fn a_line_cut_off_by_a_restart_is_answered_after_the_start_once() {
     let send =
         json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Which branch?"}});
     ok(&before, send).await;
-    while turns(&agent).is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the Coordinator's turn", || !turns(&agent).is_empty()).await;
     drop(before);
 
     // The next start sends it again; that answer is cut off as well.
     let (again, agent) = build(Some(held.clone()));
     again.go_on_after_restart().await;
-    while turns(&agent).is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the Coordinator's turn", || !turns(&agent).is_empty()).await;
     assert!(turns(&agent)[0].prompt.contains("Which branch?"));
     assert!(
         !said(&history(&again).await)
@@ -4228,7 +4224,7 @@ async fn a_line_cut_off_by_a_restart_is_answered_after_the_start_once() {
 
     let (last, agent) = build(None);
     last.go_on_after_restart().await;
-    tokio::task::yield_now().await;
+    wait::settle().await;
     assert!(turns(&agent).is_empty());
     let closed: Vec<_> = said(&history(&last).await)
         .into_iter()
@@ -4260,9 +4256,7 @@ async fn a_line_cut_off_by_a_restart_gets_its_answer_without_a_press() {
     let send =
         json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Which branch?"}});
     ok(&before, send).await;
-    while turns(&agent).is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the Coordinator's turn", || !turns(&agent).is_empty()).await;
     drop(before);
     let after = Core::builder("test")
         .projects(projects)
@@ -4270,17 +4264,18 @@ async fn a_line_cut_off_by_a_restart_gets_its_answer_without_a_press() {
         .agents(Arc::new(ScriptedAgent::new(say())))
         .build();
     after.go_on_after_restart().await;
-    loop {
+    wait::until_async("the cut-off line's answer", async || {
         let thread = history(&after).await;
         if let Some(text) = said(&thread).iter().find_map(|s| match s {
             Said::Reply { text, .. } => Some(text.clone()),
             _ => None,
         }) {
             assert!(text.starts_with("Answer: Which branch?"), "{text}");
-            break;
+            return true;
         }
-        tokio::task::yield_now().await;
-    }
+        false
+    })
+    .await;
     assert!(
         !said(&history(&after).await)
             .iter()
@@ -4376,17 +4371,18 @@ async fn home_drafts_a_personal_skill_that_the_person_saves_once_as_a_new_one() 
             "levels": {"fixed": {"effort": "high"}}}}),
     )
     .await;
-    let level = loop {
+    let level = wait::until_some("Home's second turn", || {
         let asked = agent
             .answered_once
             .lock()
             .map(|a| a.clone())
             .unwrap_or_default();
         if let [_, second, ..] = &asked[..] {
-            break second.level;
+            return Some(second.level);
         }
-        tokio::task::yield_now().await;
-    };
+        None
+    })
+    .await;
     assert_eq!(
         (level.model, level.effort),
         (

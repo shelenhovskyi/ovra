@@ -5,6 +5,7 @@
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used)]
 
+use ovra_services::fakes::wait;
 use std::fs;
 use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
@@ -690,15 +691,8 @@ fn a_session_gets_only_the_allowed_environment() {
 
 /// Waits until `path` is gone; the cleaner removes it once the session's
 /// last process has exited.
-fn gone(path: &Path) -> bool {
-    let start = std::time::Instant::now();
-    while path.exists() {
-        if start.elapsed() > std::time::Duration::from_secs(2) {
-            return false;
-        }
-        std::thread::yield_now();
-    }
-    true
+fn gone(path: &Path) {
+    wait::until_blocking(&format!("{} gone", path.display()), || !path.exists());
 }
 
 #[test]
@@ -733,7 +727,7 @@ fn folders_made_for_a_session_go_away_when_it_ends() {
             ".idea",
             ".zed",
         ] {
-            assert!(gone(&project.join(made)), "{made}");
+            gone(&project.join(made));
         }
     };
     all_gone();
@@ -806,7 +800,7 @@ fn a_session_starts_when_another_cleaner_removed_its_folders_after_the_plan() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), "kept\n");
     // Recorded again, so they go when it ends.
-    assert!(gone(&project.join(".claude")));
+    gone(&project.join(".claude"));
 }
 
 #[test]
@@ -833,7 +827,7 @@ fn a_session_starts_when_the_session_that_made_its_folders_ended_after_its_plan(
     // The first ends before the second's cleaner holds the record.
     first.kill().unwrap();
     first.wait().unwrap();
-    assert!(gone(&project.join(".claude")));
+    gone(&project.join(".claude"));
     let out = spawn(&line);
     assert!(
         out.status.success(),
@@ -841,7 +835,7 @@ fn a_session_starts_when_the_session_that_made_its_folders_ended_after_its_plan(
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), "kept\n");
-    assert!(gone(&project.join(".claude")));
+    gone(&project.join(".claude"));
 }
 
 /// Starts `script` in `profile` with its stdin and stdout piped and waits
@@ -903,7 +897,7 @@ fn a_protected_folder_stays_bound_when_another_session_ends() {
     drop(first.stdin.take());
     first.wait().unwrap();
     // The first session's cleaner is done; the folder had to stay.
-    assert!(cleaners_down_to(&root.0, 1));
+    cleaners_down_to(&root.0, 1);
     assert!(project.join(".vscode").is_dir());
     second.stdin.take().unwrap().write_all(b"go\n").unwrap();
     let mut answer = String::new();
@@ -912,14 +906,13 @@ fn a_protected_folder_stays_bound_when_another_session_ends() {
     assert_eq!(answer, "refused\n");
     assert!(!project.join(".vscode/tasks.json").exists());
     // The last one out removes what the first one made.
-    assert!(gone(&project.join(".vscode")));
+    gone(&project.join(".vscode"));
 }
 
 /// Waits until at most `n` cleaners hold a record under `root`.
-fn cleaners_down_to(root: &Path, n: usize) -> bool {
+fn cleaners_down_to(root: &Path, n: usize) {
     let root = root.as_os_str().as_encoded_bytes();
-    let start = std::time::Instant::now();
-    loop {
+    wait::until_blocking(&format!("at most {n} cleaners"), || {
         let running = fs::read_dir("/proc")
             .unwrap()
             .filter_map(|entry| fs::read(entry.ok()?.path().join("cmdline")).ok())
@@ -929,14 +922,8 @@ fn cleaners_down_to(root: &Path, n: usize) -> bool {
                     && args.next().is_some_and(|record| record.starts_with(root))
             })
             .count();
-        if running <= n {
-            return true;
-        }
-        if start.elapsed() > std::time::Duration::from_secs(2) {
-            return false;
-        }
-        std::thread::yield_now();
-    }
+        running <= n
+    });
 }
 
 #[test]

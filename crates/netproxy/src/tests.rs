@@ -1,5 +1,6 @@
 #![cfg_attr(not(unix), allow(unused_imports))]
 
+use ovra_core::fakes::wait;
 use std::collections::BTreeMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -263,13 +264,11 @@ fn web() -> FakeNet {
 
 /// Waits until the fake servers kept `n` heads.
 async fn heads(p: &Proxy, n: usize) -> Vec<String> {
-    loop {
+    wait::until_some(&format!("{n} heads"), || {
         let heads = lock(&p.dial.heads).clone();
-        if heads.len() >= n {
-            return heads;
-        }
-        tokio::task::yield_now().await;
-    }
+        (heads.len() >= n).then_some(heads)
+    })
+    .await
 }
 
 #[tokio::test]
@@ -1225,9 +1224,7 @@ async fn what_passes_is_reported_plain_http_in_full_and_tunnels_by_host() {
     drop(tunnel);
     let (head, _) = p.ask("CONNECT evil.example:443 HTTP/1.1\r\n\r\n").await;
     assert!(head.starts_with("HTTP/1.1 403"), "{head}");
-    while lock(&seen).len() < 2 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("two requests seen", || lock(&seen).len() >= 2).await;
     let seen = lock(&seen).clone();
     let get = &seen[0];
     assert_eq!(

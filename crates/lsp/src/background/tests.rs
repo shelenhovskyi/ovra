@@ -1,4 +1,6 @@
 use ovra_core::fakes::FakeSandbox;
+#[cfg(target_os = "linux")]
+use ovra_core::fakes::wait;
 use ovra_core::services::{NetStarted, SandboxStatus};
 
 use super::*;
@@ -269,19 +271,18 @@ async fn a_dropped_run_ends_what_its_command_started() {
         cwd: here.dir.path().to_path_buf(),
     };
     let task = tokio::spawn(async move { run(&line, Vec::new(), Duration::from_secs(10)).await });
-    while !gpid.exists() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the server's group id written", || gpid.exists()).await;
     task.abort();
     let _ = task.await;
     let pid = std::fs::read_to_string(&gpid).expect("gpid");
     let stat = format!("/proc/{}/stat", pid.trim());
     // Killed: gone, or a zombie about to be reaped.
-    while let Ok(stat) = std::fs::read_to_string(&stat) {
+    wait::until("the killed server gone", || {
+        let Ok(stat) = std::fs::read_to_string(&stat) else {
+            return true;
+        };
         let state = stat.rsplit(')').next().unwrap_or_default().trim_start();
-        if state.starts_with(['Z', 'X']) {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+        state.starts_with(['Z', 'X'])
+    })
+    .await;
 }

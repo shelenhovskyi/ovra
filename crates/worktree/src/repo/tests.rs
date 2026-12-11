@@ -1,6 +1,8 @@
 //! `GitRepo` against real git in temporary repositories, with few git
 //! commands per test.
 
+#[cfg(unix)]
+use ovra_services::fakes::wait;
 use std::fs;
 use std::path::PathBuf;
 
@@ -408,11 +410,7 @@ async fn cancel_stops_a_running_commit_and_its_hook() {
         let (g, root) = (g.clone(), root.clone());
         async move { g.commit(root, "Change".into(), false).await }
     });
-    let waiting = std::time::Instant::now();
-    while !started.exists() {
-        assert!(waiting.elapsed().as_secs() < 2, "the hook never started");
-        tokio::task::yield_now().await;
-    }
+    wait::until("the hook started", || started.exists()).await;
     ok(g.cancel(root.clone()).await);
     let err = commit
         .await

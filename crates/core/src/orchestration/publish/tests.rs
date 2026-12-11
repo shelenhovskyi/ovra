@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -589,9 +590,7 @@ fn check(name: &str, state: CheckState, run: Option<u64>) -> PrCheck {
 /// Lets the polls that are due run.
 async fn tick(by: Duration) {
     tokio::time::advance(by).await;
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
 }
 
 async fn checks(core: &Core) -> Vec<String> {

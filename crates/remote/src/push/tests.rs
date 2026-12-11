@@ -1,6 +1,7 @@
 //! Pushes with a recording sender and a paused clock: who gets one, what
 //! it holds, how often, and what a gone subscription does.
 
+use ovra_core::fakes::wait;
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -43,9 +44,10 @@ impl Recorder {
     }
 
     async fn wait_for(&self, n: usize) -> Vec<Push> {
-        while self.sent.lock().expect("lock").len() < n {
-            tokio::task::yield_now().await;
-        }
+        wait::until(&format!("{n} pushes sent"), || {
+            self.sent.lock().expect("lock").len() >= n
+        })
+        .await;
         self.sent()
     }
 }
@@ -240,9 +242,7 @@ async fn a_gone_subscription_is_dropped() {
             .get("away")
             .is_some_and(|d| d.push.is_none())
     };
-    while !gone() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the phone gone", gone).await;
     assert!(
         s.shared
             .lock()
@@ -279,9 +279,7 @@ async fn quiet_hours_hold_pushes_and_one_comes_after() {
     s.core.emit(permission_requested());
     s.core.emit(failed());
     tokio::time::advance(QUIET_CHECK).await;
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     assert!(s.recorder.sent().is_empty(), "nothing in quiet hours");
 
     set_quiet(None);
@@ -294,9 +292,7 @@ async fn quiet_hours_hold_pushes_and_one_comes_after() {
         "the first held"
     );
     tokio::time::advance(QUIET_CHECK * 3).await;
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     assert_eq!(s.recorder.sent().len(), 1, "one push for the whole night");
     s.stop.cancel();
 }
@@ -311,18 +307,14 @@ async fn a_phone_opened_during_quiet_hours_gets_no_push_after() {
         .set_quiet("away", Some(quiet_now()))
         .expect("quiet");
     s.core.emit(permission_requested());
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     {
         let mut state = s.shared.lock();
         state.devices.seen("away", crate::now_ms() + 1);
         state.devices.set_quiet("away", None).expect("quiet");
     }
     tokio::time::advance(QUIET_CHECK * 2).await;
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     assert!(s.recorder.sent().is_empty());
     s.stop.cancel();
 }
@@ -337,19 +329,15 @@ async fn what_comes_after_the_phone_was_opened_in_quiet_hours_still_pushes_after
         .set_quiet("away", Some(quiet_now()))
         .expect("quiet");
     s.core.emit(permission_requested());
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     let opened = crate::now_ms();
     s.shared.lock().devices.seen("away", opened);
     // The next event comes after the opening, in wall time.
-    while crate::now_ms() <= opened {
-        std::thread::yield_now();
-    }
+    wait::until_blocking("the wall clock past the opening", || {
+        crate::now_ms() > opened
+    });
     s.core.emit(failed());
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     s.shared
         .lock()
         .devices
@@ -375,9 +363,7 @@ async fn a_push_after_quiet_hours_owes_none_for_the_night() {
         .set_quiet("away", Some(quiet_now()))
         .expect("quiet");
     s.core.emit(permission_requested());
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     s.shared
         .lock()
         .devices
@@ -386,9 +372,7 @@ async fn a_push_after_quiet_hours_owes_none_for_the_night() {
     s.core.emit(failed());
     s.recorder.wait_for(1).await;
     tokio::time::advance(QUIET_CHECK * 2).await;
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     assert_eq!(s.recorder.sent().len(), 1);
     s.stop.cancel();
 }

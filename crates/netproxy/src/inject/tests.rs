@@ -1,3 +1,4 @@
+use ovra_core::fakes::wait;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::atomic::AtomicBool;
@@ -584,7 +585,7 @@ async fn a_value_split_between_two_reads_is_masked() {
         for part in [&b"one ghp_"[..], b"value two"] {
             let _ = host.write_all(part).await;
             let _ = host.flush().await;
-            tokio::task::yield_now().await;
+            wait::a_turn().await;
         }
     });
     let moved = AtomicBool::new(false);
@@ -612,17 +613,18 @@ async fn tls_sent_before_the_connect_answer_is_refused_as_one_row() {
     let _ = agent.read_to_end(&mut answer).await;
     let answer = String::from_utf8_lossy(&answer);
     assert!(answer.starts_with("HTTP/1.1 400"), "{answer}");
-    let rows = loop {
+    let rows = wait::until_some("a row of the log", || {
         let rows = setup
             .passed
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         if !rows.is_empty() {
-            break rows;
+            return Some(rows);
         }
-        tokio::task::yield_now().await;
-    };
+        None
+    })
+    .await;
     assert_eq!(rows.len(), 1);
     assert_eq!(
         (rows[0].host.as_str(), rows[0].error.as_deref()),

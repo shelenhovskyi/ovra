@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::agents::BeforeTool;
+use crate::fakes::wait;
 
 #[tokio::test]
 async fn a_build_past_the_limit_is_turned_back_until_the_running_one_ends() {
@@ -39,9 +40,7 @@ async fn a_build_past_the_limit_is_turned_back_until_the_running_one_ends() {
         is_error: false,
         parent: None,
     });
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     assert_eq!(
         host.before_tool(Some("b2"), &build).await,
         BeforeTool::Proceed

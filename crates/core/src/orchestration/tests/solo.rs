@@ -2,6 +2,7 @@
 //! (`docs/specs/more-agents.md`).
 
 use super::*;
+use crate::fakes::wait;
 use crate::protocol::agents::{AgentKind, Capabilities, ProviderInfo};
 use crate::services::ProjectStore;
 
@@ -175,9 +176,7 @@ async fn background_extensions_hear_when_a_task_starts_and_ends() {
     let session = task.workers[0].session.clone();
     until(&mut rx, &session.0, AgentStatus::Idle).await;
     let done = ("task.ended".to_owned(), Some("done".to_owned()));
-    while !sent(&f).contains(&done) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the done note sent", || sent(&f).contains(&done)).await;
     assert_eq!(sent(&f)[0], ("task.started".to_owned(), None));
     ok(
         &f.core,
@@ -185,9 +184,7 @@ async fn background_extensions_hear_when_a_task_starts_and_ends() {
     )
     .await;
     let stopped = ("task.ended".to_owned(), Some("stopped".to_owned()));
-    while !sent(&f).contains(&stopped) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the stopped note sent", || sent(&f).contains(&stopped)).await;
 }
 
 #[tokio::test]
@@ -511,8 +508,7 @@ async fn stopping_while_its_copy_is_made_keeps_the_agent_from_starting() {
     let core = f.core.clone();
     let starting = tokio::spawn(async move { call(&core, solo("claude", "x")).await });
     // The task is listed while its copy is made.
-    let id = loop {
-        tokio::task::yield_now().await;
+    let id = wait::until_some_async("the task listed", async || {
         let list = ok(
             &f.core,
             json!({"method": "orchestration.list", "params": {"project": "p1"}}),
@@ -521,9 +517,11 @@ async fn stopping_while_its_copy_is_made_keeps_the_agent_from_starting() {
         if let Response::Orchestration(OrchestrationResponse::List(tasks)) = list
             && let Some(task) = tasks.first()
         {
-            break task.id.0.clone();
+            return Some(task.id.0.clone());
         }
-    };
+        None
+    })
+    .await;
     ok(
         &f.core,
         json!({"method": "orchestration.stop", "params": {"task": id}}),

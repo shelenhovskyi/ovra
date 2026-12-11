@@ -1,6 +1,7 @@
 //! Ovra keeps a task's changes for the person (`docs/specs/auto-keep.md`).
 
 use super::*;
+use crate::fakes::wait;
 use crate::orchestration::auto_keep;
 use crate::protocol::review::{Held, ReviewWarning, ReviewWarningKind};
 
@@ -205,9 +206,7 @@ async fn a_key_holds_the_keep_until_the_person_calls_it_fine() {
         (ReviewWarningKind::Key, "config.ts", Some(1))
     );
     // Every look Ovra had queued holds it too: only the person's answer moves it.
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     auto_keep::run(&f.core, &sid("s2")).await;
     assert_eq!(first(&f.core).await.state, ReviewState::Open);
 

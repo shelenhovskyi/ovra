@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -170,14 +171,12 @@ impl Test {
 
     /// Waits until `n` runs started, and until none goes on.
     async fn ran(&self, n: usize) -> Vec<BackgroundJob> {
-        loop {
+        wait::until_some(&format!("{n} runs, none going on"), || {
             let idle = self.core.ext().background.queue().running.is_empty();
             let jobs = self.servers.jobs();
-            if jobs.len() >= n && idle {
-                return jobs;
-            }
-            tokio::task::yield_now().await;
-        }
+            (jobs.len() >= n && idle).then_some(jobs)
+        })
+        .await
     }
 
     fn failures(&self) -> Vec<(String, bool)> {
@@ -288,9 +287,7 @@ async fn saves_during_a_run_go_to_the_next_run_together() {
     t.trust();
     let gate = t.servers.hold_jobs();
     t.save("a").await;
-    while t.servers.jobs().is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a run started", || !t.servers.jobs().is_empty()).await;
     t.save("b").await;
     t.save("c").await;
     // Both wait for the run that goes on.
@@ -359,9 +356,7 @@ async fn removing_it_ends_its_run_and_drops_what_waited() {
     t.trust();
     let _gate = t.servers.hold_jobs();
     t.save("a").await;
-    while t.servers.jobs().is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a run started", || !t.servers.jobs().is_empty()).await;
     t.save("b").await;
     t.call(json!({"method": "ext.remove", "params": {"id": "acme.beat"}}))
         .await;
@@ -370,15 +365,14 @@ async fn removing_it_ends_its_run_and_drops_what_waited() {
         assert!(queue.running.is_empty() && queue.waiting.is_empty());
     }
     // Its proxy stops with the run.
-    while !t
-        .net
-        .running
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .is_empty()
-    {
-        tokio::task::yield_now().await;
-    }
+    wait::until("its proxy stopped", || {
+        t.net
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+    })
+    .await;
     assert_eq!(t.servers.jobs().len(), 1);
 }
 
@@ -387,9 +381,7 @@ impl Test {
     async fn mid_run(&self) -> Arc<tokio::sync::Semaphore> {
         let gate = self.servers.hold_jobs();
         self.save("a").await;
-        while self.servers.jobs().is_empty() {
-            tokio::task::yield_now().await;
-        }
+        wait::until("a run started", || !self.servers.jobs().is_empty()).await;
         self.save("b").await;
         gate
     }
@@ -402,15 +394,14 @@ impl Test {
             assert!(queue.running.is_empty() && queue.waiting.is_empty());
         }
         gate.add_permits(2);
-        while !self
-            .net
-            .running
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .is_empty()
-        {
-            tokio::task::yield_now().await;
-        }
+        wait::until("its proxy stopped", || {
+            self.net
+                .running
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty()
+        })
+        .await;
         assert_eq!(self.ran(1).await.len(), 1);
     }
 }
@@ -472,9 +463,7 @@ async fn a_run_waits_for_its_extension_s_turn() {
         .clone();
     let held = turn.lock_owned().await;
     t.save("a").await;
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     assert!(
         t.servers.jobs().is_empty(),
         "no run before the turn is free"
@@ -497,18 +486,14 @@ async fn turning_one_project_off_runs_again_with_only_the_others_events() {
     assert!(t.store.set_trusted(&p2, Some(config)).is_ok());
     let gate = t.servers.hold_jobs();
     t.save("a").await;
-    while t.servers.jobs().is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a run started", || !t.servers.jobs().is_empty()).await;
     if let Some(handed) = happened(&t.core, &p2, saved("b")) {
         handed.await.unwrap_or_else(|e| panic!("{e}"));
     }
     let off = json!({"method": "ext.set_here", "params": {"id": "acme.beat", "project": "p1", "on": false}});
     t.call(off).await;
     // The held run was cut off: the next starts without it ending.
-    while t.servers.jobs().len() < 2 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a second run started", || t.servers.jobs().len() >= 2).await;
     gate.add_permits(2);
     let jobs = t.ran(2).await;
     assert_eq!(jobs.len(), 2);

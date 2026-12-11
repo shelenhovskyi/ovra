@@ -1,6 +1,8 @@
 //! Formatter and linter runs on the real process path, against the fake
 //! tool binary (`fake-tool`).
 
+#[cfg(target_os = "linux")]
+use ovra_core::fakes::wait;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,16 +48,14 @@ async fn gone(root: &Path) {
         return;
     };
     let stat = format!("/proc/{pid}/stat");
-    loop {
+    wait::until(&format!("{pid} gone"), || {
         let Ok(stat) = std::fs::read_to_string(&stat) else {
-            return;
+            return true;
         };
         let state = stat.rsplit(')').next().unwrap_or_default().trim_start();
-        if state.starts_with(['Z', 'X']) {
-            return;
-        }
-        tokio::task::yield_now().await;
-    }
+        state.starts_with(['Z', 'X'])
+    })
+    .await;
 }
 
 #[cfg(not(target_os = "linux"))]

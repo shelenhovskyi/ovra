@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -410,9 +411,7 @@ async fn a_server_whose_extension_was_turned_off_as_it_started_is_stopped() {
     let request: Request = serde_json::from_value(start).unwrap_or_else(|e| panic!("{e}"));
     let starting = tokio::spawn(async move { core.handle(request).await });
     // The service has it, with the extension still on.
-    while t.servers.offered().is_empty() {
-        tokio::task::yield_now().await;
-    }
+    wait::until("a server offered", || !t.servers.offered().is_empty()).await;
     let off = json!({"id": "acme.zig", "on": false});
     t.call(json!({"method": "ext.set", "params": off}))
         .await

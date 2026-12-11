@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::fakes::EchoTerminals;
+use crate::fakes::wait;
 use crate::protocol::terminals::{AgentTerminal, TerminalId, TerminalsEvent};
 use crate::services::{ToolCaller, ToolRole};
 
@@ -595,9 +596,7 @@ async fn reloading(fx: &Fx, full: bool) -> tokio::task::JoinHandle<Result<String
         let core = fx.core.clone();
         tokio::spawn(async move { core.app_reload(&caller("s1"), &t1(), full).await })
     };
-    while seq(fx) == before {
-        tokio::task::yield_now().await;
-    }
+    wait::until("new terminal output", || seq(fx) != before).await;
     reload
 }
 

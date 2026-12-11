@@ -261,6 +261,8 @@ pub(crate) fn failed(what: &str, output: &Output) -> ProtocolError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    use ovra_services::fakes::wait;
 
     #[test]
     fn programs_are_found_only_in_absolute_directories() {
@@ -366,9 +368,7 @@ mod tests {
         let args = [arg.as_str()];
         let started = run(&script, dir.path(), "git", &args, None, GIT_TIMEOUT);
         let written = async {
-            while !pid.exists() {
-                tokio::task::yield_now().await;
-            }
+            wait::until("the child's pid written", || pid.exists()).await;
         };
         tokio::select! {
             ran = started => panic!("finished: {ran:?}"),
@@ -377,15 +377,10 @@ mod tests {
         let pid = std::fs::read_to_string(&pid).unwrap_or_default();
         let stat = format!("/proc/{}/stat", pid.trim());
         // Dead (gone, or a zombie nobody reaped yet) soon after the drop.
-        let begun = std::time::Instant::now();
-        loop {
+        wait::until_blocking(&format!("{stat} to end"), || {
             let state = std::fs::read_to_string(&stat).unwrap_or_default();
             let state = state.rsplit(") ").next().and_then(|s| s.chars().next());
-            if matches!(state, None | Some('Z' | 'X')) {
-                break;
-            }
-            assert!(begun.elapsed().as_secs() < 2, "{stat} still runs");
-            std::thread::yield_now();
-        }
+            matches!(state, None | Some('Z' | 'X'))
+        });
     }
 }

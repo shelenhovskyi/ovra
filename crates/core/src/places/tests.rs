@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::sync::Arc;
 
 use crate::Core;
@@ -37,13 +38,6 @@ fn p() -> ProjectId {
 fn set_booted(sims: &FakeSimulators, booted: bool) {
     let mut found = sims.found.lock().unwrap_or_else(|e| e.into_inner());
     found.devices[0].booted = booted;
-}
-
-/// Lets spawned work (a waiter told, a boot noticed) run.
-async fn settle() {
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
 }
 
 #[tokio::test]
@@ -90,7 +84,7 @@ async fn a_build_past_the_limit_waits_in_line_and_gets_the_kept_place() {
     assert!(oldest.is_some());
 
     super::call_ended(&core, &s("s1"), Some("a"));
-    settle().await;
+    wait::settle().await;
     // The place is kept for the first in line: the third still waits,
     // even though no build runs.
     assert!(
@@ -105,7 +99,7 @@ async fn a_build_past_the_limit_waits_in_line_and_gets_the_kept_place() {
     assert_eq!(super::waits(&core).0.len(), 1);
     // A turn that ends frees what its calls held.
     super::turn_ended(&core, &s("s2"));
-    settle().await;
+    wait::settle().await;
     assert_eq!(
         super::take(&core, &s("s3"), &p(), Some("c"), "swift build").await,
         Ok(())
@@ -135,7 +129,7 @@ async fn a_simulator_an_agent_starts_from_the_shell_is_the_agents() {
     );
     set_booted(&sims, true);
     super::call_ended(&core, &s("s1"), Some("a"));
-    settle().await;
+    wait::settle().await;
     let iphone = DeviceId::parse(IPHONE).unwrap_or_else(|_| unreachable!("a UUID"));
     assert_eq!(crate::simulator::agents_devices(&core, &p()), [iphone]);
     // Its own project's next boot shares it rather than waiting.
@@ -175,7 +169,7 @@ async fn a_simulator_an_agent_makes_is_reused_next_time() {
         found.devices.push(made);
     }
     super::call_ended(&core, &s("s1"), Some("a"));
-    settle().await;
+    wait::settle().await;
     let again = super::take(&core, &s("s2"), &p(), Some("b"), make).await;
     assert!(again.is_err_and(|w| w.contains("bug63964")));
     let delete = "xcrun simctl delete A1B2C3D4-0000-4000-8000-000000000002";
@@ -203,7 +197,7 @@ async fn a_kept_place_stays_kept_as_long_as_it_was_when_another_is_refused() {
             .is_err()
     );
     super::call_ended(&core, &s("s1"), Some("a"));
-    settle().await;
+    wait::settle().await;
     // s2's build place is kept; its test also needs a simulator, which waits.
     tokio::time::advance(std::time::Duration::from_secs(100)).await;
     let other = ProjectId("p2".into());

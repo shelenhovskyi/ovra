@@ -4,6 +4,7 @@
 
 use futures_util::{SinkExt, StreamExt};
 use ovra_core::Core;
+use ovra_core::fakes::wait;
 use ovra_transport::ws::{Access, router};
 use tokio_tungstenite::tungstenite::{self, Message, client::IntoClientRequest};
 
@@ -156,15 +157,13 @@ async fn requests_sent_just_before_the_socket_closes_still_take_effect() {
     // The requests run in the order they came (MemoryProjects answers
     // without waiting), so the last one wins once they all ran; dropped
     // ones never would, and nextest's limit ends the wait.
-    loop {
+    wait::until_async("the active file 20.txt", async || {
         let get = serde_json::json!({"method": "projects.get_state", "params": {"id": "p1"}});
         let state = core
             .handle(serde_json::from_value(get).unwrap())
             .await
             .unwrap();
-        if serde_json::to_value(state).unwrap()["data"]["active_file"] == "20.txt" {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+        serde_json::to_value(state).unwrap()["data"]["active_file"] == "20.txt"
+    })
+    .await;
 }

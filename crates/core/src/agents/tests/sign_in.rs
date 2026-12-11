@@ -1,6 +1,7 @@
 //! `agents.sign_in` (`docs/specs/sandbox-sign-in.md`): the account's own
 //! sign-in runs with a proxy to Claude's hosts alone, gone after.
 
+use crate::fakes::wait;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -140,9 +141,10 @@ async fn one_sign_in_at_a_time() {
         let core = core.clone();
         async move { call(&core, sign_in("default")).await }
     });
-    while runtime.calls.lock().map(|c| c.is_empty()).unwrap_or(false) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the sign-in call", || {
+        !runtime.calls.lock().map(|c| c.is_empty()).unwrap_or(false)
+    })
+    .await;
     assert_eq!(code(&core, sign_in("default")).await, ErrorCode::Conflict);
     assert_eq!(net.starts.lock().map(|s| s.len()).ok(), Some(1));
     gate.notify_one();
@@ -152,9 +154,10 @@ async fn one_sign_in_at_a_time() {
         let core = core.clone();
         async move { call(&core, sign_in("default")).await }
     });
-    while runtime.calls.lock().map(|c| c.len() < 2).unwrap_or(false) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the second sign-in call", || {
+        !runtime.calls.lock().map(|c| c.len() < 2).unwrap_or(false)
+    })
+    .await;
     gate.notify_one();
     assert!(matches!(next.await, Ok(Ok(_))));
 }

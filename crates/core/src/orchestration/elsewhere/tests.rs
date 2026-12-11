@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::sync::Arc;
 
 use serde_json::json;
@@ -650,7 +651,13 @@ async fn a_stopped_asking_agent_is_never_started_again_by_the_answer() {
         .start_task_elsewhere(&lead(), "product-docs", TASK, "", false)
         .await;
     assert!(started.is_ok(), "{started:?}");
-    tokio::task::yield_now().await;
+    wait::stays("the lead ended", || {
+        f.core
+            .sessions()
+            .find(&lead_id, |s| s.status().is_ended())
+            .unwrap_or(false)
+    })
+    .await;
     let (status, told) = f
         .core
         .sessions()

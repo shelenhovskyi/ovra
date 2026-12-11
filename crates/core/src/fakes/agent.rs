@@ -835,6 +835,7 @@ impl Signals {
 #[cfg(test)]
 mod signal_tests {
     use super::Signals;
+    use crate::fakes::wait;
 
     #[tokio::test]
     async fn a_session_waits_for_a_named_step_and_not_for_another() {
@@ -843,9 +844,9 @@ mod signal_tests {
             let signals = signals.clone();
             async move { signals.until("lead waits").await }
         });
-        tokio::task::yield_now().await;
+        wait::settle().await;
         signals.signal("other");
-        tokio::task::yield_now().await;
+        wait::settle().await;
         assert!(!waiting.is_finished());
         signals.signal("lead waits");
         assert!(waiting.await.is_ok());

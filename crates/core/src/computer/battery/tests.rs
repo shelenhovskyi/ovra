@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -91,7 +92,7 @@ async fn off_by_default_the_battery_is_never_read() {
     )
     .await;
     assert_eq!(limits.battery_agents, None);
-    tokio::task::yield_now().await;
+    wait::settle().await;
     assert_eq!(power.reads.load(Ordering::SeqCst), 0);
     cap_becomes(&core, 3).await;
     assert!(!super::builds_wait(&core));

@@ -1,5 +1,6 @@
 //! Public links to dev servers (`docs/specs/tunnels.md`).
 
+use crate::fakes::wait;
 use serde_json::json;
 
 use super::{Fx, call, code, coordinator_and_worker, fx, fx_with, ok, person_starts};
@@ -63,13 +64,7 @@ async fn links(f: &Fx) -> Vec<String> {
 
 /// Lets spawned watchers run until no link is left.
 async fn until_no_links(f: &Fx) {
-    for _ in 0..100 {
-        if links(f).await.is_empty() {
-            return;
-        }
-        tokio::task::yield_now().await;
-    }
-    panic!("a link stayed open: {:?}", links(f).await);
+    wait::until_async("no link open", async || links(f).await.is_empty()).await;
 }
 
 /// A direct session of `p1` in the main checkout, as its IDE tools call.
@@ -230,10 +225,10 @@ async fn a_server_that_stops_while_the_card_waits_gets_no_link() {
             reason: "crashed".into(),
         };
         assert!(f.dev.report(&web, failed));
-        while crate::servers::current(&f.core, &web).map(|s| s.status) == Some(ServerStatus::Ready)
-        {
-            tokio::task::yield_now().await;
-        }
+        wait::until("the server no longer ready", || {
+            crate::servers::current(&f.core, &web).map(|s| s.status) != Some(ServerStatus::Ready)
+        })
+        .await;
         let answered = call(
             &f.core,
             json!({"method": "permissions.answer", "params": {

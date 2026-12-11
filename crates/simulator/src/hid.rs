@@ -314,6 +314,7 @@ mod platform;
 
 #[cfg(test)]
 mod tests {
+    use ovra_services::fakes::wait;
     use std::time::Duration;
 
     use ovra_services::protocol::simulator::DeviceId;
@@ -359,12 +360,6 @@ mod tests {
         sent.iter().map(|s| s.up).collect()
     }
 
-    async fn settle() {
-        for _ in 0..5 {
-            tokio::task::yield_now().await;
-        }
-    }
-
     #[tokio::test(start_paused = true)]
     async fn a_device_that_takes_nothing_goes_to_axe_for_a_while() {
         let hid = Hid::default();
@@ -386,14 +381,14 @@ mod tests {
         tokio::time::sleep(IDLE / 2).await;
         assert_eq!(hid.send(&phone(), &[step(false)]).await, Sent::All);
         tokio::time::sleep(IDLE / 2 + Duration::from_millis(1)).await;
-        settle().await;
+        wait::settle().await;
         assert_eq!(
             sent(&hid),
             [false, false],
             "the second step put off the lift"
         );
         tokio::time::sleep(IDLE / 2).await;
-        settle().await;
+        wait::settle().await;
         assert_eq!(sent(&hid), [false, false, true]);
     }
 
@@ -408,7 +403,7 @@ mod tests {
         assert!(!hid.works(&phone()));
         answer(&hid, &[true]);
         tokio::time::sleep(IDLE + Duration::from_millis(1)).await;
-        settle().await;
+        wait::settle().await;
         assert_eq!(sent(&hid), [false, true]);
     }
 
@@ -427,7 +422,7 @@ mod tests {
         );
         answer(&hid, &[OK]);
         tokio::time::sleep(IDLE + Duration::from_millis(1)).await;
-        settle().await;
+        wait::settle().await;
         assert_eq!(sent(&hid), [true]);
     }
 

@@ -1,5 +1,6 @@
 //! Requests in full, conditions and storage, as CDP commands.
 
+use ovra_services::fakes::wait;
 use ovra_services::{Browser, ColorScheme, Conditions, StorageKind, StorageOp, Throttle};
 use serde_json::json;
 
@@ -42,17 +43,17 @@ async fn a_request_comes_with_its_headers_and_bodies() {
     ] {
         let _ = s.inject.send(e);
     }
-    while s.browser.network(&page, 0, 10).map_or(0, |n| n.len()) < 2
-        || s.browser
-            .request(&page, 1, false)
-            .await
-            .map(|r| r.took_ms)
-            .ok()
-            .flatten()
-            .is_none()
-    {
-        tokio::task::yield_now().await;
-    }
+    wait::until_async("both requests, the first answered", async || {
+        s.browser.network(&page, 0, 10).map_or(0, |n| n.len()) >= 2
+            && s.browser
+                .request(&page, 1, false)
+                .await
+                .map(|r| r.took_ms)
+                .ok()
+                .flatten()
+                .is_some()
+    })
+    .await;
     let whole = s.browser.request(&page, 1, true).await.expect("request 1");
     insta::assert_debug_snapshot!(whole);
     // Still running: no answer's body to read; its own body is asked for.

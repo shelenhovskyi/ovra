@@ -228,6 +228,7 @@ fn kill_group(_: u32) -> bool {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use ovra_services::fakes::wait;
 
     fn line(dir: &Path, script: &str) -> CommandLine {
         CommandLine {
@@ -299,25 +300,16 @@ mod tests {
         let runner = LongRunner::new();
         let script = "(trap '' HUP; exec sleep 30) & echo $! > child.pid; wait";
         let ended = run(&runner, "r", line(&dir, script), &log);
-        let deadline = std::time::Instant::now() + Duration::from_secs(2);
-        let child = loop {
+        let mut child = String::new();
+        wait::until_blocking("the child started", || {
             let text = std::fs::read_to_string(&pid).unwrap_or_default();
-            if text.ends_with('\n') {
-                break text.trim().to_owned();
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the child never started"
-            );
-            thread::yield_now();
-        };
+            child = text.trim().to_owned();
+            text.ends_with('\n')
+        });
         assert!(alive(&child));
         runner.stop("r");
         assert_eq!(ended.recv_timeout(Duration::from_secs(2)), Ok(None));
-        while alive(&child) {
-            assert!(std::time::Instant::now() < deadline, "{child} still runs");
-            thread::yield_now();
-        }
+        wait::until_blocking(&format!("{child} to end"), || !alive(&child));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

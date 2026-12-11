@@ -1,6 +1,7 @@
 //! Side questions (`docs/specs/side-questions.md`).
 
 use super::*;
+use crate::fakes::wait;
 use crate::protocol::agents::{AgentKind, Capabilities, ProviderInfo};
 
 fn aside(question: &str) -> serde_json::Value {
@@ -154,14 +155,14 @@ async fn one_side_question_at_a_time_and_a_stop_ends_it() {
         let core = core.clone();
         async move { call(&core, aside("one")).await }
     });
-    while agent
-        .asides
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .is_empty()
-    {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the first side question", || {
+        !agent
+            .asides
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+    })
+    .await;
     assert_eq!(code(&core, aside("two")).await, ErrorCode::Conflict);
     gate.notify_one();
     assert!(matches!(
@@ -174,9 +175,10 @@ async fn one_side_question_at_a_time_and_a_stop_ends_it() {
         let core = core.clone();
         async move { call(&core, aside("three")).await }
     });
-    while agent.asides.lock().unwrap_or_else(|e| e.into_inner()).len() < 2 {
-        tokio::task::yield_now().await;
-    }
+    wait::until("two side questions", || {
+        agent.asides.lock().unwrap_or_else(|e| e.into_inner()).len() >= 2
+    })
+    .await;
     ok(
         &core,
         json!({"method": "agents.stop", "params": {"session": "s1"}}),

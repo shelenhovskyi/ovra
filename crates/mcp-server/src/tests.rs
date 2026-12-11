@@ -1,3 +1,4 @@
+use ovra_core::fakes::wait;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -501,16 +502,14 @@ fn gets_ready(
     let dev = dev.clone();
     tokio::spawn(async move {
         let id = ServerId("srv1".into());
-        loop {
+        wait::until("the server at its new start", || {
             let running = dev
                 .running
                 .lock()
                 .map_or(0, |r| r.get(&id).map_or(0, |s| s.spec.generation));
-            if running == generation {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
+            running == generation
+        })
+        .await;
         dev.output(&id, lines);
         dev.report(&id, ServerStatus::Ready);
     })

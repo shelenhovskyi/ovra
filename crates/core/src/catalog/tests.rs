@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -747,16 +748,12 @@ async fn started_servers(
     let stop = serde_json::json!({"method": "agents.stop", "params": {"session": spec.session.0}});
     let request: Request = serde_json::from_value(stop).unwrap_or_else(|e| panic!("{e}"));
     core.handle(request).await.unwrap_or_else(|e| panic!("{e}"));
-    for _ in 0..1000 {
-        let ended = core
-            .sessions()
+    wait::until("the session ended", || {
+        core.sessions()
             .find(&spec.session, |s| s.info().status.is_ended())
-            .unwrap_or(true);
-        if ended {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+            .unwrap_or(true)
+    })
+    .await;
     spec.servers.iter().map(|s| s.name.clone()).collect()
 }
 

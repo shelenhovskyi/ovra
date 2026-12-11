@@ -1,6 +1,7 @@
 //! Tool servers' screens (MCP Apps, ADR 0041): served, listed, and the
 //! calls they make decided in the core.
 
+use crate::fakes::wait;
 use std::sync::Mutex;
 
 use super::*;
@@ -172,7 +173,7 @@ async fn a_screen_reads_its_own_resources_but_calls_only_its_tools_after_the_car
         )
         .await
     });
-    let id = loop {
+    let id = wait::until_some_async("the approval card", async || {
         assert!(!called.is_finished(), "the call ended unasked");
         if let Response::Permissions(PermissionsResponse::Pending(p)) =
             ok(&fx.core, json!({"method": "permissions.pending"})).await
@@ -183,10 +184,11 @@ async fn a_screen_reads_its_own_resources_but_calls_only_its_tools_after_the_car
                 request.title.as_deref(),
                 Some("docs screen wants to run refresh")
             );
-            break request.id.0.clone();
+            return Some(request.id.0.clone());
         }
-        tokio::task::yield_now().await;
-    };
+        None
+    })
+    .await;
     ok(
         &fx.core,
         json!({"method": "permissions.answer", "params": {"id": id, "decision": "allow"}}),
@@ -250,13 +252,11 @@ async fn pending(core: &Core) -> Vec<crate::protocol::permissions::PermissionReq
 
 /// Waits until `n` cards are open.
 async fn cards(core: &Core, n: usize) -> Vec<crate::protocol::permissions::PermissionRequest> {
-    loop {
+    wait::until_some_async(&format!("{n} cards"), async || {
         let open = pending(core).await;
-        if open.len() >= n {
-            return open;
-        }
-        tokio::task::yield_now().await;
-    }
+        (open.len() >= n).then_some(open)
+    })
+    .await
 }
 
 /// The screen notes of the activity log: allowed, note.
@@ -498,9 +498,7 @@ async fn servers_stopping_while_a_page_is_served_still_close_its_origin() {
     let showing =
         tokio::spawn(async move { host(&core).screen_shown(shown(&server, "<p/>")).await });
     // One thread: the screen's task runs until serving waits on `hold`.
-    for _ in 0..8 {
-        tokio::task::yield_now().await;
-    }
+    wait::settle().await;
     assert!(held(&fx.pages.served).is_empty());
     host(&fx.core).servers_closed();
     drop(waiting);

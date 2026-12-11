@@ -365,7 +365,6 @@ mod tests {
             ok
         };
         while !until(&|| seen.lines.lock().expect("lines").len() >= 2) {
-            tokio::task::yield_now().await;
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         // Three more rounds: the same list is not told again, the same

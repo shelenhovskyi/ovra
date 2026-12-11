@@ -1,5 +1,6 @@
 //! A simulator in use writes into the task's log.
 
+use crate::fakes::wait;
 use serde_json::json;
 
 use super::{agent, call, fixture, iphone};
@@ -37,14 +38,23 @@ async fn until(
     me: Option<&ToolCaller>,
     done: impl Fn(&[LogEntry]) -> bool,
 ) -> LogsPage {
-    for _ in 0..200 {
+    wait::until_some_async("the log lines", async || {
         let page = read(core, me).await;
-        if done(&page.entries) {
-            return page;
-        }
-        tokio::task::yield_now().await;
-    }
-    panic!("{:?}", read(core, me).await);
+        done(&page.entries).then_some(page)
+    })
+    .await
+}
+
+/// Waits until the core follows the simulator's log.
+async fn following(sims: &FakeSimulators) {
+    wait::until("the log followed", || {
+        !sims
+            .follows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+    })
+    .await;
 }
 
 fn sender(sims: &FakeSimulators) -> tokio::sync::mpsc::Sender<SimLogLine> {
@@ -64,7 +74,8 @@ async fn a_workers_simulator_writes_its_lines_and_crashes_into_its_log() {
     core.simulator_screenshot(&me, &iphone())
         .await
         .unwrap_or_else(|e| panic!("{e}"));
-    tokio::task::yield_now().await;
+    following(&sims).await;
+    wait::settle().await;
     let feed = sender(&sims);
     feed.send(line("error", "Login failed: 401"))
         .await
@@ -121,7 +132,7 @@ async fn a_simulator_started_from_the_tab_writes_into_the_projects_log() {
     )
     .await
     .unwrap_or_else(|e| panic!("{e:?}"));
-    tokio::task::yield_now().await;
+    following(&sims).await;
     sender(&sims)
         .send(line("info", "ready"))
         .await
@@ -133,10 +144,7 @@ async fn a_simulator_started_from_the_tab_writes_into_the_projects_log() {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clear();
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
-    assert!(page_ended(&core).await);
+    wait::until_async("the source ended", async || page_ended(&core).await).await;
 }
 
 async fn page_ended(core: &Core) -> bool {

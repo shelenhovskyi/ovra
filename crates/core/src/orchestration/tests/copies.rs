@@ -2,6 +2,7 @@
 //! their own (`docs/specs/worktree-setup.md`, "Disk use").
 
 use super::*;
+use crate::fakes::wait;
 use crate::protocol::orchestration::{Copies, Worker};
 
 async fn copies(core: &Core, method: &str) -> Copies {
@@ -91,26 +92,19 @@ fn dropped(f: &Fx) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-/// Lets the background drop run.
-async fn settle() {
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
-}
-
 #[tokio::test]
 async fn build_output_goes_once_the_work_is_kept_and_not_while_it_waits() {
     let f = fx(say()).await;
     let worker = solo_task(&f).await;
     let items = reviews(&f.core).await;
-    settle().await;
+    wait::settle().await;
     assert!(dropped(&f).is_empty(), "nothing decided yet");
     ok(
         &f.core,
         approval(&f.core, &items[0].id.0, json!(null)).await,
     )
     .await;
-    settle().await;
+    wait::settle().await;
     assert_eq!(dropped(&f), vec![PathBuf::from(&worker.worktree)]);
 }
 

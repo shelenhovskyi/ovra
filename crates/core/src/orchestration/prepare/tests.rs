@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -144,7 +145,7 @@ async fn a_worker_is_prepared_in_its_locked_worktree_then_starts() {
     let core = f.core.clone();
     let spawn = tokio::spawn(async move { core.spawn_agent(&boss(), "w", "do it", false).await });
     until(&mut rx, "s2", AgentStatus::Preparing).await;
-    tokio::task::yield_now().await;
+    wait::settle().await;
     // Preparing takes a place, and the agent waits.
     assert_eq!(working(&f.core), 1);
     assert_eq!(started(&f), 1);
@@ -203,11 +204,10 @@ async fn a_worker_is_prepared_in_its_locked_worktree_then_starts() {
         .ok();
     assert_eq!(agent, Some(work_env));
     // Counted once it started.
-    let mut disk = None;
-    while disk.is_none() {
-        tokio::task::yield_now().await;
-        disk = worker(&f.core, "w").await.disk;
-    }
+    wait::until_async("the copy's disk use", async || {
+        worker(&f.core, "w").await.disk.is_some()
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -290,7 +290,7 @@ async fn running_setups_take_the_places_of_working_agents() {
         tokio::spawn(async move { core.spawn_agent(&boss(), name, "do it", false).await });
         until(&mut rx, &format!("s{}", n + 2), AgentStatus::Preparing).await;
     }
-    tokio::task::yield_now().await;
+    wait::settle().await;
     assert_eq!(working(&f.core), 3);
     // Another task's worker waits for a place, as behind three working agents.
     ok(
@@ -457,12 +457,12 @@ async fn workers_get_ports_of_their_own_and_their_copies_go_with_them() {
         json!({"method": "orchestration.stop", "params": {"task": "t1"}}),
     )
     .await;
-    let mut removed = Vec::new();
-    while removed.len() < 2 {
-        tokio::task::yield_now().await;
+    let removed = wait::until_some_async("both copies removed", async || {
         task(&f.core).await;
-        removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
-    }
+        let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
+        (removed.len() >= 2).then_some(removed)
+    })
+    .await;
     assert_eq!(removed[0], (dir("a"), vec![copied]));
     assert!(f.wt.locked.lock().map(|l| l.is_empty()).unwrap_or_default());
     // Their ports are free again.
@@ -488,7 +488,7 @@ async fn a_new_worktree_waits_while_the_disk_is_low() {
     *f.wt.free.lock().unwrap_or_else(|e| e.into_inner()) = Some(100 * 1024 * 1024 * 1024);
     let mut rx = f.core.subscribe();
     super::slots::start_queued(&f.core, &ProjectId("p1".into()));
-    tokio::task::yield_now().await;
+    wait::settle().await;
     assert_eq!(status(&f.core, &session), AgentStatus::Queued);
     tokio::time::advance(super::DISK_RECHECK).await;
     super::slots::start_queued(&f.core, &ProjectId("p1".into()));
@@ -511,30 +511,25 @@ async fn disk_use_is_counted_at_most_once_a_minute() {
             .is_ok()
     );
     let session = SessionId("s2".into());
-    let mut disk = None;
-    while disk.is_none() {
-        tokio::task::yield_now().await;
-        disk = worker(&f.core, "w").await.disk;
-    }
-    let first = disk.map(|d| d.bytes).unwrap_or_default();
+    let disk = wait::until_some_async("the copy's disk use", async || {
+        worker(&f.core, "w").await.disk
+    })
+    .await;
+    let first = disk.bytes;
     f.wt.put(dir("w"), "big.bin", "0123456789");
     super::count_disk(&f.core, &session);
-    tokio::task::yield_now().await;
+    wait::settle().await;
     assert_eq!(
         worker(&f.core, "w").await.disk.map(|d| d.bytes),
         Some(first)
     );
     tokio::time::advance(super::USAGE_EVERY).await;
     super::count_disk(&f.core, &session);
-    let mut now = first;
-    while now == first {
-        tokio::task::yield_now().await;
-        now = worker(&f.core, "w")
-            .await
-            .disk
-            .map(|d| d.bytes)
-            .unwrap_or_default();
-    }
+    let now = wait::until_some_async("the disk use counted again", async || {
+        let now = worker(&f.core, "w").await.disk.map(|d| d.bytes);
+        now.filter(|n| *n != first)
+    })
+    .await;
     assert_eq!(now, first + 10);
 }
 
@@ -607,7 +602,7 @@ async fn a_worktree_being_made_is_not_a_leftover() {
     f.wt.slow_snapshot
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let list = async {
-        tokio::task::yield_now().await;
+        wait::a_turn().await;
         assert!(!f.wt.has(dir("w2")), "made already");
         let list = json!({"method": "orchestration.leftovers", "params": {"project": "p1"}});
         let Response::Orchestration(OrchestrationResponse::Leftovers(found)) =

@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use serde_json::json;
 
 use super::{fx, next, ok, open, pick, ready_web};
@@ -430,9 +431,10 @@ async fn what_a_script_read_while_the_person_typed_is_dropped() {
             .await
     });
     // The script runs; the person types meanwhile.
-    while f.browser.page(&page).is_none_or(|p| p.scripts.is_empty()) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the page's script", || {
+        !f.browser.page(&page).is_none_or(|p| p.scripts.is_empty())
+    })
+    .await;
     let key = json!({"kind": "key_down", "key": "a", "code": "KeyA", "text": "a", "modifiers": 0});
     ok(
         &f.core,
@@ -508,9 +510,10 @@ async fn routes_set_while_the_person_types_go_again() {
     let core = f.core.clone();
     let (me2, page2) = (me.clone(), page.clone());
     let running = tokio::spawn(async move { core.browser_route(&me2, &page2, vec![route]).await });
-    while f.browser.page(&page).map(|p| p.routes.len()) != Some(1) {
-        tokio::task::yield_now().await;
-    }
+    wait::until("the route set", || {
+        f.browser.page(&page).map(|p| p.routes.len()) == Some(1)
+    })
+    .await;
     // The person types while the routes are being set; the unroute of
     // every page of the origin waits for the fake too.
     let key = json!({"kind": "key_down", "key": "a", "code": "KeyA", "text": "a", "modifiers": 0});
@@ -518,10 +521,11 @@ async fn routes_set_while_the_person_types_go_again() {
     let input = json!({"method": "browser.input", "params": {"page": page, "event": key}});
     let typing = tokio::spawn(async move { ok(&core, input).await });
     waits.notify_waiters();
-    while !typing.is_finished() || !running.is_finished() {
+    wait::until("the typing and the routes set", || {
         waits.notify_waiters();
-        tokio::task::yield_now().await;
-    }
+        typing.is_finished() && running.is_finished()
+    })
+    .await;
     typing.await.unwrap_or_else(|e| panic!("{e}"));
     let refused = running.await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));

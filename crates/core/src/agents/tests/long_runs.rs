@@ -1,6 +1,7 @@
 //! Long runs Ovra owns for agents (`agents::long_runs`).
 
 use super::*;
+use crate::fakes::wait;
 use crate::fakes::{FakeLongRuns, FakeSandbox};
 use crate::services::{ToolCaller, ToolRole};
 
@@ -469,7 +470,7 @@ async fn the_persons_stop_stops_long_runs_without_a_note() {
     .await;
     until(&mut rx, AgentStatus::Stopped).await;
     assert!(sessions(&fx.core).await[0].background.is_empty());
-    tokio::task::yield_now().await;
+    wait::settle().await;
     assert_eq!(fx.agent.started.lock().map(|s| s.len()).unwrap_or(0), 1);
     assert!(last_ovra_note(&transcript(&fx.core).await).is_none());
 }

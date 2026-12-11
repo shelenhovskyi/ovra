@@ -1,6 +1,7 @@
 //! A solo task that follows another one (`docs/specs/task-after-task.md`).
 
 use super::*;
+use crate::fakes::wait;
 use crate::protocol::orchestration::AfterState;
 
 fn solo(prompt: &str, after: serde_json::Value) -> serde_json::Value {
@@ -217,19 +218,14 @@ async fn an_on_top_task_of_a_discarded_one_starts_again_from_the_project() {
         Some("one\n")
     );
     // The old one is dropped once the new one started.
-    let mut status = None;
-    for _ in 0..100 {
-        status = f
-            .core
+    wait::until("the old worker stopped", || {
+        f.core
             .sessions()
             .find(&old.session, |s| s.status().clone())
-            .ok();
-        if status == Some(AgentStatus::Stopped) {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(status, Some(AgentStatus::Stopped));
+            .ok()
+            == Some(AgentStatus::Stopped)
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -287,17 +283,12 @@ async fn a_first_task_that_ended_without_changes_counts_as_discarded() {
     )
     .await;
     until(&mut rx, &worker.session.0, AgentStatus::Stopped).await;
-    // Its copy goes with nothing to decide; the one on top is not stuck.
-    for _ in 0..100 {
-        if !f.wt.has(&worker.worktree) {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    // The one on top is not stuck, and the copy goes with nothing to decide.
     assert_eq!(
         listed(&f.core, &next.id.0).await.after_state,
         Some(AfterState::Discarded)
     );
+    wait::until("its copy gone", || !f.wt.has(&worker.worktree)).await;
 }
 
 #[tokio::test]

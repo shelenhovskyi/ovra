@@ -1,3 +1,4 @@
+use crate::fakes::wait;
 use std::sync::Arc;
 
 use serde_json::json;
@@ -374,20 +375,16 @@ async fn waiting() -> (Core, crate::Client, Arc<MemoryAudit>) {
 
 /// Waits until the log has a tool decision and returns who made it.
 async fn decided_by(log: &MemoryAudit) -> DecidedBy {
-    loop {
-        let decided = log
-            .list(&ProjectId("p1".into()), Default::default(), 100)
+    wait::until_some("a tool decision in the log", || {
+        log.list(&ProjectId("p1".into()), Default::default(), 100)
             .unwrap_or_else(|e| panic!("{e}"))
             .into_iter()
             .find_map(|entry| match entry.event {
                 AuditEvent::ToolDecided { by, .. } => Some(by),
                 _ => None,
-            });
-        if let Some(by) = decided {
-            return by;
-        }
-        tokio::task::yield_now().await;
-    }
+            })
+    })
+    .await
 }
 
 fn pixel() -> DecidedBy {

@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+use ovra_services::fakes::wait;
 use ovra_services::{AppPages, ScreenPage};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -88,9 +89,11 @@ async fn one_origin_per_key_and_closing_it_stops_its_listener() {
     assert_ne!(first, second);
     assert_ne!(split(&first).0, split(&other).0);
     pages.close("s1/docs");
-    tokio::task::yield_now().await;
     let (port, path) = split(&first);
-    assert!(!get(port, "GET", &path, None).await.contains("one"));
+    wait::until_async("the closed origin's listener stopped", async || {
+        !get(port, "GET", &path, None).await.contains("one")
+    })
+    .await;
     let (port, path) = split(&other);
     assert!(get(port, "GET", &path, None).await.ends_with("three"));
 }

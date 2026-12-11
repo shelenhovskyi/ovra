@@ -64,6 +64,7 @@ fn both_programs_point_at_the_port_on_this_computer() {
 
 #[cfg(unix)]
 mod program {
+    use ovra_services::fakes::wait;
     use std::os::unix::fs::PermissionsExt;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -114,7 +115,7 @@ mod program {
                 .unwrap_or_else(|e| panic!("{e}"))
                 .is_empty()
         );
-        tokio::task::yield_now().await;
+        wait::settle().await;
         assert!(!ended.load(Ordering::SeqCst));
     }
 
@@ -238,13 +239,10 @@ mod program {
         let both: Vec<&str> = text.split_whitespace().collect();
         assert_eq!(both.len(), 2, "{text}");
         tunnels.close(&id);
-        for _ in 0..100_000 {
-            if both.iter().all(|pid| ended(pid)) {
-                return;
-            }
-            tokio::task::yield_now().await;
-        }
-        panic!("still running: {both:?}");
+        wait::until(&format!("{both:?} to end"), || {
+            both.iter().all(|pid| ended(pid))
+        })
+        .await;
     }
 
     #[cfg(target_os = "linux")]
@@ -281,12 +279,6 @@ mod program {
                 .unwrap_or_else(|e| panic!("{e}"))
                 .is_empty()
         );
-        for _ in 0..100_000 {
-            if ended(pid.trim()) {
-                return;
-            }
-            tokio::task::yield_now().await;
-        }
-        panic!("still running: {pid}");
+        wait::until(&format!("{} to end", pid.trim()), || ended(pid.trim())).await;
     }
 }
