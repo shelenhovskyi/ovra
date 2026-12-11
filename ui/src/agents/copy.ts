@@ -103,13 +103,26 @@ export function selectedIn(root: HTMLElement, selection: Selection | null): Docu
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
   const range = selection.getRangeAt(0);
   if (!root.contains(range.commonAncestorContainer)) return null;
-  const fragment = range.cloneContents();
-  // A selection inside one list item, heading or code block keeps that element, so it copies as one.
   const holder =
     range.commonAncestorContainer instanceof Element
       ? range.commonAncestorContainer
       : range.commonAncestorContainer.parentElement;
-  const wrap = holder?.closest("pre, code, h1, h2, h3, h4, h5, h6, blockquote, [data-copy-pre]");
+  // Words within one run of text, or within code (a block's line, an inline span), are only those
+  // characters: wrapped in their element they would paste with its marks (`code` as backticks or
+  // quotes in a Markdown-aware app, a heading as "##"), which the selection on screen does not show.
+  const oneRun = range.startContainer === range.endContainer && range.startContainer.nodeType === Node.TEXT_NODE;
+  if (oneRun || holder?.closest("pre, code")) {
+    const plain = root.ownerDocument.createDocumentFragment();
+    const words = root.ownerDocument.createElement("span");
+    // Code and the person's own lines keep their line breaks and spaces; elsewhere a break in the source is a space.
+    if (holder?.closest("pre, [data-copy-pre]")) words.dataset.copyPre = "";
+    words.append(range.toString());
+    plain.append(words);
+    return plain;
+  }
+  const fragment = range.cloneContents();
+  // A selection across a whole list item, heading or quote keeps that element, so it copies as one.
+  const wrap = holder?.closest("h1, h2, h3, h4, h5, h6, blockquote, [data-copy-pre]");
   if (wrap && root.contains(wrap) && !wrap.contains(root)) {
     const outer = wrap.cloneNode(false);
     outer.appendChild(fragment);

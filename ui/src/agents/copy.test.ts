@@ -116,3 +116,63 @@ it("copies the steps' lines in their order; a closed fold gives its line, not wh
     "<p>Done.</p>";
   expect(textOf(copyable(root))).toBe("Code is in place.\n\nRan 2 commands\n\nRan ls\n\nRan pwd\n\n/work\n\nDone.");
 });
+
+/** What a Mod+C in `root` puts on the clipboard for `range`. */
+function copied(root: HTMLElement, range: Range): Map<string, string> {
+  const selection = window.getSelection() as Selection;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  const stop = cleanCopies(root);
+  const data = new Map<string, string>();
+  const copy = new Event("copy", { bubbles: true, cancelable: true }) as ClipboardEvent;
+  Object.defineProperty(copy, "clipboardData", { value: { setData: (k: string, v: string) => data.set(k, v) } });
+  root.dispatchEvent(copy);
+  stop();
+  selection.removeAllRanges();
+  return data;
+}
+
+it("copies words selected within one run of text or within code as just those characters, everywhere", () => {
+  // Owner, 2026-12-11: a line selected in a code block pasted with quotes around it.
+  const root = rendered(
+    `${SOURCE}\n\nRun \`uv run server.py\` on **the pod**, see [env.sh](env.sh).\n\n\`\`\`\nhttps://pod.example/?code=0uR9SaDIjpjf\n  indented  line\n\`\`\``,
+  );
+  document.body.append(root);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let checked = 0;
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    const inPre = node.parentElement?.closest("pre") !== null;
+    for (const [from, to] of [
+      [0, node.length],
+      [1, node.length - 1],
+    ] as const) {
+      if (to - from < 1 || !node.data.slice(from, to).trim()) continue;
+      const range = document.createRange();
+      range.setStart(node, from);
+      range.setEnd(node, to);
+      const seen = node.data.slice(from, to);
+      const want = inPre ? seen : seen.replace(/\s+/g, " ");
+      const data = copied(root, range);
+      // Spaces at its ends aside, which a paste trims anyway.
+      expect(data.get("text/plain")?.trim(), seen).toBe(want.trim());
+      // No element of the page goes with it: no code mark, heading, link or quote to paste as marks.
+      expect(data.get("text/html"), seen).not.toMatch(/<(?!br>)/);
+      checked += 1;
+    }
+  }
+  expect(checked).toBeGreaterThan(20);
+
+  // A painted code line is several runs; it is still only its characters, line breaks and spaces kept.
+  const pre = document.createElement("pre");
+  pre.innerHTML =
+    '<code class="language-sh"><span class="k">curl</span> <span class="s">\'https://h.example\'</span>\n  <span class="k">next</span></code>';
+  root.append(pre);
+  const range = document.createRange();
+  range.setStart(pre.querySelector(".k")?.firstChild as Node, 0);
+  range.setEnd(pre.querySelectorAll(".k")[1]?.firstChild as Node, 4);
+  const data = copied(root, range);
+  expect(data.get("text/plain")).toBe("curl 'https://h.example'\n  next");
+  expect(data.get("text/html")).toBe("curl 'https://h.example'<br>  next");
+  root.remove();
+});
