@@ -1383,13 +1383,15 @@ impl Core {
                     true => crate::catalog::servers::definitions(self, self.root(&id)?).await,
                     false => serde_json::Map::new(),
                 };
+                let before = store.trusted_config(&id)?;
                 let project = agents::trust(&self.agents_ctx(), &id, trusted, fingerprint).await?;
                 if project.trusted {
-                    crate::catalog::servers::trusted(self, &id, &servers).await;
+                    let now = store.trusted_config(&id)?;
+                    let added = crate::catalog::servers::added(before.as_ref(), now.as_ref());
+                    crate::catalog::servers::trusted(self, &id, &servers, &added).await;
                 } else {
                     crate::lsp::stop_project(self, &id);
                     crate::ext::background::stop_off(self).await;
-                    crate::catalog::servers::untrusted(self, &id).await;
                 }
                 // Trusting stores exactly the fingerprint the person reviewed.
                 let event = AuditEvent::TrustChanged {
@@ -1398,6 +1400,10 @@ impl Core {
                 };
                 crate::audit::record(self, &id, None, event);
                 self.emit_projects_changed();
+                if !project.trusted {
+                    // Said, not hidden: a server left on would still load.
+                    crate::catalog::servers::untrusted(self, &id).await?;
+                }
                 Ok(ProjectsResponse::Project(project))
             }
             ProjectsRequest::SetShown { shown } => {

@@ -21,6 +21,9 @@ use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::ProjectServer;
 
 pub(crate) const FILE: &str = ".mcp.json";
+/// Larger files load nothing: the runtime's trust review lists no bigger
+/// file either (`MAX_SETTINGS_BYTES` in agent-runtime's `project.rs`).
+const MAX_FILE_BYTES: u64 = 1 << 20;
 /// The name of Ovra's own server in a session's `--mcp-config`.
 const IDE_SERVER: &str = "ovra";
 /// Longer server names are not given to agents.
@@ -45,6 +48,11 @@ pub(crate) async fn definitions(core: &Core, root: PathBuf) -> Map<String, Value
     let Ok(file) = core.fs_service().read_file(root, path).await else {
         return Map::new();
     };
+    // The trust card lists no bigger file (it says it could not be read):
+    // none of it may turn on.
+    if file.size > MAX_FILE_BYTES {
+        return Map::new();
+    }
     let FileBody::Text { text } = file.body else {
         return Map::new();
     };
@@ -518,19 +526,26 @@ pub(crate) async fn set_server_as(
     Ok(())
 }
 
-/// Trusting the project turned its `.mcp.json` on: every server Ovra can
-/// give agents that is not on as it is now gets turned on, pinned as
+/// Trusting the project turned on what its trust card listed as added
+/// (all of it on a first trust): of `.mcp.json`, the servers `added` names
+/// that Ovra can give agents and that are not on as they are, pinned as
 /// `reviewed`, the definitions read before the trust was checked against
 /// the fingerprint the person reviewed. One that changed since is left
-/// off: the trust card asks about the change.
-pub(crate) async fn trusted(core: &Core, project: &ProjectId, reviewed: &Map<String, Value>) {
+/// off: the trust card asks about the change. A server whose line did not
+/// change stays as it was, so one turned off by hand stays off.
+pub(crate) async fn trusted(
+    core: &Core,
+    project: &ProjectId,
+    reviewed: &Map<String, Value>,
+    added: &[String],
+) {
     let pins = core.project_store().servers(project).unwrap_or_default();
     for (name, definition) in reviewed {
         let on = pins
             .servers
             .get(name)
             .is_some_and(|p| p.definition == compact(definition));
-        if on || blocked(name, definition).is_some() {
+        if on || !added.contains(name) || blocked(name, definition).is_some() {
             continue;
         }
         if let Err(e) = set_server_as(core, project, name, true, Some(definition)).await {
@@ -539,18 +554,43 @@ pub(crate) async fn trusted(core: &Core, project: &ProjectId, reviewed: &Map<Str
     }
 }
 
+/// The names of the servers whose `.mcp.json` lines `now` lists and
+/// `before` (the trust held until now, if any) did not: what the trust
+/// card showed as added.
+pub(crate) fn added(
+    before: Option<&crate::protocol::agents::ProjectAgentConfig>,
+    now: Option<&crate::protocol::agents::ProjectAgentConfig>,
+) -> Vec<String> {
+    use crate::protocol::agents::{ConfigKind, ProjectAgentConfig};
+    let lines = |config: Option<&ProjectAgentConfig>| -> Vec<String> {
+        config
+            .into_iter()
+            .flat_map(|c| &c.items)
+            .filter(|i| i.kind == ConfigKind::Servers && i.path == FILE)
+            .flat_map(|i| i.entries.clone())
+            .collect()
+    };
+    let old = lines(before);
+    lines(now)
+        .into_iter()
+        .filter(|line| !old.contains(line))
+        .filter_map(|line| line.split_once(": ").map(|(name, _)| name.to_owned()))
+        .collect()
+}
+
 /// The person stopped trusting the project: every server of its
 /// `.mcp.json` goes off, its host off the allowlist with it.
-pub(crate) async fn untrusted(core: &Core, project: &ProjectId) {
-    let names: Vec<String> = match core.project_store().servers(project) {
-        Ok(pins) => pins.servers.into_keys().collect(),
-        Err(_) => return,
-    };
+pub(crate) async fn untrusted(core: &Core, project: &ProjectId) -> Result<(), ProtocolError> {
+    let names: Vec<String> = core
+        .project_store()
+        .servers(project)?
+        .servers
+        .into_keys()
+        .collect();
     for name in names {
-        if let Err(e) = set_server(core, project, &name, false).await {
-            tracing::warn!("{FILE}'s server {name} stayed on after trust was taken back: {e:?}");
-        }
+        set_server(core, project, &name, false).await?;
     }
+    Ok(())
 }
 
 /// Gives `host` to another turned-on server that reaches it now, which then

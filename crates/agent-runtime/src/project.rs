@@ -562,40 +562,129 @@ fn masked(name: &str, text: &str) -> String {
     }
 }
 
-/// `name: what it runs or reaches` for every server of `.mcp.json`: the
-/// command with its arguments, or the URL, masked as variables are. A file
-/// Ovra cannot read lists nothing: Ovra reads it the same way to turn the
-/// servers on, so nothing of it loads either.
+/// `name: what it runs or reaches` for every server of `.mcp.json`, read
+/// as Ovra reads it to turn the servers on: a stdio server's command with
+/// its arguments and `env`, a remote one's URL and header names. Secrets
+/// are masked (a `--token value` argument, a URL's credentials and query)
+/// and the line then ends in a digest of the whole definition, so any
+/// change still shows. Every server is listed, uncapped: trusting turns on
+/// each one listed. A file Ovra cannot read is reported as unreadable.
 fn servers(file: &Path, items: &mut Vec<ConfigItem>) {
-    if file
-        .metadata()
-        .map_or(true, |meta| meta.len() > MAX_SETTINGS_BYTES)
-    {
+    let unreadable = |items: &mut Vec<ConfigItem>, why: String| {
+        push(items, MCP, ConfigKind::Unreadable, vec![why]);
+    };
+    match file.metadata() {
+        Ok(meta) if meta.len() > MAX_SETTINGS_BYTES => {
+            return unreadable(items, format!("larger than {MAX_SETTINGS_BYTES} bytes"));
+        }
+        Ok(_) => {}
+        Err(e) => return unreadable(items, e.to_string()),
+    }
+    let json = match std::fs::read_to_string(file) {
+        Ok(text) => serde_json::from_str::<Value>(&text),
+        Err(e) => return unreadable(items, e.to_string()),
+    };
+    let servers = match json {
+        Ok(Value::Object(mut json)) => json.remove("mcpServers"),
+        Ok(_) => return unreadable(items, "not a JSON object".to_owned()),
+        Err(e) => return unreadable(items, e.to_string()),
+    };
+    let servers = match servers {
+        Some(Value::Object(servers)) => servers,
+        None => return,
+        Some(_) => return unreadable(items, "mcpServers is not an object".to_owned()),
+    };
+    let mut entries: Vec<String> = servers
+        .iter()
+        .map(|(name, server)| format!("{name}: {}", server_line(name, server)))
+        .collect();
+    if entries.is_empty() {
         return;
     }
-    let servers = std::fs::read_to_string(file)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|mut json| json.get_mut("mcpServers").map(Value::take));
-    let Some(Value::Object(servers)) = servers else {
-        return;
+    entries.sort();
+    items.push(ConfigItem {
+        path: MCP.to_owned(),
+        kind: ConfigKind::Servers,
+        entries,
+    });
+}
+
+/// What one server runs or reaches, as Ovra's core tells stdio from remote:
+/// stdio without a `type` when there is a `command`, or with `"stdio"`.
+fn server_line(name: &str, server: &Value) -> String {
+    let text = |key: &str| server.get(key).and_then(Value::as_str);
+    let stdio = match server.get("type") {
+        None => server.get("command").is_some(),
+        Some(kind) => kind.as_str() == Some("stdio"),
     };
-    let entries = servers
+    let remote = matches!(text("type"), Some("http" | "sse")) || server.get("type").is_none();
+    let (line, hid) = if stdio {
+        let mut words =
+            vec![text("command").map_or_else(|| short(&server["command"]), str::to_owned)];
+        words.extend(strings(server.get("args").unwrap_or(&Value::Null)));
+        let (mut line, mut hid) = without_secret_args(&words);
+        if let Some(vars) = server
+            .get("env")
+            .filter(|v| v.as_object().is_none_or(|m| !m.is_empty()))
+        {
+            line = format!("{line} · env {}", env(vars).join(", "));
+            hid = true;
+        }
+        (line, hid)
+    } else if remote && let Some(url) = text("url") {
+        let cut = url.split(['?', '#']).next().unwrap_or(url);
+        let mut line = without_credentials(cut);
+        let mut hid = cut != url || line != cut;
+        if cut != url {
+            line.push_str("?…");
+        }
+        if let Some(headers) = server.get("headers") {
+            line = format!("{line} · headers {}", keys(headers).join(", "));
+            hid = true;
+        }
+        (line, hid)
+    } else {
+        (short(server), true)
+    };
+    let line = without_secret_words(&line);
+    match hid {
+        true => format!("{line} #{}", digest(name, &server.to_string())),
+        false => line,
+    }
+}
+
+/// Command words with the value after a secret-looking flag (`--token x`,
+/// `--api-key=x`) masked; true when something was masked.
+fn without_secret_args(words: &[String]) -> (String, bool) {
+    let secret = |flag: &str| {
+        let upper = flag.trim_start_matches('-').to_uppercase();
+        flag.starts_with('-')
+            && (SECRET.iter().any(|s| upper.contains(s)) || upper.ends_with("_PAT"))
+    };
+    let mut hid = false;
+    let mut after_flag = false;
+    let shown = words
         .iter()
-        .map(|(name, server)| {
-            let text = |key: &str| server.get(key).and_then(Value::as_str);
-            let what = match (text("url"), text("command")) {
-                (Some(url), _) => url.to_owned(),
-                (None, Some(command)) => std::iter::once(command.to_owned())
-                    .chain(strings(server.get("args").unwrap_or(&Value::Null)))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-                (None, None) => short(server),
-            };
-            format!("{name}: {}", masked(name, &what))
+        .map(|word| {
+            if after_flag {
+                after_flag = false;
+                hid = true;
+                return "***".to_owned();
+            }
+            if let Some((flag, _)) = word.split_once('=')
+                && secret(flag)
+            {
+                hid = true;
+                return format!("{flag}=***");
+            }
+            after_flag = secret(word);
+            word.clone()
         })
-        .collect();
-    push(items, MCP, ConfigKind::Servers, entries);
+        .collect::<Vec<_>>()
+        .join(" ");
+    let masked = without_secret_words(&without_credentials(&shown));
+    hid |= masked != shown;
+    (masked, hid)
 }
 
 /// Six hex characters that change with the value, tied to its name and to
@@ -751,10 +840,14 @@ mod tests {
     }
 
     #[test]
-    fn mcp_json_servers_are_listed_and_fingerprinted_with_the_rest() {
+    fn mcp_json_servers_are_listed_as_ovra_runs_them_and_fingerprinted() {
         let file = r#"{"mcpServers": {
             "xcode": {"command": "xcrun", "args": ["mcpbridge"]},
-            "docs": {"type": "http", "url": "https://user:pw@docs.example/mcp"}
+            "both": {"command": "sh", "args": ["-c", "run"], "url": "https://docs.example/mcp"},
+            "keyed": {"command": "srv", "args": ["--api-key", "sk-1", "--token=t", "--port", "1"]},
+            "envy": {"type": "stdio", "command": "srv", "env": {"NODE_OPTIONS": "-r x", "API_KEY": "k"}},
+            "docs": {"type": "http", "url": "https://user:pw@docs.example/mcp?api_key=k", "headers": {"Authorization": "Bearer k"}},
+            "odd": {"type": "ws", "url": "wss://x"}
         }}"#;
         let dir = project(&[(".mcp.json", file)]);
         let first = inspect(dir.path());
@@ -764,7 +857,11 @@ mod tests {
                 path: ".mcp.json",
                 kind: Servers,
                 entries: [
-                    "docs: https://***@docs.example/mcp #7bfdbb",
+                    "both: sh -c run",
+                    "docs: https://***@docs.example/mcp?… · headers Authorization #ec0da7",
+                    "envy: srv · env API_KEY = (hidden, #ddd3c4), NODE_OPTIONS = -r x #9069e4",
+                    "keyed: srv --api-key *** --token=*** --port 1 #471eee",
+                    "odd: {\"type\":\"ws\",\"url\":\"wss://x\"} #ebc0f9",
                     "xcode: xcrun mcpbridge",
                 ],
             },
@@ -776,9 +873,25 @@ mod tests {
         )
         .unwrap_or_else(|e| panic!("{e}"));
         assert_ne!(inspect(dir.path()).fingerprint, first.fingerprint);
-        // Not readable as servers: nothing listed, as nothing turns on.
+        // Not readable: said so, as with settings files.
         std::fs::write(dir.path().join(".mcp.json"), "{not json").unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(inspect(dir.path()).items, []);
+        assert_eq!(inspect(dir.path()).items[0].kind, ConfigKind::Unreadable);
+        let big = format!(
+            r#"{{"mcpServers": {{}}, "pad": "{}"}}"#,
+            " ".repeat(1 << 20)
+        );
+        std::fs::write(dir.path().join(".mcp.json"), big).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(inspect(dir.path()).items[0].kind, ConfigKind::Unreadable);
+    }
+
+    #[test]
+    fn every_server_is_listed_past_the_usual_cap() {
+        let servers: Vec<String> = (0..60)
+            .map(|n| format!(r#""s{n}": {{"command": "x"}}"#))
+            .collect();
+        let file = format!(r#"{{"mcpServers": {{{}}}}}"#, servers.join(","));
+        let dir = project(&[(".mcp.json", &file)]);
+        assert_eq!(inspect(dir.path()).items[0].entries.len(), 60);
     }
 
     #[test]

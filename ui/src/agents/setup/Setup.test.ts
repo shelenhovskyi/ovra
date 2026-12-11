@@ -841,7 +841,9 @@ describe("ProjectTrust", () => {
     expect(heading()).toBe("Project settings changed");
     const line = trustCard()?.querySelector("[data-testid=trust-summary]");
     expect(line?.classList.contains("warning")).toBe(true);
-    expect(line?.textContent?.trim()).toMatch(/^⚠ The list is the same, but files under \.claude\/ changed/);
+    expect(line?.textContent?.trim()).toMatch(
+      /^⚠ The list is the same, but files under \.claude\/ or \.mcp\.json changed/,
+    );
   });
 
   it("stops saying trusted once an approved review or a file changes the settings", async () => {

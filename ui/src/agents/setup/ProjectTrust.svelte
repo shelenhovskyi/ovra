@@ -94,7 +94,7 @@ const risk = $derived(
 );
 const counts = $derived(
   changeSummary(diff) ||
-    "The list is the same, but files under .claude/ changed (a skill, an agent, a command or a setting not fully shown, for example). Open them to see what changed.",
+    "The list is the same, but files under .claude/ or .mcp.json changed (a skill, an agent, a command, a setting or a tool server not fully shown, for example). Open them to see what changed.",
 );
 const shownGroups = $derived(
   groups(

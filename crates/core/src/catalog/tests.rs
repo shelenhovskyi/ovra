@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::fakes::{MemoryFs, MemoryProjects};
-use crate::protocol::agents::AgentKind;
+use crate::protocol::agents::{AgentKind, ConfigItem, ConfigKind, ProjectAgentConfig};
 use crate::protocol::catalog::{
     CatalogItem, CatalogKind, CatalogRequest, CatalogResponse, ServerTool, ServerUse,
 };
@@ -1023,12 +1023,12 @@ async fn with_a_sandbox_an_own_server_loads_once_turned_on_and_while_unchanged()
     );
 }
 
-async fn trust(core: &Core, project: &ProjectId, trusted: bool) {
+async fn trust(core: &Core, project: &ProjectId, fingerprint: Option<&str>) {
+    let trusted = fingerprint.is_some();
     let request = ProjectsRequest::Trust {
         id: project.clone(),
         trusted,
-        // The fake runtime's project has no settings of its own.
-        fingerprint: trusted.then(String::new),
+        fingerprint: fingerprint.map(str::to_owned),
     };
     let answer = core.handle(Request::Projects(request)).await;
     assert!(
@@ -1037,16 +1037,45 @@ async fn trust(core: &Core, project: &ProjectId, trusted: bool) {
     );
 }
 
-/// One consent: Trust turns on every server Ovra can give agents (no
-/// second "Turn on all"), Stop trusting turns them all off again.
+/// What the runtime's review lists, as the trust card shows it.
+fn reviewed(fingerprint: &str, servers: &[&str], hooks: &[&str]) -> ProjectAgentConfig {
+    let item = |path: &str, kind, entries: &[&str]| ConfigItem {
+        path: path.into(),
+        kind,
+        entries: entries.iter().map(|e| (*e).to_owned()).collect(),
+    };
+    ProjectAgentConfig {
+        fingerprint: fingerprint.into(),
+        items: vec![
+            item(".mcp.json", ConfigKind::Servers, servers),
+            item(".claude/settings.json", ConfigKind::Hooks, hooks),
+        ],
+    }
+}
+
+/// One consent: Trust turns on the servers its card listed as added (no
+/// second "Turn on all"); one turned off by hand stays off when an
+/// unrelated change is trusted; Stop trusting turns them all off.
 #[tokio::test]
 async fn trusting_the_project_turns_its_servers_on_and_stop_trusting_off() {
     let fs = Arc::new(MemoryFs::default());
     fs.put(Path::new(ROOT), ".mcp.json", SERVERS);
+    let agent = Arc::new(crate::fakes::ScriptedAgent::new(Vec::new()));
+    let lines = [
+        "db: npx db-mcp",
+        "docs: https://Docs.Example:8443/mcp",
+        "keyed: x · env TOKEN = (hidden)",
+        "ovra: x",
+        "plain: http://docs.example/mcp",
+    ];
+    let set_config = |config: ProjectAgentConfig| {
+        *agent.config.lock().unwrap_or_else(|e| e.into_inner()) = config;
+    };
+    set_config(reviewed("f1", &lines, &[]));
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs.clone())
-        .agents(Arc::new(crate::fakes::ScriptedAgent::new(Vec::new())))
+        .agents(agent.clone())
         .build();
     let added = core
         .handle(Request::Projects(ProjectsRequest::Add {
@@ -1057,39 +1086,46 @@ async fn trusting_the_project_turns_its_servers_on_and_stop_trusting_off() {
         panic!("{added:?}");
     };
     let project = project.id;
-    trust(&core, &project, true).await;
     let on = |uses: Vec<(String, Option<ServerUse>)>| -> Vec<String> {
         uses.into_iter()
             .filter(|(_, u)| u.as_ref().is_some_and(|u| u.on))
             .map(|(n, _)| n)
             .collect()
     };
+    let hosts = |core: &Core| {
+        core.project_store()
+            .allowlist(&project)
+            .unwrap_or_else(|e| panic!("{e:?}"))
+            .hosts
+    };
+
+    trust(&core, &project, Some("f1")).await;
     // Blocked ones (a variable, an Ovra name, plain http) stay off.
     assert_eq!(on(uses(&core, &project).await), ["db", "docs"]);
-    let hosts = core
-        .project_store()
-        .allowlist(&project)
-        .unwrap_or_else(|e| panic!("{e:?}"))
-        .hosts;
-    assert!(hosts.iter().any(|h| h.host == "docs.example"), "{hosts:?}");
+    assert!(hosts(&core).iter().any(|h| h.host == "docs.example"));
 
-    // Turned off by hand, it stays off while the trust holds.
+    // Turned off by hand, it stays off, even when an unrelated change is trusted.
     set(&core, server("db", false, &project))
         .await
         .unwrap_or_else(|e| panic!("{e:?}"));
+    set_config(reviewed("f2", &lines, &["Stop: ./fmt.sh"]));
+    trust(&core, &project, Some("f2")).await;
     assert_eq!(on(uses(&core, &project).await), ["docs"]);
 
-    trust(&core, &project, false).await;
+    // Its line changed: the card showed it as added, so the trust turns it on.
+    let changed = SERVERS.replace("db-mcp", "db-mcp --write");
+    fs.put(Path::new(ROOT), ".mcp.json", &changed);
+    let mut now = lines;
+    now[0] = "db: npx db-mcp --write";
+    set_config(reviewed("f3", &now, &["Stop: ./fmt.sh"]));
+    trust(&core, &project, Some("f3")).await;
+    assert_eq!(on(uses(&core, &project).await), ["db", "docs"]);
+
+    trust(&core, &project, None).await;
     assert_eq!(on(uses(&core, &project).await), Vec::<String>::new());
-    let hosts = core
-        .project_store()
-        .allowlist(&project)
-        .unwrap_or_else(|e| panic!("{e:?}"))
-        .hosts;
-    assert!(hosts.is_empty(), "{hosts:?}");
+    assert_eq!(hosts(&core), []);
 
     // Trusting again is consent to the whole list again.
-    fs.put(Path::new(ROOT), ".mcp.json", SERVERS);
-    trust(&core, &project, true).await;
+    trust(&core, &project, Some("f3")).await;
     assert_eq!(on(uses(&core, &project).await), ["db", "docs"]);
 }
