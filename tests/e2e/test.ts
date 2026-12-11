@@ -262,14 +262,16 @@ export async function projectState(page: Page, url = daemonUrl()): Promise<Recor
  * running could ask again during a later test, whose card would then not be
  * the one on screen.
  */
-export async function stopAgents(page: Page, url = daemonUrl()): Promise<void> {
-  const project = await page.evaluate(() => localStorage.getItem("ovra.project")).catch(() => null);
-  if (!project) return;
-  const [sessions] = (await callCore(url, [{ method: "agents.list", params: { project } }])) as {
-    id: string;
-    status: { state: string };
-  }[][];
-  const running = (sessions ?? []).filter((s) => !["stopped", "failed"].includes(s.status.state));
+export async function stopAgents(_page: Page, url = daemonUrl()): Promise<void> {
+  // Every project's, not only the window's: a test that starts agents in several projects (the rail,
+  // groups, list-select) would otherwise leave them running or waiting in this worker's core, holding
+  // agent slots and Needs you items for the tests after it (their parts then queued and asked late).
+  const [projects] = (await callCore(url, [{ method: "projects.list", params: undefined }])) as { id: string }[][];
+  const lists = (await callCore(
+    url,
+    (projects ?? []).map((p) => ({ method: "agents.list", params: { project: p.id } })),
+  )) as { id: string; status: { state: string } }[][];
+  const running = lists.flat().filter((s) => !["stopped", "failed"].includes(s.status.state));
   await callCore(
     url,
     running.map((s) => ({ method: "agents.stop", params: { session: s.id } })),
