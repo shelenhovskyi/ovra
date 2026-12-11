@@ -635,11 +635,13 @@ function scrollToActive(): void {
     border-radius: var(--r-pill);
     background: var(--text-2);
   }
+  /* steady on hover: the dot and the cross swap inside the close square, whose size is fixed. */
   .close.dirty .x,
   .tab:hover .close.dirty .dot,
   .tab:has(:focus-visible) .close.dirty .dot {
     display: none;
   }
+  /* steady on hover: as above. */
   .tab:hover .close.dirty .x,
   .tab:has(:focus-visible) .close.dirty .x {
     display: grid;
@@ -651,6 +653,7 @@ function scrollToActive(): void {
   .tab.pinned .close.dirty .x {
     display: grid;
   }
+  /* steady on hover: the dot lies over the pin's square, out of the flow. */
   .tab.pinned .close > .dot,
   .tab.pinned:hover .close.dirty .dot,
   .tab.pinned:has(:focus-visible) .close.dirty .dot {

@@ -576,22 +576,23 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     color: var(--text-2);
   }
   /* Per-file and per-line replace: shown on hover or focus of the row. */
+  /* Replace shows under the pointer or the focus, laid over the row's end: the row keeps its size and
+     nothing in it moves (scripts/check_hover_steady.py). */
   .row-action {
-    display: none;
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    visibility: hidden;
   }
   .file-name:hover .row-action,
   .file-name:focus-within .row-action,
   .results li:hover > .row-action,
   .results li:focus-within > .row-action {
-    display: inline-flex;
+    visibility: visible;
   }
-  .results li {
+  .results li,
+  .file-name {
     position: relative;
-  }
-  .results li > .row-action {
-    position: absolute;
-    top: 3px;
-    right: 4px;
   }
   .search :global(.empty) {
     padding: var(--sp-2) calc(var(--pad-panel) - var(--sp-1)) 0;

@@ -149,12 +149,14 @@ function onkeydown(event: KeyboardEvent): void {
     background: var(--accent);
     transition: opacity var(--dur-1) var(--ease-out);
   }
+  /* steady on hover: the hairline is a layer of its own (position: absolute). */
   .handle:hover::before,
   .handle:focus-visible::before,
   .active::before {
     width: 2px;
     background: var(--accent);
   }
+  /* steady on hover: as above. */
   .bottom:hover::before,
   .bottom:focus-visible::before,
   .bottom.active::before {

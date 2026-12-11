@@ -5,7 +5,9 @@
 // Every button, link, row, tab, menu item and chip shows the hand and looks
 // different under the pointer (tests/e2e/hover.ts). The owner's Mac build
 // showed done task rows that changed only the cursor and a Stop button that
-// kept the arrow (2026-12-08). It walks the screens of overflow.ts (every
+// kept the arrow (2026-12-08). Nothing moves under the pointer either: an
+// answer's bubble that grew a button on hover made the conversation jump
+// (2026-12-11). It walks the screens of overflow.ts (every
 // menu, popover, the task, each side tab, the approval box, every Settings
 // page, the project's Preview with its Run in choice) in dark and light; a thing measured on one screen is not measured
 // again in the same theme. Findings go to <out>/findings.json, screenshots
@@ -32,8 +34,9 @@ export default async function hover(session: Session): Promise<void> {
     const silent = await silentOnHover(page, { seen: mine, away: { x: size.width - 2, y: size.height - 2 } });
     return silent.map((s) => ({
       screen,
-      check: s.why === "cursor" ? "hover-cursor" : "hover-silent",
-      what: s.why === "cursor" ? `${s.what} cursor ${s.cursor}` : s.what,
+      check: `hover-${s.why === "no-change" ? "silent" : s.why}`,
+      what:
+        s.why === "cursor" ? `${s.what} cursor ${s.cursor}` : s.why === "shift" ? `${s.what} moved ${s.moved}` : s.what,
     }));
   });
   report(session, out, found);

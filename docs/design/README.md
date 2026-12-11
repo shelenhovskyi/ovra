@@ -56,7 +56,11 @@ project's shared files (`research/apple-design/`).
 8. **Motion confirms, never performs.** Short fades and slides for things
    that appear or move, so nothing jumps; hover gets a 100 ms colour fade.
    Everything clickable shows the hand and a fill or colour under the
-   pointer (owner, 2026-12-08).
+   pointer (owner, 2026-12-08). Hover never changes the layout: what shows
+   under the pointer takes room kept for it or lies over the rest, and an
+   action that would need room goes in the context menu (owner, 2026-12-11;
+   `scripts/check_hover_steady.py` in `just check`, the shift check of
+   `just ux tests/e2e/ux/hover.ts`).
    Typing and list navigation get none. Reduced motion turns it off.
 9. **Native behaviour beats native looks.** Unselectable chrome text, delayed tooltips, context menus, Cmd+, for
    Settings, standard shortcuts, the system font.
