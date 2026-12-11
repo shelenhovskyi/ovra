@@ -17,7 +17,7 @@ import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
 import ScrollMarks from "../kit/ScrollMarks.svelte";
 import { aheadText } from "../kit/time";
-import type { AgentMessage, AgentStatus, FilePart, MessageFrom, Reaction, Stuck, ToolCall } from "../lib/protocol";
+import type { AgentMessage, AgentStatus, FilePart, Reaction, Stuck, ToolCall } from "../lib/protocol";
 import { askLines } from "../needs/ask";
 import Icon from "../shell/Icon.svelte";
 import { type Peek, peeking } from "../viewers/peek.svelte";
@@ -26,6 +26,7 @@ import { briefOf } from "./brief";
 import { conversationCopy } from "./copy-menu";
 import EditSent from "./EditSent.svelte";
 import { isAuthFailure, isInterrupt } from "./errors";
+import { senderOf } from "./export";
 import LiveActivity from "./LiveActivity.svelte";
 import { linkTo } from "./links";
 import MessageBar from "./MessageBar.svelte";
@@ -203,13 +204,6 @@ let {
 /** The person's message being edited in place. */
 let editing = $state.raw<AgentMessage | null>(null);
 
-/** Who wrote what an agent was sent: never "You" for text the person did not write. */
-const FROM: Record<MessageFrom, string> = {
-  person: "You",
-  coordinator: "Coordinator",
-  ovra: "Ovra",
-  unknown: "Sender not recorded",
-};
 let box = $state<HTMLElement>();
 
 /** A part named in Ovra's notes, by its title where it has one. */
@@ -831,7 +825,7 @@ const LITERAL: ReadonlySet<string> = new Set([
         {#if message.kind === "user_text"}
           {@const brief = briefOf(message.text, message.from === "coordinator" || message.from === "ovra")}
           <!-- The person's own messages are chat bubbles on the right: no visible name (owner, 2026-12-02). -->
-          <span class="who" class:visually-hidden={message.from === "person"}>{FROM[message.from]}</span>
+          <span class="who" class:visually-hidden={message.from === "person"}>{senderOf(message.from, toLead)}</span>
           {#if brief}
             <!-- A long brief: its first sentence, and the rest once opened. -->
             <p class="brief-title">{brief.title}</p>

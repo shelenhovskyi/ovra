@@ -202,10 +202,7 @@ const partial = $derived(sessions.partial.get(session.id) ?? "");
 const thinking = $derived(thinkingFirst(session.status, session.activity, task.messages ?? [], partial !== ""));
 const capacity = $derived(sessions.capacity.get(session.project));
 /** A part with a lead: what its report asks under Needs you goes to the lead, never to the person (ADR 0027). */
-const isPart = $derived.by(() => {
-  const role = sessions.roles.get(session.id);
-  return role?.kind === "worker" && !!role.coordinator;
-});
+const isPart = $derived(sessions.leadOf(session.id) !== session.id);
 /** A part that ended: its lead goes on and decides what it asked, so its questions no longer wait for the person. */
 const partEnded = $derived(isPart && ENDED.has(session.status.state));
 /** Places free under the agent limit; agents already in line take theirs first. */

@@ -83,6 +83,12 @@ it("writes the person's `!` commands with how each ended, their output left out"
   expect(JSON.stringify(blocks)).not.toContain("secret output");
 });
 
+it("writes the lead's messages to a part as the Lead's, another task's agent's as Another task's", () => {
+  const messages = [{ kind: "user_text", text: "Update the theming page", from: "coordinator" }] as AgentMessage[];
+  expect(taskBlocks(messages, "Claude", true)[0]?.who).toBe("Lead");
+  expect(taskBlocks(messages, "Claude")[0]?.who).toBe("Another task");
+});
+
 it("writes the Coordinator conversation with its tasks by name", () => {
   const title = (session: string) => ({ s1: "Fix the export", s2: "Add tests" })[session] ?? "the task";
   const blocks = coordinatorBlocks(

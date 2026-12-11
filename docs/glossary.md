@@ -7,7 +7,11 @@
 - **Headless mode** - core + UI served by `ovra-daemon` to a regular browser.
 - **Coordinator** - the agent per project that answers, splits a task among
   agents, follows them and asks the person only what it must (ADR 0027, 0028).
-- **Agent (of a task)** - one of the agents a task's Coordinator started, in
+- **Lead** - the agent a task starts with; it splits the task among agents and
+  decides for them. Its messages to them say "Lead" (code and the protocol
+  still say coordinator: `MessageFrom::Coordinator`); never "Coordinator",
+  which is only the project's conversation.
+- **Agent (of a task)** - one of the agents a task's lead started, in
   its own copy; they hang under the task in the list, and the side tab
   **Agents** shows one of them. The person never reads
   "part", "worker" or "subtask" for it (code and Ovra's notes to agents still

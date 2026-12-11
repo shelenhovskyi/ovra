@@ -8,12 +8,24 @@ import type { AgentMessage, MessageFrom } from "../lib/protocol";
 import { isInterrupt, withoutEchoes } from "./errors";
 import { burstLabel, burstLine, bursts, entries, type Note, notesLabel, type Step } from "./steps";
 
-const FROM: Record<MessageFrom, string> = {
-  person: "You",
-  coordinator: "Coordinator",
-  ovra: "Ovra",
-  unknown: "Sender not recorded",
-};
+/**
+ * Who wrote what an agent was sent, by one rule for the conversation and its export: never "You" for
+ * text the person did not write, and never "Coordinator" for an agent's: the protocol's `coordinator`
+ * is the task's lead when `part` (a part with a lead), else an agent of another task that started this
+ * one. The Coordinator is only the project's conversation (`docs/glossary.md`).
+ */
+export function senderOf(from: MessageFrom, part: boolean): string {
+  switch (from) {
+    case "person":
+      return "You";
+    case "coordinator":
+      return part ? "Lead" : "Another task";
+    case "ovra":
+      return "Ovra";
+    case "unknown":
+      return "Sender not recorded";
+  }
+}
 
 /** One block of a conversation: who, then what. */
 export type Said = { who: string; text: string };
@@ -37,8 +49,8 @@ export function markdownOf(title: string, from: string, blocks: Said[], at: Date
   return `${parts.join("\n\n")}\n`;
 }
 
-/** A task's messages as blocks: what people and agents said, each burst of work as one line. */
-export function taskBlocks(messages: AgentMessage[], agent: string): Said[] {
+/** A task's messages as blocks: what people and agents said, each burst of work as one line; `part`: a part with a lead. */
+export function taskBlocks(messages: AgentMessage[], agent: string, part = false): Said[] {
   const shown = withoutEchoes(messages).filter((m) => m.kind !== "started" && m.kind !== "turn_end");
   const out: Said[] = [];
   for (const entry of bursts(entries(shown))) {
@@ -63,7 +75,7 @@ export function taskBlocks(messages: AgentMessage[], agent: string): Said[] {
     }
     const message = entry.message;
     const sub = "parent" in message && message.parent ? "Subagent " : "";
-    if (message.kind === "user_text") out.push({ who: FROM[message.from], text: message.text });
+    if (message.kind === "user_text") out.push({ who: senderOf(message.from, part), text: message.text });
     else if (message.kind === "assistant_text") out.push({ who: `${sub}${agent}`, text: message.text });
     else if (isInterrupt(message)) out.push({ who: "", text: "_You interrupted this turn._" });
     else if (message.kind === "error") out.push({ who: "Error", text: message.message });

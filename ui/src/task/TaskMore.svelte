@@ -89,7 +89,9 @@ function said(text: string): void {
 $effect(() => () => clearTimeout(doneTimer));
 
 /** The conversation as Markdown, made when asked. */
-const markdown = () => markdownOf(session.title, `Task with ${agent}`, taskBlocks(messages, agent), new Date());
+/** A part with a lead: the lead's messages to it say "Lead". */
+const part = $derived(sessions.leadOf(session.id) !== session.id);
+const markdown = () => markdownOf(session.title, `Task with ${agent}`, taskBlocks(messages, agent, part), new Date());
 
 async function copy(text: string, done: string): Promise<void> {
   error = null;

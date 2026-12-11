@@ -489,6 +489,18 @@ it("shows the person's own messages as bubbles without a visible name, others wi
   expect(mine?.classList.contains("mine")).toBe(true);
   // Screen readers still hear who wrote it.
   expect(mine?.querySelector(".who.visually-hidden")?.textContent).toBe("You");
+  // The protocol's "coordinator" is an agent, never the project's Coordinator: here, with no lead, another
+  // task's agent that started this one.
+  expect(brief?.querySelector(".who")?.textContent).toBe("Another task");
+});
+
+it("names the lead over its messages to a part", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: { toLead: true, messages: [{ kind: "user_text", text: "Update the theming page", from: "coordinator" }] },
+  });
+  flushSync();
+  expect(document.querySelector(".user_text .who")?.textContent).toBe("Lead");
 });
 
 it("names only a subagent over agent text: the conversation is a dialog", () => {
