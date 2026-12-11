@@ -145,10 +145,13 @@ const phase = `-${Date.now() % SPIN_MS}ms`;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  /* What waits for the person is a diamond (owner's rail design, R10): told from Ready's round dot by
+     its shape, not by colour alone. */
   .needs-you,
   .asks {
     background: var(--waits-fill);
-    box-shadow: 0 0 0 3px var(--warn-soft);
+    border-radius: 0;
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
   }
   /* A question: the same dot with a "?", so a row without its word still says which ask it is. */
   .asks::after {

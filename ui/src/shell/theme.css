@@ -285,8 +285,8 @@
   --ctl: 34px;
   --ctl-lg: 38px;
   --row: 32px;
-  /* The rail beside the islands; the title bar centres its first button on it. */
-  --rail-w: 52px;
+  /* The project rail (list/rail/Rail.svelte): a group's 46 px plate keeps --sp-2 from its edges. */
+  --rail-w: 62px;
   --icon-sm: 16px;
   --icon: 18px;
   /* Concentric radii: inner = outer minus inset, never below 4 px. Modest,

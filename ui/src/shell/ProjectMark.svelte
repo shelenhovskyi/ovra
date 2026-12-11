@@ -10,7 +10,16 @@ import { shapes } from "../list/KindIcon.svelte";
 import { openProjects, projectTitle } from "./open-projects.svelte";
 import { projectIcons } from "./project-icon.svelte";
 
-let { project, small = false }: { project: Project; small?: boolean } = $props();
+let {
+  project,
+  small = false,
+  large = false,
+}: {
+  project: Project;
+  small?: boolean;
+  /** The project rail's avatar (list/rail/Rail.svelte). */
+  large?: boolean;
+} = $props();
 const hue = $derived(openProjects().hue(project.id));
 const drawn = $derived(projectIcons().drawn(project.id));
 </script>
@@ -18,6 +27,7 @@ const drawn = $derived(projectIcons().drawn(project.id));
 <span
   class="pmark"
   class:small
+  class:large
   class:picture={drawn && "src" in drawn}
   style:--hue={hue}
   title={projectTitle(project)}
@@ -48,6 +58,11 @@ const drawn = $derived(projectIcons().drawn(project.id));
     letter-spacing: -0.02em;
     background: oklch(0.8 0.11 var(--hue) / 0.16);
     border-radius: var(--r-xs);
+  }
+  .large {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-sm);
   }
   .small {
     width: 18px;
@@ -80,6 +95,10 @@ const drawn = $derived(projectIcons().drawn(project.id));
   .small .symbol {
     width: 12px;
     height: 12px;
+  }
+  .large .symbol {
+    width: 18px;
+    height: 18px;
   }
   .emoji {
     font-size: 14px;
