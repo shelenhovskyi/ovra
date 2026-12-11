@@ -59,7 +59,8 @@ does small work itself and starts tasks.
 - Questions, approvals and starts that wait for you are warm cards in the
   conversation, where they were asked; your later lines go under them. While
   none is in sight, **N waiting** over the box brings the nearest one into
-  view.
+  view. To change an answer you gave, right-click it (or Shift+F10 on it)
+  and pick another option.
 - After a break of ten minutes or more, **While you were away** sums the
   tasks that finished, failed (and why) or turned ready meanwhile, with one
   button for the next step: what needs you, the failed task, or **Look**.

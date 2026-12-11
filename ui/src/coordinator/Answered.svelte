@@ -1,14 +1,16 @@
 <script lang="ts">
 // What the person decided on the Coordinator page: each answer in the
-// person's bubble, the question small over it, with Change under it (another
-// option, or the task to say it there; owner picked E, 2026-12-10), and a
+// person's bubble, the question small over it (owner picked E, 2026-12-10).
+// Change (another option, or the task to say it there) is in the bubble's
+// context menu, by right-click or Shift+F10 on it: a button that showed under
+// the pointer made the conversation jump (owner, 2026-12-11). And a
 // quiet line "Allowed …" with Undo, which takes the sites out of the project's
 // network list again and tells the task on its board. The lines stand where
 // the answer was given in the conversation and stay there (owner,
 // 2026-12-08, variant B: gathered at the end they read as spam).
-import { SvelteSet } from "svelte/reactivity";
 import { taskBoards } from "../board/boards.svelte";
 import type { ProjectId } from "../lib/protocol";
+import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { type Answered, askedLine, changeNote, undoNote } from "./questions";
@@ -18,7 +20,6 @@ let { rows, project, onseen }: { rows: readonly Answered[]; project: ProjectId; 
 
 const { transport, workspace } = useOvra();
 const boards = taskBoards(transport);
-const open = new SvelteSet<string>();
 let failed = $state<string | null>(null);
 
 /** What the line says before the answer: the sites allowed, a setting applied, else the question itself. */
@@ -59,11 +60,15 @@ async function undo(row: Answered): Promise<void> {
   }
 }
 
-/** Change on an answer with no other option to pick opens the task, to say it there. */
-function changeRow(row: Answered): void {
-  if (row.options.filter((o) => o !== row.answer).length === 0) workspace.openTask(row.lead);
-  else if (open.has(row.key)) open.delete(row.key);
-  else open.add(row.key);
+/** Change: each other option, or, with none, the task to say it there. */
+function menu(at: MenuAnchor, row: Answered): void {
+  const others = row.options.filter((o) => o !== row.answer);
+  openContextMenu(
+    at,
+    others.length === 0
+      ? [{ label: "Change in the task", run: () => workspace.openTask(row.lead) }]
+      : others.map((option) => ({ label: `Change to ${option}`, run: () => change(row, option) })),
+  );
 }
 </script>
 
@@ -72,16 +77,23 @@ function changeRow(row: Answered): void {
     <ul class="box">
       {#each rows as row (row.key)}
         {@const answer = answerOf(row)}
-        <li data-testid="coordinator-answered-row" class:said={answer !== null}>
+        <!-- The bubble takes the focus so the keyboard reaches its menu (Shift+F10 or the menu key), as a
+             message in a chat app does; it stays a list item. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+        <li
+          data-testid="coordinator-answered-row"
+          class:said={answer !== null}
+          tabindex={answer !== null ? 0 : undefined}
+          title={answer !== null ? "Right-click to change" : undefined}
+          oncontextmenu={answer !== null ? (event) => menu(event, row) : undefined}
+          onkeydown={answer !== null ? (event) => isMenuKey(event) && menu(event, row) : undefined}
+        >
           {#if answer !== null}
             <!-- The person's answer is their words: the bubble everything they say has, the question small
                  over it (owner picked E, 2026-12-10). -->
             <span class="visually-hidden">You answered </span>
             <p class="q">{said(row)}</p>
             <p class="a">{answer}</p>
-            <button type="button" class="btn quiet sm change" aria-expanded={open.has(row.key)} onclick={() => changeRow(row)}
-              >Change</button
-            >
           {:else}
             <div class="row">
               <Icon name="check" small />
@@ -89,15 +101,6 @@ function changeRow(row: Answered): void {
               {#if row.sites}
                 <button type="button" class="btn quiet sm" onclick={() => void undo(row)}>Undo</button>
               {/if}
-            </div>
-          {/if}
-          {#if open.has(row.key)}
-            <div class="others">
-              {#each row.options as option, i (i)}
-                {#if option !== row.answer}
-                  <button type="button" class="btn sm" onclick={() => void change(row, option)}>{option}</button>
-                {/if}
-              {/each}
             </div>
           {/if}
         </li>
@@ -157,27 +160,6 @@ function changeRow(row: Answered): void {
   .a {
     font: var(--t-talk);
     white-space: pre-wrap;
-  }
-  /* Change shows under the answer on hover or focus, as a message's own toolbar does. */
-  .change {
-    margin-top: var(--sp-1);
-    margin-left: calc(-1 * var(--sp-2));
-  }
-  /* Hidden, it lies inside the bubble, where it reaches over no other line (tests/e2e/rows.ts). */
-  .said:not(:hover, :focus-within) .change:not([aria-expanded="true"]) {
-    position: absolute;
-    top: 0;
-    left: 0;
-    opacity: 0;
-  }
-  .said {
-    position: relative;
-  }
-  .others {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--btn-gap);
-    margin-top: var(--sp-1);
   }
   .end {
     margin: var(--sp-1) 0 0;

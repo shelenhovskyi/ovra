@@ -427,13 +427,16 @@ it("shows the tasks' questions quietly under a footnote to the task; an option a
     ),
   ).toEqual(["Blurry tab bar icons? Redraw", "Anything else? Ship it on Friday", "Dark screenshots too? Light only"]);
   expect(document.activeElement?.closest("#coordinator-dock, [data-testid=coordinator-dock]")).not.toBeNull();
-  // Change offers the other options; picking one tells the agent with a note, and the line goes.
-  const change = target.querySelectorAll<HTMLButtonElement>('[data-testid="coordinator-answered-row"] button')[0];
-  change?.click();
-  await settle();
-  const other = target.querySelector<HTMLButtonElement>('[data-testid="coordinator-answered-row"] .others button');
-  expect(other?.textContent).toBe("SF Symbols");
-  other?.click();
+  // The bubble's context menu (Shift+F10 from the keyboard) offers the other options; picking one tells
+  // the agent with a note, and the line goes.
+  const bubble = target.querySelector<HTMLElement>('[data-testid="coordinator-answered-row"]');
+  bubble?.focus();
+  bubble?.dispatchEvent(new KeyboardEvent("keydown", { code: "F10", shiftKey: true, bubbles: true }));
+  const items = contextMenu.open?.entries ?? [];
+  expect(items.map((e) => (e === "separator" ? e : e.label))).toEqual(["Change to SF Symbols"]);
+  const other = items[0];
+  if (other && other !== "separator") await other.run();
+  closeContextMenu(false);
   await settle();
   expect(core.sent("board.post").map((c) => c.params)).toEqual([
     { task: "t1", text: 'Changed my answer to b1 ("Blurry tab bar icons?"): SF Symbols' },
@@ -960,8 +963,12 @@ it("keeps what the person answered as a quiet line after the line that was last 
     app = mount(TestHost, { target, props: { transport: core, workspace } });
     await settle();
     const row = () => target.querySelector('[data-testid="coordinator-answered-row"]');
-    expect(row()?.textContent?.replace(/\s+/g, " ").trim()).toBe("You answered Which one? Web Change");
+    expect(row()?.textContent?.replace(/\s+/g, " ").trim()).toBe("You answered Which one? Web");
     expect(row()?.closest(".talk > li.quiet")).not.toBeNull();
+    // Change is in its context menu, so nothing shows or moves under the pointer.
+    row()?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    expect(contextMenu.open?.entries.map((e) => (e === "separator" ? e : e.label))).toEqual(["Change to Phone"]);
+    closeContextMenu(false);
     // It stays: nothing fades under the person's eyes.
     vi.advanceTimersByTime(60_000);
     await settle();
