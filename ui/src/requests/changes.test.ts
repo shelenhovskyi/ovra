@@ -88,6 +88,9 @@ group("a settings request", () => {
     );
     expect(onceTitle({ action: server })).toBe("Run a command");
     expect(onceTitle({ action: 'WebFetch {"url":"https://example.com"}' })).toBe("Use WebFetch");
+    expect(onceTitle({ action: 'mcp__ovra__spawn_agent {"name":"pins"}' })).toBe("Start a part of this task");
+    expect(onceTitle({ action: "mcp__ovra__start_task" })).toBe("Start a task in another project");
+    expect(onceTitle({ action: "mcp__ovra__new_tool" })).toBe("Use new tool");
     expect(onceWhy("[Undermining Oversight]")).toBe(
       "Claude's safety check paused it: it could get around the checks that watch what agents do. Either way, the task goes on.",
     );

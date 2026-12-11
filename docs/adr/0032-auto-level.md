@@ -184,3 +184,39 @@ own backup keeps the usual level. The person raises the level as for any
 project; trusting the project's Claude settings changes no level.
 Folders the person adds keep Auto: they chose them on their own
 computer.
+
+## Amendment, 2026-12-11: Ovra's own tools and Claude's check
+
+A lead's `spawn_agent` was stopped by Claude's classifier
+("[Undermining Oversight]" on its task's words), no card came, and the
+lead asked the person to add a permission rule to Claude's settings. Two
+causes: every Ovra tool went to the classifier, and a block of an Ovra
+tool never reached the request card (only calls the hook had left to the
+classifier, as one line of ASCII, did). The owner chose to keep the
+classifier for Ovra's tools that direct agents and to put a block to the
+person with Run once and Always allow:
+
+- **Allowed at once.** Ovra's tools that only read Ovra's state, write
+  the task board or talk to the person (`list_agents`, `read_board`,
+  `ask`, `request_settings_change`, ...; `orchestration::policy`,
+  `OVRA_RUNS`) are passed as Claude allow rules in `--settings` for the
+  roles that have them, at every level. Ovra decides them by role and
+  limits, as before, and again when they run.
+- **Judged, with Always allow.** Tools that direct other agents or act on
+  the project's work without a command (`spawn_agent`, `send_message`,
+  `message_task`, `settle_review`, `start_task`, `clean_up_copies`;
+  `ALWAYS_ALLOWABLE`) stay with the classifier. A block of one gets the
+  request card: the call by its plain fields, the words it carries under
+  Details, Run once, and Always allow, which saves an `auto` rule for the
+  whole tool in the project's policy; Ovra passes it to Claude as an
+  allow rule for the project's next sessions (the running one has the
+  person's approval of that call). No other rule for Ovra's tools is
+  accepted.
+- **Judged as a command.** Tools that carry a command or act on the
+  computer (`run_long`, `term_open`, `run_code`, `push`, browser,
+  simulator, ...) stay with the classifier as a Bash call does, and are
+  never always allowed: a rule would let any command by.
+- Every Ovra tool is placed on one side by a test that fails on a new
+  tool or group; another runs every role at every level and checks the
+  allow rules Ovra passes. Agents' instructions say never to ask the
+  person for a Claude setting.

@@ -577,6 +577,66 @@ it("offers Run once for a call Claude's check stopped, and answers with the pers
   });
 });
 
+// Owner 2026-12-11: a lead's spawn_agent stopped by Claude's check gets Run once and Always allow, never "edit Claude's settings".
+it("offers Always allow for Ovra's own step Claude's check stopped, saving the project's rule and running it", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Reorganize files", { state: "idle" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const action = 'mcp__ovra__spawn_agent {"name":"pins"}';
+  core.boards.set("t1", [
+    {
+      id: "b1",
+      author: { kind: "coordinator" },
+      body: {
+        kind: "question",
+        to: { kind: "person" },
+        text: "Claude's check stopped a step of this task. Let it run once?",
+        must_answer: true,
+        settings: [
+          {
+            key: "once",
+            action,
+            reason: "[Undermining Oversight]",
+            text: "Réorganiser les fichiers",
+            tool: "mcp__ovra__spawn_agent",
+          },
+        ],
+      },
+    },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  taskBoards(core).watch("t1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
+  await settle();
+  await settle(ARM_MS);
+  const card = document.querySelector("[data-testid=task-ask]");
+  expect(card?.textContent).toContain("Start a part of this task");
+  expect(card?.querySelector("[data-testid=once-text]")?.textContent).toBe("Réorganiser les fichiers");
+  const always = document.querySelector<HTMLButtonElement>("[data-testid=settings-always]");
+  expect(always?.textContent).toBe("Always allow");
+  always?.click();
+  await settle();
+  await settle();
+  const saved = core.sent("policy.set").at(-1)?.params as { policy: { rules: { tool: string; action: string }[] } };
+  expect(saved.policy.rules).toContainEqual(
+    expect.objectContaining({ tool: "mcp__ovra__spawn_agent", action: "auto" }),
+  );
+  expect(core.sent("board.answer")[0]?.params).toMatchObject({
+    question: "b1",
+    text: `Applied: I approve this exact action: \`${action}\`.`,
+  });
+});
+
 // Owner 2026-12-09: on a task that stopped since, the card's buttons did nothing.
 it("answers a stopped step of a task that stopped since and sets the task going again", async () => {
   const core = new FakeAgentCore();

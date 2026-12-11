@@ -28,6 +28,7 @@ import type {
   Note,
   PermissionRequest,
   Plan,
+  Policy,
   Project,
   ProjectAgentConfig,
   ProjectId,
@@ -76,6 +77,8 @@ export class FakeAgentCore implements Transport {
   boards = new Map<string, BoardEntry[]>();
   /** Each project's own network list (`netproxy.*`). */
   readonly sites = new Map<ProjectId, { host: string; port?: number }[]>();
+  /** Each project's policy, as `policy.set` left it. */
+  readonly policies = new Map<ProjectId, Policy>();
   /** `board.set_take_recommended`: Ovra takes an unanswered question's recommendation after 30 minutes. */
   takeRecommended = false;
   /** `review.set_auto_keep`: Ovra keeps a finished task's changes itself (docs/specs/auto-keep.md). */
@@ -615,6 +618,12 @@ export class FakeAgentCore implements Transport {
       case "board.set_take_recommended":
         this.takeRecommended = request.params.on;
         return { type: "board.take_recommended", data: { on: this.takeRecommended } };
+      case "policy.get":
+      case "policy.set": {
+        const { project } = request.params;
+        if (request.method === "policy.set") this.policies.set(project, request.params.policy);
+        return { type: "policy.policy", data: this.policies.get(project) ?? { rules: [] } };
+      }
       case "netproxy.get_allowlist":
       case "netproxy.set_allowlist": {
         const { project } = request.params;

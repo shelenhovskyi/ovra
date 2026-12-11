@@ -48,7 +48,13 @@ questions come to the same card.
 When Claude's own safety check stops a step, the card says in plain words
 what the agent wanted and why it was stopped, with the exact command under
 **Details**. **Run once** lets that step run and **Don't run** skips it;
-either way the task goes on, also one that had stopped.
+either way the task goes on, also one that had stopped. When the step is
+one of Ovra's own (starting a part or a task elsewhere, a message to an
+agent, Keep or Discard of parts' work), **Always allow** lets this
+project's agents take such steps without Claude's check from then on;
+Settings > Access > Rules lists it. Ovra's steps that only read or talk to
+you never go to Claude's check, and no agent asks you to change Claude's
+own settings.
 
 Before work that would ask again and again, an agent may propose an
 **agreement**: a short list of what its task may use without asking (a

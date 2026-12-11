@@ -4,7 +4,7 @@
 
 import { type Here, LEVEL_NAMES, riskSentence } from "../access/words";
 import { EFFORT_NAMES, MODEL_NAMES } from "../levels/words";
-import type { AccessLevel, AgreedTool, SessionInfo } from "../lib/protocol";
+import type { AccessLevel, AgreedTool, PolicyRule, SessionInfo } from "../lib/protocol";
 import type { SettingsChange } from "../lib/protocol/board";
 import { CoreError, type Transport } from "../lib/transport";
 import { ProjectPolicy } from "../policy/policy.svelte";
@@ -134,9 +134,27 @@ type Once = Extract<SettingsChange, { key: "once" }>;
 /** A stopped step in plain words: the agent's own one-line description of it, else what kind of step it is. */
 export function onceTitle(change: Pick<Once, "action" | "summary">): string {
   if (change.summary?.trim()) return change.summary.trim();
+  // One of Ovra's own tools comes by its name, with what it acts on (`mcp__ovra__spawn_agent {...}`).
+  const own = /^mcp__ovra__(\w+)/.exec(change.action)?.[1];
+  if (own) return OVRA_STEPS[own] ?? `Use ${own.replaceAll("_", " ")}`;
   // Any tool but a command comes as its name and input (`WebFetch {...}`).
   const tool = /^([A-Z]\w*) \{/.exec(change.action);
   return tool ? `Use ${tool[1]}` : "Run a command";
+}
+
+/** Ovra's own tools Claude's check judges, as the step they take. */
+const OVRA_STEPS: Record<string, string> = {
+  spawn_agent: "Start a part of this task",
+  send_message: "Message a part of this task",
+  message_task: "Message another task",
+  settle_review: "Keep or discard parts' work",
+  start_task: "Start a task in another project",
+  clean_up_copies: "Clean up task copies",
+};
+
+/** The rule "Always allow" saves for one of Ovra's tools the person may always allow (`tool` of a stopped call). */
+export function alwaysRule(tool: string): PolicyRule {
+  return { tool, action: "auto", from_approval: true };
 }
 
 /**

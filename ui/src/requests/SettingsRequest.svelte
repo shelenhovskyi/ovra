@@ -12,7 +12,7 @@ import type { SessionInfo } from "../lib/protocol";
 import type { SettingsChange } from "../lib/protocol/board";
 import { ProjectPolicy } from "../policy/policy.svelte";
 import { useOvra } from "../shell/context";
-import { AppliedSome, appliedAnswer, apply, describe, NOT_APPLIED, SKIP_ONCE, WIDE_RISK } from "./changes";
+import { AppliedSome, alwaysRule, appliedAnswer, apply, describe, NOT_APPLIED, SKIP_ONCE, WIDE_RISK } from "./changes";
 
 let {
   changes,
@@ -63,6 +63,12 @@ const sites = $derived(!agreement && changes.some((c) => c.key === "site" && !c.
 /** Only calls Claude's check stopped: the buttons say what they do to that call. */
 const once = $derived(changes.every((c) => c.key === "once"));
 
+/**
+ * One of Ovra's own tools Claude's check stopped, which the person may always allow in this project:
+ * a rule Ovra passes to Claude for the project's next agents (owner, 2026-12-11).
+ */
+const always = $derived(once ? changes.flatMap((c) => (c.key === "once" && c.tool ? [c.tool] : [])) : []);
+
 /** The asking task stopped: nothing it asked for is needed until it goes on, so Apply changes nothing. */
 const ended = $derived(isEnded(session.status));
 /** A stopped step of a task that stopped since: either answer sets the task going again (owner, 2026-12-09). */
@@ -74,11 +80,18 @@ async function answer(text: string, words: string): Promise<void> {
   if (goesOn) await transport.call({ method: "agents.resume", params: { session: session.id, prompt: words } });
 }
 
-async function yes(wide = false): Promise<void> {
+async function yes(wide = false, rules: string[] = []): Promise<void> {
   if (!armed || (ended && !goesOn)) return;
   applying = true;
   error = null;
   try {
+    if (rules.length > 0) {
+      await apply(
+        transport,
+        session,
+        rules.map((tool) => ({ key: "rule", rule: alwaysRule(tool) })),
+      );
+    }
     await apply(transport, session, changes, wide);
     const said = wide ? changes.map((change) => describe(change, now, true)) : lines;
     await answer(appliedAnswer(said), said.map((l) => l.answer ?? l.text).join("\n"));
@@ -122,7 +135,9 @@ function errorText(err: unknown): string {
   <!-- The exact command, one press away: the plain words above are what the person reads. -->
   <details class="exact" data-testid="once-details">
     <summary>Details</summary>
-    {#each changes as change, i (i)}{#if change.key === "once"}<code>{change.action}</code>{/if}{/each}
+    {#each changes as change, i (i)}{#if change.key === "once"}<code>{change.action}</code>{#if change.text}<p
+            class="carried"
+            data-testid="once-text">{change.text}</p>{/if}{/if}{/each}
   </details>
 {/if}
 {#each changes as change, i (i)}
@@ -156,6 +171,17 @@ function errorText(err: unknown): string {
     data-testid="settings-decline"
     onclick={() => void no()}>{once ? "Don't run" : "Not now"}</button
   >
+  {#if always.length > 0}
+    <button
+      type="button"
+      class="btn quiet sm"
+      disabled={busy || applying || (ended && !goesOn)}
+      aria-disabled={!armed}
+      title="Agents this project starts from now on take such steps without Claude's check; this one runs now. Settings > Access > Rules lists it."
+      data-testid="settings-always"
+      onclick={() => void yes(false, always)}>Always allow</button
+    >
+  {/if}
   <button
     type="button"
     class="btn primary sm"
@@ -191,6 +217,12 @@ function errorText(err: unknown): string {
   .exact summary {
     cursor: default;
     width: max-content;
+  }
+  .exact .carried {
+    margin: var(--sp-1) 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
   }
   .exact code {
     display: block;
