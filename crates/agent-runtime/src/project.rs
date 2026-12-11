@@ -6,13 +6,16 @@
 //! was then, and Ovra passes them itself (`--strict-mcp-config`,
 //! `docs/specs/project-mcp.md`, [`crate::launch::with_servers`]).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ovra_core::protocol::agents::{ConfigItem, ConfigKind, ProjectAgentConfig};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-const SETTINGS: [&str; 2] = [".claude/settings.json", ".claude/settings.local.json"];
+const SETTINGS: [&str; 2] = [".claude/settings.json", LOCAL];
+/// The person's own settings for the repository: Claude reads the one in
+/// the main checkout for every worktree of it ([`file`]).
+const LOCAL: &str = ".claude/settings.local.json";
 /// The project's tool servers: trusting the project turns them on.
 const MCP: &str = ".mcp.json";
 /// Settings that name a command Claude runs.
@@ -50,7 +53,7 @@ pub(crate) fn inspect(root: &Path) -> ProjectAgentConfig {
 fn items(root: &Path) -> Vec<ConfigItem> {
     let mut items = Vec::new();
     for path in SETTINGS {
-        let file = root.join(path);
+        let file = file(root, path);
         if file.symlink_metadata().is_ok() {
             settings(path, &file, &mut items);
         }
@@ -112,7 +115,7 @@ fn fingerprint(root: &Path) -> String {
         hash.update(bytes);
     };
     for path in files {
-        let file = root.join(&path);
+        let file = file(root, &path);
         let Ok(meta) = file.metadata() else { continue };
         field(&mut hash, path.as_bytes());
         match (meta.len() <= MAX_HASHED_BYTES)
@@ -132,6 +135,61 @@ fn fingerprint(root: &Path) -> String {
         }
     }
     hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Where Claude reads the project file `path` of a session in `root`:
+/// `.claude/settings.local.json` from the main checkout when `root` is a
+/// git worktree of it (Claude Code 2.1.211 and later; on Windows it stays
+/// with the worktree), so a task's copy loads, and is trusted with, the
+/// person's local settings as the project does. Every other file from
+/// `root`.
+fn file(root: &Path, path: &str) -> PathBuf {
+    if path == LOCAL
+        && !cfg!(windows)
+        && let Some(main) = main_checkout(root)
+    {
+        return main.join(path);
+    }
+    root.join(path)
+}
+
+/// The main checkout of the git worktree at `root`: its `.git` file
+/// names `<main>/.git/worktrees/<name>`, and that folder names `root`
+/// back (`gitdir`) and `<main>/.git` as the repository (`commondir`, which
+/// `git worktree add` always writes), as git finds them. Anything else is no worktree Ovra trusts this way: a
+/// `.git` file an agent rewrote must not choose which settings load.
+fn main_checkout(root: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(root.join(".git")).ok()?;
+    let gitdir = absolute(root, text.trim().strip_prefix("gitdir:")?.trim());
+    let worktrees = gitdir.parent()?;
+    let git = worktrees.parent()?;
+    if worktrees.file_name()? != "worktrees" || git.file_name()? != ".git" {
+        return None;
+    }
+    let back = std::fs::read_to_string(gitdir.join("gitdir")).ok()?;
+    if !same_file(&absolute(&gitdir, back.trim()), &root.join(".git")) {
+        return None;
+    }
+    let common = std::fs::read_to_string(gitdir.join("commondir")).ok()?;
+    if !same_file(&absolute(&gitdir, common.trim()), git) {
+        return None;
+    }
+    git.parent().map(Path::to_path_buf)
+}
+
+/// `path` as written, from `base` when relative.
+fn absolute(base: &Path, path: &str) -> PathBuf {
+    let path = PathBuf::from(path);
+    if path.is_absolute() {
+        path
+    } else {
+        base.join(path)
+    }
+}
+
+/// Whether two paths name one file or folder on disk.
+fn same_file(a: &Path, b: &Path) -> bool {
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 /// Every file under `dir` as `prefix/...`, without following symlinked folders.
@@ -998,6 +1056,49 @@ mod tests {
         let template = inspect(dir.path());
         assert_ne!(template.fingerprint, unchanged);
         assert!(template.items.iter().any(|i| i.path == ".ovra/agents"));
+    }
+
+    /// A task's copy is a git worktree without the person's untracked
+    /// local settings: Claude reads the main checkout's, so the copy loads
+    /// and is trusted with what the project is (its fingerprint matches).
+    #[cfg(not(windows))]
+    #[test]
+    fn a_worktree_reads_the_main_checkouts_local_settings() {
+        let local = r#"{"permissions":{"additionalDirectories":["/w/desk"]}}"#;
+        let main = project(&[
+            (".claude/settings.json", "{}"),
+            (".claude/settings.local.json", local),
+            (".git/worktrees/t1/HEAD", "ref"),
+        ]);
+        let gitdir = main.path().join(".git/worktrees/t1");
+        let copy = project(&[
+            (".claude/settings.json", "{}"),
+            (".git", &format!("gitdir: {}\n", gitdir.display())),
+        ]);
+        let link = |file: &str, to: &Path| {
+            std::fs::write(gitdir.join(file), format!("{}\n", to.display()))
+                .unwrap_or_else(|e| panic!("{e}"));
+        };
+        link("gitdir", &copy.path().join(".git"));
+        link("commondir", Path::new("../.."));
+        let (main_seen, copy_seen) = (inspect(main.path()), inspect(copy.path()));
+        assert_eq!(main_seen.fingerprint, copy_seen.fingerprint);
+        assert_eq!(main_seen.items, copy_seen.items);
+        assert!(copy_seen.items.iter().any(|i| i.path == LOCAL));
+        // A worktree folder that names another copy, or another
+        // repository, is not this copy's: its own (missing) file counts.
+        link("commondir", Path::new("/elsewhere/.git"));
+        assert_ne!(inspect(copy.path()).fingerprint, main_seen.fingerprint);
+        link("commondir", Path::new("../.."));
+        link("gitdir", &main.path().join("other/.git"));
+        assert_ne!(inspect(copy.path()).fingerprint, main_seen.fingerprint);
+        // A plain folder, or a `.git` file that names no worktree, reads
+        // its own.
+        let alone = project(&[
+            (".claude/settings.json", "{}"),
+            (".git", "gitdir: /elsewhere/modules/x\n"),
+        ]);
+        assert_ne!(inspect(alone.path()).fingerprint, main_seen.fingerprint);
     }
 
     #[test]
