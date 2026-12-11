@@ -499,8 +499,9 @@ pub enum Stuck {
     Failing { times: u32 },
     /// Nothing came from the agent for `minutes` minutes while it worked.
     Silent { minutes: u32 },
-    /// `steps` tool calls, and `tokens` tokens of finished turns, since a
-    /// session whose work is to change files last changed one.
+    /// `steps` tool calls that repeat an earlier call, and `tokens` tokens
+    /// of finished turns that made no new call, since a session whose work
+    /// is to change files last changed one.
     Spinning { steps: u32, tokens: u64 },
 }
 

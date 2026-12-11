@@ -127,8 +127,8 @@ How to work:
    plan changes, all done when the work is ready. Start each message with
    one sentence on where the task stands; keep reports between to a few
    lines: what changed and what waits on the person. Say a choice you made
-   where it matters. When an Ovra note changes nothing for the person, say
-   so in one line. Name workers by label, never by Ovra's ids (r9, b4).
+   where it matters. When an Ovra note changes nothing, end your turn
+   without a word. Name workers by label, never by Ovra's ids (r9, b4).
    Work in review already shows its Keep: never ask under `## Needs you`
    to review or keep it, and do not repeat there what you asked with
    `ask`.

@@ -438,28 +438,43 @@ pub(crate) fn relaunch_failed(core: &Core, session: &SessionId) {
 }
 
 /// A part of a task looks stuck (`agents/stuck.rs`): its lead hears it
-/// once per new hint, so it can redirect or stop the part before the
-/// person ever has to (`docs/specs/coordinator-smarter.md`, S7).
+/// once per hint, not per new count, so it can redirect or stop the part
+/// before the person ever has to (`docs/specs/coordinator-smarter.md`, S7).
+/// The note's first line is the one the person reads, short; what the lead
+/// needs goes on the next line, which the person never sees.
 pub(crate) fn on_stuck(core: &Core, session: &SessionId, stuck: &crate::protocol::agents::Stuck) {
     use crate::protocol::agents::Stuck;
-    let what = match stuck {
-        Stuck::Repeating { name, times, .. } => format!(
-            "seems stuck: it made the same {} call {times} times with the same result",
-            crate::untrusted::untrusted("agent", name)
+    let (line, detail) = match stuck {
+        Stuck::Repeating { name, times, .. } => (
+            "seems stuck",
+            format!(
+                "It made the same {} call {times} times with the same result.",
+                crate::untrusted::untrusted("agent", name)
+            ),
         ),
-        Stuck::Failing { times } => format!("had its last {times} tool calls fail"),
-        Stuck::Silent { minutes } => {
-            format!("has shown nothing for {minutes} minutes while it works")
-        }
-        Stuck::Spinning { steps, .. } => format!(
-            "may be going in circles: {steps} steps since it last changed a file, and its \
-             files are as they were"
+        Stuck::Failing { times } => (
+            "keeps failing",
+            format!("Its last {times} tool calls failed."),
+        ),
+        Stuck::Silent { minutes } => (
+            "has gone quiet",
+            format!("It has shown nothing for {minutes} minutes while it works."),
+        ),
+        Stuck::Spinning { steps, .. } => (
+            "may be going in circles",
+            format!(
+                "{steps} of its steps since a file of its last changed repeat calls it made \
+                 already."
+            ),
         ),
     };
     tasks::tell_coordinator(
         core,
         session,
-        &format!("{what}. Read its output, then send it another way or stop it"),
+        &format!(
+            "{line}.\n{detail} Read its output, then send it another way or stop it; if its \
+             work is fine as it goes, end your turn without a word"
+        ),
     );
 }
 

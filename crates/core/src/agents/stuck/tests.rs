@@ -59,7 +59,13 @@ async fn the_same_call_with_the_same_result_three_times_is_a_loop() {
         text: "try another way".into(),
         from: MessageFrom::Person,
     });
-    assert_eq!(watch.changed(), Some(None));
+    assert_eq!(
+        watch.changed(),
+        Some(Change {
+            stuck: None,
+            lead: false
+        })
+    );
 }
 
 #[tokio::test]
@@ -176,15 +182,22 @@ fn turn_end(tokens: u64) -> AgentMessage {
 }
 
 #[tokio::test]
-async fn many_steps_and_tokens_with_files_as_they_were_look_like_circles() {
+async fn repeated_steps_and_tokens_with_files_as_they_were_look_like_circles() {
     let mut watch = Watch::default();
     watch.changes_files(true);
-    // Different reads, each its own result: no repeat, only no progress.
-    for n in 0..QUIET_STEPS - 1 {
+    // Reads of ever new files are progress, however many (owner,
+    // 2026-12-11: a part that reads a long history is no loop).
+    for n in 0..QUIET_STEPS * 3 {
         run(&mut watch, n, &format!("cat f{n}"), &format!("{n}"), false);
     }
     assert_eq!(watch.hint(), None);
-    run(&mut watch, 999, "cat last", "x", false);
+    // The same reads again, each its own result: no repeat in a row,
+    // only no progress.
+    for n in 0..QUIET_STEPS - 1 {
+        run(&mut watch, n, &format!("cat f{n}"), "changed", false);
+    }
+    assert_eq!(watch.hint(), None);
+    run(&mut watch, 999, "cat f0", "x", false);
     assert_eq!(
         watch.hint(),
         Some(Stuck::Spinning {
@@ -199,15 +212,61 @@ async fn many_steps_and_tokens_with_files_as_they_were_look_like_circles() {
     watch.see(&edit("e2"));
     watch.see(&result("e2", "ok", false));
     assert_eq!(watch.hint(), None);
-    // Across turns, by tokens: a worker sent back again and again.
-    watch.see(&turn_end(QUIET_TOKENS / 2));
+    // Across turns, by tokens: a worker sent back again and again that
+    // does the same again. A turn that made a new call does not count.
+    run(&mut watch, 1, "cargo test", "1 failed", false);
+    watch.see(&turn_end(QUIET_TOKENS));
     watch.status(&AgentStatus::Idle);
     assert_eq!(watch.hint(), None);
+    run(&mut watch, 2, "cargo test", "1 failed", false);
+    watch.see(&turn_end(QUIET_TOKENS / 2));
+    run(&mut watch, 3, "cargo test", "1 failed", false);
     watch.see(&turn_end(QUIET_TOKENS / 2));
     assert!(matches!(watch.hint(), Some(Stuck::Spinning { tokens, .. }) if tokens == QUIET_TOKENS));
     // A command changed its files (the copy's watch saw it).
     watch.files_changed();
     assert_eq!(watch.hint(), None);
+}
+
+#[tokio::test]
+async fn the_lead_hears_each_hint_once_not_each_new_count() {
+    let mut watch = Watch::default();
+    watch.changes_files(true);
+    let mut lead = Vec::new();
+    fn seen(watch: &mut Watch, lead: &mut Vec<bool>) {
+        if let Some(change) = watch.changed() {
+            lead.push(change.lead);
+        }
+    }
+    // Failing 5, 6, 7 times: clients hear each count, the lead the first.
+    for n in 0..7 {
+        run(&mut watch, n, &format!("try {n}"), "not found", true);
+        seen(&mut watch, &mut lead);
+    }
+    assert_eq!(lead, [true, false, false]);
+    lead.clear();
+    // Spinning on every step from 30: the lead hears at 30, then again
+    // only when the count doubled.
+    run(&mut watch, 100, "ls", "a", false);
+    seen(&mut watch, &mut lead);
+    for n in 0..QUIET_STEPS * 2 {
+        run(&mut watch, 200 + n, "ls", &format!("{n}"), false);
+        seen(&mut watch, &mut lead);
+    }
+    let heard: Vec<usize> = lead
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| l.then_some(i))
+        .collect();
+    assert_eq!(heard.len(), 2, "{lead:?}");
+    // Its files changed: a new episode, heard again.
+    watch.files_changed();
+    seen(&mut watch, &mut lead);
+    for n in 0..=QUIET_STEPS {
+        run(&mut watch, 900 + n, "ls", &format!("{n}"), false);
+        seen(&mut watch, &mut lead);
+    }
+    assert_eq!(lead.iter().filter(|l| **l).count(), 3);
 }
 
 #[tokio::test]

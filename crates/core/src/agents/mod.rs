@@ -924,7 +924,7 @@ impl Sessions {
         &self,
         now: tokio::time::Instant,
     ) -> (
-        Vec<(SessionId, Option<crate::protocol::agents::Stuck>)>,
+        Vec<(SessionId, stuck::Change)>,
         Option<tokio::time::Instant>,
     ) {
         let mut changed = Vec::new();
@@ -1435,12 +1435,12 @@ impl SessionView<'_> {
         })
     }
     /// The stuck hint, if it changed since clients were last told.
-    fn stuck_changed(&mut self) -> Option<Option<crate::protocol::agents::Stuck>> {
+    fn stuck_changed(&mut self) -> Option<stuck::Change> {
         self.session.watch.changed()
     }
     /// Its files changed ([`stuck::files_changed`]): the stuck hint, if
     /// that changed it.
-    pub(crate) fn files_changed(&mut self) -> Option<Option<crate::protocol::agents::Stuck>> {
+    pub(crate) fn files_changed(&mut self) -> Option<stuck::Change> {
         self.session.watch.files_changed();
         self.session.watch.changed()
     }
@@ -2581,8 +2581,11 @@ impl AgentHost {
         changed
     }
 
-    fn stuck(&self, stuck: Option<crate::protocol::agents::Stuck>) {
-        if let (Some(hint), Some(core)) = (&stuck, self.sessions.core()) {
+    /// Clients hear each change of the hint; a task's lead only what
+    /// [`stuck::Change::lead`] says is new to it.
+    fn stuck(&self, change: stuck::Change) {
+        let stuck::Change { stuck, lead } = change;
+        if let (Some(hint), true, Some(core)) = (&stuck, lead, self.sessions.core()) {
             crate::orchestration::on_stuck(&core, &self.session, hint);
         }
         self.sink.emit(AgentsEvent::Stuck {

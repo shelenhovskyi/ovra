@@ -600,7 +600,9 @@ async fn a_part_that_seems_stuck_is_named_to_its_lead() {
         .collect();
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(
-        notes[0].starts_with("Ovra: Worker reader had its last 5 tool calls fail. Read its output"),
+        notes[0].starts_with(
+            "Ovra: Worker reader keeps failing.\nIts last 5 tool calls failed. Read its output"
+        ),
         "{}",
         notes[0]
     );

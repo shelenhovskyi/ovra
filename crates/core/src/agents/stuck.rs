@@ -5,7 +5,7 @@
 //! "tokens go, the diff does not grow"). Only hints: Ovra never stops an
 //! agent for them; a task's lead hears them, the person decides.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Duration;
 
@@ -23,13 +23,19 @@ const FAILURES: u32 = 5;
 const WINDOW: usize = 12;
 /// Nothing from a working agent for this long.
 pub(crate) const SILENT: Duration = Duration::from_secs(10 * 60);
-/// Steps (tool calls of its own, Ovra's aside) since its files last
-/// changed that make a session that should change them look spinning.
-const QUIET_STEPS: u32 = 60;
-/// Tokens of its finished turns since its files last changed, as the agent
-/// counts them (context read again included), that do the same across
-/// turns: a lead that sends a worker back again and again.
+/// Steps since its files last changed that repeat a call it made since
+/// then (the same tool with the same input, Ovra's tools aside) and make a
+/// session that should change files look spinning. A step that reads or
+/// runs something new is progress: a part that reads a long history is
+/// not going in circles (owner, 2026-12-11).
+const QUIET_STEPS: u32 = 30;
+/// Tokens of its finished turns that made no new call since its files last
+/// changed, as the agent counts them (context read again included), that
+/// do the same across turns: a lead that sends a worker back again and
+/// again.
 const QUIET_TOKENS: u64 = 8_000_000;
+/// Calls remembered since its files last changed, to tell a new one.
+const SEEN: usize = 4096;
 /// Ovra's own IDE tools: a coordinator that asks about its workers again
 /// while it waits for them is not stuck.
 const IDE_TOOLS: &str = "mcp__ovra__";
@@ -54,10 +60,40 @@ pub(crate) struct Watch {
     /// Calls of its own or its helpers' that change a file and have not
     /// finished, by id.
     edits: std::collections::HashSet<String>,
-    /// Steps since its files last changed, across turns.
+    /// Steps since its files last changed that repeat an earlier call,
+    /// across turns.
     quiet_steps: u32,
-    /// Tokens of finished turns since its files last changed.
+    /// Tokens of finished turns that made no new call since its files
+    /// last changed.
     quiet_tokens: u64,
+    /// The calls (tool and input, hashed) made since its files last changed.
+    seen: HashSet<u64>,
+    /// Whether the current turn made a call not in `seen`.
+    turn_new: bool,
+    /// The hints its lead heard this turn, by [`key`]: each once.
+    heard: HashSet<String>,
+    /// Steps and tokens its lead last heard it spinning at: it hears again
+    /// only when either doubles (owner, 2026-12-11: a note on every step).
+    heard_spin: Option<(u32, u64)>,
+}
+
+/// A hint that changed ([`Watch::changed`]): what clients show, and
+/// whether a task's lead hears it, once for each hint and not for each new
+/// count.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Change {
+    pub(crate) stuck: Option<Stuck>,
+    pub(crate) lead: bool,
+}
+
+/// Which hint `stuck` is, whatever its counts.
+fn key(stuck: &Stuck) -> String {
+    match stuck {
+        Stuck::Repeating { name, call, .. } => format!("repeating {name} {call:?}"),
+        Stuck::Failing { .. } => "failing".into(),
+        Stuck::Silent { .. } => "silent".into(),
+        Stuck::Spinning { .. } => "spinning".into(),
+    }
 }
 
 impl Default for Watch {
@@ -73,6 +109,10 @@ impl Default for Watch {
             edits: std::collections::HashSet::new(),
             quiet_steps: 0,
             quiet_tokens: 0,
+            seen: HashSet::new(),
+            turn_new: false,
+            heard: HashSet::new(),
+            heard_spin: None,
         }
     }
 }
@@ -112,6 +152,8 @@ impl Watch {
     pub(crate) fn files_changed(&mut self) {
         self.quiet_steps = 0;
         self.quiet_tokens = 0;
+        self.seen.clear();
+        self.heard_spin = None;
     }
 
     fn repeating(&self) -> Option<Stuck> {
@@ -133,13 +175,30 @@ impl Watch {
     }
 
     /// The hint, if it changed since clients were last told.
-    pub(crate) fn changed(&mut self) -> Option<Option<Stuck>> {
+    pub(crate) fn changed(&mut self) -> Option<Change> {
         let hint = self.hint();
         if hint == self.shown {
             return None;
         }
         self.shown.clone_from(&hint);
-        Some(hint)
+        let lead = hint.as_ref().is_some_and(|h| self.news(h));
+        Some(Change { stuck: hint, lead })
+    }
+
+    /// Whether the lead has not heard `hint` yet: each hint once a turn,
+    /// spinning once until its counts double.
+    fn news(&mut self, hint: &Stuck) -> bool {
+        if let Stuck::Spinning { steps, tokens } = *hint {
+            let again = self.heard_spin.is_none_or(|(s, t)| {
+                steps >= s.max(QUIET_STEPS).saturating_mul(2)
+                    || tokens >= t.max(QUIET_TOKENS).saturating_mul(2)
+            });
+            if again {
+                self.heard_spin = Some((steps, tokens));
+            }
+            return again;
+        }
+        self.heard.insert(key(hint))
     }
 
     /// The agent showed something (a message, a piece of text).
@@ -199,7 +258,13 @@ impl Watch {
     fn see_changes(&mut self, message: &AgentMessage) {
         use crate::protocol::agents::ToolKind;
         match message {
-            AgentMessage::ToolUse { id, name, call, .. } => {
+            AgentMessage::ToolUse {
+                id,
+                name,
+                input,
+                call,
+                ..
+            } => {
                 if matches!(
                     call.kind,
                     ToolKind::Edit | ToolKind::Delete | ToolKind::Move
@@ -207,7 +272,18 @@ impl Watch {
                     self.edits.insert(id.clone());
                 }
                 if !name.starts_with(IDE_TOOLS) {
-                    self.quiet_steps = self.quiet_steps.saturating_add(1);
+                    let mut hash = DefaultHasher::new();
+                    name.hash(&mut hash);
+                    input.to_string().hash(&mut hash);
+                    let hash = hash.finish();
+                    if self.seen.contains(&hash) {
+                        self.quiet_steps = self.quiet_steps.saturating_add(1);
+                    } else {
+                        self.turn_new = true;
+                        if self.seen.len() < SEEN {
+                            self.seen.insert(hash);
+                        }
+                    }
                 }
             }
             AgentMessage::ToolResult {
@@ -221,9 +297,11 @@ impl Watch {
             }
             AgentMessage::TurnEnd { usage, .. } => {
                 self.edits.clear();
-                self.quiet_tokens = self
-                    .quiet_tokens
-                    .saturating_add(usage.input_tokens.saturating_add(usage.output_tokens));
+                if !std::mem::take(&mut self.turn_new) {
+                    self.quiet_tokens = self
+                        .quiet_tokens
+                        .saturating_add(usage.input_tokens.saturating_add(usage.output_tokens));
+                }
             }
             _ => {}
         }
@@ -244,6 +322,7 @@ impl Watch {
         self.calls.clear();
         self.done.clear();
         self.failing = 0;
+        self.heard.clear();
     }
 
     /// Marks it silent if it has been for [`SILENT`]; `Some` with the
@@ -286,10 +365,10 @@ pub(crate) fn files_changed(core: &Core, session: &crate::protocol::agents::Sess
         .find(session, |s| s.files_changed())
         .ok()
         .flatten();
-    if let Some(stuck) = changed {
+    if let Some(change) = changed {
         core.sink().emit(AgentsEvent::Stuck {
             session: session.clone(),
-            stuck,
+            stuck: change.stuck,
         });
     }
 }
@@ -308,8 +387,8 @@ async fn watch(core: WeakCore) {
             // now either is seen here or starts a new watch.
             let mut running = super::lock(&sessions.silence_watch);
             let (changed, next) = sessions.silence(Instant::now());
-            for (session, stuck) in changed {
-                if let Some(hint) = &stuck {
+            for (session, Change { stuck, lead }) in changed {
+                if let Some(hint) = stuck.as_ref().filter(|_| lead) {
                     hints.push((session.clone(), hint.clone()));
                 }
                 core.sink().emit(AgentsEvent::Stuck { session, stuck });

@@ -308,7 +308,7 @@ export type Stuck =
   | { kind: "failing"; times: number }
   /** Nothing came from the agent for `minutes` minutes while it worked. */
   | { kind: "silent"; minutes: number }
-  /** `steps` tool calls, and `tokens` tokens of finished turns, since a session whose work is to change files last changed one. */
+  /** `steps` tool calls that repeat an earlier call, and `tokens` tokens of finished turns that made no new call, since a session whose work is to change files last changed one. */
   | { kind: "spinning"; steps: number; tokens: number };
 
 /** A session `agents.resume_interrupted` could not continue, and why. */

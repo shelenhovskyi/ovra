@@ -23,14 +23,18 @@ go out as `agents.stuck { session, stuck }`. Four hints, first match wins:
 - **Failing**: the last 5 tool calls in a row failed.
 - **Spinning** (owner 2026-12-10, "tokens go, the diff does not grow"):
   a session whose work is to change files (not a research session, not a
-  task's lead) made 60 tool calls, its helpers' included, or its finished
-  turns read and wrote 8 million tokens, since a file of its last changed.
-  A file changes when an edit, delete or move call succeeds, or, for a
-  worker in its own copy, when the copy's watch sees any change (a command
-  that writes too). This count goes across turns and a message, so a lead
-  that sends a worker back again and again is seen; the person reads "It
-  may be going in circles: N steps and no file changed." and the lead
-  hears it as the other hints.
+  task's lead) made 30 tool calls, its helpers' included, that repeat a
+  call (the same tool and input) it made since a file of its last changed,
+  or its finished turns that made no new call read and wrote 8 million
+  tokens since then. A call that reads or runs something new is progress
+  (amended 2026-12-11: a part that only reads a long history was told it
+  goes in circles on every step past 60). A file changes when an edit,
+  delete or move call succeeds, or, for a worker in its own copy, when the
+  copy's watch sees any change (a command that writes too). This count
+  goes across turns and a message, so a lead that sends a worker back
+  again and again is seen; the person reads "It may be going in circles:
+  it repeated N steps and no file changed." and the lead hears it as the
+  other hints.
 
 Ovra's own IDE tools (`mcp__ovra__*`, a coordinator asking about its
 workers while it waits) and subagents' calls (parallel helpers may run the
@@ -39,6 +43,16 @@ again; a turn that ends, or any other state than working or waiting for
 approval, clears the hint. The hint is never kept across restarts.
 
 It is only a hint: Ovra never stops or nudges the agent itself.
+
+A task's lead hears each hint of a part once, not each new count
+(amended 2026-12-11: a note on every step past 60 woke the lead each
+time): the repeating, failing and silent hints once a turn (the repeating
+one once per call), spinning once until its steps or tokens double, and
+again after a file changed. The note's first line is short ("Worker docs
+may be going in circles."), the one the person reads; the counts and what
+to do are on the next line, for the lead only. A lead that finds the part
+fine ends its turn without a word, and words it writes anyway in a turn
+that only such notes started fold under their line.
 
 UI, while the session works (not while it waits for approval, which needs
 the person anyway): the row in the task list shows a `Stuck?` pill; the
