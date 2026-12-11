@@ -9,6 +9,7 @@ import { startSharedDaemon } from "./daemon";
 import { contentAtEdge, PADDED } from "./edges";
 import { crampedButtons, crampedPills } from "./insets";
 import { scrollingHeaders } from "./pinned";
+import { overlappingRows } from "./rows";
 
 // The desktop window runs with Tauri's `freezePrototype` (app/tauri.conf.json),
 // so every page here does too: code that assigns a property Object.prototype
@@ -77,12 +78,22 @@ export const test = base.extend<object, { daemon: string }>({
     };
     page.on("console", consoleMessage);
     await use(page);
+    // Whatever conversation a test leaves on screen: no line over another, of any two kinds (rows.ts), measured
+    // with nothing under the pointer or focused, so what shows on hover counts as hidden.
+    let overlapping: string[] = [];
+    if (!page.isClosed())
+      overlapping = await page.mouse
+        .move(0, 0)
+        .then(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()))
+        .then(() => page.evaluate(overlappingRows, true))
+        .catch(() => []);
     page.emulateMedia = original;
     page.off("pageerror", pageError);
     page.off("console", consoleMessage);
     // The tab keeps its session storage across tests.
     if (!page.isClosed()) await page.evaluate(() => sessionStorage.clear()).catch(() => {});
     expect(errors, "uncaught errors in the page").toEqual([]);
+    expect(overlapping, "conversation lines over each other").toEqual([]);
     expect(svelte, "Svelte runtime warnings in the page").toEqual([]);
   },
 });

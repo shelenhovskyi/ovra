@@ -141,3 +141,17 @@ scroll short. A wheel down past the end, End, or a scroll that stops within
 `scrollTop = scrollHeight` in product code; use the box's `toEnd`,
 `showAtTop` or `stop`, and in tests count the gap from the end as
 `-scrollTop` when the box's `flexDirection` is `column-reverse`.
+
+A conversation is drawn whole: the Coordinator page waits for what its lines
+read (the project's tasks and their boards) before it draws them. Drawn
+first, a line that reads a task (the task an answer names, hung under it; a
+card of what waits) came under the last line a moment later and pushed the
+end up, a jump on every opening (owner's Mac, 2026-12-11).
+
+## Lines never lie over each other
+
+A message's time and toolbar take no room: they are drawn in the gap
+between lines. So nothing hangs into the room under a line that has a time
+(a task's line, what was decided, reactions start a whole gap below it).
+The e2e harness checks every conversation a test leaves on screen, with one
+line of each kind set under one of each other kind (`tests/e2e/rows.ts`).

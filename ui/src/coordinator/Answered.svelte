@@ -163,8 +163,11 @@ function changeRow(row: Answered): void {
     margin-top: var(--sp-1);
     margin-left: calc(-1 * var(--sp-2));
   }
+  /* Hidden, it lies inside the bubble, where it reaches over no other line (tests/e2e/rows.ts). */
   .said:not(:hover, :focus-within) .change:not([aria-expanded="true"]) {
     position: absolute;
+    top: 0;
+    left: 0;
     opacity: 0;
   }
   .said {

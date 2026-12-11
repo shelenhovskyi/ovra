@@ -1,0 +1,101 @@
+// Lines of a conversation that lie over each other. The owner's Mac build
+// showed an answer's time ("yesterday 21:06") over the line under it, a
+// question Ovra decided with its Change (2026-12-11): the time is drawn
+// under its message in the room between lines and takes none of its own, and
+// that line hung close under the message, into the same room. Any part a line
+// draws outside its own box (its time, its toolbar, a Change shown on hover)
+// lies in room another line may claim, so the check is about every line kind
+// at once, not about the time.
+//
+// `overlappingRows` runs in the page: for each conversation (the list in a
+// [role=log]) it takes each line's box and the boxes of what it draws outside
+// it, shown or still hidden until hover or focus, and lists every two lines
+// whose boxes cross. Two parts that both wait for hover or focus may share
+// room (one line has the pointer at a time: a message's time under it and the
+// next one's toolbar over it). Menus, dialogs and tooltips float over the
+// page on purpose and are left out, as are parts only read out (clipped to
+// nothing). With `pairs`, it also sets one line of each kind the
+// conversation holds right under one of each other kind, two by two, so a
+// kind that never followed another in the test is measured after it too.
+
+export function overlappingRows(pairs = false): string[] {
+  const label = (el: Element): string => {
+    const id = el.getAttribute("data-testid");
+    const text = (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const cls = [...el.classList].filter((c) => !c.startsWith("svelte-")).join(".");
+    return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ""}${id ? ` [${id}]` : ""}${text ? ` "${text}"` : ""}`;
+  };
+  const kind = (el: Element): string =>
+    `${[...el.classList].filter((c) => !c.startsWith("svelte-")).join(".")} ${el.getAttribute("data-testid") ?? ""}`;
+  const floats = "[role=menu], [role=dialog], [role=listbox], [role=tooltip], [popover]";
+  const readOnly = (el: Element, row: Element): boolean => {
+    for (let a: Element | null = el; a && a !== row; a = a.parentElement)
+      if (getComputedStyle(a).clipPath !== "none") return true;
+    return false;
+  };
+  /** Drawn only on hover or focus: it or a box it is in, up to its line, is transparent now. */
+  const waits = (el: Element, row: Element): boolean => {
+    for (let a: Element | null = el; a && a !== row; a = a.parentElement)
+      if (Number(getComputedStyle(a).opacity) === 0) return true;
+    return false;
+  };
+  const crosses = (a: DOMRect, b: DOMRect): boolean =>
+    Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+  type Part = { rect: DOMRect; what: string; waits: boolean };
+  const shown = (row: Element): boolean => {
+    const r = row.getBoundingClientRect();
+    return row.checkVisibility() && r.width > 0 && r.height > 0;
+  };
+  const partsOf = (row: Element): Part[] => {
+    const own = row.getBoundingClientRect();
+    const found: Part[] = [{ rect: own, what: label(row), waits: false }];
+    const outer: Element[] = [];
+    for (const el of row.querySelectorAll("*")) {
+      if (outer.some((o) => o.contains(el))) continue;
+      if (el.closest(floats) || !el.checkVisibility({ visibilityProperty: true })) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      const out =
+        r.top < own.top - 0.5 || r.bottom > own.bottom + 0.5 || r.left < own.left - 0.5 || r.right > own.right + 0.5;
+      if (!out || readOnly(el, row)) continue;
+      outer.push(el);
+      found.push({ rect: r, what: `${label(el)} of ${label(row)}`, waits: waits(el, row) });
+    }
+    return found;
+  };
+  const crossing = (rows: Element[]): string[] => {
+    const parts = rows.map(partsOf);
+    const hits: string[] = [];
+    for (let i = 0; i < rows.length; i++)
+      for (let j = i + 1; j < rows.length; j++)
+        for (const a of parts[i] ?? [])
+          for (const b of parts[j] ?? [])
+            if (!(a.waits && b.waits) && crosses(a.rect, b.rect)) hits.push(`${a.what} over ${b.what}`);
+    return hits;
+  };
+  const hits: string[] = [];
+  for (const log of document.querySelectorAll("[role=log]")) {
+    if (!log.checkVisibility()) continue;
+    // The conversation's own list: the first list in the log, not a list inside one of its lines.
+    const list = log.querySelector("ol, ul");
+    if (!list) continue;
+    const rows = [...list.children].filter(shown);
+    hits.push(...crossing(rows));
+    if (!pairs) continue;
+    const samples = new Map<string, Element>();
+    for (const row of rows) if (!samples.has(kind(row))) samples.set(kind(row), row);
+    const kept = [...list.childNodes];
+    try {
+      for (const above of samples.values())
+        for (const below of samples.values()) {
+          const two = [above.cloneNode(true) as Element, below.cloneNode(true) as Element];
+          list.replaceChildren(...two);
+          for (const hit of crossing(two)) hits.push(`${hit} (set under it)`);
+        }
+    } finally {
+      list.replaceChildren(...kept);
+    }
+  }
+  return [...new Set(hits)];
+}

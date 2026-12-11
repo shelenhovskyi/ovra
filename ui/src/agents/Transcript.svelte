@@ -1087,12 +1087,13 @@ const LITERAL: ReadonlySet<string> = new Set([
   }
   /* Messages stand apart as in Claude's own app: steps sit close, a message has a line's room
      above it, and below it unless a message follows. That room holds the toolbar's upper half
-     and the time, so neither covers words (owner, 2026-12-08). */
+     and the time, so neither covers words (owner, 2026-12-08); nothing hangs into it, not even
+     the reactions to the message (tests/e2e/rows.ts). */
   .assistant_text,
   .user_text {
     margin-top: var(--sp-4);
   }
-  :is(.assistant_text, .user_text):not(:has(+ :is(.assistant_text, .user_text, .reacted))),
+  :is(.assistant_text, .user_text):not(:has(+ :is(.assistant_text, .user_text))),
   .reacted {
     margin-bottom: var(--sp-4);
   }
@@ -1248,10 +1249,6 @@ const LITERAL: ReadonlySet<string> = new Set([
     outline: 2px solid var(--accent);
     outline-offset: 2px;
     border-radius: var(--r-xs);
-  }
-  /* Right under the message it is on. */
-  .reacted {
-    margin-top: calc(-1 * var(--sp-1));
   }
   .error {
     margin-top: var(--sp-2);

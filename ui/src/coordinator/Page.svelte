@@ -55,7 +55,7 @@ import Pulse from "../kit/Pulse.svelte";
 import ScrollMarks from "../kit/ScrollMarks.svelte";
 import { WORD, type Word, word, wordStatus } from "../kit/status";
 import UndoLine from "../kit/UndoLine.svelte";
-import type { CoordinatorEntry, Note, Project, ReviewItem } from "../lib/protocol";
+import type { CoordinatorEntry, Note, Project, ReviewItem, TaskId } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { waitingTasks } from "../needs/queue";
@@ -179,6 +179,24 @@ const thinkingSince = $derived.by(() => {
 /** A task of this project, or one an agent started elsewhere for one of its tasks: its asks show here too. */
 const inProject = (lead: string) => ofProject(project?.id, sessions.byId.get(lead), sessions.roles.get(lead));
 const waiting = $derived(project ? waits(needs.list, inProject) : []);
+/**
+ * Whether what the lines read came: the project's tasks (a task's title, the line hung under an answer that names
+ * it) and what each asks the person (its board). Drawn before them, lines would come and grow under the last one
+ * after its first frame, and the conversation would jump on opening; so it is drawn whole, once they are here
+ * (tests/e2e/specs/coordinator-scroll.spec.ts).
+ */
+const boarded = $derived.by(() => {
+  const tasks = new Set<TaskId>();
+  for (const s of project ? sessions.inProject(project.id) : []) {
+    const role = sessions.roles.get(s.id);
+    if (role) tasks.add(role.task);
+  }
+  return [...tasks];
+});
+$effect(() => {
+  for (const task of boarded) untrack(() => boards.watch(task));
+});
+const listed = $derived(!!project && sessions.listed(project.id) && boarded.every((task) => boards.listed(task)));
 /** The project's tasks by title, newest last so it wins: a title in quotes in an answer links to its task. */
 const named = $derived(
   new Map<string, NamedTask>(
@@ -437,7 +455,9 @@ function measureWaits(): void {
 $effect(() => {
   const body = scroller;
   if (!body) return;
+  // The cards come with the lines: once what they read is here (`listed`).
   void waitingCount;
+  void listed;
   void tick().then(measureWaits);
   body.addEventListener("scroll", measureWaits, { passive: true });
   return () => body.removeEventListener("scroll", measureWaits);
@@ -488,7 +508,7 @@ const waitsAbove = $derived(model.waitsAbove);
 // Drawn with its last `SOON` lines, the conversation draws the rest of its first `FIRST`, `SOON`
 // more after each frame; all at once when those do not fill the page.
 /** Whether the conversation has come: until then there is nothing to draw first. */
-const any = $derived(entries.length > 0);
+const any = $derived(entries.length > 0 && listed);
 $effect(() => {
   const id = project?.id ?? null;
   const body = scroller;
@@ -923,6 +943,7 @@ export function focus(): void {
               </p>
             {/if}
           </li>
+          {#if listed}
           {#if fromAt > 0}
             <li class="earlier">
               <button type="button" class="btn quiet sm" data-testid="coordinator-show-earlier" data-find-skip onclick={() => model.showEarlier()}
@@ -1229,8 +1250,9 @@ export function focus(): void {
               </div>
             </li>
           {/if}
+          {/if}
         </ol>
-        {#if offersPlan && !thinking}<div class="offer-at">
+        {#if listed && offersPlan && !thinking}<div class="offer-at">
             <PlanOffer project={project.id} />
           </div>{/if}
       </div>
@@ -1634,10 +1656,11 @@ export function focus(): void {
   .talk > .line {
     margin-top: calc(var(--sp-1) - var(--sp-5));
   }
-  /* A line hung under an answer takes the room its time had: the time goes to the right end. */
-  .said:has(+ .line) > :global(.sent-at) {
-    left: auto;
-    right: 0;
+  /* The room under a line that says when it was said is its time's (SentAt draws it there, taking no room of its
+     own): what hangs close under other lines (a task's line, what was decided, reactions) starts a whole gap below
+     this one, so no line kind ever lies over a time (tests/e2e/rows.ts). */
+  .talk > :has(> :global(.sent-at)) + * {
+    margin-top: 0 !important;
   }
   .mark {
     display: inline-flex;

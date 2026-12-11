@@ -2,7 +2,7 @@
 // person wrote there. One instance per transport, shared by the task list
 // (its "Answer" chip) and the task's Board tab.
 
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { BoardEntry, CoreEvent, EntryId, TaskId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 
@@ -25,6 +25,8 @@ export class TaskBoards {
    */
   private readonly open = new SvelteMap<TaskId, EntryId[]>();
   private readonly watched = new Set<TaskId>();
+  /** Boards that came once, or failed to (`listed`). */
+  private readonly came = new SvelteSet<TaskId>();
   /** Questions skipped a moment ago: gone from every card list, sent once their Undo time is over. */
   readonly skipping = new SvelteMap<EntryId, Skipping>();
   private readonly skipTimers = new Map<EntryId, ReturnType<typeof setTimeout>>();
@@ -45,6 +47,11 @@ export class TaskBoards {
     if (this.watched.has(task)) return;
     this.watched.add(task);
     void this.load(task);
+  }
+
+  /** Whether `task`'s board came once (or has none): what it asks the person is known. */
+  listed(task: TaskId): boolean {
+    return this.came.has(task);
   }
 
   /** Questions for the person on `task`'s board that wait, oldest first, as the core lists them. */
@@ -114,6 +121,8 @@ export class TaskBoards {
     } catch {
       // A core without boards, or a task that is gone: no board to show.
       this.watched.delete(task);
+    } finally {
+      this.came.add(task);
     }
   }
 

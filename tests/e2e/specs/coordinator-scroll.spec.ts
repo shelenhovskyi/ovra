@@ -95,3 +95,59 @@ test("another project's Coordinator opens at its own end, and stays there", { ta
   await list.locator(`[data-row="coordinator:${alpha.id}"]`).click();
   expect(Math.max(...(await fromEnd(page, "Alpha 6:")))).toBeLessThanOrEqual(2);
 });
+
+test("a conversation opens drawn whole: lines that read its tasks do not come under it after its first frame", async ({
+  page,
+}) => {
+  // The owner's Mac build (2026-12-11): on opening, the Coordinator's answer jumped up as the line of the task it
+  // names came under it once the task list arrived, after the conversation was drawn.
+  const dir = mkdtempSync(join(tmpdir(), "ovra-scroll-whole-"));
+  writeFileSync(join(dir, "README.md"), "app\n");
+  await loadProject(page, dir);
+  const box = page.getByRole("textbox", { name: "Tell the Coordinator what to do" });
+  const conversation = page.getByRole("log", { name: "Conversation with the Coordinator" });
+  await box.fill("Research the third process version");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(conversation.getByTestId("coordinator-task").first()).toBeVisible();
+  await box.fill("[Opening a branch: “Research the third process version” looks into a rewrite.]");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const named = conversation.getByTestId("coordinator-named");
+  await expect(named).toBeVisible();
+  // The task list comes only after the conversation's history, two frames later.
+  const held: (() => void)[] = [];
+  let history = false;
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    const lists = new Set<number>();
+    ws.onMessage((message) => {
+      const frame = JSON.parse(String(message)) as { id?: number; method?: string };
+      if (frame.method === "agents.list" && frame.id !== undefined) lists.add(frame.id);
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      const frame = JSON.parse(String(message)) as { id?: number; result?: { data?: { entries?: unknown } } };
+      if (frame.result?.data?.entries !== undefined) history = true;
+      if (frame.id !== undefined && lists.has(frame.id)) held.push(() => ws.send(message));
+      else ws.send(message);
+    });
+  });
+  // Where the answer stands on each frame from its first one.
+  await page.addInitScript(() => {
+    const tops: number[] = [];
+    (window as unknown as { e2eTops: number[] }).e2eTops = tops;
+    const frame = () => {
+      const said = [...document.querySelectorAll("[data-testid=coordinator-reply]")].at(-1);
+      if (said) tops.push(Math.round(said.getBoundingClientRect().top));
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  await page.reload();
+  await expect.poll(() => history && held.length > 0).toBe(true);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  for (const send of held.splice(0)) send();
+  await expect(named).toBeVisible();
+  await expect(conversation.getByTestId("coordinator-reply")).toBeVisible();
+  const tops = await page.evaluate(() => (window as unknown as { e2eTops: number[] }).e2eTops);
+  expect(new Set(tops).size, `the answer's top on each frame: ${tops.join(", ")}`).toBe(1);
+});

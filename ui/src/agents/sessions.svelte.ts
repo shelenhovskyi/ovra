@@ -174,6 +174,8 @@ export class AgentSessions {
   /** Requests seen asking, until their answer comes: what each one asked to run. */
   private readonly asking = new Map<string, string>();
   private readonly loaded = new Set<ProjectId>();
+  /** Projects whose tasks, their roles and reviews came once, or failed to (`listed`). */
+  private readonly read_ = new SvelteSet<ProjectId>();
   /** The latest `agents.capacity` call per project: older replies are stale. */
   private readonly asked = new Map<ProjectId, number>();
   /** The `load` per project that runs now. */
@@ -199,6 +201,7 @@ export class AgentSessions {
 
   load(project: ProjectId): Promise<void> {
     const load = this.read(project).finally(() => {
+      this.read_.add(project);
       if (this.loads.get(project) === load) this.loads.delete(project);
     });
     this.loads.set(project, load);
@@ -208,6 +211,11 @@ export class AgentSessions {
   /** Like `load`, but shares a load of `project` that runs now: panels that open together ask once. */
   show(project: ProjectId): Promise<void> {
     return this.loads.get(project) ?? this.load(project);
+  }
+
+  /** Whether `project`'s tasks came once: their titles, their roles and their reviews are known. */
+  listed(project: ProjectId): boolean {
+    return this.read_.has(project);
   }
 
   private async read(project: ProjectId): Promise<void> {
