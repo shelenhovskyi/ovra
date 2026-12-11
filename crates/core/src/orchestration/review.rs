@@ -189,6 +189,19 @@ pub(super) fn age_discards(core: &Core) {
     }
 }
 
+/// Ends the Undo of every discard in `project`: the person is removing it.
+pub(super) fn end_discard_undo(core: &Core, project: &ProjectId) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let mut ended = false;
+    for entry in state.reviews.iter_mut().filter(|r| &r.project == project) {
+        ended |= entry.unreject.take().is_some();
+    }
+    if ended {
+        orchestration.save(&state);
+    }
+}
+
 /// A worker's discard that can still be undone.
 fn undoable_reject(entry: &Entry) -> bool {
     entry.mode != SessionMode::Direct

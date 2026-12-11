@@ -89,6 +89,7 @@ use crate::services::SessionStore;
 
 pub(crate) use cloud::start as start_cloud;
 pub(crate) use coordinator::last_line as coordinator_last;
+pub(crate) use copies::before_project_removed;
 pub(crate) use lead::go_on_stopped;
 pub(crate) use pace::{fable_refused, helpers as pace_helpers, of as pace_of};
 pub(crate) use prepare::work_env;

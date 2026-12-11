@@ -321,3 +321,56 @@ async fn a_copy_that_is_gone_from_disk_leaves_no_record() {
     let after = copies(&f.core, "orchestration.copies").await;
     assert_eq!(after.stopped, 0, "{after:?}");
 }
+
+// Removing a project takes its sessions and tasks with it: its copies go
+// first, or the removal waits, never leaving one without a record.
+
+fn remove_project() -> serde_json::Value {
+    json!({"method": "projects.remove", "params": {"id": "p1"}})
+}
+
+fn listed(core: &Core) -> bool {
+    core.project_store().get(&ProjectId("p1".into())).is_ok()
+}
+
+#[tokio::test]
+async fn removing_a_project_removes_its_settled_copies_first() {
+    let f = fx(say()).await;
+    let discarded = solo_task(&f).await;
+    let items = reviews(&f.core).await;
+    let reject = json!({"method": "review.reject", "params": {"id": items[0].id.0}});
+    ok(&f.core, reject).await;
+    stopped_on_its_own(&f.core, &discarded.session);
+    let kept = solo_task(&f).await;
+    let items = reviews(&f.core).await;
+    let item = items.iter().find(|i| i.session == kept.session);
+    let id = item.map(|i| i.id.0.clone()).unwrap_or_default();
+    ok(&f.core, approval(&f.core, &id, json!(null)).await).await;
+    stopped_on_its_own(&f.core, &kept.session);
+
+    ok(&f.core, remove_project()).await;
+    let mut gone = removed(&f);
+    gone.sort();
+    let mut want = vec![
+        PathBuf::from(&kept.worktree),
+        PathBuf::from(&discarded.worktree),
+    ];
+    want.sort();
+    assert_eq!(gone, want, "a discard's Undo ends with its project");
+    assert!(!listed(&f.core));
+}
+
+#[tokio::test]
+async fn removing_a_project_waits_while_a_copy_holds_undecided_work_or_runs() {
+    let f = fx(say()).await;
+    let waits = solo_task(&f).await;
+    stopped_on_its_own(&f.core, &waits.session);
+    let refused = call(&f.core, remove_project()).await;
+    assert_eq!(code(refused), ErrorCode::Conflict);
+    assert!(listed(&f.core) && removed(&f).is_empty());
+
+    let _runs = solo_task(&f).await;
+    let refused = call(&f.core, remove_project()).await;
+    assert_eq!(code(refused), ErrorCode::Conflict);
+    assert!(listed(&f.core) && removed(&f).is_empty());
+}

@@ -1347,6 +1347,8 @@ impl Core {
                 let root = std::path::PathBuf::from(store.get(&id)?.root);
                 // A task across repositories still has its copy of it.
                 crate::orchestration::refuse_linked(self, &id)?;
+                // Its task copies go now or never: its tasks go with it.
+                crate::orchestration::before_project_removed(self, &id).await?;
                 // Its id is never reused, so its secrets could not be
                 // listed again: they go first, and a keychain error keeps
                 // the project.

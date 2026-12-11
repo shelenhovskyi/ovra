@@ -138,6 +138,61 @@ pub(super) async fn clean_up(core: &Core, project: &ProjectId) -> Result<Copies>
     view(core, project).await
 }
 
+/// Lets `project`'s task copies go before the project itself is removed
+/// from the list: with it go its sessions and, at the next start, its
+/// tasks, so a copy left then has no record and nothing would ever remove
+/// it or show it. The person removing the project ends its tasks and the
+/// Undo of its discards; every settled copy goes now. Refused, with
+/// nothing of the project removed, while one of its agents still runs or
+/// a copy holds work nobody kept or discarded.
+pub(crate) async fn before_project_removed(core: &Core, project: &ProjectId) -> Result<()> {
+    let leads: Vec<(String, SessionId, bool)> = {
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        guard
+            .tasks
+            .iter()
+            .filter(|t| &t.project == project)
+            .filter(|t| t.workers.iter().any(|w| !t.cleaned.contains(&w.session)))
+            .map(|t| {
+                let runs = t.sessions().any(|s| {
+                    core.sessions()
+                        .find(s, |s| !s.status().is_ended())
+                        .unwrap_or(false)
+                });
+                (t.id.0.clone(), t.coordinator.clone(), runs)
+            })
+            .collect()
+    };
+    if let Some((task, ..)) = leads.iter().find(|(.., runs)| *runs) {
+        return Err(super::conflict(format!(
+            "task {task} of this project still runs: stop it first"
+        )));
+    }
+    for (_, coordinator, _) in &leads {
+        tasks::set_ended(core, coordinator, true);
+    }
+    review::end_discard_undo(core, project);
+    tasks::clean_up(core, project).await;
+    let left = {
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        guard
+            .tasks
+            .iter()
+            .filter(|t| &t.project == project)
+            .find(|t| t.workers.iter().any(|w| !t.cleaned.contains(&w.session)))
+            .map(|t| t.id.0.clone())
+    };
+    match left {
+        Some(task) => Err(super::conflict(format!(
+            "task {task} of this project holds changes nobody kept or discarded: decide them \
+             in Reviews first"
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// The base of `worker`'s copy if every change in it is already in the
 /// project's folder at `root`, file for file with the same content, so
 /// removing the copy loses nothing: `None` when any differs, when the copy

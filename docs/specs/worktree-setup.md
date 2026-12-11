@@ -225,6 +225,11 @@ Added:
   record goes. A project whose folder is gone (it was itself a worktree of
   another repository) has its copies removed through the repository they
   belong to; their branches then stay in that repository.
+- Removing a project from the list (`projects.remove`) takes its sessions,
+  and at the next start its tasks, with it, so its copies go first: its
+  tasks end, the Undo of its discards ends and every settled copy goes.
+  While one of its agents runs, or a copy holds changes nobody kept or
+  discarded, the removal is refused and nothing of the project goes.
 - Settings > General > Copies says what the project's task copies and the
   copy made ahead take on disk (`orchestration.copies`, at most 3 s of
   walking). Clean up (`orchestration.clean_up`) ends every task whose agents
