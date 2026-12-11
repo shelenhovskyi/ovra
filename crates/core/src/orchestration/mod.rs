@@ -40,7 +40,7 @@ mod numbers;
 mod other_tasks;
 pub(crate) mod over;
 mod overlap;
-mod pace;
+pub(crate) mod pace;
 mod plan;
 mod plan_check;
 mod policy;

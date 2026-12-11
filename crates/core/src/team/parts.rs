@@ -172,6 +172,12 @@ pub(crate) struct Lead {
     pub(crate) text: String,
 }
 
+/// What the lead's `<team>` block says of its templates: the lead's role
+/// prompt says nothing of templates, so this is the one place.
+pub(crate) const TEAM_NOTE: &str = "The person's agent templates for parts. Give a part \
+     whose work fits a template's `when` that template with `spawn_agent`'s `template`, and \
+     then leave `model`, `effort` and `context` out; a part without one gets the default.";
+
 /// The lead's start, when the project has a team.
 pub(crate) async fn for_lead(core: &Core, project: &ProjectId) -> Option<Lead> {
     let setup = super::setup(core, project).await.ok()?;
@@ -190,11 +196,7 @@ pub(crate) async fn for_lead(core: &Core, project: &ProjectId) -> Option<Lead> {
     if lead.is_none() && parts.is_empty() {
         return None;
     }
-    let mut text = String::from(
-        "<team>\nThe person's agent templates for parts. Give each part the template that \
-         fits with `spawn_agent`'s `template`; a part without one gets the default. Do not \
-         set `model` or `effort` for a template on another agent than Claude.\n",
-    );
+    let mut text = format!("<team>\n{TEAM_NOTE}\n");
     for template in &parts {
         text.push_str(&format!(
             "- {}: {}{}\n",

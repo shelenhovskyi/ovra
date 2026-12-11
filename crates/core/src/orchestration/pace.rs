@@ -279,7 +279,7 @@ pub(super) fn checker(pace: Pace) -> Option<crate::team::parts::Part> {
 
 /// Ovra's words for a lead's first message about the pace; none for
 /// Standard.
-pub(super) fn note(pace: Pace) -> Option<&'static str> {
+pub(crate) fn note(pace: Pace) -> Option<&'static str> {
     match pace {
         Pace::Standard => None,
         Pace::Lite => Some(

@@ -40,3 +40,16 @@ since the last answer had no limit: the worst new turn reached about
 
 Shorter is free. Raising a number in `prompt-budget.json` goes in the same
 commit as the change that needs it, with the reason.
+
+## Said where it applies
+
+A rule that holds only in a situation (the project's pace, the person's
+agent templates) is in the note Ovra sends when the situation is there,
+not in the role prompt: the prompt stays short, and the rule is said once,
+so the two cannot drift apart (Orca comparison A9, 2026-12-11; the lead's
+prompt had named a "For ..." line the `<team>` block no longer had). The
+test `a_role_prompt_leaves_a_situation_to_its_note` lists each situation's
+note and the words that name its subject, and fails when the role prompt
+that gets the note names them. Ovra's own guide (`about_ovra`) is built
+into the same binary, so what an agent reads there matches the version
+that runs.

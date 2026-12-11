@@ -77,6 +77,52 @@ const ROLES: [(&str, &[&str]); 10] = [
     ),
 ];
 
+/// What Ovra tells a role only when the situation is there (Orca
+/// comparison A9: a short role prompt, the rest loaded when it applies):
+/// the role, the note's words, and the words that name its subject. A role
+/// prompt that names a subject says it twice, or for nothing where the
+/// situation is absent, and drifts from the note: say it in the note only.
+fn situations() -> Vec<(&'static str, String, &'static [&'static str])> {
+    use crate::protocol::team::Pace;
+    let pace = [Pace::Lite, Pace::Economy, Pace::Max, Pace::Ultra]
+        .into_iter()
+        .filter_map(crate::orchestration::pace::note)
+        .collect::<Vec<_>>()
+        .join("\n");
+    vec![
+        ("lead", pace, &["pace", "Lite", "Economy", "Ultra"]),
+        (
+            "lead",
+            crate::team::parts::TEAM_NOTE.to_owned(),
+            &["<team>", "template"],
+        ),
+    ]
+}
+
+#[test]
+fn a_role_prompt_leaves_a_situation_to_its_note() {
+    for (role, note, words) in situations() {
+        let (_, texts) = ROLES
+            .iter()
+            .find(|(name, _)| *name == role)
+            .unwrap_or_else(|| panic!("no role {role}"));
+        for word in words {
+            assert!(
+                note.contains(word)
+                    || note.to_lowercase().contains(&word.to_lowercase())
+                    || word.starts_with('<'),
+                "the note for {word} does not name it: {note}"
+            );
+            for text in *texts {
+                assert!(
+                    !text.contains(word),
+                    "the {role} prompt names `{word}`, which its note says when it applies"
+                );
+            }
+        }
+    }
+}
+
 /// Claude's tokens for English prose, estimated at four characters a token.
 fn tokens(text: &str) -> u64 {
     (text.chars().count() as u64).div_ceil(4)
