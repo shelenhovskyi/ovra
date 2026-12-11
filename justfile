@@ -139,6 +139,12 @@ lint: check
 dev-headless: build-headless
     cargo run -p ovra-daemon -- --port 7777
 
+# Drive the Ovra app running on this computer without pressing on its window:
+# `just ctl status`, `archive`, `close-project`, `stop`, `restart`
+# (docs/specs/control-socket.md). For maintenance agents of the person.
+ctl *args:
+    python3 scripts/ovra_ctl.py {{args}}
+
 # Desktop app with hot reload (needs a display).
 dev:
     pnpm exec tauri dev

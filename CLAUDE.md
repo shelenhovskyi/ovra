@@ -47,6 +47,8 @@ Use `just`; do not invent other commands.
 - `just clean-old --now` - remove Rust build output unused for a week
   (`check` and `test` do it once a day).
 - `just dev-headless` - core + UI in a browser, no Tauri.
+- `just ctl <command>` - drive the Ovra app running on this computer (see
+  "Driving the running app" below).
 
 Land work with `just ship`: it rebases on `dev`, runs `just gate` (only what
 the change reaches) and pushes to `dev`; never push to `main` yourself. CI
@@ -54,6 +56,19 @@ runs the full suite (`just test && just e2e && just lint`) and the time
 budgets on each batch of pushes to `dev`, and `main` moves by fast-forward to
 the newest `dev` commit that passed it (`docs/testing.md`). Run the full
 suite locally only when CI is red on your change or the owner asks.
+
+## Driving the running app
+
+When you work on the person's computer (their terminal, Remote Control) and
+need their running Ovra tidied, use `just ctl`, never screen control:
+`just ctl status` (open projects, tasks with session ids, parts indented,
+archived marked; `--all`, `--json`), `just ctl archive <session>...`,
+`unarchive`, `close-project <project>`, `stop <session>` (a lead stops its
+whole task), `restart` (after a rebuild; `--even-if-working` only when
+stopping their agents is fine), `call <method> [json]`. It reaches only a
+short list (`docs/specs/control-socket.md`); approvals, access, secrets and
+starting agents are not on it and stay with the person. Ovra's own agents
+are refused.
 
 ## Layout and boundaries
 

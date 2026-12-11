@@ -26,6 +26,9 @@ Today the app builds the core in the window's own process. ADR 0040
 (`docs/specs/background-core.md`) moves it into a background process of
 its own on macOS and Linux: the process exists (`ovra --ovra-core`,
 `app/src/core_main.rs`), the window's link to it is not switched on yet.
+The window also serves a control socket for the person's maintenance
+agents (`just ctl`, `docs/specs/control-socket.md`): a short list of
+reads and tidy-ups, passed over the same link.
 
 ## Services
 
