@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test } from "../test";
+import { clickWhenArmed, expect, expectAccessible, expectNoFrame, loadProject, stopAgents, test } from "../test";
 
 // The new window (docs/specs/redesign-list.md, J4), along one Coordinator
 // task with the fake agent whose three parts each ask once and then wait for
@@ -107,12 +107,15 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     // The task's line under the Coordinator's opens it: the focus lands on the task's title.
     await centre.getByRole("button", { name: "Write the notes", exact: true }).press("Enter");
     await expect(centre.getByRole("heading", { level: 2, name: "Write the notes" })).toBeFocused();
+    // A place the focus is put by program (the title, the approval box) draws no frame (owner, 2026-12-11).
+    await expectNoFrame(page, "on the task's title opened by Enter");
 
     // Next opens the waiting part in the centre (never beside its task) and focuses its approval box.
     await next();
     const parts = centre;
     const approval = parts.getByRole("group", { name: /^Approval/ });
     await expect(approval).toBeFocused();
+    await expectNoFrame(page, "on the approval box Next focused");
     await expect(list.locator("[aria-current=page]")).toHaveCount(1);
     await page.emulateMedia({ colorScheme: "light" });
     await expectAccessible(page, "on a task with an approval, light");
@@ -125,6 +128,23 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await expectAccessible(page, "in the Mod+N box", "[role=dialog]");
     await page.keyboard.press("Escape");
     await expect(approval).toBeFocused();
+
+    // The conversation is a tab stop so the keys scroll it: it rings when Tab reaches it, and never when
+    // the focus comes back to it by program after a key (Esc, Jump, the window coming back).
+    const log = parts.getByTestId("transcript").first();
+    await log.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(log).toBeFocused();
+    await expect(log).toHaveCSS("outline-style", "solid");
+    // A key the page leaves alone, then a focus by program: the browser counts that as keyboard focus.
+    await page.keyboard.press("Shift");
+    await log.evaluate((el) => {
+      (el as HTMLElement).blur();
+      (el as HTMLElement).focus();
+    });
+    await expect(log).toHaveCSS("outline-style", "none");
+    await expectNoFrame(page, "on the conversation focused by program");
 
     for (let left = 3; left > 0; left--) {
       await clickWhenArmed(page, parts.getByRole("button", { name: /^Allow once/ }));

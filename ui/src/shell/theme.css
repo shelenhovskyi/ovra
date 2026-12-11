@@ -628,6 +628,42 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+/* A place the focus is put by program and never by Tab (`tabindex="-1"`: a
+   view's heading, a dialog, a log, an approval box) draws no ring: no key
+   reaches it, so the ring only framed a whole view after an Esc or a Jump
+   (owner, 2026-12-11). What arrows move to with tabindex -1 stays a control.
+   A scroll area that is a tab stop (`data-region`) rings, inside its edge, only
+   when the Tab key brought the focus (kit/focus-by.ts). Components draw no
+   local `outline: none` for either; scripts/check_focus_regions.py. */
+:where(
+  [tabindex="-1"]:not(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [role="button"],
+    [role="link"],
+    [role^="menuitem"],
+    [role="option"],
+    [role="treeitem"],
+    [role="tab"],
+    [role="radio"],
+    [role="checkbox"],
+    [role="switch"],
+    [role="slider"],
+    [role="gridcell"],
+    [role="row"]
+  ),
+  [data-region]
+):focus-visible {
+  outline: none;
+}
+:root[data-focus-tab] [data-region]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 /* Text fields take a thinner ring on their own edge (owner, 2026-12-01: the
    2 px ring with its gap read as heavy). --accent keeps 3:1 or more on every
    field and surface, and the caret marks the field too. Forced colours keep

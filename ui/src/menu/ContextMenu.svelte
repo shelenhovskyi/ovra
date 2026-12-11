@@ -188,9 +188,6 @@ function shown(keys: string): string {
       transform: scale(0.97);
     }
   }
-  .menu:focus {
-    outline: none;
-  }
   button {
     display: flex;
     align-items: center;

@@ -1701,10 +1701,6 @@ export function focus(): void {
   .divider p {
     font: var(--t-caption) !important;
   }
-  [tabindex="-1"]:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: var(--sp-1);
-  }
   /* Tasks hang under the line that names them, close to it and to each other. */
   .lines {
     display: flex;

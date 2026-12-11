@@ -419,9 +419,6 @@ function resizeGroups(width: number): void {
     flex: 1;
     min-height: 0;
   }
-  .view:focus {
-    outline: none;
-  }
   .file {
     height: 100%;
   }

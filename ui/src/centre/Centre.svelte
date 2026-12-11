@@ -138,9 +138,6 @@ const headingId = `centre-title-${++centres}`;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .title:focus:not(:focus-visible) {
-    outline: 0;
-  }
   .actions,
   .meta {
     display: flex;

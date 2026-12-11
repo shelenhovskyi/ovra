@@ -656,13 +656,6 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     color: var(--warn);
     font-weight: 500;
   }
-  h3:focus {
-    outline: none;
-  }
-  h3:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
   .wait {
     margin: 0;
     font-size: 13px;

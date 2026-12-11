@@ -686,10 +686,6 @@ const range = (hunk: Hunk) =>
       opacity: 1;
     }
   }
-  h2:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
   .hint,
   .error {
     margin: var(--sp-2) var(--sp-4);

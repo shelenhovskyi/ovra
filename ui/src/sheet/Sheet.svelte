@@ -111,9 +111,6 @@ $effect(() => {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .title:focus:not(:focus-visible) {
-    outline: 0;
-  }
   .tabs {
     min-width: 0;
     padding-inline: var(--pad-panel);

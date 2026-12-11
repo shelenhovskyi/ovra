@@ -360,10 +360,6 @@ function onKeydown(event: KeyboardEvent): void {
   .turn-on {
     color: var(--accent);
   }
-  h2:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
   .mark {
     margin-right: var(--sp-1);
     font-weight: 600;

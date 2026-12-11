@@ -989,9 +989,6 @@ $effect(() => {
     overflow-y: auto;
     scrollbar-width: none;
   }
-  .rail:focus {
-    outline: none;
-  }
   /* A group's heading reads as a label, not one more button (owner, 2026-12-08): small capitals,
      spaced, quieter than the names under the icons, with room above it and a little under it. */
   .cap {

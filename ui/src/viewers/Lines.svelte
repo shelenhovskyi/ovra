@@ -114,6 +114,7 @@ function onscroll() {
     aria-label={label}
     aria-rowcount={items.length}
     tabindex="0"
+    data-region
     data-testid={testid}
     bind:this={viewport}
     bind:clientHeight={height}
@@ -149,10 +150,6 @@ function onscroll() {
     overflow: auto;
     font-family: var(--mono);
     font-size: var(--fs-ui);
-  }
-  .viewport:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
   }
   .sizer {
     box-sizing: border-box;

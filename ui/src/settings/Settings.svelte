@@ -442,9 +442,6 @@ function onListKeydown(event: KeyboardEvent): void {
     box-shadow: var(--shadow);
     animation: rise var(--dur-3) var(--ease-out);
   }
-  .window:focus {
-    outline: none;
-  }
   .side {
     display: flex;
     flex-direction: column;

@@ -751,6 +751,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   aria-live="off"
   aria-label="Transcript"
   tabindex="0"
+  data-region
   bind:this={box}
   {onscroll}
   data-testid="transcript"
@@ -1194,9 +1195,6 @@ const LITERAL: ReadonlySet<string> = new Set([
     .frame.faded::before {
       display: none;
     }
-  }
-  .transcript:focus-visible {
-    outline-offset: -2px;
   }
   .spoken {
     position: absolute;

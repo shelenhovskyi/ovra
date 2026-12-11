@@ -406,7 +406,7 @@ function pageKeydown(event: KeyboardEvent): void {
   </div>
   {#if text.code}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <pre class="code" class:cut={cut && !whole && !atEnd} class:whole tabindex="0" aria-label="What it wants to do" onscroll={measure} bind:this={code}>{text.code}</pre>
+    <pre class="code" class:cut={cut && !whole && !atEnd} class:whole tabindex="0" data-region aria-label="What it wants to do" onscroll={measure} bind:this={code}>{text.code}</pre>
   {/if}
   <!-- A task for another project: what it does in plain words, its brief folded under them as the agent wrote it. -->
   {#if text.plain}
@@ -422,7 +422,7 @@ function pageKeydown(event: KeyboardEvent): void {
     {#if briefShown}
       <!-- Word for word, never rendered: Markdown would hide a link's target or a reference line the new agent still reads. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="brief" tabindex="0" aria-label="The task's brief" data-testid="approval-brief-text">{text.brief}</div>
+      <div class="brief" tabindex="0" data-region aria-label="The task's brief" data-testid="approval-brief-text">{text.brief}</div>
     {/if}
   {/if}
   <!-- The agent's words and Show all share one line under the request. -->
@@ -606,10 +606,6 @@ function pageKeydown(event: KeyboardEvent): void {
   }
   .box.compact {
     background: var(--s1);
-  }
-  .box:focus {
-    outline: 0;
-    box-shadow: inset 0 0 0 2px var(--accent);
   }
   /* One line: on a narrow centre the place is cut first, never run under the button. */
   .top {

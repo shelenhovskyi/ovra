@@ -133,7 +133,4 @@ $effect(() => {
       transform: translateY(calc(-1 * var(--sp-1))) scale(0.97);
     }
   }
-  .popover:focus {
-    outline: 0;
-  }
 </style>

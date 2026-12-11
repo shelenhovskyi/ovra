@@ -42,7 +42,7 @@ function onScroll(): void {
     <p class="muted">Only the last {MAX_LINES.toLocaleString("en")} lines are shown.</p>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex: the log scrolls with the keyboard. -->
-  <div class="lines" role="log" aria-label={`Output of ${name}`} tabindex="0" bind:this={box} onscroll={onScroll}>
+  <div class="lines" role="log" aria-label={`Output of ${name}`} tabindex="0" data-region bind:this={box} onscroll={onScroll}>
     {#if log.loading}
       <span class="muted">Loading…</span>
     {:else if log.lines.length === 0}

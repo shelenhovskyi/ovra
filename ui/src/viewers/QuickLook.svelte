@@ -331,6 +331,7 @@ function openLinked(path: string): void {
       onpointerover={(event) => (zooms = event.target instanceof HTMLImageElement && canZoom(event.target))}
       bind:this={content}
       tabindex="0"
+      data-region
       role="document"
       aria-label="{name}, read-only"
       style:height={view?.kind === "text" ? `calc(${textLines.length * rowHeight}px + var(--sp-3))` : null}
@@ -490,7 +491,6 @@ function openLinked(path: string): void {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
-    outline: none;
     /* The sheet does not clip (its arrows sit outside), so its content keeps to its corners. */
     border-radius: 0 0 var(--r-xl) var(--r-xl);
   }

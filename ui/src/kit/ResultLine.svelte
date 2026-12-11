@@ -24,7 +24,4 @@ $effect(() => line.focus());
       opacity: 0;
     }
   }
-  .result:focus {
-    outline: 0;
-  }
 </style>

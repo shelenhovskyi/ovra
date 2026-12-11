@@ -197,10 +197,6 @@ $effect(() => {
     font-size: var(--fs-ui);
     font-weight: 600;
   }
-  h3:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
   ul,
   ol {
     display: flex;

@@ -359,6 +359,39 @@ const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/
  * wider than its room (centred.ts): cheap looks on
  * every screen axe already visits.
  */
+/**
+ * The focused element, when it is a place the focus lands on and no control, and draws a ring:
+ * a frame round a whole view (owner, 2026-12-11). A `tabindex="-1"` place never rings; a scroll
+ * area that is a tab stop (`data-region`) rings only when the Tab key brought the focus
+ * (ui/src/kit/focus-by.ts, theme.css, scripts/check_focus_regions.py).
+ */
+function framedFocus(): string[] {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLElement) || !el.matches(":focus-visible")) return [];
+  const items =
+    'a, button, input, select, textarea, summary, [role="button"], [role="link"], [role^="menuitem"], [role="option"], ' +
+    '[role="treeitem"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="slider"], [role="gridcell"], [role="row"]';
+  const tabbed = document.documentElement.hasAttribute("data-focus-tab");
+  const place = el.hasAttribute("data-region") ? !tabbed : el.getAttribute("tabindex") === "-1" && !el.matches(items);
+  if (!place) return [];
+  const cs = getComputedStyle(el);
+  const outlined = cs.outlineStyle !== "none" && Number.parseFloat(cs.outlineWidth) > 0;
+  // A ring drawn as a shadow: an inset one 2 px or more wide (a 1 px one is the box's own edge).
+  const inset = cs.boxShadow
+    .split(/,(?![^(]*\))/)
+    .some((part) => part.includes("inset") && Number.parseFloat(part.match(/(-?[\d.]+)px/g)?.[3] ?? "0") >= 2);
+  if (!outlined && !inset) return [];
+  const name = el.getAttribute("aria-label") ?? el.dataset.testid ?? el.className;
+  return [
+    `<${el.tagName.toLowerCase()}> ${name}: ${outlined ? `outline ${cs.outlineWidth}` : `box-shadow ${cs.boxShadow}`}`,
+  ];
+}
+
+/** The focus stands on no frame round a view (framedFocus). */
+export async function expectNoFrame(page: Page, where: string): Promise<void> {
+  expect(await page.evaluate(framedFocus), `a focus ring round a view ${where}`).toEqual([]);
+}
+
 export async function expectAccessible(
   page: Page,
   where: string,
@@ -463,4 +496,5 @@ export async function expectAccessible(
   expect(boxed, `controls out of their box or at its edge ${where}`).toEqual([]);
   const scrolling = await page.evaluate(scrollingHeaders, within ?? null);
   expect(scrolling, `headers that scroll with their content ${where}`).toEqual([]);
+  await expectNoFrame(page, where);
 }

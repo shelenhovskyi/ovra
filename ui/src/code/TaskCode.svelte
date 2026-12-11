@@ -353,9 +353,6 @@ function chooseRepo(project: ProjectId): void {
     min-height: 0;
     overflow: auto;
   }
-  .diff:focus {
-    outline: none;
-  }
   .empty {
     margin: 0;
     padding: var(--sp-3) var(--pad-panel);

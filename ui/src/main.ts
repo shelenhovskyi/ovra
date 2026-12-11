@@ -1,6 +1,7 @@
 import { mount } from "svelte";
 import "./shell/theme.css";
 import { fetchGrammarsWith } from "./editor/grammar-fetch";
+import { trackTabFocus } from "./kit/focus-by";
 import { toggleSecrets } from "./kit/secrets";
 import { connect } from "./lib/transport";
 import { startLook } from "./look/look.svelte";
@@ -24,4 +25,6 @@ startLook();
 // A press on a hidden key or access code shows it (kit/secrets.ts).
 toggleSecrets(document);
 fadeSchemeChanges();
+// Scroll areas ring only when the Tab key reached them (kit/focus-by.ts).
+trackTabFocus(document);
 mount(ListShell, { target, props: { transport } });
