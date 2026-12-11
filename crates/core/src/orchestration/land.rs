@@ -94,29 +94,25 @@ pub(super) fn may_land(core: &Core, entry: &review::Entry) -> bool {
     match task.lands {
         Some(Decided::PullRequest(_)) => true,
         Some(Decided::Keep) => false,
-        None => core.project_store().agent_settings().is_ok_and(|s| {
-            s.more
-                .get(&entry.project)
-                .and_then(|m| m.lands)
-                .unwrap_or(DEFAULT)
-                != Lands::Keep
-        }),
+        None => setting(core, entry).is_ok_and(|l| l != Lands::Keep),
     }
 }
 
-async fn decide(core: &Core, entry: &review::Entry, task: &super::tasks::Entry) -> Result<Decided> {
+/// What the project of `entry` says, else Ovra's default.
+fn setting(core: &Core, entry: &review::Entry) -> Result<Lands> {
     let settings = core.project_store().agent_settings()?;
-    let lands = settings
-        .more
-        .get(&entry.project)
-        .and_then(|m| m.lands)
-        .unwrap_or(DEFAULT);
+    let more = settings.more.get(&entry.project);
+    Ok(more.and_then(|m| m.lands).unwrap_or(DEFAULT))
+}
+
+async fn decide(core: &Core, entry: &review::Entry, task: &super::tasks::Entry) -> Result<Decided> {
+    let lands = setting(core, entry)?;
     if lands == Lands::Keep {
         return Ok(Decided::Keep);
     }
     // Multi-repository tasks land in the folder until step P8; a task
     // with work in the folder already does not move to a pull request.
-    let multi = entry.project != task.project || task.workers.iter().any(|w| !w.repos.is_empty());
+    let multi = task.workers.iter().any(|w| !w.repos.is_empty());
     // A task that others start after builds on the folder: they start
     // from the project once it is kept there (`docs/specs/task-after-task.md`).
     let (kept, followed) = {

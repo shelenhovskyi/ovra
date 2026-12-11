@@ -189,6 +189,11 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
         }
         Err(_) => return Ok(None),
     }
+    // Where the work lands decides whether the folder matters to it: a
+    // task that lands on a pull request is never behind the folder.
+    if super::land::wanted(core, entry).await.is_err() {
+        return Ok(None);
+    }
     if let Ok(main) = core.worktrees().look(root.clone()).await {
         behind::fill(core, entry, &mut item, &root, &main).await;
     }

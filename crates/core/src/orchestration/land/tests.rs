@@ -423,3 +423,81 @@ async fn ovras_own_keep_lands_the_part_without_the_persons_folder() {
         Some("mine\n")
     );
 }
+
+/// The worker's review item as the core holds it.
+fn review_entry(core: &Core) -> super::review::Entry {
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    let found = guard.reviews.iter().rfind(|r| r.session.0 == "s2").cloned();
+    found.unwrap_or_else(|| panic!("no item of s2"))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_linked_repositorys_work_never_goes_on_the_tasks_pull_request() {
+    let f = fx("pull_request").await;
+    assert!(keep(&f.core).await.is_ok());
+    // The same part's item in a repository linked to the task.
+    let mut linked = review_entry(&f.core);
+    linked.project = crate::protocol::projects::ProjectId("p2".into());
+    let wanted = super::wanted(&f.core, &linked).await;
+    assert_eq!(wanted.map_err(|e| e.code), Ok(None));
+    assert!(!super::may_land(&f.core, &linked));
+    assert!(super::may_land(&f.core, &review_entry(&f.core)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn bring_in_project_changes_refuses_work_that_lands_on_a_pull_request() {
+    let f = fx("pull_request").await;
+    f.wt.put(ROOT, "a.rs", "theirs\n");
+    let id = item(&f.core).await.id.0;
+    let update = json!({"method": "review.update", "params": {"id": id}});
+    assert_eq!(code(call(&f.core, update).await), Some(ErrorCode::Conflict));
+    assert_eq!(
+        f.wt.files(dir()).get("a.rs").map(String::as_str),
+        Some("one\n")
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_forge_that_names_no_repository_says_so() {
+    let f = fx("pull_request").await;
+    lock(&f.forge.gh).repo = None;
+    let refused = keep(&f.core).await.err();
+    let refused = refused.unwrap_or_else(|| panic!("landed without a repository"));
+    assert_eq!(
+        refused.message,
+        "Ovra could not tell which repository the project's origin is"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn ovras_own_keep_of_work_kept_here_still_waits_on_a_clash() {
+    use crate::protocol::projects::ProjectId;
+    use crate::services::{ToolCaller, ToolRole};
+    // Auto in a repository that is not private: the task keeps here, so
+    // the folder's edit of the part's file is a clash, never left out.
+    let f = fx("auto").await;
+    lock(&f.forge.facts).private = false;
+    ok(
+        &f.core,
+        json!({"method": "review.set_auto_keep", "params": {"on": true}}),
+    )
+    .await;
+    f.wt.put(ROOT, "b.rs", "mine\n");
+    let me = ToolCaller {
+        session: SessionId("s2".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Worker,
+    };
+    let summary = "Done: add b\nChecked: cargo test passed\nLeft: Nothing";
+    assert!(f.core.request_review(&me, None, summary).await.is_ok());
+    super::super::auto_keep::run(&f.core, &SessionId("s2".into())).await;
+    assert_eq!(item(&f.core).await.state, ReviewState::Open);
+    assert_eq!(
+        f.wt.files(PathBuf::from(ROOT))
+            .get("b.rs")
+            .map(String::as_str),
+        Some("mine\n")
+    );
+    assert!(lock(&f.forge.pushed).is_empty());
+}

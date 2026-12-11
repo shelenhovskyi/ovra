@@ -406,6 +406,12 @@ async fn settles(
             "it has warnings or a check that has not passed; the person decides in Review",
         ));
     }
+    // Where the work lands decides whether the folder matters to it.
+    if super::land::wanted(core, entry).await.is_err() {
+        return Ok(Err(
+            "its pull request cannot be opened now; the person decides in Review",
+        ));
+    }
     if let Ok(main) = core.worktrees().look(root.clone()).await {
         behind::fill(core, entry, &mut item, &root, &main).await;
     }
