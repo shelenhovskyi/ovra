@@ -716,6 +716,55 @@ async fn asked_to_archive_a_task_the_coordinator_stops_it_and_says_so() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_status_needs_you_item_names_its_task_and_gets_its_press_without_the_label() {
+    // Owner 2026-12-11: a status said "a task waits for your review" with nothing to press.
+    let (core, _agent) = core_with(vec![(
+        vec!["Slow"],
+        vec![vec![Step::Partial("Reading the code")]],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "Slow refactor", "solo": true,
+        "from_coordinator": true}});
+    let lead = match ok(&core, start).await {
+        Response::Orchestration(OrchestrationResponse::Task(task)) => {
+            task.workers[0].session.clone()
+        }
+        other => panic!("unexpected {other:?}"),
+    };
+    until(&mut rx, &lead.0, AgentStatus::Working).await;
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "[One task waits.\n\n## Needs you\n- T1: \"Slow\" is still at it.\n- A task in 2.x waits for you.] how things stand"}}),
+    )
+    .await;
+    let mut said = Vec::new();
+    while said.len() < 2 {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && matches!(entry.said, Said::Reply { .. } | Said::NeedsActs { .. })
+        {
+            said.push(entry.said);
+        }
+    }
+    // The item with no press leaves Needs you for the lines above it.
+    let text = "One task waits.\n\n- A task in 2.x waits for you.\n\n## Needs you\n- \"Slow\" is still at it.";
+    let acts = vec![crate::protocol::coordinator::NeedsAct {
+        item: 1,
+        sessions: vec![lead],
+        archive: false,
+    }];
+    assert!(
+        matches!(&said[..], [Said::Reply { text: t, reply_to }, Said::NeedsActs { acts: a, reply_to: to }]
+            if t == text && *a == acts && reply_to == to),
+        "{said:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn asked_to_go_on_the_coordinator_resumes_a_stopped_task_at_its_own_level() {
     let (core, agent) = core_with(vec![(
         vec!["Slow"],

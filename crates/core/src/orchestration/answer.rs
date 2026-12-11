@@ -281,7 +281,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
             tracing::info!(project = %project.0, "the person stopped the Coordinator's answer");
             coordinator::answered_by_what_follows(core, &project, reply_to);
         }
-        Ok(Answer::Reply(answer, changes, steps)) => {
+        Ok(Answer::Reply(answer, changes, steps, acts)) => {
             coordinator::say(
                 core,
                 &project,
@@ -290,6 +290,9 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
                     text: answer,
                 },
             );
+            if !acts.is_empty() {
+                coordinator::say(core, &project, Said::NeedsActs { reply_to, acts });
+            }
             offer(core, &project, reply_to, steps);
             if !changes.is_empty() {
                 coordinator::say(core, &project, Said::Settings { reply_to, changes });
@@ -641,7 +644,12 @@ pub(super) fn acts_itself(
 enum Answer {
     /// Its own reply, the setup changes it proposes (`SET` lines) and the
     /// next steps it offers (`NEXT:` lines).
-    Reply(String, Vec<crate::protocol::team::Setting>, Vec<String>),
+    Reply(
+        String,
+        Vec<crate::protocol::team::Setting>,
+        Vec<String>,
+        Vec<crate::protocol::coordinator::NeedsAct>,
+    ),
     /// The message goes, unchanged, to this running task's lead, with
     /// the lines under `TASK T<n>`: a sentence for the person and a note
     /// for the task ([`Brief`]).
@@ -833,13 +841,18 @@ async fn answered(
                 .agents
                 .get(n.wrapping_sub(1))
                 .and_then(|session| lead::part_target(core, session)),
+            Label::Question(_) => None,
         };
         return target
             .map(|(task, session)| Answer::PassOn(task, session, brief(&answer)))
             .ok_or_else(|| "the Coordinator named no task it could pass the message on to".into());
     }
     match parsed(&answer) {
-        Some(reply) => Ok(Answer::Reply(reply, proposed, steps)),
+        Some(reply) => {
+            // Each Needs you item gets its press, or leaves Needs you.
+            let (reply, acts) = super::needs::acts(&reply, |asked| named(core, &labels, asked));
+            Ok(Answer::Reply(reply, proposed, steps, acts))
+        }
         None => Err(NoAnswer {
             why: "the Coordinator chose a task for it".into(),
             level: asked_level(&answer, text),
@@ -1146,6 +1159,10 @@ fn named(core: &Core, labels: &Labels, asked: &[Label]) -> Vec<SessionId> {
                 .and_then(|task| lead::lead_of(core, task))
                 .map(|(_, lead)| lead),
             Label::Agent(n) => labels.agents.get(n.wrapping_sub(1)).cloned(),
+            Label::Question(n) => labels
+                .questions
+                .get(n.wrapping_sub(1))
+                .and_then(|q| q.as_ref().map(|q| q.session.clone())),
         })
         .collect()
 }
@@ -1184,13 +1201,7 @@ pub(super) async fn follow_prompt(
 fn pass_label(answer: &str) -> Option<Label> {
     let first = answer.trim().lines().next()?.trim().trim_matches('`');
     let label = first.strip_prefix(PASS)?.strip_prefix(' ')?.trim();
-    let (kind, n) = label.split_at_checked(1)?;
-    let n = n.parse().ok()?;
-    match kind {
-        "T" => Some(Label::Task(n)),
-        "A" => Some(Label::Agent(n)),
-        _ => None,
-    }
+    label_of(label).filter(|l| !matches!(l, Label::Question(_)))
 }
 
 /// The label `n` of a `SAY Qn` answer.
@@ -1223,11 +1234,24 @@ fn answer_labels(answer: &str) -> Option<Vec<(usize, usize)>> {
 }
 
 /// A label in the facts: `T2` a task started from the conversation, `A3`
-/// a line of the project's tasks and agents.
+/// a line of the project's tasks and agents, `Q1` a question a task asks.
 #[derive(Debug, PartialEq, Eq)]
-enum Label {
+pub(super) enum Label {
     Task(usize),
     Agent(usize),
+    Question(usize),
+}
+
+/// The label `word` is (`T2`, `A3`, `Q1`), if it is one.
+pub(super) fn label_of(word: &str) -> Option<Label> {
+    let (kind, n) = word.split_at_checked(1)?;
+    let n = n.parse().ok()?;
+    match kind {
+        "T" => Some(Label::Task(n)),
+        "A" => Some(Label::Agent(n)),
+        "Q" => Some(Label::Question(n)),
+        _ => None,
+    }
 }
 
 /// The labels of a `RESUME T1 A3` answer; `None` for any other answer.
@@ -1247,15 +1271,8 @@ fn labels_after(answer: &str, word: &str) -> Option<Vec<Label>> {
     // on, so it is never shown as a reply or made a task.
     Some(
         rest.split([' ', ',', ':'])
-            .filter_map(|w| {
-                let (kind, n) = w.split_at_checked(1)?;
-                let n = n.parse().ok()?;
-                match kind {
-                    "T" => Some(Label::Task(n)),
-                    "A" => Some(Label::Agent(n)),
-                    _ => None,
-                }
-            })
+            .filter_map(label_of)
+            .filter(|l| !matches!(l, Label::Question(_)))
             .collect(),
     )
 }
@@ -2393,8 +2410,11 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
         Said::Next { steps, .. } => {
             format!("Coordinator: offered next steps: {}", steps.join("; "))
         }
-        // Notes go to a new conversation in `<notes>`, as they are now.
-        Said::Fresh | Said::Lesson { .. } | Said::Remembered { .. } => return None,
+        // Notes go to a new conversation in `<notes>`, as they are now; the
+        // presses under a reply add nothing to its words.
+        Said::Fresh | Said::Lesson { .. } | Said::Remembered { .. } | Said::NeedsActs { .. } => {
+            return None;
+        }
     };
     // Lines after the first are indented: no text but the person's
     // starts a line with "Person:".
