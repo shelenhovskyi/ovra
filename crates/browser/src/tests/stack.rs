@@ -181,6 +181,17 @@ async fn a_map_read_for_the_last_document_is_not_kept() {
     assert_eq!(s.sent(&["Network.load"]).len(), 2);
 }
 
+/// Hovers `e5` until it fails, answering why.
+async fn forgotten(s: &Setup, page: &PageId) -> String {
+    let hover = || ovra_services::PageAction::Hover {
+        target: "e5".into(),
+    };
+    wait::until_some_async("the refs forgotten", async || {
+        s.browser.act(page, hover()).await.err().map(|e| e.message)
+    })
+    .await
+}
+
 #[tokio::test]
 async fn a_new_document_forgets_the_refs_and_numbers_on() {
     let s = setup();
@@ -191,21 +202,71 @@ async fn a_new_document_forgets_the_refs_and_numbers_on() {
         .await
         .expect("snapshot");
     assert!(tree.contains("[ref=e5]"), "{tree}");
-    // A frame's session's event leaves them; the page's own forgets them.
+    // A frame's session's event leaves them: an error after it, on the
+    // page's session, is heard only once it was handled.
+    let _ = s.inject.send(
+        json!({"method": "Target.attachedToTarget", "sessionId": "S1", "params": {
+            "sessionId": "F1", "waitingForDebugger": true,
+            "targetInfo": {"targetId": "IF1", "type": "iframe"},
+        }}),
+    );
+    s.until("F1 Runtime.runIfWaitingForDebugger").await;
     let frame =
-        json!({"method": "Runtime.executionContextsCleared", "params": {}, "sessionId": "F9"});
-    for e in [frame, event("Runtime.executionContextsCleared", json!({}))] {
+        json!({"method": "Runtime.executionContextsCleared", "params": {}, "sessionId": "F1"});
+    for e in [frame, thrown(&[])] {
         let _ = s.inject.send(e);
     }
-    let hover = || ovra_services::PageAction::Hover {
-        target: "e5".into(),
-    };
-    let gone = wait::until_some_async("the refs forgotten", async || {
-        s.browser.act(&page, hover()).await.err().map(|e| e.message)
+    wait::until("the error after it", || {
+        !s.browser.console(&page, 0, 10).expect("console").is_empty()
     })
     .await;
-    assert_eq!(gone, "e5 is not a ref of this page: take a new snapshot");
+    let hover = ovra_services::PageAction::Hover {
+        target: "e5".into(),
+    };
+    s.browser.act(&page, hover).await.expect("still e5");
+    // The page's own forgets them.
+    let _ = s
+        .inject
+        .send(event("Runtime.executionContextsCleared", json!({})));
+    assert_eq!(
+        forgotten(&s, &page).await,
+        "e5 is not a ref of this page: take a new snapshot"
+    );
     assert_eq!(s.browser.changes(&page).await.expect("changes"), None);
+    let tree = s.browser.snapshot(&page, None, None).await.expect("again");
+    assert!(
+        tree.starts_with("- RootWebArea \"Demo\" [ref=e7]"),
+        "{tree}"
+    );
+}
+
+#[tokio::test]
+async fn a_tree_read_across_a_new_document_is_refused() {
+    let s = setup();
+    let page = open(&s).await;
+    s.browser
+        .snapshot(&page, None, None)
+        .await
+        .expect("snapshot");
+    s.hold_tree
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    s.sent(&[]);
+    let reading = s.browser.snapshot(&page, None, None);
+    let meanwhile = async {
+        s.until("Accessibility.getFullAXTree").await;
+        let _ = s
+            .inject
+            .send(event("Runtime.executionContextsCleared", json!({})));
+        forgotten(&s, &page).await;
+        s.release_tree.notify_one();
+    };
+    let (read, ()) = tokio::join!(reading, meanwhile);
+    assert_eq!(
+        read.err().map(|e| e.message).as_deref(),
+        Some("the page loaded a new document meanwhile: take a new snapshot")
+    );
+    s.hold_tree
+        .store(false, std::sync::atomic::Ordering::Relaxed);
     let tree = s.browser.snapshot(&page, None, None).await.expect("again");
     assert!(
         tree.starts_with("- RootWebArea \"Demo\" [ref=e7]"),

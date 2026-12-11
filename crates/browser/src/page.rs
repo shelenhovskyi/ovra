@@ -592,8 +592,12 @@ impl Page {
         target: Option<String>,
         depth: Option<u32>,
     ) -> Result<String> {
-        let root = target.map(|t| self.node(&t)).transpose()?;
-        let document = lock(&self.state).refs.document();
+        // The root and the document it is of, read together.
+        let (root, document) = {
+            let state = lock(&self.state);
+            let root = target.map(|t| state.refs.resolve(&t)).transpose()?;
+            (root, state.refs.document())
+        };
         let tree = self.call("Accessibility.getFullAXTree", json!({})).await?;
         let nodes = tree["nodes"]
             .as_array()

@@ -66,6 +66,10 @@ struct Script {
     token: Arc<Mutex<Option<String>>>,
     /// Answers the reads of `slow.map`, held until then.
     release: Arc<tokio::sync::Notify>,
+    /// Holds `Accessibility.getFullAXTree` answers while set, until
+    /// `release_tree`.
+    hold_tree: Arc<AtomicBool>,
+    release_tree: Arc<tokio::sync::Notify>,
 }
 
 impl Launch for Script {
@@ -91,6 +95,7 @@ async fn chrome(mut peer: Peer, script: Script) {
     let mut inject = lock(&script.inject).take();
     let mut navigation: Option<(u64, String)> = None;
     let mut held = Vec::new();
+    let mut held_trees = Vec::new();
     let (mut targets, mut looks) = (0, 0);
     loop {
         let injected = async {
@@ -105,6 +110,12 @@ async fn chrome(mut peer: Peer, script: Script) {
             () = script.release.notified(), if !held.is_empty() => {
                 for id in std::mem::take(&mut held) {
                     peer.answer(id, json!({"data": stack::MAP, "eof": true})).await;
+                }
+                continue;
+            }
+            () = script.release_tree.notified(), if !held_trees.is_empty() => {
+                for id in std::mem::take(&mut held_trees) {
+                    peer.answer(id, crate::snapshot::tests::tree()).await;
                 }
                 continue;
             }
@@ -177,6 +188,10 @@ async fn chrome(mut peer: Peer, script: Script) {
                     .await;
                 }
                 json!({})
+            }
+            "Accessibility.getFullAXTree" if script.hold_tree.load(Ordering::Relaxed) => {
+                held_trees.push(m.id);
+                continue;
             }
             "Accessibility.getFullAXTree" => crate::snapshot::tests::tree(),
             "Accessibility.getPartialAXTree" => {
@@ -312,11 +327,14 @@ struct Setup {
     inject: tokio::sync::mpsc::UnboundedSender<Value>,
     token: Arc<Mutex<Option<String>>>,
     release: Arc<tokio::sync::Notify>,
+    hold_tree: Arc<AtomicBool>,
+    release_tree: Arc<tokio::sync::Notify>,
 }
 
 fn setup() -> Setup {
     let script = Script::default();
     let release = script.release.clone();
+    let (hold_tree, release_tree) = (script.hold_tree.clone(), script.release_tree.clone());
     let (inject, injected) = tokio::sync::mpsc::unbounded_channel();
     *lock(&script.inject) = Some(injected);
     let (sent, crash, popup, token) = (
@@ -338,6 +356,8 @@ fn setup() -> Setup {
         inject,
         token,
         release,
+        hold_tree,
+        release_tree,
     }
 }
 
