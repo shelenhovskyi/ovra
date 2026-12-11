@@ -101,6 +101,13 @@ perf:
     cargo build --release -p ovra-worktree --example bench
     pnpm --filter @ovra/perf test
 
+# The soak: rounds of fake agent sessions against the headless build, then
+# the window and the core at rest (memory per session, growth per round,
+# frames, page changes, CPU). Targets: soak.* in tests/perf/targets.json.
+# Outside the gate and CI; run it after a change to sessions or the list.
+soak: build-headless
+    pnpm --filter @ovra/perf exec playwright test -c soak.config.ts
+
 # Live agent suite: the real, signed-in `claude` through headless mode
 # (tests/agents/README.md). Opt-in: it uses the plan's limits and takes minutes.
 # `just agents-live record` also rewrites crates/agent-runtime/fixtures.

@@ -42,6 +42,8 @@ Use `just`; do not invent other commands.
   test-speed work and when adding many e2e tests.
 - `just ui-budget` - the UI test budget, each test's median of three runs;
   run it in test-speed work and when adding many UI tests.
+- `just soak` - rounds of fake agent sessions, then memory and work at
+  rest; outside the gate (`docs/testing.md`, "Soak").
 - `just lint` - everything CI lints, including cargo-deny and knip.
 - `just fuzz <target> [seconds]` - a fuzz target of `fuzz/` (nightly Rust,
   cargo-fuzz); outside the gate and budgets.

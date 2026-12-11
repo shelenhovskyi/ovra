@@ -37,7 +37,7 @@
       ]
     },
     "tests/perf": {
-      "entry": ["specs/**/*.ts"]
+      "entry": ["specs/**/*.ts", "soak/**/*.ts", "soak.config.ts", "soak-setup.ts", "soak-teardown.ts"]
     },
     "site": {
       "entry": ["screenshots.ts"]

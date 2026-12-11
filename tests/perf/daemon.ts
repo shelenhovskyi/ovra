@@ -23,11 +23,18 @@ export interface Daemon {
   stop(): Promise<void>;
 }
 
-export async function startDaemon(dataDir = mkdtempSync(join(tmpdir(), "ovra-perf-"))): Promise<Daemon> {
-  const bin = daemonBin();
-  if (!existsSync(bin)) throw new Error(`${bin} not found; run \`just perf\``);
+/** The headless build `just build-headless` makes, with the scripted fake agent. */
+export function fakeAgentBin(): string {
+  return resolve(ROOT, "target/debug", process.platform === "win32" ? "ovra-daemon.exe" : "ovra-daemon");
+}
+
+export async function startDaemon(
+  dataDir = mkdtempSync(join(tmpdir(), "ovra-perf-")),
+  { bin = daemonBin(), args = [] as string[] } = {},
+): Promise<Daemon> {
+  if (!existsSync(bin)) throw new Error(`${bin} not found; run \`just perf\` or \`just soak\``);
   const started = performance.now();
-  const child: ChildProcess = spawn(bin, ["--ui-dir", resolve(ROOT, "ui/dist"), "--data-dir", dataDir], {
+  const child: ChildProcess = spawn(bin, ["--ui-dir", resolve(ROOT, "ui/dist"), "--data-dir", dataDir, ...args], {
     stdio: ["ignore", "pipe", "inherit"],
     env: { ...process.env, RUST_LOG: "warn" },
   });

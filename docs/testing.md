@@ -82,6 +82,17 @@ when it is due (a Markdown file without a mermaid block loads no Mermaid;
 one with a block does). Add one when a change makes something fast that a
 later change could quietly make slow again.
 
+## Soak
+
+`just soak` starts three rounds of eight tasks with the fake agent in one
+git project, with the window open, then measures what a long day leaves:
+core memory per finished session and its growth per round (a leak), and
+at rest the frames the window asks for, its page changes per second and
+the core's CPU. Targets are the `soak.*` lines of
+`tests/perf/targets.json`. It is outside the gate and CI; run it after a
+change to how sessions start, end or show in the list. Its first run found
+copies made at once failing in git (fixed in `crates/worktree`).
+
 ## Flaky tests
 
 A test that sometimes fails on the same code is a bug, in the test or in
