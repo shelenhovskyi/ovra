@@ -18,6 +18,8 @@ const ISOLATED = [
   // vi.mock replaces a module for the whole file.
   "src/terminal/Terminals.test.ts",
   "src/lib/transport.tauri.test.ts",
+  "src/viewers/PdfView.svelte.test.ts",
+  "src/viewers/QuickLook.test.ts",
   // Key and command registries, filled as modules load.
   "src/keys/context-keys.test.ts",
   "src/settings/Settings.test.ts",

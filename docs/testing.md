@@ -216,3 +216,12 @@ gets a line in `areas.json` (a unit test checks every folder is mapped).
   a Keep, and put the file back. Keep, Replace and their Undo write a
   project's folder one at a time (`review::Claim`), and Ovra's own close
   looks again under that claim.
+- **A module mock in the shared Vitest project.** `vi.mock` replaces a
+  module only for files that run before anything loads the real one; in
+  the shared project (one set of modules) a file passed alone and failed
+  in the gate's set. Files that call `vi.mock` are in `ISOLATED`
+  (`ui/vite.config.ts`); `scripts/check_vi_mock.py` checks it.
+- **An intent that comes before what it acts on.** A double-click's "keep
+  this tab" reached the tabs before the click's open did and was lost.
+  An ask that may come early is remembered and taken by what it waits for
+  (`tabs.keep`), never dropped.
