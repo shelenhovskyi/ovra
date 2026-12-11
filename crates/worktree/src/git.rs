@@ -84,10 +84,12 @@ fn find() -> PathBuf {
 /// Why `command` (git) did not start, in words: a missing folder or a git
 /// not found rather than the system's "No such file or directory".
 fn not_started(command: &Command, e: &std::io::Error) -> ProtocolError {
+    // Windows says "The directory name is invalid" (os error 267), not
+    // NotFound, for a missing folder: look at the folder first.
+    if let Some(dir) = command.get_current_dir().filter(|dir| !dir.is_dir()) {
+        return internal(format!("The folder {} is missing.", dir.display()));
+    }
     if e.kind() == std::io::ErrorKind::NotFound {
-        if let Some(dir) = command.get_current_dir().filter(|dir| !dir.is_dir()) {
-            return internal(format!("The folder {} is missing.", dir.display()));
-        }
         return internal("Git was not found on this computer.");
     }
     internal(format!("Git could not start: {e}"))

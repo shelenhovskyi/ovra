@@ -77,7 +77,11 @@ async fn a_drop_is_copied_into_its_project_by_id_once() {
     let root = ask(&calls, Call::ProjectRoot { project: id }).await;
     assert_eq!(
         root.ok().and_then(|v| v.as_str().map(str::to_owned)),
-        Some(project.path().to_string_lossy().into_owned())
+        // The project list keeps the folder's full name: on Windows a
+        // `\\?\` path with the long user folder, not TEMP's `RUNNER~1`.
+        std::fs::canonicalize(project.path())
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned())
     );
 }
 

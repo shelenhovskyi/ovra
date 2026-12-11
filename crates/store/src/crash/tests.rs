@@ -99,7 +99,12 @@ fn a_panic_goes_into_the_report_without_secrets() {
     );
     assert!(report.text.contains("bad token"), "{}", report.text);
     assert!(!report.text.contains("ghp_abcdef"), "{}", report.text);
-    assert!(report.text.contains("crash/tests.rs"), "{}", report.text);
+    // Windows names the file with backslashes.
+    assert!(
+        report.text.replace('\\', "/").contains("crash/tests.rs"),
+        "{}",
+        report.text
+    );
 }
 
 #[test]
