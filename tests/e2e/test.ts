@@ -68,7 +68,13 @@ export const test = base.extend<object, { daemon: string }>({
       });
     };
     const errors: string[] = [];
-    const pageError = (error: Error) => errors.push(error.message);
+    // WebKit reports a ResizeObserver whose callback changed a size as an
+    // uncaught error; the notifications come in the next frame, as the spec
+    // says, and Chromium reports the same thing to no one. Not a bug.
+    const pageError = (error: Error) => {
+      if (!error.message.startsWith("ResizeObserver loop completed with undelivered notifications"))
+        errors.push(error.message);
+    };
     page.on("pageerror", pageError);
     // Svelte's runtime warnings (a derived read after its owner was destroyed, state changed
     // inside a derived, ...) point at bugs that show only as stale or wrong state.
