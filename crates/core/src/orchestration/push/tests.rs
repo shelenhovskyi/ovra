@@ -704,10 +704,9 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
     let allow = json!({"method": "permissions.answer",
         "params": {"id": request.id, "decision": "allow"}});
     assert!(call(&f.core, allow).await.is_ok());
-    for _ in 0..10_000 {
-        if !lock(&f.forge.pushed).is_empty() {
-            break;
-        }
+    // Waits on the push itself, not a count of yields: a loaded machine
+    // runs the steps before it slower (the test's time limit bounds it).
+    while lock(&f.forge.pushed).is_empty() {
         tokio::task::yield_now().await;
     }
     assert_eq!(
