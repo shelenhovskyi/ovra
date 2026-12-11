@@ -63,6 +63,12 @@ export class OpenProjects {
     return HUES.find((h) => !taken.has(h)) ?? HUES[this.list.length % HUES.length] ?? 0;
   }
 
+  /** Gives `id` the colour `hue` the person picked (Icon and colour…). */
+  setHue(id: ProjectId, hue: number): void {
+    this.hues = { ...this.hues, [id]: hue };
+    this.save();
+  }
+
   /** `project`'s two letters, which no other open project has. */
   mark(project: { id: ProjectId; name: string }): string {
     return this.marks.get(project.id) ?? projectMark(project.name);

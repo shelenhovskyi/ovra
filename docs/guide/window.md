@@ -19,7 +19,10 @@ commands and tasks) and **Settings** (Cmd+,).
 
 - **Home** at the top: the Coordinator over all your projects.
 - One block per open project, its **Coordinator** row first, then its
-  tasks; what waits for you is marked warm. Finished tasks fold into **N
+  tasks; what waits for you is marked warm. Each project's card has a faint
+  tint of its own colour, and its mark is the app's icon when Ovra finds one
+  in the repository (iOS, Android, Flutter, Tauri, a web favicon), else two
+  letters no other open project has. Finished tasks fold into **N
   done**; archived ones are under **Earlier tasks**.
 - **Later · N** under a project's tasks keeps work for later: the clock
   button beside Start (or Alt+Enter) puts what you typed there instead of
@@ -34,7 +37,8 @@ commands and tasks) and **Settings** (Cmd+,).
 - Right-click (or More) on a task: Open, Change icon…, Stop, Undo keep,
   Start again (a new task from its first ask), Archive. Or ask the
   Coordinator ("stop the login task", "archive it"). On a project:
-  Rename, Take out of the group, Close project.
+  Rename, Icon and colour… (a symbol, an emoji, your own picture, the
+  letters, and the card's colour), Take out of the group, Close project.
 - At the foot: **Open a folder…** adds a project, **New group…** groups
   projects.
 - Cmd+1 to Cmd+9 open the rows of the open project's block: 1 is its

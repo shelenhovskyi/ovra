@@ -37,6 +37,7 @@ import { keepSame, underServed } from "./groups";
 import KindPicker from "./KindPicker.svelte";
 import { flashIfOpen } from "./open-agent";
 import ProjectBlock from "./ProjectBlock.svelte";
+import ProjectIconPicker from "./ProjectIconPicker.svelte";
 import { numberedRows, rowDigit, rowKeys } from "./row-keys";
 
 let {
@@ -218,6 +219,18 @@ function pickKind(id: SessionId): void {
   picking = { id, top, left: row ? row.left + 8 : 80 };
 }
 
+/** The project whose icon and colour the person is choosing, and where under its head they open. */
+let dressing = $state<{ project: Project; top: number; left: number } | null>(null);
+
+/** Opens Icon and colour under the block's head, kept within the window. */
+function pickIcon(project: Project): void {
+  const head = document.querySelector(`[data-project="${CSS.escape(project.id)}"]`)?.getBoundingClientRect();
+  const height = 520;
+  const below = head ? head.top + 44 : 80;
+  const top = below + height > window.innerHeight ? Math.max(8, window.innerHeight - height - 8) : below;
+  dressing = { project, top, left: head ? head.left + 8 : 80 };
+}
+
 async function setKind(id: SessionId, kind: TaskKind): Promise<void> {
   picking = null;
   try {
@@ -277,13 +290,14 @@ function agentMenu(at: MenuAnchor, id: SessionId): void {
   if (busy) openContextMenu(at, [{ label: "Stop", run: () => sessions.stop(id) }]);
 }
 
-/** A block's More menu: fold or unfold it, rename it, take it out of its group, or close its project. */
+/** A block's More menu: fold or unfold it, rename it, choose its icon and colour, take it out of its group, or close its project. */
 function headMenu(at: MenuAnchor, project: Project): void {
   const folded = blocks.isFolded(project.id);
   const group = groups.of(project.id);
   openContextMenu(at, [
     { label: folded ? "Unfold" : "Fold", run: () => blocks.fold(project.id) },
     { label: "Rename", run: () => (renaming = project.id) },
+    { label: "Icon and colour…", run: () => pickIcon(project) },
     group && {
       label: "Read only",
       checked: groups.readOnly(project.id),
@@ -614,6 +628,9 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     </button>
   </div>
 </nav>
+{#if dressing}
+  <ProjectIconPicker {...dressing} onclose={() => (dressing = null)} />
+{/if}
 {#if picking}
   {@const { id } = picking}
   <KindPicker
