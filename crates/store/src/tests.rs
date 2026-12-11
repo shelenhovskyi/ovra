@@ -758,6 +758,44 @@ fn enclosing_repo_names_the_repository_a_project_sits_in() {
 }
 
 #[test]
+fn a_worktree_reads_as_its_main_checkout_s_repository() {
+    // The layout `git worktree add ../wt` and a submodule leave, as files.
+    let dir = TempDir::new().expect("temp dir");
+    let base = dir.path().canonicalize().expect("canonical temp dir");
+    let git = base.join("main").join(".git");
+    std::fs::create_dir_all(git.join("worktrees").join("wt")).expect("git folders");
+    std::fs::create_dir_all(git.join("modules").join("sub")).expect("module folder");
+    std::fs::write(
+        git.join("worktrees").join("wt").join("commondir"),
+        "../..\n",
+    )
+    .expect("commondir");
+    for (folder, gitdir) in [
+        ("wt", "../main/.git/worktrees/wt"),
+        ("sub", "../main/.git/modules/sub"),
+    ] {
+        std::fs::create_dir(base.join(folder)).expect("folder");
+        std::fs::write(
+            base.join(folder).join(".git"),
+            format!("gitdir: {gitdir}\n"),
+        )
+        .expect(".git");
+    }
+    std::fs::create_dir(base.join("plain")).expect("folder");
+    let main = checkout_at(&base.join("main")).expect("main checkout");
+    assert_eq!((main.repository.clone(), main.linked), (git.clone(), false));
+    let wt = checkout_at(&base.join("wt")).expect("worktree");
+    assert_eq!((wt.repository, wt.linked), (git.clone(), true));
+    let sub = checkout_at(&base.join("sub")).expect("submodule");
+    assert_eq!(
+        (sub.repository, sub.linked),
+        (git.join("modules").join("sub"), false)
+    );
+    assert_eq!(checkout_at(&base.join("plain")), None);
+    assert_eq!(checkout_at(&base.join("gone")), None);
+}
+
+#[test]
 fn the_single_orchestration_document_becomes_one_part() {
     let data = TempDir::new().expect("temp dir");
     let last = MIGRATIONS

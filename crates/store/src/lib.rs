@@ -338,6 +338,10 @@ impl ProjectStore for Store {
         .map_err(db_error)
     }
 
+    fn checkout(&self, root: &Path) -> Option<ovra_core::services::Checkout> {
+        checkout_at(root)
+    }
+
     fn remove(&self, id: &ProjectId) -> Result<()> {
         let removed = self
             .db()
@@ -603,6 +607,36 @@ fn enclosing_repo(root: &Path, home: Option<&Path>) -> Option<String> {
         .find(|dir| dir.join(".git").exists())
         .and_then(|dir| dir.file_name())
         .map(|name| name.to_string_lossy().into_owned())
+}
+
+/// The checkout whose top is `root`, read from its `.git`: a folder (a
+/// main checkout), or a file `gitdir: <dir>` whose `<dir>/commondir` names
+/// the shared git folder (a worktree `git worktree add` made). A `.git`
+/// file without `commondir` (a submodule) is a repository of its own.
+/// Relative paths in both files count from the file's own folder.
+fn checkout_at(root: &Path) -> Option<ovra_core::services::Checkout> {
+    let dot_git = root.join(".git");
+    let meta = std::fs::symlink_metadata(&dot_git).ok()?;
+    if meta.is_dir() {
+        return Some(ovra_core::services::Checkout {
+            repository: dot_git.canonicalize().ok()?,
+            linked: false,
+        });
+    }
+    if !meta.is_file() {
+        return None;
+    }
+    let text = std::fs::read_to_string(&dot_git).ok()?;
+    let git_dir = root.join(text.lines().next()?.strip_prefix("gitdir:")?.trim());
+    let common = std::fs::read_to_string(git_dir.join("commondir")).ok();
+    let (repository, linked) = match common {
+        Some(common) => (git_dir.join(common.trim()), true),
+        None => (git_dir, false),
+    };
+    Some(ovra_core::services::Checkout {
+        repository: repository.canonicalize().ok()?,
+        linked,
+    })
 }
 
 /// Resolves symlinks and `..` so one folder is one project.

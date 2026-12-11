@@ -28,6 +28,8 @@ pub struct MemoryProjects {
     added: Mutex<u64>,
     /// Where `add` finds a folder really is, as a link would point.
     pub links: Mutex<BTreeMap<String, String>>,
+    /// What `checkout` reads at a folder: none unless a test puts it here.
+    pub checkouts: Mutex<BTreeMap<String, crate::Checkout>>,
 }
 
 impl ProjectStore for MemoryProjects {
@@ -189,6 +191,12 @@ impl ProjectStore for MemoryProjects {
             .ok_or_else(|| not_found(&id.0))?;
         name.clone_into(&mut project.name);
         Ok(project.clone())
+    }
+
+    fn checkout(&self, root: &Path) -> Option<crate::Checkout> {
+        lock(&self.checkouts)
+            .get(root.to_string_lossy().as_ref())
+            .cloned()
     }
 
     fn relocate(&self, id: &ProjectId, root: &Path) -> Result<Project> {

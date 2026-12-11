@@ -61,6 +61,22 @@ pub trait ProjectStore: Send + Sync + Debug {
     /// Points the project at the folder `root` (as `add` resolves it) and
     /// returns it; `bad_request` when that is another project's folder.
     fn relocate(&self, id: &ProjectId, root: &Path) -> Result<Project>;
+    /// The git checkout whose top is the folder `root`, when it has a
+    /// `.git` of its own; `None` otherwise, or when it cannot be read.
+    fn checkout(&self, _root: &Path) -> Option<Checkout> {
+        None
+    }
+}
+
+/// A folder at the top of a git checkout, as [`ProjectStore::checkout`]
+/// reads it from its `.git`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checkout {
+    /// The repository's shared git folder, the same for its main checkout
+    /// and every worktree `git worktree add` made of it.
+    pub repository: std::path::PathBuf,
+    /// Whether the folder is such a worktree, not the main checkout.
+    pub linked: bool,
 }
 
 /// Crash report files (implemented by `ovra-store`, which also writes
