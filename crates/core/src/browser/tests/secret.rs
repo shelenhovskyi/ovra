@@ -520,10 +520,16 @@ async fn a_snapshot_where_a_key_was_typed_hides_the_fields_values() {
     let (f, page) = world("https://api.github.com/login", true).await;
     let tree = "textbox \"Password\" [ref=e1] [value=\"ghp_valu\\\"e]\"] [focused]\nbutton \"[value=\\\"x\\\"]\" [ref=e2]";
     f.browser.with_page(&page, |p| p.snapshot = tree.into());
-    let before = f.core.browser_snapshot(&me(), &page, None, None).await;
+    let before = f
+        .core
+        .browser_snapshot(&me(), &page, None, None, None)
+        .await;
     assert_eq!(before.ok().as_deref(), Some(tree));
     assert!(run(&f, &type_key(&page)).await.is_ok());
-    let after = f.core.browser_snapshot(&me(), &page, None, None).await;
+    let after = f
+        .core
+        .browser_snapshot(&me(), &page, None, None, None)
+        .await;
     assert_eq!(
         after.ok().as_deref(),
         Some(
@@ -554,4 +560,37 @@ async fn a_secret_type_with_an_odd_field_leaves_no_way_to_type_unasked() {
         "{refused:?}"
     );
     assert!(typed(&f, &page).is_empty());
+}
+
+#[tokio::test]
+async fn a_query_cannot_test_guesses_at_a_key_the_page_shows() {
+    let (f, page) = world("https://api.github.com/login", true).await;
+    assert!(run(&f, &type_key(&page)).await.is_ok());
+    let tree = format!("- text \"Your token: {KEY}\"\n- button \"Copy\" [ref=e2]");
+    f.browser.with_page(&page, |p| p.snapshot = tree);
+    let ask = |query: &'static str| {
+        let f = &f;
+        let page = &page;
+        async move {
+            f.core
+                .browser_snapshot(&me(), page, None, None, Some(query))
+                .await
+                .unwrap_or_else(|e| panic!("{e}"))
+        }
+    };
+    let guess = ask(&KEY[..6]).await;
+    assert_eq!(
+        guess,
+        format!("Nothing on the page holds {:?}.\n", &KEY[..6])
+    );
+    assert_eq!(ask("Your token").await.contains(KEY), false);
+}
+
+#[test]
+fn a_masked_password_keeps_its_ref_where_values_are_hidden() {
+    let tree = "- textbox \"New\" [value=\"(password, filled)\"] [ref=e5]";
+    assert_eq!(
+        super::super::tools::tests_without_values(tree),
+        "- textbox \"New\" [value hidden] [ref=e5]"
+    );
 }

@@ -192,6 +192,7 @@ struct Snapshot {
     #[serde(rename = "ref")]
     target: Option<String>,
     depth: Option<u32>,
+    query: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -344,7 +345,7 @@ async fn open(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<
             }
         };
     }
-    acted(core, caller, &page)
+    acted(core, caller, &page).await
 }
 
 /// The named device, with `width` and `height` over its own; without a
@@ -443,7 +444,7 @@ async fn more(
         .browser_press(caller, &PageId(page), action, expect.as_deref())
         .await
         .map_err(failed)?;
-    acted(core, caller, &after)
+    acted(core, caller, &after).await
 }
 
 async fn navigate(
@@ -464,7 +465,7 @@ async fn navigate(
         .browser_act(caller, &page, action)
         .await
         .map_err(failed)?;
-    acted(core, caller, &after)
+    acted(core, caller, &after).await
 }
 
 async fn act(
@@ -524,7 +525,7 @@ async fn act(
         .browser_press(caller, &PageId(page), action, expect.as_deref())
         .await
         .map_err(failed)?;
-    acted(core, caller, &after)
+    acted(core, caller, &after).await
 }
 
 async fn eval(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
@@ -558,8 +559,17 @@ async fn snapshot(
     let args: Snapshot = parse(arguments)?;
     let page = PageId(args.page_id);
     let info = core.browser_page(caller, &page).map_err(failed)?;
+    if args.query.as_ref().is_some_and(|q| q.len() > 200) {
+        return Err("query is at most 200 bytes".to_owned());
+    }
     let tree = core
-        .browser_snapshot(caller, &page, args.target, args.depth)
+        .browser_snapshot(
+            caller,
+            &page,
+            args.target,
+            args.depth,
+            args.query.as_deref(),
+        )
         .await
         .map_err(failed)?;
     let answer = json!({"page_id": page, "snapshot": untrusted(&origin(&info.url), &tree)});
@@ -862,7 +872,7 @@ async fn sizes(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec
         answer.push(image_block(&png));
     }
     if let Some(after) = after {
-        answer.extend(acted(core, caller, &after)?);
+        answer.extend(acted(core, caller, &after).await?);
     }
     Ok(answer)
 }
@@ -900,8 +910,9 @@ pub(crate) fn origin(url: &str) -> String {
 }
 
 /// The page after an action, with the errors it logged since the agent
-/// last heard of them, as data from the page: what the step may have broken.
-fn acted(core: &Core, caller: &ToolCaller, page: &PageInfo) -> Result<Vec<Value>, String> {
+/// last heard of them and what changed in its tree since the agent last
+/// read it, as data from the page: what the step did and may have broken.
+async fn acted(core: &Core, caller: &ToolCaller, page: &PageInfo) -> Result<Vec<Value>, String> {
     let mut answer = page_json(page);
     // The action ran: a page closed meanwhile answers it without errors.
     if let Ok((errors, count)) = core.browser_new_errors(caller, &page.id)
@@ -913,6 +924,9 @@ fn acted(core: &Core, caller: &ToolCaller, page: &PageInfo) -> Result<Vec<Value>
             .collect();
         answer["new_errors"] = json!(count);
         answer["errors"] = json!(untrusted(&origin(&page.url), &lines.join("\n")));
+    }
+    if let Some(changes) = core.browser_changes(caller, &page.id).await {
+        answer["tree_changes"] = json!(untrusted(&origin(&page.url), &changes));
     }
     Ok(content(&answer))
 }

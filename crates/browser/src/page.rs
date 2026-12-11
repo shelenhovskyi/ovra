@@ -234,6 +234,8 @@ impl Page {
                 let mut state = lock(&self.state);
                 state.world = None;
                 state.maps.clear();
+                // A new document: maybe in a new process, numbering again.
+                state.refs.forget();
             }
             "Runtime.executionContextDestroyed" => {
                 let mut state = lock(&self.state);
@@ -597,5 +599,18 @@ impl Page {
             .map(Vec::as_slice)
             .unwrap_or_default();
         snapshot::render(nodes, root, depth, &mut lock(&self.state).refs)
+    }
+
+    /// What changed in the tree since the agent last read it.
+    pub(crate) async fn changes(&self) -> Result<Option<String>> {
+        if !lock(&self.state).refs.has_seen() {
+            return Ok(None);
+        }
+        let tree = self.call("Accessibility.getFullAXTree", json!({})).await?;
+        let nodes = tree["nodes"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        Ok(snapshot::changes(nodes, &mut lock(&self.state).refs))
     }
 }

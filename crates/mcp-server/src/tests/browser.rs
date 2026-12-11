@@ -397,3 +397,38 @@ async fn a_network_filter_keeps_its_requests_up_to_the_limit_as_data() {
     let runs = runner.runs.lock().map(|r| r.clone()).unwrap_or_default();
     assert!(runs[0].0.contains("(status >= 500)"), "{}", runs[0].0);
 }
+
+#[tokio::test]
+async fn an_action_answers_what_changed_in_the_tree_and_a_query_narrows_it() {
+    let (core, browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let page = PageId("pg1".into());
+    browser.with_page(&page, |p| {
+        p.snapshot =
+            "- form [ref=e1]\n  - button \"Save\" [ref=e2]\n  - link \"Help\" [ref=e3]\n".into();
+        p.changes = Some("~ - button \"Save\" [disabled] [ref=e2]\n".into());
+    });
+    let found = run(
+        &core,
+        "browser_snapshot",
+        json!({"page_id": "pg1", "query": "save"}),
+    )
+    .await;
+    let clicked = run(
+        &core,
+        "browser_click",
+        json!({"page_id": "pg1", "ref": "e2"}),
+    )
+    .await;
+    insta::assert_json_snapshot!([parsed(&found)["snapshot"].clone(), parsed(&clicked)["tree_changes"].clone()], @r#"
+    [
+      "<untrusted origin=\"http://localhost:5173\">- form [ref=e1]\n  - button \"Save\" [ref=e2]\n</untrusted>",
+      "<untrusted origin=\"http://localhost:5173\">~ - button \"Save\" [disabled] [ref=e2]\n</untrusted>"
+    ]
+    "#);
+}

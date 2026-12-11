@@ -307,6 +307,11 @@ impl Browser for ChromiumBrowser {
         Box::pin(async move { page?.act(action).await })
     }
 
+    fn changes(&self, page: &PageId) -> BoxFuture<'_, Result<Option<String>>> {
+        let page = self.page(page);
+        Box::pin(async move { page?.changes().await })
+    }
+
     fn locate(&self, page: &PageId, target: &str, scroll: bool) -> BoxFuture<'_, Result<Located>> {
         let page = self.page(page);
         let target = target.to_owned();

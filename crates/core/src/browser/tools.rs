@@ -349,32 +349,59 @@ impl Core {
         Ok((latest, count))
     }
 
-    /// `browser_snapshot`: the accessibility tree as text with refs.
+    /// `browser_snapshot`: the accessibility tree as text with refs, only
+    /// the lines holding `query` (and the elements they are in) if given.
     pub async fn browser_snapshot(
         &self,
         caller: &ToolCaller,
         page: &PageId,
         target: Option<String>,
         depth: Option<u32>,
+        query: Option<&str>,
     ) -> Result<String> {
         let before = super::origin(&self.browser_page(caller, page)?.url);
         let browser = self.browser_state().browser.clone();
         let tree = browser.snapshot(page, target, depth).await?;
+        let tree = self.tree_for(caller, page, &before, tree);
+        Ok(match query.filter(|q| !q.is_empty()) {
+            // A query sees only what the answer would show: matched before
+            // the keys' values are cleaned out, it would tell a guess at a
+            // key from a wrong one.
+            Some(query) => match self.key_cleaner(caller).await? {
+                Some(clean) => only(&clean(&tree), query),
+                None => only(&tree, query),
+            },
+            None => tree,
+        })
+    }
+
+    /// What changed in `page`'s tree since the caller last read it, for an
+    /// action's answer; `None` with nothing to compare with.
+    pub async fn browser_changes(&self, caller: &ToolCaller, page: &PageId) -> Option<String> {
+        let before = super::origin(&self.browser_page(caller, page).ok()?.url);
+        let browser = self.browser_state().browser.clone();
+        let changes = browser.changes(page).await.ok()??;
+        Some(self.tree_for(caller, page, &before, changes))
+    }
+
+    /// Tree lines as the caller may read them: a field's value may hold a
+    /// key typed there, changed past what cleaning knows (a site that shows
+    /// the password), so values go on an origin a key was typed on (before
+    /// or after the read) unless the person allowed scripts there.
+    fn tree_for(&self, caller: &ToolCaller, page: &PageId, before: &str, tree: String) -> String {
         let after = self
             .browser_page(caller, page)
-            .map_or_else(|_| before.clone(), |p| super::origin(&p.url));
-        // A field's value may hold a key typed there, changed past what
-        // cleaning knows (a site that shows the password).
+            .map_or_else(|_| before.to_owned(), |p| super::origin(&p.url));
         let hidden = {
             let st = self.browser_state().lock();
             st.sessions.get(&caller.session).is_some_and(|pages| {
-                [&before, &after].into_iter().any(|o| {
+                [before, after.as_str()].into_iter().any(|o| {
                     pages.keyed.contains(o)
-                        && pages.answers.get(&(true, o.clone())).copied() != Some(true)
+                        && pages.answers.get(&(true, o.to_owned())).copied() != Some(true)
                 })
             })
         };
-        Ok(if hidden { without_values(&tree) } else { tree })
+        if hidden { without_values(&tree) } else { tree }
     }
 
     /// `browser_console`: up to `limit` messages numbered above `since`.
@@ -973,6 +1000,41 @@ impl Core {
     }
 }
 
+/// Only the lines of `tree` that hold `query` (any case), with the lines
+/// of the elements they are in; refs are those of the whole tree.
+fn only(tree: &str, query: &str) -> String {
+    let lower = query.to_lowercase();
+    let lines: Vec<&str> = tree.lines().collect();
+    let level = |l: &str| (l.len() - l.trim_start().len()) / 2;
+    let mut keep = vec![false; lines.len()];
+    for (i, line) in lines.iter().enumerate() {
+        if !line.to_lowercase().contains(&lower) {
+            continue;
+        }
+        keep[i] = true;
+        let mut want = level(line);
+        for j in (0..i).rev() {
+            if want == 0 {
+                break;
+            }
+            if level(lines[j]) < want {
+                keep[j] = true;
+                want = level(lines[j]);
+            }
+        }
+    }
+    let mut out: String = lines
+        .iter()
+        .zip(keep)
+        .filter(|(_, k)| *k)
+        .map(|(l, _)| format!("{l}\n"))
+        .collect();
+    if out.is_empty() {
+        out = format!("Nothing on the page holds {query:?}.\n");
+    }
+    out
+}
+
 /// A snapshot without the fields' values (`[value="..."]`), read line by
 /// line past each element's quoted name, which the page writes.
 fn without_values(tree: &str) -> String {
@@ -1082,4 +1144,32 @@ fn with_escaped(
 #[cfg(test)]
 pub(super) fn tests_without_values(tree: &str) -> String {
     without_values(tree)
+}
+
+#[cfg(test)]
+mod only_tests {
+    use super::only;
+
+    const TREE: &str = "- RootWebArea \"Demo\" [ref=e1]
+  - heading \"Sign in\" [level=1] [ref=e2]
+  - form [ref=e3]
+    - textbox \"Email\" [ref=e4]
+    - button \"Save\" [ref=e5]
+  - link \"Help\" [ref=e6]
+    - text \"Save me\"
+";
+
+    #[test]
+    fn a_query_keeps_matching_lines_and_the_elements_they_are_in() {
+        assert_eq!(
+            only(TREE, "SAVE"),
+            "- RootWebArea \"Demo\" [ref=e1]
+  - form [ref=e3]
+    - button \"Save\" [ref=e5]
+  - link \"Help\" [ref=e6]
+    - text \"Save me\"
+"
+        );
+        assert_eq!(only(TREE, "Nope"), "Nothing on the page holds \"Nope\".\n");
+    }
 }

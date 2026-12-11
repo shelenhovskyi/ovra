@@ -595,10 +595,19 @@ async fn snapshots_give_refs_that_clicks_and_typing_use() {
         double: false,
         modifiers: 0,
     };
-    let stale = s.browser.act(&page, click).await.err().map(|e| e.message);
+    // A ref stays the element's across snapshots; an unknown one fails.
+    s.browser.act(&page, click).await.expect("still e5");
+    let unknown = PageAction::Hover {
+        target: "e99".into(),
+    };
+    let stale = s.browser.act(&page, unknown).await.err().map(|e| e.message);
     assert_eq!(
         stale.as_deref(),
-        Some("e5 is not a ref of the latest snapshot: take a new snapshot")
+        Some("e99 is not a ref of this page: take a new snapshot")
+    );
+    assert_eq!(
+        s.browser.changes(&page).await.expect("changes").as_deref(),
+        Some("No change in the accessibility tree.\n")
     );
 }
 

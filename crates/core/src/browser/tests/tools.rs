@@ -41,7 +41,7 @@ async fn the_tools_reach_the_callers_own_pages_only() {
     let refused = [
         f.core.browser_console(&other, &page, 0, 10).err(),
         f.core
-            .browser_snapshot(&other, &page, None, None)
+            .browser_snapshot(&other, &page, None, None, None)
             .await
             .err(),
         f.core.browser_close(&other, &page).await.err(),

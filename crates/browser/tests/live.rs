@@ -990,3 +990,101 @@ async fn the_real_chromium_component_reader_holds_against_a_hostile_page() {
     );
     browser.end(&session);
 }
+
+const SIGN_IN: &str = r#"<!doctype html><title>Sign in</title>
+<form id="f" aria-label="Sign in"><input aria-label="Email">
+<input aria-label="Old" type="password" value="attr&quot;secret">
+<input aria-label="New" type="password">
+<button type="button" onclick="this.textContent = 'Sent'; document.getElementById('f').append(Object.assign(document.createElement('p'), {textContent: 'Check your mail'}))">Send</button></form>"#;
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "runs the real Chromium: just browser-live"]
+async fn the_real_chromium_keeps_refs_answers_changes_and_masks_passwords() {
+    let chromium = std::env::var_os("OVRA_BROWSER_LIVE").filter(|p| !p.is_empty());
+    let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
+    let profile = SandboxProfile {
+        more_work_dirs: Vec::new(),
+        kind: ovra_services::ProfileKind::Browser,
+        agent_state: None,
+        project: None,
+        work_env: None,
+        grants: Vec::new(),
+        work_dir: std::env::temp_dir(),
+        work_dir_read_only: false,
+        drafts: false,
+        read: Vec::new(),
+        write: Vec::new(),
+        expose: Vec::new(),
+        forward: Vec::new(),
+        network: ProfileNetwork::Blocked,
+    };
+    let (port, _) = serve(|_| SIGN_IN.to_owned());
+    let sink: Arc<dyn BrowserSink> = Arc::new(Sink::default());
+    let page = browser
+        .open(
+            SessionId("live-refs".into()),
+            profile,
+            format!("http://127.0.0.1:{port}/"),
+            Some((800, 600)),
+            sink,
+        )
+        .await
+        .expect("open")
+        .id;
+    let tree = browser.snapshot(&page, None, None).await.expect("snapshot");
+    let new = ref_of(&tree, "\"New\"");
+    let typing = PageAction::Type {
+        target: new.clone(),
+        text: "hunter2".into(),
+        submit: false,
+    };
+    browser.act(&page, typing).await.expect("type");
+    let send = ref_of(&tree, "button \"Send\"");
+    let click = PageAction::Click {
+        target: send.clone(),
+        button: MouseButton::Left,
+        double: false,
+        modifiers: 0,
+    };
+    browser.act(&page, click).await.expect("click");
+    let changes = browser
+        .changes(&page)
+        .await
+        .expect("changes")
+        .expect("a tree to compare with");
+    eprintln!("{changes}");
+    assert!(
+        changes.contains(&format!("~ - button \"Sent\" [ref={send}]")),
+        "{changes}"
+    );
+    assert!(changes.contains("Check your mail"), "{changes}");
+    assert!(
+        changes.contains(&format!(
+            "textbox \"New\" [value=\"(password, filled)\"] [ref={new}]"
+        )),
+        "{changes}"
+    );
+    let tree = browser.snapshot(&page, None, None).await.expect("again");
+    assert_eq!(ref_of(&tree, "button \"Sent\""), send, "the same ref");
+    for read in [&tree, &changes] {
+        assert!(
+            !read.contains('\u{2022}') && !read.contains("hunter2") && !read.contains("secret"),
+            "{read}"
+        );
+    }
+    let old = ref_of(&tree, "\"Old\"");
+    let form = ref_of(&tree, "form \"Sign in\"");
+    for target in [old, form] {
+        let found = browser
+            .inspect(&page, ElementRef::Ref(target))
+            .await
+            .expect("inspect");
+        let shown = format!("{:?}", found.element);
+        assert!(
+            !shown.contains("secret") && !shown.contains("hunter2"),
+            "{shown}"
+        );
+        assert!(shown.contains("(password, filled)"), "{shown}");
+    }
+    browser.end(&SessionId("live-refs".into()));
+}

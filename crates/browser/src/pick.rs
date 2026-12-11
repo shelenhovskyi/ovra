@@ -32,9 +32,24 @@ pub(crate) const READ: &str = "function () {
     if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(n) + 1) + ')';
     parts.unshift(part);
   }
+  // A password field's value never leaves the page, nor its length: not
+  // as an attribute, nor inside the HTML of it or of what holds it.
+  const secret = (n) => n.localName === 'input' && String(n.type).toLowerCase() === 'password';
   const attributes = {};
   for (const a of Array.from(e.attributes).slice(0, 64)) {
-    attributes[a.name.slice(0, 128)] = a.value.slice(0, 1024);
+    const value = secret(e) && a.name === 'value' ? 'MASKED' : a.value;
+    attributes[a.name.slice(0, 128)] = value.slice(0, 1024);
+  }
+  let html = e.outerHTML;
+  const fields = secret(e) ? [e] : Array.from(e.querySelectorAll('input')).filter(secret);
+  for (const f of fields) {
+    const v = f.getAttribute('value');
+    if (!v) continue;
+    const probe = document.createElement('input');
+    probe.setAttribute('value', v);
+    const q = String.fromCharCode(34);
+    const shown = probe.outerHTML.split('value=' + q)[1].split(q)[0];
+    html = html.split('value=' + q + shown + q).join('value=' + q + 'MASKED' + q);
   }
   const computed = getComputedStyle(e);
   const styles = {};
@@ -45,7 +60,7 @@ pub(crate) const READ: &str = "function () {
     tag: e.localName,
     attributes,
     text: (e.innerText ?? e.textContent ?? '').slice(0, 1000),
-    html: e.outerHTML.slice(0, 4096),
+    html: html.slice(0, 4096),
     rect: { x: r.x, y: r.y, width: r.width, height: r.height },
     styles,
   };
@@ -72,10 +87,11 @@ const HTML_LIMIT: usize = 2048;
 const ATTRIBUTES_KEPT: usize = 32;
 const ATTRIBUTE_LIMIT: usize = 512;
 
-/// [`READ`] with the style names filled in.
+/// [`READ`] with the style names and the mask filled in.
 pub(crate) fn read_function() -> String {
     let names: Vec<String> = STYLES.iter().map(|s| format!("'{s}'")).collect();
     READ.replace("STYLES", &format!("[{}]", names.join(", ")))
+        .replace("MASKED", ovra_services::FILLED_PASSWORD)
 }
 
 /// `role "name"` from the element's accessibility node, else its tag.

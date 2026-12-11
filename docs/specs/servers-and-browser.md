@@ -433,14 +433,32 @@ last two, all sessions 64 MiB. Reviews play them under the screenshots
 ### IDE tools
 
 Refs come from `browser_snapshot`: an accessibility tree, one line per
-element, each with a ref (`e12`; `f2e7` inside a frame) tied to that
-snapshot. A ref from an older snapshot fails with "take a new snapshot".
+element, each with a ref (`e12`; `f2e7` inside a frame). An element keeps
+its ref while it exists, across snapshots and actions; a ref is never given
+to another element, so one of an element that is gone fails with "take a
+new snapshot". A new document (a navigation, or a crashed page's reload)
+forgets every ref, since its process may number elements again; numbers
+go on. `query` keeps only the lines holding a text, with the
+elements they are in (refs stay those of the whole tree); it matches what
+the answer shows, after a typed key's values are cleaned out, so it cannot
+test guesses at a key.
+
+Once the agent read the whole tree, each action answers `tree_changes`
+instead of the tree: `~` elements that changed, `+ under eN:` elements that
+came (or moved there), `- gone:` refs, or "No change" (elements that only
+changed places under the same parent are not reported). Past 4 KiB it says to
+read the tree again, and compares with nothing until the agent does.
+
+A filled password field never reads out, not even its length: the tree
+shows `[value="(password, filled)"]` and drops the bullets Chromium puts
+inside the field; `browser_inspect` and picks mask a password field's
+`value` attribute, also inside the HTML of what holds it.
 
 | Tool                 | Arguments                                                   |
 | -------------------- | ----------------------------------------------------------- |
 | `browser_open`       | `url`, `device?`, `width?`, `height?` -> `page_id`          |
 | `browser_navigate`   | `page_id`, `url` or `action` (`back`, `forward`, `reload`)  |
-| `browser_snapshot`   | `page_id`, `ref?` (a subtree), `depth?`                     |
+| `browser_snapshot`   | `page_id`, `ref?` (a subtree), `depth?`, `query?`           |
 | `browser_click`      | `page_id`, `ref`, `button?`, `double?`, `modifiers?`        |
 | `browser_type`       | `page_id`, `ref`, `text`, `submit?`                         |
 | `browser_press_key`  | `page_id`, `key`                                            |
