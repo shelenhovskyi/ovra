@@ -1,7 +1,6 @@
 <script lang="ts">
-// A project's mark (docs/specs/several-projects.md): two letters unlike any
-// other open project's, in the project's own colour, the only place that
-// colour shows. Its name is in the tooltip; the text beside it, or the label of what holds it, says it to screen readers.
+// A project's mark (docs/specs/several-projects.md, project-icons.md): two
+// letters unlike any other open project's, in the project's own colour. Its name is in the tooltip; the text beside it, or the label of what holds it, says it to screen readers.
 import type { Project } from "../lib/protocol";
 import { openProjects, projectTitle } from "./open-projects.svelte";
 

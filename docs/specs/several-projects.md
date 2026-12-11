@@ -92,7 +92,7 @@ Each step lands on `main` on its own, with tests.
 ## Not in this
 
 One Coordinator for several projects, several windows, a project in two windows, dragging blocks to reorder,
-blocks folding on their own, colours anywhere but the project mark.
+blocks folding on their own. Card tints and project icons came later: `project-icons.md`.
 
 ## Tests
 

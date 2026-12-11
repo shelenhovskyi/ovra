@@ -102,6 +102,28 @@ function lab(colour: Rgba): [number, number, number] {
 export const lightness = (colour: Rgba) => lab(colour)[0];
 export const deltaE = (a: Rgba, b: Rgba) => Math.hypot(...lab(a).map((v, i) => v - (lab(b)[i] ?? 0)));
 
+/**
+ * `colour` at its own OKLab lightness with `chroma` in `hue` (degrees), as
+ * CSS draws `oklch(from colour l chroma hue)`: a project card's tint.
+ */
+export function tint(colour: Rgba, chroma: number, hue: number): Rgba {
+  const [r, g, b] = colour.slice(0, 3).map(channel) as [number, number, number];
+  const l0 = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m0 = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s0 = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l0 + 0.793617785 * m0 - 0.0040720468 * s0;
+  const [A, B] = [chroma * Math.cos((hue * Math.PI) / 180), chroma * Math.sin((hue * Math.PI) / 180)];
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  const out = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ].map((v) => unlinear(Math.min(1, Math.max(0, v))));
+  return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0, colour[3]];
+}
+
 const WHITE: Rgba = [255, 255, 255, 1];
 const BLACK: Rgba = [0, 0, 0, 1];
 

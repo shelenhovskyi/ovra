@@ -3,7 +3,8 @@
 // colours apart for colour-blind eyes. `fixTheme` moves the colours that
 // fail just far enough, lighter on dark surfaces and darker on light ones.
 
-import { CVD, deltaE, lightness, nudge, over, parse, type Rgba, ratio, simulate, toHex } from "./colour";
+import { HUES } from "../shell/open-projects.svelte";
+import { CVD, deltaE, lightness, nudge, over, parse, type Rgba, ratio, simulate, tint, toHex } from "./colour";
 import { type Colours, resolve, type Scheme, type Theme } from "./themes";
 
 export type Problem = {
@@ -47,6 +48,9 @@ const NAMES: Record<string, string> = {
 };
 const tokenName = (token: string) => NAMES[token] ?? token;
 
+/** The chroma of a project card's tint, as list/ProjectBlock.svelte draws it. */
+export const CARD_TINT = 0.02;
+
 type Rule = { token: string; on: (c: Colours) => Rgba[]; min: number; where: string };
 
 /** Each foreground colour with the grounds it must stand out from. */
@@ -62,6 +66,10 @@ function rules(): Rule[] {
     out.push({ token: t, on: (c) => at(c, ["sel", "btn"]), min: 4.5, where: "selections and buttons" });
     out.push({ token: t, on: (c) => [...veiled(c, "sel-focus"), ...veiled(c, "menu")], min: 4.5, where: "menus" });
   }
+  // A project's card in the task list: the editor surface tinted with each project hue (list/ProjectBlock.svelte).
+  const cards = (c: Colours) => HUES.map((hue) => tint(parse(c.s2), CARD_TINT, hue));
+  for (const t of ["text", "text-2"]) out.push({ token: t, on: cards, min: 4.5, where: "project cards" });
+  out.push({ token: "text-3", on: cards, min: 3, where: "project cards" });
   out.push({ token: "text", on: (c) => at(c, ["btn-h"]), min: 4.5, where: "Button hover" });
   out.push({ token: "text-3", on: (c) => at(c, ["s0", "s1", "s2"]), min: 3, where: "the panels" });
   out.push({ token: "com", on: (c) => at(c, ["s1", "s2"]), min: 4.5, where: "the editor" });

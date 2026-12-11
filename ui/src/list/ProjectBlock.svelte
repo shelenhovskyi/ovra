@@ -23,7 +23,7 @@ import { needFor } from "../needs/queue";
 import { lookQueue } from "../review/look-queue.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { projectTitle } from "../shell/open-projects.svelte";
+import { openProjects, projectTitle } from "../shell/open-projects.svelte";
 import ProjectMark from "../shell/ProjectMark.svelte";
 import { shortPath } from "../tree/start";
 import AgentRows from "./AgentRows.svelte";
@@ -338,6 +338,7 @@ $effect(() => {
   class:boxed={head}
   class:quiet
   class:over
+  style:--hue={openProjects().hue(project.id)}
   bind:this={block} aria-label={head ? projectTitle(project) : undefined} data-project={project.id}
   ondragover={(event) => {
     if (!head || !ondropon || !carriesProject(event)) return;
@@ -534,9 +535,14 @@ $effect(() => {
   .block.boxed:not(:first-child) {
     margin-top: var(--sp-2);
   }
+  /* The card takes a faint tint of its project's hue (owner picked A,
+     2026-12-11, docs/specs/project-icons.md): the theme's own lightness, so
+     every text keeps its contrast; it tells one card from the next, the
+     mark says which project it is. */
   .block.boxed {
     padding: 2px;
     background: var(--s2);
+    background: oklch(from var(--s2) l 0.02 var(--hue));
     border-radius: var(--r-md);
     box-shadow: inset 0 0 0 1px var(--separator);
     transition:

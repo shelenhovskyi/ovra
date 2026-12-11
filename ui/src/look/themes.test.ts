@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { readAnswer } from "./agent-prompt";
-import { checkTheme, fixTheme } from "./checks";
+import { CARD_TINT, checkTheme, fixTheme } from "./checks";
+import { parse, tint, toHex } from "./colour";
 import { readTheme, themeFileName, writeTheme } from "./file";
 import { BUILT_IN, PAPER, resolve, type Theme, themeCss } from "./themes";
 
@@ -14,6 +16,18 @@ describe("built-in themes", () => {
   it("draws Paper with theme.css alone", () => {
     expect(themeCss(paper)).toBe("");
     expect(resolve(paper, "light")).toEqual(PAPER.light);
+  });
+});
+
+describe("project cards", () => {
+  it("checks the same tint the task list draws", () => {
+    const block = readFileSync(`${import.meta.dirname}/../list/ProjectBlock.svelte`, "utf8");
+    expect(block).toContain(`oklch(from var(--s2) l ${CARD_TINT} var(--hue))`);
+  });
+
+  it("tints at the colour's own lightness: no chroma leaves a grey as it is", () => {
+    expect(toHex(tint(parse("#808080"), 0, 120))).toBe("#808080");
+    expect(toHex(tint(parse("#201f1d"), CARD_TINT, 330))).not.toBe("#201f1d");
   });
 });
 
