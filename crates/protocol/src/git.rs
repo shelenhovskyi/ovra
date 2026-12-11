@@ -40,7 +40,12 @@ pub enum GitRequest {
     /// Branch, upstream and changed files. Answers `git.no_repo` when the
     /// project is not in a git repository.
     #[serde(rename = "git.status")]
-    Status { project: ProjectId },
+    Status {
+        project: ProjectId,
+        /// Reads the folder where this agent works instead (`docs/specs/agent-folder.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
+    },
     /// `git init` in the project folder: no commit, no remote, nothing
     /// fetched. A person's action, not an agent tool. `conflict` when the
     /// folder is already in a git repository or has a `.git` of its own.
@@ -103,7 +108,12 @@ pub enum GitRequest {
     },
     /// Local branches, most recently committed first.
     #[serde(rename = "git.branches")]
-    Branches { project: ProjectId },
+    Branches {
+        project: ProjectId,
+        /// Reads the folder where this agent works instead (`docs/specs/agent-folder.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
+    },
     /// Switches to a local branch, as `git switch` (never forced): refused
     /// with `conflict` when changes would be overwritten, and while an
     /// agent session writes the main checkout.
@@ -133,6 +143,9 @@ pub enum GitRequest {
         path: String,
         #[serde(default)]
         staged: bool,
+        /// Reads the folder where this agent works instead (`docs/specs/agent-folder.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
     },
     /// A file's text in HEAD or in the index, for side-by-side diffs and
     /// the editor's change markers.
@@ -141,16 +154,28 @@ pub enum GitRequest {
         project: ProjectId,
         path: String,
         rev: GitRev,
+        /// Reads the folder where this agent works instead (`docs/specs/agent-folder.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
     },
     /// Who last changed each line of the file in the working tree.
     #[serde(rename = "git.blame")]
-    Blame { project: ProjectId, path: String },
+    Blame {
+        project: ProjectId,
+        path: String,
+        /// Reads the folder where this agent works instead (`docs/specs/agent-folder.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
+    },
     /// The latest commits of HEAD, newest first; `limit` up to [`MAX_LOG`].
     #[serde(rename = "git.log")]
     Log {
         project: ProjectId,
         #[serde(default = "default_log_limit")]
         limit: u32,
+        /// Reads the folder where this agent works instead (`docs/specs/agent-folder.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
     },
     /// The files HEAD's commits of the last [`HOT_DAYS`] days changed most,
     /// at most [`MAX_HOT_FILES`], most commits first; for the Files filter

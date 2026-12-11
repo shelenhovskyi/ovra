@@ -21,7 +21,7 @@ export type Hunk = {
 
 export type GitRequest =
   /** Answers `git.no_repo` when the project is not in a git repository. */
-  | { method: "git.status"; params: { project: ProjectId } }
+  | { method: "git.status"; params: { project: ProjectId; session?: SessionId } }
   /**
    * `git init` in the project folder: no commit, no remote, nothing fetched.
    * A person's action, not an agent tool. `conflict` when it is already in a
@@ -52,7 +52,7 @@ export type GitRequest =
    */
   | { method: "git.commit"; params: { project: ProjectId; message: string; amend?: boolean } }
   /** Local branches, most recently committed first. */
-  | { method: "git.branches"; params: { project: ProjectId } }
+  | { method: "git.branches"; params: { project: ProjectId; session?: SessionId } }
   /**
    * `git switch`, never forced: `conflict` when changes would be overwritten
    * or while an agent session writes the main checkout.
@@ -67,13 +67,13 @@ export type GitRequest =
   /** A branch at HEAD; `bad_request` for an invalid name, `conflict` if it exists. */
   | { method: "git.create_branch"; params: { project: ProjectId; name: string; switch?: boolean } }
   /** Index to working tree, or with `staged` HEAD to index. Untracked files diff as all added. */
-  | { method: "git.diff"; params: { project: ProjectId; path: string; staged?: boolean } }
+  | { method: "git.diff"; params: { project: ProjectId; path: string; staged?: boolean; session?: SessionId } }
   /** A file's text in HEAD or the index. */
-  | { method: "git.show"; params: { project: ProjectId; path: string; rev: GitRev } }
+  | { method: "git.show"; params: { project: ProjectId; path: string; rev: GitRev; session?: SessionId } }
   /** Who last changed each line of the file in the working tree. */
-  | { method: "git.blame"; params: { project: ProjectId; path: string } }
+  | { method: "git.blame"; params: { project: ProjectId; path: string; session?: SessionId } }
   /** Latest commits of HEAD, newest first; `limit` defaults to 50, at most 200 (MAX_LOG in Rust). */
-  | { method: "git.log"; params: { project: ProjectId; limit?: number } }
+  | { method: "git.log"; params: { project: ProjectId; limit?: number; session?: SessionId } }
   /**
    * Commits HEAD gained since the last pull, merge, rebase or reset (`ORIG_HEAD..HEAD`),
    * newest first, at most 100 (MAX_PULLED in Rust), with messages and changed files.

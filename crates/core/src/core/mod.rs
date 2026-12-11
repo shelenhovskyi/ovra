@@ -1701,19 +1701,45 @@ impl Core {
         Ok(PathBuf::from(self.inner.projects.get(project)?.root))
     }
 
+    /// The project's folder, or with `session` the folder where that agent
+    /// of the project works (its copy, or the project's for one in the
+    /// project folder): what the person's read-only requests look at
+    /// (`docs/specs/agent-folder.md`).
+    pub(crate) fn folder(
+        &self,
+        project: &ProjectId,
+        session: Option<&SessionId>,
+    ) -> Result<PathBuf, ProtocolError> {
+        Ok(crate::servers::place(self, project, session)?.dir)
+    }
+
     async fn fs(&self, request: FsRequest) -> Result<Response, ProtocolError> {
         let fs = &self.inner.fs;
         let response = match request {
-            FsRequest::ListDir { project, path } => {
-                let (root, path) = (self.root(&project)?, RelPath::parse(&path)?);
+            FsRequest::ListDir {
+                project,
+                path,
+                session,
+            } => {
+                let (root, path) = (
+                    self.folder(&project, session.as_ref())?,
+                    RelPath::parse(&path)?,
+                );
                 fs.list_dir(root, path).await.map(FsResponse::Dir)
             }
-            FsRequest::ReadFile { project, path } => {
+            FsRequest::ReadFile {
+                project,
+                path,
+                session,
+            } => {
                 // A chip's or an older conversation's name of an attachment,
                 // which lives in Ovra's data folder (`docs/specs/attachments.md`).
                 let attachment = crate::context::attachments::of(&path)
                     .and_then(|rel| Some((self.inner.attachments.folder(&project)?, rel)));
-                let (root, rel) = (self.root(&project)?, RelPath::parse(&path)?);
+                let (root, rel) = (
+                    self.folder(&project, session.as_ref())?,
+                    RelPath::parse(&path)?,
+                );
                 match attachment {
                     Some((folder, name)) => {
                         let mut file = fs.read_file(folder, name).await?;
@@ -1772,9 +1798,10 @@ impl Core {
                 project,
                 offset,
                 limit,
+                session,
             } => {
                 let limit = limit.unwrap_or(MAX_FILES_PAGE).min(MAX_FILES_PAGE);
-                fs.list_files(self.root(&project)?, offset, limit)
+                fs.list_files(self.folder(&project, session.as_ref())?, offset, limit)
                     .await
                     .map(FsResponse::Files)
             }

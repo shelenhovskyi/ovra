@@ -1,8 +1,10 @@
-//! `fs.*`: files inside a project. Paths are relative to the project root,
-//! use `/` separators and may not leave the root.
+//! `fs.*`: files inside a project. Paths are relative to the project root
+//! (or, with `session`, to the folder where that agent works), use `/`
+//! separators and may not leave the root.
 
 use serde::{Deserialize, Serialize};
 
+use super::agents::SessionId;
 use super::projects::ProjectId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,9 +15,21 @@ pub enum FsRequest {
     /// files deleted from disk are listed too, with `git: deleted`; so is a
     /// directory that only holds such files.
     #[serde(rename = "fs.list_dir")]
-    ListDir { project: ProjectId, path: String },
+    ListDir {
+        project: ProjectId,
+        path: String,
+        /// Reads the folder where this agent works instead (`docs/specs/agent-folder.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
+    },
     #[serde(rename = "fs.read_file")]
-    ReadFile { project: ProjectId, path: String },
+    ReadFile {
+        project: ProjectId,
+        path: String,
+        /// Reads the folder where this agent works instead (`docs/specs/agent-folder.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
+    },
     /// Reads a file outside every project, read-only, by its absolute path
     /// or one starting `~/` (the home folder): a link in a conversation the
     /// person pressed. A folder answers `fs.dir` with no entries, for the
@@ -47,6 +61,9 @@ pub enum FsRequest {
         /// Defaults to and is capped at [`MAX_FILES_PAGE`].
         #[serde(default)]
         limit: Option<u32>,
+        /// Reads the folder where this agent works instead (`docs/specs/agent-folder.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
     },
     /// Writes a UTF-8 file. With `expected_mtime_ms`, fails with `conflict`
     /// if the file changed on disk since then or no longer exists.

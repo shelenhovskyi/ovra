@@ -340,6 +340,7 @@ async fn fs_requests_resolve_project_and_reject_escapes() {
         .handle(Request::Fs(FsRequest::ReadFile {
             project: p.id.clone(),
             path: "./src//main.rs".into(),
+            session: None,
         }))
         .await;
     let Ok(Response::Fs(FsResponse::File(file))) = read else {
@@ -357,6 +358,7 @@ async fn fs_requests_resolve_project_and_reject_escapes() {
         .handle(Request::Fs(FsRequest::ReadFile {
             project: p.id,
             path: "../b/secret".into(),
+            session: None,
         }))
         .await;
     assert_eq!(escape.err().map(|e| e.code), Some(ErrorCode::Forbidden));
@@ -643,7 +645,7 @@ fn wire_format_is_stable() {
         "requests": [
             Request::Info(InfoRequest::Get),
             Request::Projects(ProjectsRequest::Open { id: ProjectId("p1".into()) }),
-            Request::Fs(FsRequest::ListDir { project: ProjectId("p1".into()), path: "src".into() }),
+            Request::Fs(FsRequest::ListDir { project: ProjectId("p1".into()), path: "src".into(), session: None }),
             Request::Open(OpenRequest::External { project: ProjectId("p1".into()), path: "a.rs".into(), line: None }),
             Request::Open(OpenRequest::Url { url: "https://example.com".into() }),
         ],
@@ -979,6 +981,7 @@ async fn list_files_pages_through_the_project() {
             project: project.id.clone(),
             offset,
             limit,
+            session: None,
         }))
     };
     let Ok(Response::Fs(FsResponse::Files(list))) = page(1, Some(5)).await else {

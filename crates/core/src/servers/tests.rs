@@ -830,3 +830,38 @@ async fn a_worker_also_has_the_servers_the_person_added_to_the_project_later() {
     assert_eq!(list(&f, Some("s2")).await.definitions.len(), 1);
     drop(worktree);
 }
+
+#[tokio::test]
+async fn the_person_reads_where_an_agent_works_and_only_its_projects_agents() {
+    let f = fx().await;
+    let worktree = coordinator_and_worker(&f).await;
+    f.fs.put(&worktree, "only-here.rs", "worker");
+    let read = |session: Option<&str>| {
+        call(
+            &f.core,
+            json!({"method": "fs.read_file", "params": {
+            "project": "p1", "path": "only-here.rs", "session": session}}),
+        )
+    };
+    let Ok(Response::Fs(crate::protocol::fs::FsResponse::File(file))) = read(Some("s2")).await
+    else {
+        panic!("the worker's file was not read")
+    };
+    assert_eq!(file.path, "only-here.rs");
+    // The coordinator works in the main checkout, which lacks the file.
+    assert_eq!(code(read(Some("s1")).await), code(read(None).await));
+    assert_eq!(code(read(Some("nobody")).await), ErrorCode::NotFound);
+    let listed = ok(
+        &f.core,
+        json!({"method": "fs.list_dir", "params": {
+        "project": "p1", "path": "", "session": "s2"}}),
+    )
+    .await;
+    let Response::Fs(crate::protocol::fs::FsResponse::Dir(dir)) = listed else {
+        panic!("unexpected {listed:?}")
+    };
+    assert!(
+        dir.entries.iter().any(|e| e.name == "only-here.rs"),
+        "{dir:?}"
+    );
+}

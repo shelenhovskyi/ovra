@@ -22,10 +22,12 @@ pub(crate) async fn handle(core: &Core, request: GitRequest) -> Result<Response,
     let ok = || Response::Ok(OkResponse::Ok);
     let answer = |r: GitResponse| Response::Git(r);
     Ok(match request {
-        GitRequest::Status { project } => answer(match git.status(core.root(&project)?).await? {
-            Some(status) => GitResponse::Status(status),
-            None => GitResponse::NoRepo,
-        }),
+        GitRequest::Status { project, session } => answer(
+            match git.status(core.folder(&project, session.as_ref())?).await? {
+                Some(status) => GitResponse::Status(status),
+                None => GitResponse::NoRepo,
+            },
+        ),
         GitRequest::Init { project } => {
             git.init(core.root(&project)?).await?;
             // The fs watcher only follows repositories it saw at the start.
@@ -85,8 +87,10 @@ pub(crate) async fn handle(core: &Core, request: GitRequest) -> Result<Response,
             crate::orchestration::end_committed_keeps(core, &project).await;
             answer(GitResponse::Committed(committed))
         }
-        GitRequest::Branches { project } => answer(GitResponse::Branches {
-            branches: git.branches(core.root(&project)?).await?,
+        GitRequest::Branches { project, session } => answer(GitResponse::Branches {
+            branches: git
+                .branches(core.folder(&project, session.as_ref())?)
+                .await?,
         }),
         GitRequest::Switch { project, branch } => {
             check_branch_name(&branch)?;
@@ -118,19 +122,46 @@ pub(crate) async fn handle(core: &Core, request: GitRequest) -> Result<Response,
             project,
             path,
             staged,
+            session,
         } => answer(GitResponse::Diff(
-            git.diff(core.root(&project)?, path_of(&path)?, staged)
+            git.diff(
+                core.folder(&project, session.as_ref())?,
+                path_of(&path)?,
+                staged,
+            )
+            .await?,
+        )),
+        GitRequest::Show {
+            project,
+            path,
+            rev,
+            session,
+        } => answer(GitResponse::File(
+            git.show(
+                core.folder(&project, session.as_ref())?,
+                path_of(&path)?,
+                rev,
+            )
+            .await?,
+        )),
+        GitRequest::Blame {
+            project,
+            path,
+            session,
+        } => answer(GitResponse::Blame(
+            git.blame(core.folder(&project, session.as_ref())?, path_of(&path)?)
                 .await?,
         )),
-        GitRequest::Show { project, path, rev } => answer(GitResponse::File(
-            git.show(core.root(&project)?, path_of(&path)?, rev).await?,
-        )),
-        GitRequest::Blame { project, path } => answer(GitResponse::Blame(
-            git.blame(core.root(&project)?, path_of(&path)?).await?,
-        )),
-        GitRequest::Log { project, limit } => answer(GitResponse::Log {
+        GitRequest::Log {
+            project,
+            limit,
+            session,
+        } => answer(GitResponse::Log {
             commits: git
-                .log(core.root(&project)?, limit.clamp(1, MAX_LOG))
+                .log(
+                    core.folder(&project, session.as_ref())?,
+                    limit.clamp(1, MAX_LOG),
+                )
                 .await?,
         }),
         GitRequest::HotFiles { project } => {

@@ -1,8 +1,9 @@
+import type { SessionId } from "./agents";
 import type { ProjectId } from "./projects";
 
 export type FsRequest =
-  | { method: "fs.list_dir"; params: { project: ProjectId; path: string } }
-  | { method: "fs.read_file"; params: { project: ProjectId; path: string } }
+  | { method: "fs.list_dir"; params: { project: ProjectId; path: string; session?: SessionId } }
+  | { method: "fs.read_file"; params: { project: ProjectId; path: string; session?: SessionId } }
   /**
    * A file outside every project, read-only, by its absolute path or one
    * starting `~/`: a link the person pressed. A folder answers `fs.dir` with
@@ -20,7 +21,10 @@ export type FsRequest =
    * time. Keep it fresh with `fs.files_changed`; restart if `version` changes
    * between pages. `limit` defaults to and is capped at 50,000 (MAX_FILES_PAGE in Rust).
    */
-  | { method: "fs.list_files"; params: { project: ProjectId; offset?: number; limit?: number | null } }
+  | {
+      method: "fs.list_files";
+      params: { project: ProjectId; offset?: number; limit?: number | null; session?: SessionId };
+    }
   | {
       method: "fs.write_file";
       params: { project: ProjectId; path: string; text: string; expected_mtime_ms: number | null };
