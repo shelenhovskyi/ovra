@@ -9,7 +9,7 @@ import { callCore, expect, loadProject, stopAgents, test } from "../test";
 
 test.afterEach(({ page }) => stopAgents(page));
 
-test("a press on a row moves the open row straight to it: within a task, a block and across blocks", async ({
+test("a press on a row moves the open row straight to it: within a task, a project and across a group's projects", async ({
   page,
 }) => {
   const url = process.env.OVRA_URL ?? "";
@@ -29,7 +29,18 @@ test("a press on a row moves the open row straight to it: within a task, a block
     { method: "orchestration.start", params: { project: bravo.id, prompt: "Bravo one", solo: true } },
     { method: "orchestration.start", params: { project: bravo.id, prompt: "Bravo two", solo: true } },
   ]);
-  await page.addInitScript((ids) => localStorage.setItem("ovra.projects", JSON.stringify(ids)), [alpha.id, bravo.id]);
+  // One group, so the panel holds both projects' tasks (the rail shows one project or one group at a time).
+  const [group] = (await callCore(url, [
+    { method: "projects.group", params: { name: "pair", projects: [alpha.id, bravo.id] } },
+  ])) as { id: string }[];
+  if (!group) throw new Error("group not made");
+  await page.addInitScript(
+    ([ids, scope]) => {
+      localStorage.setItem("ovra.projects", JSON.stringify(ids));
+      localStorage.setItem("ovra.list.scope", JSON.stringify(scope));
+    },
+    [[alpha.id, bravo.id], { group: group.id }] as const,
+  );
   await loadProject(page, dirs[0] as string);
   const list = page.getByRole("navigation", { name: "Tasks" });
   const row = (start: string) => list.locator("[data-row]").filter({ hasText: new RegExp(`^\\s*${start}`) });
@@ -51,9 +62,9 @@ test("a press on a row moves the open row straight to it: within a task, a block
       if (seen.at(-1) !== now) seen.push(now);
     }).observe(nav, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-current"] });
   });
-  const press = async (start: string, coordinatorOf?: string) => {
+  const press = async (start: string, coordinator?: string) => {
     await page.evaluate(() => (window as unknown as { seen: string[] }).seen.splice(0));
-    const target = coordinatorOf ? list.locator(`[data-row="coordinator:${coordinatorOf}"]`) : row(start);
+    const target = coordinator ? list.locator(`[data-row="${coordinator}"]`) : row(start);
     await target.click();
     await expect(target).toHaveAttribute("aria-current", "page");
     const id = await target.getAttribute("data-row");
@@ -66,6 +77,6 @@ test("a press on a row moves the open row straight to it: within a task, a block
   await press("Bravo one"); // across blocks
   await press("Bravo two"); // within the other block
   await press("docs"); // across blocks, onto a part
-  await press("Bravo", bravo.id); // onto another block's Coordinator
+  await press("Coordinator", `group:${group.id}`); // onto the group's Coordinator
   await press("Write the notes"); // from it to a task of the first block
 });

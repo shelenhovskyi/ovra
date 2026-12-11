@@ -1,10 +1,17 @@
 <script lang="ts">
-// The list (docs/specs/redesign-list.md, track L; several projects:
-// docs/specs/several-projects.md): the pinned Coordinator row, then the
-// project's tasks; with several projects open, one block each
-// (ProjectBlock.svelte), each with its own Coordinator row first, and "Open a folder…" and Earlier tasks at the foot. While the
-// pointer is over the list or the keyboard is in it, no row moves.
-// Keys: Up and Down walk the rows, Home and End jump, Enter opens.
+// The left panel (owner's design, 2026-12-11; docs/specs/project-rail.md):
+// the project rail on the left (Home, groups as frames, the projects where
+// something goes on, the quiet ones in "+N") and beside it one panel for what
+// the rail has picked: Home's list of what waits everywhere, a group (its
+// Coordinator first, then each project's tasks), or one project (its
+// Coordinator first, then its tasks, each with its agents as branches). The
+// finished tasks of the last day sit in one "Done" block at the foot, with
+// "Older" opening Earlier tasks in the centre. While the pointer is over the
+// panel or the keyboard is in it, no row moves.
+// Keys: Up and Down walk the rows, Home and End jump, Enter opens, Left goes
+// to the rail and Right back; Mod+1…9 opens the Nth project of the rail.
+import { untrack } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 import { agentSessions } from "../agents/sessions.svelte";
 import { canStartAgain, startAgainFrom } from "../agents/start-again";
 import { isBusy, isEnded } from "../agents/status";
@@ -12,50 +19,57 @@ import { repliesWords } from "../agents/unread.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { coordinatorBox } from "../coordinator/dock.svelte";
-import { coordinatorThread, type RowStatus } from "../coordinator/thread.svelte";
+import { coordinatorThread, openProposals, type RowStatus } from "../coordinator/thread.svelte";
 import { type Card, cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
 import { registerContextKeys } from "../keys/context-keys";
 import { shownKeys } from "../keys/keybindings";
-import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import { inBrowserTab, isApple } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
 import { pressDrag } from "../kit/press-drag";
+import { atWork } from "../kit/status";
 import UndoLine from "../kit/UndoLine.svelte";
-import type { Project, ProjectId, SessionId, TaskKind } from "../lib/protocol";
+import type { Group, Project, ProjectId, SessionId, TaskKind } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
-import { intoProject, intoProjectOf } from "../needs/project";
+import { intoProject, intoProjectOf, projectOfNeed } from "../needs/project";
 import { provideSearchExtras } from "../palette/extras";
 import type { Entry } from "../palette/sources";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { openAnotherFolder } from "../shell/open-folder";
-import { closeBlock, openProjects } from "../shell/open-projects.svelte";
+import { closeBlock, openProjects, showProject } from "../shell/open-projects.svelte";
 import { type Arranged, arrange, offer, projectGroups } from "../shell/project-groups.svelte";
 import { runControl } from "./control";
-import GroupBlock from "./GroupBlock.svelte";
-import { keepSame, underServed } from "./groups";
+import { doneRows } from "./done-rows.svelte";
+import { CHIPS, type Chip, matches } from "./filter";
+import { DONE_WORDS, keepSame, underServed } from "./groups";
+import HomePanel from "./HomePanel.svelte";
 import KindPicker from "./KindPicker.svelte";
+import NameField from "./NameField.svelte";
 import { flashIfOpen } from "./open-agent";
 import ProjectBlock from "./ProjectBlock.svelte";
 import ProjectIconPicker from "./ProjectIconPicker.svelte";
-import { numberedRows, rowDigit, rowKeys } from "./row-keys";
+import { quiet as isQuiet } from "./quiet";
+import Row from "./Row.svelte";
+import { NO_MARK, type RailMark, railItems, railMark, railOrder, sumMarks } from "./rail/marks";
+import Rail from "./rail/Rail.svelte";
+import { rowDigit, rowKeys } from "./row-keys";
+import { panelScope } from "./scope.svelte";
 import { servedElsewhere } from "./served.svelte";
-import { urgent } from "./urgent";
 
 let {
   coordinator = { text: "", fresh: false, replies: 0 },
-  rail = false,
+  narrow = false,
 }: {
-  /** The Coordinator row's status line and unread replies (`coordinator/thread.svelte.ts`). */
+  /** The window project's Coordinator row: its status line and unread replies (`coordinator/thread.svelte.ts`). */
   coordinator?: RowStatus;
   /**
-   * Folded to a narrow column while a task's changes are open (ListShell):
-   * each row is its glyph, its name read out and in its tooltip; group
-   * names wait until the list unfolds.
+   * Folded to glyphs (ListShell, owner's design R8): the rail stays, and each
+   * row of the panel is its glyph, its name read out and in its tooltip.
    */
-  rail?: boolean;
+  narrow?: boolean;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -68,30 +82,24 @@ const blocks = openProjects();
 const served = servedElsewhere(transport);
 const groups = projectGroups(transport);
 $effect(() => groups.watch());
-const apple = isApple();
-/** The keys as they work here: in a browser tab, Mod+N belongs to the browser and Alt+N stands in. */
-const hint = (keys: string) => formatShortcut(liveKeys(keys, inBrowserTab()), apple);
 
-/** The blocks: every open project, the window's own among them even before it joined. */
+/** Every open project, the window's own among them even before it joined. */
 const projects = $derived.by((): Project[] => {
   const own = workspace.project;
   if (!own) return [];
   return blocks.list.some((p) => p.id === own.id) ? blocks.list : [...blocks.list, own];
 });
-const several = $derived(projects.length > 1);
-/** Till the last session's blocks and the groups are read, the list shows none, so it never draws blocks that move a moment later. */
+/** Till the last session's projects and the groups are read, the list shows none, so nothing moves a moment later. */
 const settled = $derived(!blocks.restoring && groups.ready);
-/** The blocks as drawn: groups where their first open project stands (docs/specs/project-groups.md). */
-const arranged = $derived<Arranged[]>(
-  several ? arrange(projects, groups.list) : projects.map((project) => ({ kind: "project", project })),
-);
+/** Groups where their first open project stands (docs/specs/project-groups.md). */
+const arranged = $derived<Arranged[]>(arrange(projects, groups.list));
 /** Open projects in one folder and in no group: offered once as a group. */
-const offered = $derived(several ? offer(projects, groups.list, groups.declined) : null);
+const offered = $derived(projects.length > 1 ? offer(projects, groups.list, groups.declined) : null);
 /** What is being renamed: a project's or a group's id. */
 let renaming = $state<string | null>(null);
 /** What is being dragged: a project, or a group as a whole. */
 let dragging = $state<{ kind: "project" | "group"; id: string } | null>(null);
-/** Where the drag would land now: a project's block, a group, or the strip under the blocks. */
+/** Where the drag would land now: a project, a group, or the strip that takes a project out of its group. */
 let target = $state<{ kind: "project" | "group" | "end"; id: string } | null>(null);
 /** The group just ungrouped, for Undo. */
 let ungrouped = $state<{ name: string; projects: ProjectId[] } | null>(null);
@@ -100,17 +108,16 @@ let drawn = new Map<ProjectId, Map<SessionId, Card>>();
 const byProject = $derived.by(() => {
   const fresh = new Map<ProjectId, Card[]>();
   const open = new Set(projects.map((p) => p.id));
-  // A task an agent started for a task of a block sits under that task, its own project a block or not.
+  // A task an agent started for a task of an open project branches from that task, its own project open or not.
   for (const id of [...open, ...served.outside(open)])
     fresh.set(id, cards(factsOf(sessions, approvals, boards, id, waiting.list)));
-  const names = new Map(projects.map((p) => [p.id, p.name]));
   const gathered = underServed(
     fresh,
-    (id) => names.get(id) ?? served.name(id),
+    (id) => projects.find((p) => p.id === id)?.name ?? served.name(id),
     (id) => sessions.roles.get(id)?.task ?? null,
   );
   const next = new Map<ProjectId, Card[]>();
-  // A project that is no block keeps none of its other tasks here.
+  // A project that is not open keeps none of its other tasks here.
   for (const [id, list] of gathered) if (open.has(id)) next.set(id, keepSame(drawn.get(id) ?? new Map(), list));
   drawn = new Map([...next].map(([id, list]) => [id, new Map(list.map((c) => [c.id, c]))]));
   return next;
@@ -118,9 +125,135 @@ const byProject = $derived.by(() => {
 const all = $derived([...byProject.values()].flat());
 const byId = $derived(new Map(all.map((c) => [c.id, c])));
 const selected = $derived(workspace.selected);
+const now = $derived(clock.now);
+
+// Every open project is read and its Coordinator followed, open in the panel or not: the rail marks them all.
+$effect(() => {
+  for (const p of projects) {
+    sessions.show(p.id).catch(() => {});
+    threads.watch(p.id);
+  }
+});
+
+/** What waits in each open project, from the one Needs you list (ADR 0022). */
+const needsByProject = $derived.by(() => {
+  const out = new Map<ProjectId, typeof waiting.list>();
+  for (const need of waiting.list) {
+    const id = projectOfNeed(transport, need);
+    if (id) out.set(id, [...(out.get(id) ?? []), need]);
+  }
+  return out;
+});
+const marks = $derived(
+  new Map(
+    projects.map((p) => [p.id, railMark(needsByProject.get(p.id) ?? [], openProposals(threads.entries(p.id)).length)]),
+  ),
+);
+const markOf = (id: ProjectId): RailMark => marks.get(id) ?? NO_MARK;
+const groupMarkOf = (group: Group): RailMark => sumMarks(group.projects.map(markOf));
+
+/**
+ * A project with nothing going on (`quiet.ts`, one rule over the window's one
+ * sources): no task works or waits, its Coordinator neither works, waits nor
+ * says anything new, no kept changes wait for a commit. It goes to "+N".
+ */
+function quietOf(id: ProjectId): boolean {
+  const list = byProject.get(id) ?? [];
+  const finished = (c: Card) => c.needs === null && DONE_WORDS.has(c.word);
+  return isQuiet({
+    head: true,
+    rows: list.filter((c) => !finished(c)).length,
+    foldOpen: false,
+    waits: (needsByProject.get(id)?.length ?? 0) + openProposals(threads.entries(id)).length,
+    unread: threads.unread(id),
+    sessions: sessions.shown(id).map((s) => ({ ...s, setupFailed: sessions.setupFailed(s.id) })),
+    answering: threads.answering(id).length > 0,
+    draft: Boolean(threads.drafts.get(id)?.trim()),
+    keptUncommitted: list
+      .filter(finished)
+      .some((c) => [c.id, ...c.parts.map((p) => p.id)].some((s) => sessions.reviews.get(s)?.can_undo_keep)),
+  });
+}
+const rail = $derived(railItems(arranged, quietOf, workspace.project?.id ?? null));
+const railProjects = $derived(railOrder(rail.shown));
+/** Projects the core knows that are not open: the "+N" list finds them too. */
+let known = $state<Project[]>([]);
+$effect(() => {
+  const read = () =>
+    transport
+      .call({ method: "projects.list" })
+      .then((r) => (known = r.data))
+      .catch(() => {});
+  void read();
+  return transport.onEvent((event) => {
+    if (event.type === "projects.changed") void read();
+  });
+});
+const others = $derived(known.filter((p) => !projects.some((o) => o.id === p.id)));
+
+/** What the panel shows: the rail's pick; a group whose projects are all closed falls back to the project. */
+const scopeGroup = $derived(
+  panelScope.group ? (arranged.find((a) => a.kind === "group" && a.group.id === panelScope.group) ?? null) : null,
+);
+const scope = $derived<"home" | { group: string } | "project">(
+  panelScope.value === "home" ? "home" : scopeGroup?.kind === "group" ? { group: scopeGroup.group.id } : "project",
+);
+// The window's project moved out of the group the panel shows (a toast, Next, a task opened elsewhere): the panel follows it.
+$effect(() => {
+  const own = workspace.project?.id;
+  const group = scopeGroup;
+  untrack(() => {
+    if (own && group?.kind === "group" && !group.projects.some((p) => p.id === own)) panelScope.set("project");
+  });
+});
+/**
+ * The panel's filter (owner's design, R4): Mod+F in the list or the
+ * magnifier; words, one state chip, and "All projects" to look in every open
+ * project. Esc clears it and the panel is as it was.
+ */
+let finding = $state(false);
+let query = $state("");
+let chip = $state<Chip | null>(null);
+let everywhere = $state(false);
+let findField = $state<HTMLInputElement>();
+const cardsOf = (id: ProjectId): Card[] => {
+  const list = byProject.get(id) ?? [];
+  return finding ? list.filter((c) => matches(c, query, chip)) : list;
+};
+function startFinding(): void {
+  finding = true;
+  void Promise.resolve().then(() => findField?.focus());
+}
+function stopFinding(): void {
+  finding = false;
+  query = "";
+  chip = null;
+  everywhere = false;
+  root?.querySelector<HTMLElement>('[data-testid="list-find"]')?.focus();
+}
+/** The projects whose tasks the panel draws. */
+const shownProjects = $derived<Project[]>(
+  scope === "home"
+    ? []
+    : finding && everywhere
+      ? projects.filter((p) => cardsOf(p.id).length > 0)
+      : scopeGroup?.kind === "group"
+        ? scopeGroup.projects
+        : workspace.project
+          ? [projects.find((p) => p.id === workspace.project?.id) ?? workspace.project]
+          : [],
+);
+const panelProject = $derived(scope === "project" ? (shownProjects[0] ?? null) : null);
+const panelGroup = $derived(scopeGroup?.kind === "group" && scope !== "home" ? scopeGroup.group : null);
+/** The "Done" block's fold, kept per panel: a project's, or a group's. */
+const doneKey = $derived(panelGroup?.id ?? panelProject?.id ?? "");
+const doneOpen = $derived(doneKey !== "" && doneRows.isOpen(doneKey));
+/** Each shown project's finished tasks, as its block hands them over. */
+const doneBy = new SvelteMap<ProjectId, Card[]>();
+const done = $derived(shownProjects.flatMap((p) => doneBy.get(p.id) ?? []));
+
 /** The Coordinator's unread replies in words, for the tooltip and screen readers; none while its page is open. */
 const replies = $derived(selected === "coordinator" ? "" : repliesWords(coordinator.replies));
-const now = $derived(clock.now);
 
 /** The pointer is over the list, or the keyboard is in it: rows stay put. */
 let pointer = $state(false);
@@ -137,32 +270,31 @@ function keyboard(target: EventTarget | null): boolean {
     return true;
   }
 }
-/** The row Tab lands on: the open task or part when it is in the list, else none (the Coordinator row). */
+/** The row Tab lands on: the open task or part when it is in the panel, else none (the Coordinator row). */
 const stop = $derived(
   selected !== "coordinator" && all.some((c) => c.id === selected || c.parts.some((p) => p.id === selected))
     ? selected
     : null,
 );
-/** A folded block shows no rows: the open task's block unfolds while it is open. */
-const openIn = $derived(selected === "coordinator" ? null : (sessions.byId.get(selected)?.project ?? null));
 
 $effect(tickClock);
 
-// Mod+1…9: the Nth row of the block that holds the open page (row-keys.ts).
-let nav = $state<HTMLElement>();
+let root = $state<HTMLElement>();
+
+// Mod+1…9: the Nth project of the rail (owner's design, R10; row-keys.ts).
 $effect(() => {
   const browser = inBrowserTab();
+  const apple = isApple();
   const off = registerContextKeys([
-    { keys: `${rowKeys(browser)}1…9`, title: "Open a row of the open project's tasks", where: "Task list" },
+    { keys: `${rowKeys(browser)}1…9`, title: "Open a project of the rail", where: "Project rail" },
   ]);
   const onkey = (event: KeyboardEvent) => {
     const n = rowDigit(event, apple, browser);
-    const project = workspace.project?.id;
-    if (n === null || !project || !nav || event.defaultPrevented) return;
-    const row = numberedRows(nav, project, several)[n - 1];
-    if (!row) return;
+    if (n === null || event.defaultPrevented) return;
+    const project = railProjects[n - 1];
+    if (!project) return;
     event.preventDefault();
-    row.click();
+    void openProject(project.id);
   };
   window.addEventListener("keydown", onkey);
   return () => {
@@ -170,6 +302,45 @@ $effect(() => {
     window.removeEventListener("keydown", onkey);
   };
 });
+
+/** Home: what waits in every project in the panel, Home's Coordinator in the centre (ADR 0038). */
+function openHome(): void {
+  panelScope.set("home");
+  workspace.openOver("home", "Home");
+}
+
+/** A project of the rail: the panel shows it, its Coordinator opens (each project keeps its own). */
+async function openProject(id: ProjectId): Promise<void> {
+  panelScope.set("project");
+  await openCoordinatorOf(id);
+}
+
+/** A group's word: the panel shows the group, its Coordinator opens in the centre. */
+function openGroup(id: string): void {
+  const group = groups.list.find((g) => g.id === id);
+  if (!group) return;
+  panelScope.set({ group: id });
+  workspace.openOver(`group:${id}`, group.name);
+}
+
+/** A project picked in the "+N" list: opened (and on the rail while it is the window's). */
+async function pickProject(project: Project): Promise<void> {
+  try {
+    if (!blocks.list.some((p) => p.id === project.id)) blocks.join(project);
+    panelScope.set("project");
+    await showProject(transport, workspace, project.id, () => workspace.openCoordinator());
+  } catch (err) {
+    announce(`Could not open the project: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** "+" on the rail: open a folder, or make a group of the window's project. */
+function addMenu(at: MenuAnchor): void {
+  openContextMenu(at, [
+    { label: "Open a folder…", run: () => void openAnotherFolder() },
+    projects.length > 0 && { label: "New group…", run: () => void newGroup() },
+  ]);
+}
 
 function run(id: string): void {
   void listCommands()
@@ -184,18 +355,27 @@ function run(id: string): void {
 function rowMenu(event: MouseEvent | KeyboardEvent): void {
   if (event.defaultPrevented || !(event.target instanceof Element)) return;
   const row = event.target.closest<HTMLElement>("[data-row]");
-  if (!row || !nav?.contains(row)) return;
+  if (!row || !root?.contains(row)) return;
   const expanded = row.getAttribute("aria-expanded");
   openContextMenu(event, [
     { label: expanded === null ? "Open" : expanded === "true" ? "Fold" : "Unfold", run: () => row.click() },
   ]);
 }
 
-/** Up, Down, Home and End move between the rows; the foot is reached with Tab. */
+/**
+ * Up, Down, Home and End move between the rows; Left on a top-level row goes
+ * to the project rail (Left on a task with its agents open folds them first:
+ * the row takes that key itself). The foot is reached with Tab.
+ */
 function onkeydown(event: KeyboardEvent): void {
+  if (event.code === "ArrowLeft" && !event.defaultPrevented && document.activeElement?.closest("[data-row]")) {
+    event.preventDefault();
+    toRail();
+    return;
+  }
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.code)) return;
-  const nav = event.currentTarget as HTMLElement;
-  const rows = [...nav.querySelectorAll<HTMLElement>("[data-row]")];
+  const panel = event.currentTarget as HTMLElement;
+  const rows = [...panel.querySelectorAll<HTMLElement>("[data-row]")];
   const at = rows.indexOf(document.activeElement as HTMLElement);
   const to =
     event.code === "Home"
@@ -205,6 +385,24 @@ function onkeydown(event: KeyboardEvent): void {
         : Math.max(0, Math.min(rows.length - 1, at + (event.code === "ArrowDown" ? 1 : -1)));
   event.preventDefault();
   rows[to]?.focus();
+}
+
+/** The focus goes to what the rail has picked. */
+function toRail(): void {
+  const rail = root?.querySelector<HTMLElement>('nav[aria-label="Projects"]');
+  (
+    rail?.querySelector<HTMLElement>('[data-rail][aria-current="true"]') ??
+    rail?.querySelector<HTMLElement>("[data-rail]")
+  )?.focus();
+}
+
+/** Back from the rail: the open row of the panel, else its first. */
+function toPanel(): void {
+  const panel = root?.querySelector<HTMLElement>(".panel");
+  (
+    panel?.querySelector<HTMLElement>('[data-row][aria-current="page"]') ??
+    panel?.querySelector<HTMLElement>("[data-row]")
+  )?.focus();
 }
 
 /** Opens a block's Coordinator: each project keeps its own (owner, 2026-12-04); another block's first opens its project. */
@@ -316,12 +514,10 @@ function agentMenu(at: MenuAnchor, id: SessionId): void {
   ]);
 }
 
-/** A block's More menu: fold or unfold it, rename it, choose its icon and colour, take it out of its group, or close its project. */
+/** A project's menu (its avatar, its heading): rename it, choose its icon and colour, take it out of its group, or close its project. */
 function headMenu(at: MenuAnchor, project: Project): void {
-  const folded = blocks.isFolded(project.id);
   const group = groups.of(project.id);
   openContextMenu(at, [
-    { label: folded ? "Unfold" : "Fold", run: () => blocks.fold(project.id) },
     { label: "Rename", run: () => (renaming = project.id) },
     { label: "Icon and colour…", run: () => pickIcon(project) },
     group && {
@@ -334,14 +530,17 @@ function headMenu(at: MenuAnchor, project: Project): void {
   ]);
 }
 
-/** A group's More menu: fold or unfold it, rename it, or ungroup it (with Undo). */
+/** A group's menu: rename it, or ungroup it (with Undo). */
 function groupMenu(at: MenuAnchor, id: string): void {
   const group = groups.list.find((g) => g.id === id);
   if (!group) return;
-  const folded = blocks.isFolded(id);
   openContextMenu(at, [
-    { label: folded ? "Unfold" : "Fold", run: () => blocks.fold(id) },
-    { label: "Rename", run: () => (renaming = id) },
+    {
+      label: "Rename",
+      run: () => {
+        renaming = id;
+      },
+    },
     { label: "Ungroup", run: () => void ungroup(id) },
   ]);
 }
@@ -444,7 +643,7 @@ function dragFrom(event: PointerEvent, what: { kind: "project" | "group"; id: st
 
 /** What the dragged block would land on under the pointer: none outside the list or on itself. */
 function dropTarget(at: Element | null): { kind: "project" | "group" | "end"; id: string } | null {
-  if (!dragging || !at || !nav?.contains(at)) return null;
+  if (!dragging || !at || !root?.contains(at)) return null;
   if (at.closest("[data-drop-end]")) return { kind: "end", id: "" };
   const project = at.closest<HTMLElement>("[data-project]")?.dataset.project;
   if (project) return carried().includes(project) ? null : { kind: "project", id: project };
@@ -572,145 +771,277 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
 }
 </script>
 
-{#snippet block(project: Project)}
-  <ProjectBlock
-        {project}
-        all={byProject.get(project.id) ?? []}
-        {sessions}
-        {held}
-        {now}
-        {stop}
-        head={several}
-        {rail}
-        folded={several && blocks.isFolded(project.id) && openIn !== project.id}
-        onopen={(id) => void open(id)}
-        onmenu={menu}
-        onpartmenu={agentMenu}
-        onfold={() => blocks.fold(project.id)}
-        onheadmenu={(at) => headMenu(at, project)}
-        coordinator={{
-          open: selected === "coordinator" && !workspace.over && workspace.project?.id === project.id,
-          // Every project's Coordinator says what it does ("Working") and marks its unread replies, the
-          // window's own as much as another's: a reply waits for the person wherever its project is.
-          ...(workspace.project?.id === project.id ? coordinator : threads.status(project.id)),
-          title: `${project.name}'s Coordinator: tell it what to do`,
-        }}
-        oncoordinator={() => void openCoordinatorOf(project.id)}
-    renaming={renaming === project.id}
-    readOnly={groups.readOnly(project.id)}
-    grouped={groups.of(project.id) !== undefined}
-    onrename={(name) => void renameProject(project, name)}
-    onstartrename={several ? () => (renaming = project.id) : undefined}
-    ondrag={several ? (event) => dragFrom(event, { kind: "project", id: project.id }) : undefined}
-    over={target?.kind === "project" && target.id === project.id}
-  />
-{/snippet}
-
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<nav
-  bind:this={nav}
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
   class="list"
-  class:rail
-  aria-label="Tasks"
+  class:narrow
+  bind:this={root}
   data-toasts-over
   onpointerenter={() => (pointer = true)}
   onpointerleave={() => (pointer = false)}
-  onfocusin={(e) => (focus = keyboard(e.target))}
-  onfocusout={(e) => (focus = (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null))}
   onkeydown={(event) => {
-    if (isMenuKey(event)) rowMenu(event);
-    else onkeydown(event);
+    // Mod+F while the focus is in the list filters its tasks (the conversation keeps Mod+F for its own find).
+    const mod = isApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    if (event.code === "KeyF" && mod && !event.shiftKey && !event.altKey && scope !== "home") {
+      event.preventDefault();
+      event.stopPropagation();
+      startFinding();
+    }
   }}
-  oncontextmenu={rowMenu}
 >
-  {#if !settled}<!-- Nothing yet: see `settled`. -->{:else if !several}<div class="head">
-    <button
-      type="button"
-      class="coordinator"
-      data-row="coordinator"
-      aria-current={selected === "coordinator" && !workspace.over ? "page" : undefined}
-      tabindex={stop === null ? 0 : -1}
-      title="The Coordinator: tell it what to do ({shownKeys('agents.new_session', 'Mod+N')} from anywhere) · {hint(`${rowKeys(inBrowserTab())}1`)}{replies ? ` · ${replies}` : ''}"
-      onclick={() => workspace.openCoordinator()}
-    >
-      <span class="badge"><Icon name="network" />{#if replies}<span class="new"></span>{/if}</span>
-      <span class="text">
-        <span class="title">Coordinator</span>{#if replies}<span class="visually-hidden">, {replies}</span>{/if}
-        {#if coordinator.text}<span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>{/if}
-      </span>
-    </button>
-  </div>{:else}<div class="head">
-    <!-- Home: the Coordinator over all projects (ADR 0038); it hands each ask to the project's own. -->
-    <button
-      type="button"
-      class="home"
-      data-row="home"
-      aria-current={workspace.over?.key === "home" ? "page" : undefined}
-      tabindex="-1"
-      title="Home: the Coordinator over all your projects"
-      onclick={() => workspace.openOver("home", "Home")}
-    >
-      <!-- A plain line with a house (owner, 2026-12-11): the Coordinator icon stays the single project's. -->
-      <span class="house"><Icon name="home" /></span>
-      <span class="text"><span class="title">Home</span></span>
-    </button>
-  </div>{/if}
-  <div class="body">
-    {#if !settled}<!-- Nothing yet: see `settled`. -->{:else if offered}
-      <div class="offer">
-        {#if offered.into}
-          <span>{offered.projects.map((p) => p.name).join(", ")} {offered.projects.length > 1 ? "are" : "is"} in the folder {offered.name}. Add to {offered.into.name}?</span>
-        {:else}
-          <span>{offered.projects.map((p) => p.name).join(", ")} are in one folder, {offered.name}. Group them?</span>
-        {/if}
-        <span class="acts">
-          <button type="button" class="btn sm primary" onclick={() => void groupOffered()}>{offered.into ? "Add" : "Group"}</button>
-          <button type="button" class="btn sm" onclick={() => offered && groups.decline(offered.path)}>Not now</button>
-        </span>
-      </div>
-    {/if}
-    {#if ungrouped}<div class="offer"><UndoLine text="Ungrouped {ungrouped.name}." onundo={() => void undoUngroup()} /></div>{/if}
-    {#each settled ? arranged : [] as item (item.kind === "group" ? item.group.id : item.project.id)}
-      {#if item.kind === "group"}
-        {@const group = item.group}
-        <GroupBlock
-          {group}
-          count={item.projects.length}
-          top={urgent(item.projects.flatMap((p) => byProject.get(p.id) ?? []))}
-          folded={blocks.isFolded(group.id) && !item.projects.some((p) => p.id === openIn)}
-          renaming={renaming === group.id}
-          open={workspace.over?.key === `group:${group.id}`}
-          onopen={() => workspace.openOver(`group:${group.id}`, group.name)}
-          onfold={() => blocks.fold(group.id)}
-          onmenu={(at) => groupMenu(at, group.id)}
-          onrename={(name) => void renameGroup(group.id, name)}
-          onstartrename={() => (renaming = group.id)}
-          over={target?.kind === "group" && target.id === group.id}
-          ondrag={(event) => dragFrom(event, { kind: "group", id: group.id })}
-          >{#each item.projects as project (project.id)}{@render block(project)}{/each}</GroupBlock
-        >
+  {#if settled}
+    <Rail
+      items={rail.shown}
+      tucked={rail.tucked}
+      {others}
+      {scope}
+      current={workspace.project?.id ?? null}
+      mark={markOf}
+      groupMark={groupMarkOf}
+      onhome={openHome}
+      onproject={(id) => void openProject(id)}
+      ongroup={openGroup}
+      onprojectmenu={headMenu}
+      ongroupmenu={groupMenu}
+      onadd={addMenu}
+      onpick={(project) => void pickProject(project)}
+      ondrag={dragFrom}
+      over={target}
+      dragging={dragging?.kind === "project" && groups.of(dragging.id) !== undefined}
+      onleave={toPanel}
+    />
+  {/if}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <nav
+    class="panel"
+    aria-label="Tasks"
+    onfocusin={(e) => (focus = keyboard(e.target))}
+    onfocusout={(e) => (focus = (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null))}
+    onkeydown={(event) => {
+      if (isMenuKey(event)) rowMenu(event);
+      else onkeydown(event);
+    }}
+    oncontextmenu={rowMenu}
+  >
+    {#if !settled}<!-- Nothing yet: see `settled`. -->{:else if scope === "home"}
+      <!-- A row opens its task in its project, and the panel follows it there. -->
+      <HomePanel
+        {projects}
+        onopen={(id) => {
+          panelScope.set("project");
+          void open(id);
+        }}
+        oncoordinator={(id) => {
+          panelScope.set("project");
+          void openCoordinatorOf(id);
+        }}
+      />
+    {:else}
+      {#if finding}
+        <div class="finder">
+          <div class="field">
+            <Icon name="search" small />
+            <input
+              bind:this={findField}
+              bind:value={query}
+              type="search"
+              placeholder="Filter tasks"
+              aria-label="Filter tasks"
+              onkeydown={(event) => {
+                if (event.code === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  stopFinding();
+                }
+              }}
+            />
+            <button type="button" class="icon-btn sm" aria-label="Clear the filter" title="Clear (Esc)" onclick={stopFinding}
+              ><Icon name="close" small /></button
+            >
+          </div>
+          <div class="chips" role="group" aria-label="Show only">
+            {#each CHIPS as c (c.chip)}
+              <button
+                type="button"
+                class="chip"
+                aria-pressed={chip === c.chip}
+                onclick={() => (chip = chip === c.chip ? null : c.chip)}>{c.label}</button
+              >
+            {/each}
+            <button type="button" class="chip" aria-pressed={everywhere} onclick={() => (everywhere = !everywhere)}
+              >All projects</button
+            >
+          </div>
+        </div>
       {:else}
-        {@render block(item.project)}
+      <div class="top">
+        <div class="names">
+          {#if panelGroup}
+            <span class="crumb">Group · {shownProjects.length} {shownProjects.length === 1 ? "project" : "projects"}</span>
+          {:else if panelProject && groups.of(panelProject.id)}
+            {@const group = groups.of(panelProject.id)}
+            {#if group}<button type="button" class="crumb link" title="Open the group {group.name}" onclick={() => openGroup(group.id)}
+                >{group.name} ›</button
+              >{/if}
+          {/if}
+          {#if renaming !== null && renaming === (panelGroup?.id ?? panelProject?.id)}
+            <NameField
+              value={panelGroup?.name ?? panelProject?.name ?? ""}
+              label="Name of {panelGroup?.name ?? panelProject?.name}"
+              onsave={(name) =>
+                panelGroup ? void renameGroup(panelGroup.id, name) : panelProject && void renameProject(panelProject, name)}
+            />
+          {:else}
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <h2
+              class="name"
+              class:muted={panelProject !== null && groups.readOnly(panelProject.id)}
+              title={panelGroup?.name ?? panelProject?.name}
+              ondblclick={() => (renaming = panelGroup?.id ?? panelProject?.id ?? null)}
+            >
+              {panelGroup?.name ?? panelProject?.name ?? ""}
+            </h2>
+          {/if}
+        </div>
+        <button
+          type="button"
+          class="icon-btn"
+          data-testid="list-find"
+          aria-label="Filter tasks"
+          title="Filter tasks ({isApple() ? '⌘F' : 'Ctrl+F'})"
+          onclick={startFinding}><Icon name="search" small /></button
+        >
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="More for {panelGroup?.name ?? panelProject?.name}"
+          title="More"
+          onclick={(event) =>
+            panelGroup ? groupMenu(event, panelGroup.id) : panelProject && headMenu(event, panelProject)}
+          ><Icon name="more" small /></button
+        >
+      </div>
       {/if}
-    {/each}
-    {#if dragging?.kind === "project" && groups.of(dragging.id)}
-      <div class="drop-end" class:over={target?.kind === "end"} data-drop-end>
-        Drop here to take it out of the group
+      {#if offered && !finding}
+        <div class="offer">
+          {#if offered.into}
+            <span>{offered.projects.map((p) => p.name).join(", ")} {offered.projects.length > 1 ? "are" : "is"} in the folder {offered.name}. Add to {offered.into.name}?</span>
+          {:else}
+            <span>{offered.projects.map((p) => p.name).join(", ")} are in one folder, {offered.name}. Group them?</span>
+          {/if}
+          <span class="acts">
+            <button type="button" class="btn sm primary" onclick={() => void groupOffered()}>{offered.into ? "Add" : "Group"}</button>
+            <button type="button" class="btn sm" onclick={() => offered && groups.decline(offered.path)}>Not now</button>
+          </span>
+        </div>
+      {/if}
+      {#if ungrouped}<div class="offer"><UndoLine text="Ungrouped {ungrouped.name}." onundo={() => void undoUngroup()} /></div>{/if}
+      <div class="body">
+        <!-- The Coordinator is the first row, pinned (owner's design, R1, R2): the project's own, or the group's. -->
+        {#if finding}<!-- Filtering: tasks only. -->{:else if panelGroup}
+          {@const g = panelGroup}
+          <button
+            type="button"
+            class="coordinator"
+            data-row="group:{g.id}"
+            aria-current={workspace.over?.key === `group:${g.id}` ? "page" : undefined}
+            tabindex={stop === null ? 0 : -1}
+            title="The {g.name} Coordinator: tell it what to do across the group"
+            onclick={() => openGroup(g.id)}
+          >
+            <span class="badge"><Icon name="conversation" small /></span>
+            <span class="text"><span class="title">Coordinator</span></span>
+          </button>
+        {:else if panelProject}
+          <button
+            type="button"
+            class="coordinator"
+            data-row="coordinator"
+            aria-current={selected === "coordinator" && !workspace.over ? "page" : undefined}
+            tabindex={stop === null ? 0 : -1}
+            title="The Coordinator: tell it what to do ({shownKeys('agents.new_session', 'Mod+N')} from anywhere){replies ? ` · ${replies}` : ''}"
+            onclick={() => workspace.openCoordinator()}
+          >
+            <span class="badge"><Icon name="conversation" small />{#if replies}<span class="new"></span>{/if}</span>
+            <span class="text"
+              ><span class="title">Coordinator</span>{#if replies}<span class="visually-hidden">, {replies}</span>{/if}</span
+            >
+            {#if coordinator.text}<span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>{/if}
+          </button>
+        {/if}
+        {#each shownProjects as project (project.id)}
+          <ProjectBlock
+            {project}
+            all={cardsOf(project.id)}
+            find={finding ? query : ""}
+            {sessions}
+            {held}
+            {now}
+            {stop}
+            head={panelGroup !== null || (finding && everywhere)}
+            rail={narrow}
+            {doneOpen}
+            bind:done={() => doneBy.get(project.id) ?? [], (list) => doneBy.set(project.id, list)}
+            onopen={(id) => void open(id)}
+            onmenu={menu}
+            onpartmenu={agentMenu}
+            onheadmenu={(at) => headMenu(at, project)}
+            onproject={() => void openProject(project.id)}
+            renaming={renaming === project.id}
+            readOnly={groups.readOnly(project.id)}
+            onrename={(name) => void renameProject(project, name)}
+            onstartrename={() => (renaming = project.id)}
+            ondrag={(event) => dragFrom(event, { kind: "project", id: project.id })}
+            over={target?.kind === "project" && target.id === project.id}
+          />
+        {/each}
+        {#if finding && shownProjects.every((p) => cardsOf(p.id).length === 0)}<p class="none">No task matches</p>{/if}
+      </div>
+      <!-- One "Done" block (owner's design, R1): the last day's finished tasks; Older opens Earlier tasks in the centre. -->
+      <div class="foot" data-toasts-above>
+        {#if done.length > 0}
+          <button
+            type="button"
+            class="done"
+            data-row="done:{doneKey}"
+            tabindex="-1"
+            aria-expanded={doneOpen}
+            title={narrow ? `${doneOpen ? "Hide" : "Show"} ${done.length} done` : undefined}
+            onclick={() => doneRows.toggle(doneKey)}
+            >{#if narrow}<span class="num" aria-hidden="true">{done.length}</span>{/if}<span class="count"
+              >Done · {done.length}</span
+            >{#if !narrow}<span class="chevron" aria-hidden="true"><Icon name="chevron" small /></span>{/if}</button
+          >
+          {#if doneOpen}
+            {#each done as card (card.id)}<Row
+                {card}
+                {selected}
+                {now}
+                {stop}
+                quiet
+                replies={0}
+                look={null}
+                onlook={() => {}}
+                onopen={(id) => void open(id)}
+                onmenu={menu}
+              />{/each}
+          {/if}
+        {/if}
+        {#if doneOpen || done.length === 0}
+          <button
+            type="button"
+            class="older"
+            data-row="older"
+            tabindex="-1"
+            title="Earlier tasks"
+            onclick={() => run("agents.history")}
+            ><Icon name="clock" small /><span class="grow">Older</span><Icon name="external" small /></button
+          >
+        {/if}
       </div>
     {/if}
-  </div>
-  <div class="foot" data-toasts-above>
-    <button type="button" class="row" title={rail ? "Open a folder…" : undefined} onclick={() => void openAnotherFolder()}>
-      <Icon name="folder" /><span class="grow">Open a folder…</span>
-    </button>
-    {#if several}<button type="button" class="row" title={rail ? "New group…" : undefined} onclick={() => void newGroup()}>
-        <Icon name="plus" /><span class="grow">New group…</span>
-      </button>{/if}
-    <button type="button" class="row" title={rail ? "Earlier tasks" : undefined} onclick={() => run("agents.history")}>
-      <Icon name="clock" /><span class="grow">Earlier tasks</span>
-    </button>
-  </div>
-</nav>
+  </nav>
+</div>
 {#if dressing}
   <ProjectIconPicker {...dressing} onclose={() => (dressing = null)} />
 {/if}
@@ -728,46 +1059,151 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
 <style>
   .list {
     display: flex;
-    flex-direction: column;
     min-width: 0;
     height: 100%;
     min-height: 0;
   }
-  .head {
-    position: relative;
+  .panel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .top {
+    display: flex;
     flex: none;
-    padding: var(--sp-2) var(--sp-2) 0;
+    align-items: flex-end;
+    gap: var(--sp-2);
+    margin: 0 var(--sp-2);
+    padding: var(--sp-3) var(--sp-1) var(--sp-2) var(--sp-3);
+    border-bottom: 1px solid var(--separator);
+  }
+  .names {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .crumb {
+    align-self: flex-start;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  .crumb.link {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+  .crumb.link:hover {
+    color: var(--text);
+  }
+  .name {
+    margin: 0;
+    overflow: hidden;
+    font: var(--t-title, 600 19px / 1.25 var(--font));
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .name.muted {
+    color: var(--text-2);
+  }
+  .icon-btn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--ctl);
+    height: var(--ctl);
+    color: var(--text-2);
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .icon-btn:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+  .finder {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin: 0 var(--sp-2);
+    padding: var(--sp-2) 0;
+    border-bottom: 1px solid var(--separator);
+  }
+  .field {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: var(--ctl);
+    padding: 0 var(--sp-1) 0 var(--sp-3);
+    color: var(--text-2);
+    background: var(--s3);
+    border-radius: var(--r-sm);
+  }
+  .field:focus-within {
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .field input {
+    flex: 1;
+    min-width: 0;
+    color: var(--text);
+    font: inherit;
+    background: transparent;
+    border: 0;
+    outline: none;
+  }
+  .field input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .icon-btn.sm {
+    width: 24px;
+    height: 24px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
+  }
+  .chip {
+    height: 24px;
+    padding: 0 var(--sp-2);
+    color: var(--text-2);
+    font: var(--t-caption);
+    background: transparent;
+    border: 1px solid var(--separator);
+    border-radius: var(--r-pill);
+    cursor: pointer;
+  }
+  .chip:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+  .chip[aria-pressed="true"] {
+    color: var(--text);
+    background: var(--sel);
+    border-color: var(--text-3);
+  }
+  .none {
+    margin: var(--sp-3);
+    color: var(--text-2);
   }
   .coordinator {
     position: relative;
     display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    width: 100%;
-    padding: var(--sp-2) var(--sp-3);
-    color: var(--text);
-    text-align: start;
-    background: var(--s2);
-    border: 0;
-    border-radius: var(--r-md);
-    box-shadow: inset 0 0 0 1px var(--separator);
-    cursor: pointer;
-  }
-  .coordinator:hover {
-    background: var(--s3);
-  }
-  .coordinator[aria-current="page"] {
-    background: var(--sel);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-  /* Home: one line like a quiet project, not a framed card. */
-  .home {
-    display: flex;
+    flex: none;
     align-items: center;
     gap: var(--sp-3);
     width: 100%;
     min-height: var(--row);
-    padding: var(--sp-1) var(--sp-2);
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     text-align: start;
     background: transparent;
@@ -775,48 +1211,30 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     border-radius: var(--r-sm);
     cursor: pointer;
   }
-  .home:hover {
+  .coordinator:hover {
     background: var(--hover);
   }
-  .home[aria-current="page"] {
+  .coordinator[aria-current="page"] {
     background: var(--sel);
-  }
-  .house {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--sp-6);
-    height: var(--sp-6);
-    color: var(--text-2);
-  }
-  .home .title {
-    font: var(--t-small);
-    font-weight: 600;
   }
   .badge {
     position: relative;
     display: grid;
     flex: none;
     place-items: center;
-    width: var(--ctl);
-    height: var(--ctl);
-    color: var(--accent);
-    background: var(--accent-soft);
-    border-radius: var(--r-pill);
+    width: 16px;
+    color: var(--text-2);
   }
-  /* Replies not read yet: the accent dot task rows wear (Row.svelte), on the badge's top right. */
+  /* Replies not read yet: the accent dot task rows wear (Row.svelte), on the icon's top right. */
   .new {
     position: absolute;
-    top: -1px;
-    right: -1px;
+    top: -3px;
+    right: -4px;
     width: 7px;
     height: 7px;
     background: var(--accent);
     border-radius: 50%;
-    box-shadow: 0 0 0 2px var(--s2);
-  }
-  .coordinator:hover .new {
-    box-shadow: 0 0 0 2px var(--s3);
+    box-shadow: 0 0 0 2px var(--s1);
   }
   @media (forced-colors: active) {
     .new {
@@ -830,9 +1248,11 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     min-width: 0;
   }
   .title {
-    font: var(--t-headline);
+    font-weight: 500;
   }
   .status {
+    flex: none;
+    max-width: 45%;
     overflow: hidden;
     color: var(--text-2);
     font: var(--t-caption);
@@ -852,19 +1272,12 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     padding: var(--sp-2) var(--sp-2) var(--scroll-end);
     overflow: auto;
   }
-
-
-
-
-
-
-
   .offer {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
-    margin-bottom: var(--sp-2);
+    margin: var(--sp-2) var(--sp-2) 0;
     padding: var(--sp-2) var(--sp-3);
     color: var(--text);
     font: var(--t-small);
@@ -875,33 +1288,25 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     display: flex;
     gap: var(--btn-gap);
   }
-  .drop-end {
-    margin-top: var(--sp-2);
-    padding: var(--sp-3);
-    color: var(--text-2);
-    font: var(--t-caption);
-    text-align: center;
-    border: 1px dashed var(--separator);
-    border-radius: var(--r-md);
-  }
-  .drop-end.over {
-    border-color: var(--accent);
-  }
   .foot {
     display: flex;
     flex: none;
     flex-direction: column;
     gap: 2px;
-    padding: var(--sp-2);
-    box-shadow: inset 0 1px 0 var(--separator);
+    max-height: 45%;
+    margin: 0 var(--sp-2);
+    padding: var(--sp-2) 0;
+    overflow: auto;
+    border-top: 1px solid var(--separator);
   }
-  .foot .row {
+  .done,
+  .older {
     display: flex;
     align-items: center;
     gap: var(--sp-3);
     min-height: var(--row);
     padding: 0 var(--sp-3);
-    color: var(--text);
+    color: var(--text-2);
     font: var(--t-small);
     text-align: start;
     background: transparent;
@@ -909,52 +1314,67 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     border-radius: var(--r-sm);
     cursor: pointer;
   }
-  .foot .row:hover {
+  .done {
+    font-weight: 500;
+  }
+  .done:hover,
+  .older:hover {
+    color: var(--text);
     background: var(--hover);
   }
-  .foot :global(svg) {
-    color: var(--text-2);
-  }
+  .count,
   .grow {
     flex: 1;
   }
-  /* Folded (rail): the glyphs stay where they were and the words fade out
-     (owner, 2026-12-06), so rows keep their place and height and folding only
-     narrows the list. The words stay for screen readers and in each row's tooltip. */
-  .rail .coordinator,
-  .rail .home,
-  .rail .foot .row,
-  .rail :global(.row.row.row),
-  .rail :global(.head .who),
-  .rail :global(.done) {
+  .done .chevron {
+    display: inline-flex;
+    transform: rotate(-90deg);
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+  .done[aria-expanded="true"] .chevron {
+    transform: none;
+  }
+  .num {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-width: 14px;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  /* Folded to glyphs (owner's design, R8): the rail stays, the panel keeps each row's glyph and its
+     place; the words fade out and stay for screen readers and in each row's tooltip. */
+  .narrow .top,
+  .narrow .finder {
+    display: none;
+  }
+  .narrow .coordinator,
+  .narrow .done,
+  .narrow .older,
+  .narrow :global(.row.row.row),
+  .narrow :global(.head .who) {
     overflow: hidden;
     white-space: nowrap;
   }
   .text,
   .grow,
-  nav :global(:is(.row .text, .row .name, .row .word, .head .two, .done .count, .group)) {
+  .count,
+  .panel :global(:is(.row .text, .row .name, .row .word, .head .name)) {
     transition: opacity var(--dur-2) var(--ease-out);
   }
-  .rail .text,
-  .rail .grow,
-  .rail :global(:is(.row .text, .row .name, .row .word, .head .two, .done .count, .group)) {
+  .narrow .text,
+  .narrow .grow,
+  .narrow .count,
+  .narrow .status,
+  .narrow .older :global(svg:last-child),
+  .narrow :global(:is(.row .text, .row .name, .row .word, .head .name)) {
     opacity: 0;
   }
-  .rail :global(.head .end) {
-    position: absolute;
-    visibility: hidden;
-  }
-  .rail :global(.empty) {
+  .narrow .offer {
     display: none;
   }
-  /* Forced colours drop the fill and the ring: the open Coordinator row keeps an outline in Highlight. */
   @media (forced-colors: active) {
-    .coordinator {
-      border: 1px solid CanvasText;
-    }
-    .coordinator[aria-current="page"]:not(:focus-visible),
-    .home[aria-current="page"]:not(:focus-visible) {
-      /* Thin and inside, and not while focused: the focus ring is the 2 px ring outside. */
+    .coordinator[aria-current="page"]:not(:focus-visible) {
       outline: 1px solid Highlight;
       outline-offset: -1px;
     }

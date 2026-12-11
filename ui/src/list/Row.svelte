@@ -14,6 +14,7 @@
 // screen readers, not as "2/5" beside the title. Folded to glyphs, the eye sits on the glyph's
 // bottom left, clear of the replies dot (top right) and the state mark
 // (bottom right).
+
 import { untrack } from "svelte";
 import { repliesWords } from "../agents/unread.svelte";
 import { type Card, sinceText } from "../home/cards";
@@ -24,6 +25,7 @@ import type { SessionId } from "../lib/protocol";
 import { isMenuKey } from "../menu/context-menu.svelte";
 import type { LookKind } from "../review/look-list";
 import Icon from "../shell/Icon.svelte";
+import { marked } from "./filter";
 import { waits } from "./groups";
 import KindIcon from "./KindIcon.svelte";
 import { KINDS } from "./kinds";
@@ -41,7 +43,7 @@ let {
   onlook,
   onmenu,
   fold = null,
-  keys,
+  find = "",
 }: {
   card: Card;
   selected: SessionId | "coordinator";
@@ -67,8 +69,8 @@ let {
    * from the keyboard, as in a tree.
    */
   fold?: { open: boolean; onfold: () => void } | null;
-  /** The shortcut that opens it (Mod+1…9, `row-keys.ts`): said in the tooltip, and marks the row as numbered. */
-  keys?: string | undefined;
+  /** The panel's filter words: where they stand in the title is marked (`filter.ts`). */
+  find?: string;
 } = $props();
 
 const glyph = $derived(WORD_GLYPH[card.word]);
@@ -110,10 +112,9 @@ $effect.pre(() => {
   class:quiet
   data-row={card.id}
   data-need-lead={card.needs ? card.id : undefined}
-  data-keyed={keys ? "" : undefined}
   aria-current={selected === card.id ? "page" : undefined}
   tabindex={stop === card.id ? 0 : -1}
-  title="{card.title} · {kindName}{line}{stepLine}{fresh ? ` · ${fresh}` : ''}{lookWords ? ` · ${lookWords}` : ''}{keys ? ` · ${keys}` : ''}"
+  title="{card.title} · {kindName}{line}{stepLine}{fresh ? ` · ${fresh}` : ''}{lookWords ? ` · ${lookWords}` : ''}"
   onclick={(event) => {
     // The eye is the row's own mark, not a second button in it: a press on it looks, the rest opens.
     const at = event.target as Element | null;
@@ -138,9 +139,9 @@ $effect.pre(() => {
     />{/if}
   {#if fresh}<span class="new" data-testid="row-new"></span>{/if}
   <span class="text">
-    {#if card.elsewhere}<span class="repo" title="Runs in {card.elsewhere}">{card.elsewhere}</span>{/if}<span
-      class="title">{card.title}</span
-    >{#if fresh}<span class="visually-hidden">, {fresh}</span>{/if}
+    {#if marked(card.title, find)}{@const m = marked(card.title, find)}<span class="title"
+        >{m?.before}<mark>{m?.hit}</mark>{m?.after}</span
+      >{:else}<span class="title">{card.title}</span>{/if}{#if fresh}<span class="visually-hidden">, {fresh}</span>{/if}
     <span class="state" class:visually-hidden={selected !== card.id || card.after === null}
       >{card.after ?? WORD[card.word]}</span
     >
@@ -266,14 +267,6 @@ $effect.pre(() => {
     min-width: 0;
   }
   /* The project a task started for this one runs in. */
-  .repo {
-    flex: none;
-    max-width: 40%;
-    overflow: hidden;
-    color: var(--text-2);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
   .title {
     flex: 1;
     min-width: 0;
@@ -353,5 +346,10 @@ $effect.pre(() => {
       outline: 1px solid Highlight;
       outline-offset: -1px;
     }
+  }
+  mark {
+    color: inherit;
+    background: color-mix(in srgb, var(--warn) 30%, transparent);
+    border-radius: 2px;
   }
 </style>

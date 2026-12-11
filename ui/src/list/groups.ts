@@ -94,7 +94,9 @@ export function keepSame(before: ReadonlyMap<SessionId, Card>, next: Card[]): Ca
 function same(a: Card, b: Card): boolean {
   return (
     a.follows === b.follows &&
-    a.elsewhere === b.elsewhere &&
+    a.from?.lead === b.from?.lead &&
+    a.from?.title === b.from?.title &&
+    a.from?.project === b.from?.project &&
     a.after === b.after &&
     a.title === b.title &&
     a.kind === b.kind &&
@@ -109,7 +111,14 @@ function same(a: Card, b: Card): boolean {
     a.parts.length === b.parts.length &&
     a.parts.every((p, i) => {
       const q = b.parts[i];
-      return q !== undefined && p.id === q.id && p.name === q.name && p.word === q.word && p.why === q.why;
+      return (
+        q !== undefined &&
+        p.id === q.id &&
+        p.name === q.name &&
+        p.word === q.word &&
+        p.why === q.why &&
+        p.elsewhere === q.elsewhere
+      );
     })
   );
 }
@@ -195,11 +204,13 @@ export function foldDone(
 }
 
 /**
- * Each block's cards with every task an agent started for a task of another
- * open block (`start_task`, `docs/specs/tasks-in-other-projects.md`) moved
- * into that block, right under the task it serves and named by the project it
- * runs in; one whose task is not drawn stays in its own block. `taskOf` names
- * a card's task.
+ * Each project's cards with every task an agent started for a task of
+ * another project (`start_task`, `docs/specs/tasks-in-other-projects.md`)
+ * drawn twice (owner's rail design, R1 and R6): as a branch of the task it
+ * serves, marked with the project it runs in (`elsewhere`), and in its own
+ * project as an ordinary task whose `from` says where it came from. One
+ * whose task is not drawn stays only in its own project. `name` names a
+ * project, `taskOf` a card's task.
  */
 export function underServed(
   blocks: ReadonlyMap<ProjectId, Card[]>,
@@ -212,13 +223,19 @@ export function underServed(
       const serves = card.serves;
       if (!serves || serves.project === from) continue;
       const into = out.get(serves.project);
-      const lead = into?.find((c) => !c.serves && taskOf(c.id) === serves.task);
+      const at = into?.findIndex((c) => !c.serves && taskOf(c.id) === serves.task) ?? -1;
+      const lead = at >= 0 ? into?.[at] : undefined;
       if (!into || !lead) continue;
+      into[at] = {
+        ...lead,
+        parts: [...lead.parts, { id: card.id, name: card.title, word: card.word, elsewhere: from }],
+      };
       out.set(
         from,
-        (out.get(from) ?? []).filter((c) => c.id !== card.id),
+        (out.get(from) ?? []).map((c) =>
+          c.id === card.id ? { ...c, from: { project: name(serves.project), lead: lead.id, title: lead.title } } : c,
+        ),
       );
-      into.push({ ...card, follows: lead.id, elsewhere: name(from) });
     }
   }
   return out;

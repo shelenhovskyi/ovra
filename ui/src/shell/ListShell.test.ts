@@ -107,15 +107,15 @@ describe("ListShell", () => {
     // jsdom lays nothing out: the list measures 0 px, so a step right is still under the snap and folds it to its glyphs.
     key(handle("list-handle"), "ArrowRight");
     expect(JSON.parse(localStorage.getItem("ovra.split") ?? "{}")).toEqual({ list: "rail", side: null });
-    expect(target.querySelector<HTMLElement>(".places")?.style.getPropertyValue("--list-w")).toBe("58px");
-    expect(target.querySelector("nav.list")?.classList.contains("rail")).toBe(true);
+    expect(target.querySelector<HTMLElement>(".places")?.style.getPropertyValue("--list-w")).toBe("120px");
+    expect(target.querySelector(".list .list")?.classList.contains("narrow")).toBe(true);
     // Folding glides: the column eases for one beat (FOLD_MS), not while the pointer just drags.
     expect(target.querySelector(".places")?.classList.contains("folding")).toBe(true);
     // End drags it out to its widest the room allows (its least here): the names come back.
     key(handle("list-handle"), "End");
-    expect(JSON.parse(localStorage.getItem("ovra.split") ?? "{}")).toEqual({ list: 200, side: null });
-    expect(target.querySelector("nav.list")?.classList.contains("rail")).toBe(false);
-    expect(target.querySelector<HTMLElement>(".places")?.style.getPropertyValue("--list-w")).toContain("200px");
+    expect(JSON.parse(localStorage.getItem("ovra.split") ?? "{}")).toEqual({ list: 256, side: null });
+    expect(target.querySelector(".list .list")?.classList.contains("narrow")).toBe(false);
+    expect(target.querySelector<HTMLElement>(".places")?.style.getPropertyValue("--list-w")).toContain("256px");
     handle("list-handle")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     flushSync();
     expect(localStorage.getItem("ovra.split")).toBeNull();

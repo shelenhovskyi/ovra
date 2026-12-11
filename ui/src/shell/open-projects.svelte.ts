@@ -1,14 +1,14 @@
-// The projects open in the window (docs/specs/several-projects.md): each is a
-// block in the list, in the order it was opened. The window's own project
-// (`workspace.project`) is one of them, the one of what is open. Kept in the
-// page's storage with each block's fold, so a reload shows the same blocks.
+// The projects open in the window (docs/specs/several-projects.md,
+// docs/specs/project-rail.md): each is an avatar on the list's rail, in the
+// order it was opened. The window's own project (`workspace.project`) is one
+// of them, the one of what is open. Kept in the page's storage, so a reload
+// shows the same projects.
 
 import type { Project, ProjectId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Workspace } from "./workspace.svelte";
 
 const KEY = "ovra.projects";
-const FOLDED_KEY = "ovra.projects.folded";
 const HUES_KEY = "ovra.projects.hues";
 
 function storage(): Storage | null {
@@ -31,8 +31,6 @@ function readIds(store: Storage | null, key: string): ProjectId[] {
 export class OpenProjects {
   /** The open projects, in the order they were opened. */
   list = $state<Project[]>([]);
-  /** The blocks the person folded. */
-  folded = $state<ProjectId[]>([]);
   /** Each project's mark colour, picked when it joins and kept after it closes. */
   private hues = $state<Record<ProjectId, number>>({});
   /** While the last session's blocks are being read back: the list waits rather than show half of them. */
@@ -46,7 +44,6 @@ export class OpenProjects {
   constructor(store: Storage | null = storage()) {
     this.store = store;
     this.remembered = readIds(store, KEY);
-    this.folded = readIds(store, FOLDED_KEY);
     try {
       const value: unknown = JSON.parse(store?.getItem(HUES_KEY) ?? "{}");
       if (value && typeof value === "object") this.hues = value as Record<ProjectId, number>;
@@ -88,7 +85,6 @@ export class OpenProjects {
     const next = this.next(id);
     if (!this.list.some((p) => p.id === id)) return next;
     this.list = this.list.filter((p) => p.id !== id);
-    this.folded = this.folded.filter((f) => f !== id);
     this.save();
     return next;
   }
@@ -106,16 +102,6 @@ export class OpenProjects {
     const rest = this.list.filter((p) => !ids.includes(p.id));
     const at = before ? rest.findIndex((p) => p.id === before) : -1;
     this.list = at < 0 ? [...rest, ...moving] : [...rest.slice(0, at), ...moving, ...rest.slice(at)];
-    this.save();
-  }
-
-  isFolded(id: ProjectId): boolean {
-    return this.folded.includes(id);
-  }
-
-  /** Folds or unfolds `id`'s block. */
-  fold(id: ProjectId, folded = !this.isFolded(id)): void {
-    this.folded = folded ? [...this.folded.filter((f) => f !== id), id] : this.folded.filter((f) => f !== id);
     this.save();
   }
 
@@ -147,7 +133,6 @@ export class OpenProjects {
   private save(): void {
     try {
       this.store?.setItem(KEY, JSON.stringify(this.list.map((p) => p.id)));
-      this.store?.setItem(FOLDED_KEY, JSON.stringify(this.folded));
       this.store?.setItem(HUES_KEY, JSON.stringify(this.hues));
     } catch {
       // A full or blocked storage only costs the blocks after a reload.

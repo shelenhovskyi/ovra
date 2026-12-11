@@ -5,10 +5,14 @@ import { provideOvra } from "../shell/context";
 import type { Workspace } from "../shell/workspace.svelte";
 import List from "./List.svelte";
 
-let { transport, workspace, rail = false }: { transport: Transport; workspace: Workspace; rail?: boolean } = $props();
+let {
+  transport,
+  workspace,
+  narrow = false,
+}: { transport: Transport; workspace: Workspace; narrow?: boolean } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
 </script>
 
-<List coordinator={{ text: "", fresh: false, replies: 2 }} {rail} />
+<List coordinator={{ text: "", fresh: false, replies: 2 }} {narrow} />

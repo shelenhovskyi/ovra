@@ -6,7 +6,7 @@
 // (round 13, 1A), so a long branch does not push the other tasks out of sight.
 
 import { WORD, type Word } from "../kit/status";
-import type { SessionId } from "../lib/protocol";
+import type { ProjectId, SessionId } from "../lib/protocol";
 
 /** A part's words once it finished and needs nothing more: it folds away. */
 const FINISHED: ReadonlySet<Word> = new Set(["kept", "discarded", "no-changes", "stopped"]);
@@ -48,8 +48,11 @@ export function branchOf<A extends Agent>(
   };
 }
 
-/** An agent as the branch draws it; `why` says why a queued one has not started. */
-export type AgentPart = Agent & { why?: string };
+/**
+ * An agent as the branch draws it; `why` says why a queued one has not started, `elsewhere` the
+ * project a task started for this one runs in (`groups.ts` `underServed`).
+ */
+export type AgentPart = Agent & { why?: string; elsewhere?: ProjectId };
 
 /** A branch row's tooltip: name and state; a queued agent adds that it has not started and why. */
 export function agentTitle(part: AgentPart): string {

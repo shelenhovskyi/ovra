@@ -12,10 +12,13 @@
 // never beside its task), its header's chevron back to the task.
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, type Word } from "../kit/status";
-import type { SessionId } from "../lib/protocol";
+import type { ProjectId, SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor } from "../menu/context-menu.svelte";
+import Icon from "../shell/Icon.svelte";
+import ProjectMark from "../shell/ProjectMark.svelte";
 import { agentFold } from "./agent-fold.svelte";
 import { agentTitle, branchOf, type AgentPart as Part } from "./branch";
+import { marked } from "./filter";
 
 let {
   task,
@@ -25,6 +28,8 @@ let {
   onopen,
   onmenu,
   like = null,
+  find = "",
+  projectName = () => "",
 }: {
   /** The task whose agents these are: its fold and its "N done" are kept by its id. */
   task: SessionId;
@@ -37,7 +42,20 @@ let {
   onmenu?: (at: MenuAnchor, id: SessionId) => void;
   /** The task's own state: a very large team's agents in it fold into one quiet line (round 13, 1A; `branchOf`). */
   like?: Word | null;
+  /** The panel's filter words, marked in the names. */
+  find?: string;
+  /** A project's name, for an agent working in another one ("in <project>"). */
+  projectName?: (id: ProjectId) => string;
 } = $props();
+
+/** The branch's colour says its state (owner's design, R1): warm for what waits, the accent for work and results. */
+function tone(part: Part): string {
+  const kind = WORD_GLYPH[part.word].kind;
+  if (kind === "needs-you" || kind === "asks" || waits(part.id)) return "waits";
+  if (kind === "failed") return "failed";
+  if (part.word === "queued" || kind === "done" || kind === "stopped" || kind === "discarded") return "";
+  return "on";
+}
 
 /** Finished agents shown before "+N more". */
 const LATEST = 3;
@@ -89,7 +107,8 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
 
 {#snippet row(part: Part, finished = false)}
   {@const glyph = WORD_GLYPH[part.word]}
-  <li class:queued={part.word === "queued"}>
+  {@const away = part.elsewhere ? projectName(part.elsewhere) : ""}
+  <li class:queued={part.word === "queued"} data-tone={finished ? "" : tone(part)}>
     <button
       type="button"
       class="agent"
@@ -98,14 +117,23 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
       data-testid="agent-row"
       tabindex="-1"
       aria-current={selected === part.id ? "page" : undefined}
-      title={agentTitle(part)}
+      title={away ? `${agentTitle(part)} · in ${away}` : agentTitle(part)}
       onclick={() => onopen(part.id)}
       oncontextmenu={(event) => onmenu?.(event, part.id)}
       onkeydown={(event) => {
         if (isMenuKey(event)) onmenu?.(event, part.id);
       }}
-      >{#if !finished}<StatusGlyph kind={glyph.kind} still={glyph.still} />{/if}<span class="name">{part.name}</span><span
-        class="visually-hidden">, {part.word === "queued" && part.why ? `${WORD[part.word]}. ${part.why}` : WORD[part.word]}</span
+      >{#if !finished}<StatusGlyph kind={glyph.kind} still={glyph.still} />{/if}{#if part.elsewhere}<!-- Runs in another
+        project (owner's design, R1): its mark before the name, ↗ after; a press opens it there. --><ProjectMark
+          project={{ id: part.elsewhere, name: away, root: "", last_opened_ms: null, trusted: false }}
+          small
+        />{/if}<span class="name"
+        >{#if marked(part.name, find)}{@const m = marked(part.name, find)}{m?.before}<mark>{m?.hit}</mark
+          >{m?.after}{:else}{part.name}{/if}</span
+      >{#if part.elsewhere}<span class="away" aria-hidden="true"
+          ><Icon name="external" small /></span
+        >{/if}<span class="visually-hidden"
+        >{away ? `, in ${away}` : ""}, {part.word === "queued" && part.why ? `${WORD[part.word]}. ${part.why}` : WORD[part.word]}</span
       ></button
     >
   </li>
@@ -133,13 +161,35 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
   li {
     position: relative;
   }
+  /* Each agent leaves the stem in a curve, as a git branch does, in its state's colour (owner's design,
+     R1); the glyph at its end is the node. Grey for queued and finished ones. */
+  li {
+    --tone: var(--s4);
+  }
+  li[data-tone="on"] {
+    --tone: color-mix(in srgb, var(--accent) 70%, var(--s4));
+  }
+  li[data-tone="waits"] {
+    --tone: color-mix(in srgb, var(--waits-fill) 75%, var(--s4));
+  }
+  li[data-tone="failed"] {
+    --tone: color-mix(in srgb, var(--danger) 70%, var(--s4));
+  }
   li::before {
     position: absolute;
-    top: calc(var(--ctl-sm) / 2);
+    top: calc(var(--ctl-sm) / 2 - var(--sp-2));
     inset-inline-start: calc(-1 * var(--sp-2));
     width: calc(var(--sp-2) - 2px);
-    border-top: 1px solid var(--s4);
+    height: var(--sp-2);
+    border-inline-start: 1.5px solid var(--tone);
+    border-bottom: 1.5px solid var(--tone);
+    border-end-start-radius: var(--sp-2);
     content: "";
+  }
+  .away {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-3);
   }
   .agent {
     display: flex;
@@ -187,11 +237,11 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
   }
   li:has(> .finished)::before,
   li:has(> .more)::before {
-    top: calc(var(--short) / 2);
+    top: calc(var(--short) / 2 - var(--sp-2));
   }
   /* Queued: not started yet, so it steps back from the agents that work; a dashed tick, a faint name. */
   .queued::before {
-    border-top-style: dashed;
+    border-style: dashed;
   }
   .queued > .agent:not(:hover, [aria-current="page"]) {
     color: var(--text-3);
@@ -213,5 +263,10 @@ const doneShown = $derived(doneOpen || hidden === 0 ? branch.done : branch.done.
       outline: 1px solid Highlight;
       outline-offset: -1px;
     }
+  }
+  mark {
+    color: inherit;
+    background: color-mix(in srgb, var(--warn) 30%, transparent);
+    border-radius: 2px;
   }
 </style>

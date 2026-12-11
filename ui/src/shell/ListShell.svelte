@@ -557,7 +557,7 @@ $effect(() => {
         }}
       >
         <!-- While the Needs you panel holds the tasks (side over the window), the list is drawn there, not twice. -->
-        {#if !tasksPanel.open}<List {coordinator} rail={split.list === "rail" && !listDrawer.narrow} />{/if}
+        {#if !tasksPanel.open}<List {coordinator} narrow={split.list === "rail" && !listDrawer.narrow} />{/if}
       </div>
       <div class="handle" data-testid="list-handle">
         <Splitter
@@ -702,7 +702,7 @@ $effect(() => {
 
 <style>
   .list-shell {
-    --list-w: 288px;
+    --list-w: 344px;
     /* The centre's text column while the side is open: the reading width
        (docs/design/tokens.md) where the window has room for both. */
     --col-w: var(--read-w);
@@ -724,13 +724,13 @@ $effect(() => {
   }
   @media (max-width: 1360px) {
     .list-shell {
-      --list-w: 272px;
+      --list-w: 328px;
       --col-w: 520px;
     }
   }
   @media (max-width: 1180px) {
     .list-shell {
-      --list-w: 256px;
+      --list-w: 312px;
     }
   }
   /* The start screen and connection pages lie in the same cell as the places, not in a column beside them. */

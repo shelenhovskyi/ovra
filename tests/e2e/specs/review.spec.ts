@@ -521,7 +521,7 @@ test("an agent's answer ends with a three-line summary, and Earlier tasks finds 
   await task.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Archive" }).click();
   await expect(row(page, "Write a README.md")).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: "Earlier tasks" }).click();
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: "Older" }).click();
   const earlier = page.getByTestId("sheet");
   await earlier.getByRole("searchbox", { name: "Search earlier tasks" }).fill(word.toUpperCase());
   const found = earlier.getByRole("button", { name: new RegExp(`Write a README\\.md about ${word}`) });

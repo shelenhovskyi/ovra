@@ -35,7 +35,7 @@ test("Go back and Go forward walk the window's places on keys, a mouse's side bu
   const side = page.getByTestId("side");
   await expect(coordinator).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: "Earlier tasks" }).click();
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: "Older" }).click();
   await expect(earlier).toBeVisible();
   // The side opens on the project's changes, then shows Files: each tab is a place too.
   await page.getByTestId("side-tab-git").click();

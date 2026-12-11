@@ -52,7 +52,16 @@
       "words",
       "switch-speed"
     ],
-    "ui/src/list/": ["tasks", "a11y-list", "words", "deferred-questions", "layout", "switch-speed"],
+    "ui/src/list/": [
+      "tasks",
+      "a11y-list",
+      "project-rail",
+      "list-select",
+      "words",
+      "deferred-questions",
+      "layout",
+      "switch-speed"
+    ],
     "ui/src/task/": ["tasks", "deferred-questions", "claude-driver", "commands", "words", "review", "switch-speed"],
     "ui/src/sheet/": ["tasks", "words"],
     "ui/src/agents/": ["tasks", "agent-setup", "claude-driver", "deferred-questions", "switch-speed"],

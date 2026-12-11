@@ -7,11 +7,11 @@
 // The side's Full (its expand button) lies over the window whatever the
 // share is.
 
-/** The list is never narrower than its rows' names need, nor wider than this. */
-export const LIST_MIN = 200;
-export const LIST_MAX = 480;
-/** The folded list: its glyphs alone (List's `rail`): a control plus the row's and the island's padding. */
-export const RAIL_W = 58;
+/** The list (the project rail and its panel) is never narrower than its rows' names need, nor wider than this. */
+export const LIST_MIN = 256;
+export const LIST_MAX = 536;
+/** The folded list: the project rail and the panel's glyphs (List's `narrow`, owner's design R8). */
+export const RAIL_W = 120;
 /** How long folding to the glyphs and back glides: --dur-3 (shell/theme.css). */
 export const FOLD_MS = 240;
 /** Dragged narrower than this, the list folds to its glyphs; halfway between the two. */

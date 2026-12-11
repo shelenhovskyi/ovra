@@ -89,7 +89,7 @@ test("Choose folder shows the folder browser in a browser tab, which opens the c
   await expect(palette).toBeHidden();
 });
 
-test("the project name switches projects, each open one is a block, closing one shows the next, all survive a reload", async ({
+test("the project name switches projects, each open one is on the rail, closing one shows the next, all survive a reload", async ({
   page,
 }) => {
   const first = mkdtempSync(join(tmpdir(), "ovra-switch-a-"));
@@ -130,44 +130,22 @@ test("the project name switches projects, each open one is a block, closing one 
   await expect(name).toContainText(basename(second));
   await expect(name).toBeFocused();
 
-  // Both are open now: each is a block in the list, and the blocks survive a reload.
-  const list = page.getByRole("navigation", { name: "Tasks" });
-  const blocks = list.getByRole("region");
-  await expect(blocks).toHaveCount(2);
-  // Each head's name and Coordinator line run to the chevron: no hidden button or inset keeps room between them.
-  // Measured to what shows (the chevron), not to its button's edge.
-  // A quiet project (no tasks here) is one line with no chevron: its name runs to the line's end.
-  const gaps = () =>
-    blocks.locator(".head").evaluateAll((heads) =>
-      heads.map((head) => {
-        const text = head.querySelector(".two")?.getBoundingClientRect();
-        const quiet = head.closest(".quiet") !== null;
-        const next = quiet
-          ? { left: head.getBoundingClientRect().right }
-          : head.querySelector(".fold .chevron")?.getBoundingClientRect();
-        return text && next ? Math.round(next.left - text.right) : -1;
-      }),
-    );
-  // Polled: a block that turns quiet narrows its chevron away over --dur-3.
-  await expect.poll(async () => (await gaps()).map((gap) => gap >= 0 && gap <= 8)).toEqual([true, true]);
-  // The chevron's fill keeps the block's inset above it and beside it alike (owner, 2026-12-10).
-  const insets = () =>
-    list.locator(".block:not(.quiet) .fold").evaluateAll((folds) =>
-      folds.map((fold) => {
-        const box = fold.getBoundingClientRect();
-        const block = fold.closest(".block")?.getBoundingClientRect();
-        return block ? Math.round(box.top - block.top) - Math.round(block.right - box.right) : NaN;
-      }),
-    );
-  // A kept draft makes the window's block a card.
-  await centre.getByRole("textbox").first().fill("Tidy the readme");
-  await expect.poll(async () => await insets()).toEqual([0]);
-  // The chevron in the middle of its fill, across and down: no browser padding squeezes it to one side (owner, 2026-12-11).
+  // Both are open now: the shown one is on the project rail, the other (nothing goes on there) in its +1 tile,
+  // and both survive a reload.
+  const rail = page.getByRole("navigation", { name: "Projects" });
+  const avatars = rail.locator('[data-rail^="project:"]');
+  const tile = rail.getByRole("button", { name: "1 quiet project" });
+  await expect(avatars).toHaveCount(1);
+  await expect(tile).toBeVisible();
+  await expect(rail.getByRole("button", { name: basename(second) })).toHaveAttribute("aria-current", "true");
+  // Icons in the middle of their fill, across and down: no browser padding squeezes one to a side (owner, 2026-12-11).
+  expect(await page.evaluate(offCentreIcons, 'nav[aria-label="Projects"]')).toEqual([]);
   expect(await page.evaluate(offCentreIcons, 'nav[aria-label="Tasks"]')).toEqual([]);
   await page.reload();
   await expect(name).toContainText(basename(second));
   await expect(centre).toBeVisible();
-  await expect(blocks).toHaveCount(2);
+  await expect(avatars).toHaveCount(1);
+  await expect(tile).toBeVisible();
 
   // Closing the window's project shows the next block's, the list staying on screen all along;
   // closing the last goes back to the start, remembered too.
@@ -181,7 +159,7 @@ test("the project name switches projects, each open one is a block, closing one 
   await name.click();
   await page.getByRole("menuitem", { name: "Close project" }).click();
   await expect(name).toContainText(basename(first));
-  await expect(blocks).toHaveCount(0);
+  await expect(tile).toBeHidden();
   expect(await page.evaluate(() => (window as unknown as { listSeen: { gone: boolean } }).listSeen.gone)).toBe(false);
   await name.click();
   await page.getByRole("menuitem", { name: "Close project" }).click();

@@ -1,8 +1,6 @@
-// Mod+1…9 opens the Nth row of the project block that holds the open page,
-// as browser tabs do: 1 is its Coordinator row, then its tasks in list
-// order; rows under a fold (done tasks, Later, a task's agents) do not
-// count: only rows ProjectBlock numbered (`data-keyed`). In a browser tab, which keeps
-// Mod+digit for its own tabs, Mod+Alt+1…9.
+// Mod+1…9 opens the Nth project on the project rail, as browser tabs do
+// (owner's rail design, R10; list/rail/marks.ts `railOrder`). In a browser
+// tab, which keeps Mod+digit for its own tabs, Mod+Alt+1…9.
 
 /** The keys as Settings > Keyboard and the tooltips say them. */
 export function rowKeys(browser: boolean): string {
@@ -19,14 +17,4 @@ export function rowDigit(
   if (!digit || event.shiftKey || event.altKey !== browser) return null;
   if (apple ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return null;
   return Number(digit);
-}
-
-/** The rows the keys open in `list`, in order: the block's Coordinator row, then the task rows it numbered. */
-export function numberedRows(list: ParentNode, project: string, several: boolean): HTMLElement[] {
-  const block = list.querySelector(`[data-project="${CSS.escape(project)}"]`);
-  const head = several
-    ? block?.querySelector<HTMLElement>(`[data-row="coordinator:${CSS.escape(project)}"]`)
-    : list.querySelector<HTMLElement>('[data-row="coordinator"]');
-  const tasks = block ? [...block.querySelectorAll<HTMLElement>("[data-row][data-keyed]")] : [];
-  return [...(head ? [head] : []), ...tasks];
 }

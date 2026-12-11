@@ -74,25 +74,21 @@ describe("open projects", () => {
     expect(left).toBe(1);
   });
 
-  it("restores the blocks and folds after a reload, leaving out projects the core forgot", async () => {
+  it("restores the projects after a reload, leaving out projects the core forgot", async () => {
     const store = memoryStorage();
     const before = new OpenProjects(store);
     for (const p of [shop, ios, aidt]) before.join(p);
-    before.fold("p2");
     const after = new OpenProjects(store);
     after.join(aidt);
     await after.restore(new FakeCore(undefined, [shop, aidt]));
     expect(after.list.map((p) => p.id)).toEqual(["p1", "p3"]);
-    expect(after.isFolded("p2")).toBe(true);
   });
 
   it("works without storage", async () => {
     const open = new OpenProjects(null);
     open.join(shop);
-    open.fold("p1");
     await open.restore(new FakeCore(undefined, [shop]));
     expect(open.list).toEqual([shop]);
-    expect(open.isFolded("p1")).toBe(true);
   });
 
   it("gives open projects different colours, kept after a reload", () => {

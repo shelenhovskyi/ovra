@@ -58,6 +58,8 @@ type Part = {
   word: Word;
   /** Why it has not started yet, while it is queued (`AgentSessions.whyQueued`). */
   why?: string;
+  /** A task an agent started for this one in another project: the project it runs in (`list/groups.ts` `underServed`). */
+  elsewhere?: ProjectId;
 };
 
 export type Card = {
@@ -86,8 +88,8 @@ export type Card = {
   kind?: TaskKind;
   /** The task of another project an agent started it for (`start_task`); absent otherwise. */
   serves?: Serves;
-  /** Drawn under the task it serves, in that task's project: the name of the project it runs in. */
-  elsewhere?: string;
+  /** Started for a task of another project: that project's name, and the task (its lead and title), for the "from" line. */
+  from?: { project: string; lead: SessionId; title: string };
 };
 
 /** What the cards are read from; `AgentSessions` and its neighbours give it (`factsOf`). */

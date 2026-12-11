@@ -154,7 +154,7 @@ it("folds finished tasks that wait for nothing, not the open one, an anchor, or 
   expect(foldDone([card("live"), fin("kept", "kept")], null, null)).toEqual(["kept"]);
 });
 
-it("draws a task an agent started for another block's task under that task, named by its project", () => {
+it("draws a task an agent started for another project's task as its branch there, and as a task with a from line at home", () => {
   const serves = { project: "ios", task: "t1" };
   const blocks = new Map([
     ["ios", [card("lead"), card("other")]],
@@ -163,27 +163,26 @@ it("draws a task an agent started for another block's task under that task, name
   const tasks: Record<string, string> = { lead: "t1", other: "t2", check: "t9", own: "t8" };
   const gathered = underServed(
     blocks,
-    (id) => id,
+    (id) => `${id} app`,
     (id) => tasks[id] ?? null,
   );
-  expect(gathered.get("backend")?.map((c) => c.id)).toEqual(["own"]);
-  const moved = gathered.get("ios")?.find((c) => c.id === "check");
-  expect(moved).toMatchObject({ follows: "lead", elsewhere: "backend" });
-  // Nested, it sits right under the task it serves.
-  const list = gathered.get("ios") ?? [];
-  const byId = new Map(list.map((c) => [c.id, c]));
-  expect(nest(arrange(list, null), (id) => byId.get(id)?.follows ?? null).other).toEqual(["lead", "check", "other"]);
-  // Its task's block not open, or its task not drawn: it stays in its own block.
+  // In its own project it stays a task, saying which task of which project it serves.
+  expect(gathered.get("backend")?.map((c) => c.id)).toEqual(["check", "own"]);
+  expect(gathered.get("backend")?.[0]?.from).toEqual({ project: "ios app", lead: "lead", title: "lead" });
+  // In the served project it is no task row but a branch of the task it serves, marked with where it runs.
+  expect(gathered.get("ios")?.map((c) => c.id)).toEqual(["lead", "other"]);
+  expect(gathered.get("ios")?.[0]?.parts.at(-1)).toMatchObject({ id: "check", elsewhere: "backend" });
+  // Its task's project not open, or its task not drawn: only its own project shows it, with no from line.
   const alone = underServed(
     new Map([["backend", [card("check", { serves })]]]),
     (id) => id,
     () => null,
   );
-  expect(alone.get("backend")?.map((c) => c.id)).toEqual(["check"]);
+  expect(alone.get("backend")?.map((c) => [c.id, c.from])).toEqual([["check", undefined]]);
   const gone = underServed(
     blocks,
     (id) => id,
     () => null,
   );
-  expect(gone.get("backend")?.map((c) => c.id)).toEqual(["check", "own"]);
+  expect(gone.get("ios")?.[0]?.parts).toEqual([]);
 });

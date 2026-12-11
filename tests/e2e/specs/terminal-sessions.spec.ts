@@ -20,7 +20,7 @@ test("a conversation from the terminal continues here as a task, and a stopped t
   );
   await loadProject(page, dir);
 
-  await page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: "Earlier tasks" }).click();
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: "Older" }).click();
   const earlier = page.getByTestId("sheet");
   const group = earlier.getByRole("list", { name: "From the terminal" });
   await expect(group.getByRole("listitem")).toHaveCount(2);
