@@ -777,7 +777,10 @@ async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work()
     // The Coordinator talks like a colleague: no code, paths or labels
     // unless the person asks about the code itself.
     assert!(spec.prompt.contains("plain words"));
-    assert!(spec.prompt.contains("no code,\n  file paths, branch names"));
+    assert!(
+        spec.prompt
+            .contains("no code, paths, git\n  words (commit, branch names)")
+    );
 
     // Real work becomes a task that splits into parts; the earlier lines
     // go with the next question. The person chose Opus for its answers.

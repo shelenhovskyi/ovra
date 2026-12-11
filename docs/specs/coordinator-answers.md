@@ -119,6 +119,34 @@ its first line can no longer be `START_TASK`, `TASK`, `RESUME`, `ANSWER` or
 Thinking line (dots and seconds) until the reply's own line comes. Partials
 are not saved.
 
+## Needs you in a status: each item has its press
+
+Found on a Mac (2026-12-11, "I understood nothing here"): a status answer
+listed under Needs you "don't press Keep on X and Y, archive them", "a task
+in 2.x waits for your review" and "its report has three open questions",
+in git words, and the cards on the Coordinator page had no button at all.
+
+- The role text asks for one item per thing the person does or decides,
+  each starting with what it is about by the facts' labels: `- A3: …` (a
+  task or question to look at or answer; `T` and `Q` labels too) or
+  `- archive A1 A4: …`, or a `todo:` step, or the Coordinator's own
+  question with its recommended option. The other groups say what each task
+  means for the person, never commits, test runs or how.
+- The core (`orchestration/needs.rs`) takes the labels out of the words and
+  says `needs_acts {reply_to, acts}` after the reply: per item, the
+  sessions and whether it archives. A label that names nothing is taken out
+  too. An item with no press (no label, no `todo:`, no question, no
+  choice) leaves Needs you for a plain list above it, so Needs you never
+  holds words that only point elsewhere.
+- The page gives such a card one press in place of an answer field: Look
+  (changes wait), Answer (it asks), else Open, which opens the task at its
+  latest report; Archive archives them all at once and turns into Undo.
+  The latest reply's other cards (steps, choices, questions) take answers,
+  sent as the person's next message, each under a quote of its card.
+- A task title in quotes links to its task in any letter case.
+- `agents/evals/routes.jsonl` `status-plain` (`just routes`) fails a status
+  that says commits, worktrees or labels.
+
 ## Going on with stopped work
 
 Found on a Mac (2026-12-02): after a restart the person wrote "start all the

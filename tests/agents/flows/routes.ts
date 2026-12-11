@@ -29,6 +29,8 @@ interface Case {
   say: string;
   expect: Route;
   from?: string;
+  /** Words the reply must not hold, any letter case (internal terms the person never needs, owner 2026-12-11). */
+  without?: string[];
   /** Why the runner cannot play it yet; it is skipped. */
   pending?: string;
 }
@@ -186,8 +188,11 @@ async function main(): Promise<void> {
     const got = routeOf(lines) ?? "none";
     for (const l of lines) if (l.task) await d.call("orchestration.stop", { task: l.task });
     const reply = lines.find((l) => l.kind === "reply")?.text ?? "";
-    results.push({ id: c.id, expect: c.expect, got, pass: got === c.expect, reply: reply.slice(0, 300) });
-    console.log(`${got === c.expect ? "PASS" : "FAIL"} ${c.id}: expected ${c.expect}, got ${got}`);
+    const said = (c.without ?? []).filter((w) => new RegExp(`\\b${w}\\b`, "i").test(reply));
+    const pass = got === c.expect && said.length === 0;
+    results.push({ id: c.id, expect: c.expect, got, said, pass, reply: reply.slice(0, 300) });
+    const words = said.length > 0 ? `, said ${said.join(", ")}` : "";
+    console.log(`${pass ? "PASS" : "FAIL"} ${c.id}: expected ${c.expect}, got ${got}${words}`);
   }
   d.stop();
   const passed = results.filter((r) => r.pass).length;
