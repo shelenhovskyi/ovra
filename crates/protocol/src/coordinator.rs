@@ -437,8 +437,10 @@ impl Said {
         match self {
             Self::Report { quiet: true, .. } => false,
             Self::Report { items, .. } => !items.iter().all(|i| i.by_you),
-            // Said beside the reply that brings the news; the person's own.
+            // Said beside the reply that brings the news (the next steps
+            // offered under it, too); the person's own.
             Self::Remembered { .. }
+            | Self::Next { .. }
             | Self::Lesson { .. }
             | Self::Planned { .. }
             | Self::Settings { .. }
@@ -1169,5 +1171,82 @@ mod tests {
             serde_json::to_string(&said).unwrap_or_default(),
             r#"{"kind":"needs_acts","reply_to":3,"acts":[{"item":1,"sessions":["s1"]},{"item":2,"sessions":["s2","s3"],"archive":true}]}"#
         );
+    }
+
+    /// `ui/src/lib/protocol/coordinator-news.json`.
+    #[derive(Deserialize)]
+    struct NewsFile {
+        cases: Vec<NewsCase>,
+    }
+
+    /// One case of the news file.
+    #[derive(Deserialize)]
+    struct NewsCase {
+        said: Said,
+        news: bool,
+    }
+
+    /// Which variant `said` is. No catch-all on purpose: a new line kind
+    /// stops the build here, to be given a case in the news file.
+    fn variant(said: &Said) -> usize {
+        match said {
+            Said::You { .. } => 0,
+            Said::Reply { .. } => 1,
+            Said::Started { .. } => 2,
+            Said::NotStarted { .. } => 3,
+            Said::Report { .. } => 4,
+            Said::Forwarded { .. } => 5,
+            Said::Handed { .. } => 6,
+            Said::HandedTo { .. } => 7,
+            Said::Resumed { .. } => 8,
+            Said::Closed { .. } => 9,
+            Said::Answered { .. } => 10,
+            Said::Decided { .. } => 11,
+            Said::Proposed { .. } => 12,
+            Said::Fresh => 13,
+            Said::Remembered { .. } => 14,
+            Said::Lesson { .. } => 15,
+            Said::Planned { .. } => 16,
+            Said::CheckIn { .. } => 17,
+            Said::Step { .. } => 18,
+            Said::Settings { .. } => 19,
+            Said::Skill { .. } => 20,
+            Said::Reacted { .. } => 21,
+            Said::Edited { .. } => 22,
+            Said::Applied { .. } => 23,
+            Said::Digest { .. } => 24,
+            Said::Next { .. } => 25,
+            Said::NeedsActs { .. } => 26,
+        }
+    }
+
+    /// The UI draws "New" and counts the row's dot from the same file
+    /// (`ui/src/lib/protocol/coordinator.ts`, `isNews`): every kind of line
+    /// has a case, and each case says what `is_news` says.
+    #[test]
+    fn the_news_file_the_ui_reads_agrees_with_is_news_for_every_kind() {
+        let file = include_str!("../../../ui/src/lib/protocol/coordinator-news.json");
+        let cases =
+            serde_json::from_str::<NewsFile>(file).map_or_else(|e| panic!("{e}"), |f| f.cases);
+        let mut kinds = std::collections::BTreeSet::new();
+        for case in &cases {
+            kinds.insert(variant(&case.said));
+            assert_eq!(case.said.is_news(), case.news, "{:?}", case.said);
+        }
+        assert_eq!(
+            kinds.len(),
+            27,
+            "a kind of line has no case in the news file"
+        );
+    }
+
+    #[test]
+    fn next_steps_offered_under_a_reply_are_no_news() {
+        let next = Said::Next {
+            reply_to: 1,
+            steps: vec!["Show the diff".into()],
+        };
+        assert!(next.is_reply());
+        assert!(!next.is_news());
     }
 }

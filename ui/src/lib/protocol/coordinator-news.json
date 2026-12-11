@@ -1,0 +1,66 @@
+{
+  "about": "Which Coordinator lines are news (unread): Said::is_news in crates/protocol/src/coordinator.rs. A Rust test and a UI test both check every case, so the core, the UI and the fake core cannot drift apart.",
+  "cases": [
+    { "said": { "kind": "you", "text": "Fix it" }, "news": false },
+    { "said": { "kind": "reply", "reply_to": 1, "text": "Done." }, "news": true },
+    { "said": { "kind": "started", "reply_to": 1, "task": "t1", "session": "s1" }, "news": true },
+    { "said": { "kind": "not_started", "reply_to": 1, "message": "No room." }, "news": true },
+    {
+      "said": { "kind": "report", "items": [{ "task": "t1", "session": "s1", "outcome": { "state": "done" } }] },
+      "news": true
+    },
+    {
+      "said": {
+        "kind": "report",
+        "items": [{ "task": "t1", "session": "s1", "outcome": { "state": "done" }, "by_you": true }]
+      },
+      "news": false
+    },
+    {
+      "said": {
+        "kind": "report",
+        "items": [
+          { "task": "t1", "session": "s1", "outcome": { "state": "done" }, "by_you": true },
+          { "task": "t2", "session": "s2", "outcome": { "state": "done" } }
+        ]
+      },
+      "news": true
+    },
+    {
+      "said": {
+        "kind": "report",
+        "items": [{ "task": "t1", "session": "s1", "outcome": { "state": "done" } }],
+        "quiet": true
+      },
+      "news": false
+    },
+    { "said": { "kind": "forwarded", "reply_to": 1, "task": "t1", "session": "s1" }, "news": true },
+    { "said": { "kind": "handed", "from": "home", "name": "Home", "text": "Look at it" }, "news": true },
+    { "said": { "kind": "handed_to", "reply_to": 1, "project": "p2", "text": "Look at it" }, "news": true },
+    { "said": { "kind": "resumed", "reply_to": 1 }, "news": true },
+    { "said": { "kind": "closed", "reply_to": 1, "sessions": [] }, "news": true },
+    { "said": { "kind": "answered", "reply_to": 1 }, "news": true },
+    {
+      "said": { "kind": "decided", "task": "t1", "session": "s1", "question": "Which?", "answer": "A", "rule": "r" },
+      "news": true
+    },
+    { "said": { "kind": "proposed", "reply_to": 1 }, "news": true },
+    { "said": { "kind": "fresh" }, "news": false },
+    { "said": { "kind": "remembered", "note": 1, "text": "x" }, "news": false },
+    { "said": { "kind": "lesson", "reply_to": 1, "text": "x" }, "news": false },
+    { "said": { "kind": "planned", "text": "x" }, "news": false },
+    { "said": { "kind": "check_in", "task": "t1", "session": "s1", "hours": 2 }, "news": true },
+    { "said": { "kind": "step", "task": "t1", "session": "s1", "step": "Tests", "done": 1, "of": 3 }, "news": true },
+    { "said": { "kind": "settings", "reply_to": 1, "changes": [] }, "news": false },
+    { "said": { "kind": "skill", "reply_to": 1, "project": "p1", "name": "x", "text": "x" }, "news": false },
+    { "said": { "kind": "applied", "settings": 1 }, "news": false },
+    { "said": { "kind": "digest", "settled": 2, "waiting": 1 }, "news": true },
+    { "said": { "kind": "next", "reply_to": 1, "steps": ["Show the diff"] }, "news": false },
+    {
+      "said": { "kind": "needs_acts", "reply_to": 1, "acts": [{ "item": 1, "sessions": ["s1"] }] },
+      "news": false
+    },
+    { "said": { "kind": "reacted", "to": 1, "emoji": "👍" }, "news": false },
+    { "said": { "kind": "edited", "to": 1 }, "news": false }
+  ]
+}
