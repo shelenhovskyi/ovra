@@ -5,7 +5,7 @@ import { KINDS } from "./kinds";
 // Parsed once per kind and cloned after that, as shell/Icon.svelte does.
 const parsed = new Map<TaskKind, DocumentFragment>();
 
-function shapes(kind: TaskKind) {
+export function shapes(kind: TaskKind) {
   return (svg: SVGSVGElement) => {
     let shape = parsed.get(kind);
     if (!shape) {

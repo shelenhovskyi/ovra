@@ -25,6 +25,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { openProjects, projectTitle } from "../shell/open-projects.svelte";
 import ProjectMark from "../shell/ProjectMark.svelte";
+import { projectIcons } from "../shell/project-icon.svelte";
 import { shortPath } from "../tree/start";
 import AgentRows from "./AgentRows.svelte";
 import { agentFold } from "./agent-fold.svelte";
@@ -199,6 +200,13 @@ const quiet = $derived(
 // the other, so the blocks under it slide instead of jumping.
 let block: HTMLElement | undefined = $state();
 let tall = 0;
+// A block's mark looks for the project's own icon (docs/specs/project-icons.md), once a day at most.
+$effect(() => {
+  if (!head) return;
+  const id = project.id;
+  untrack(() => void projectIcons().look(transport, id));
+});
+
 $effect.pre(() => {
   void quiet;
   untrack(() => {
