@@ -20,7 +20,7 @@ this list leaves out an ADR.
 - [0007](0007-language-servers-in-the-sandbox.md) Language servers run only for trusted projects, in the sandbox
 - [0008](0008-managed-servers-and-loopback-grants.md) Managed servers in sandbox pods, reached through loopback grants (amended by 0041)
 - [0009](0009-agent-browser.md) The agent browser is a sandboxed Chromium driven over a CDP pipe
-- [0010](0010-pull-requests-through-the-users-gh.md) Pull requests through the user's installed `gh`
+- [0010](0010-pull-requests-through-the-users-gh.md) Pull requests through the user's installed `gh` (amended by 0045)
 - [0011](0011-agent-providers.md) Agents from more than one vendor behind one neutral model
 - [0012](0012-task-board.md) A task board for agents of one task (amended by 0022, 0042)
 - [0013](0013-research-sessions.md) Research sessions: read-only agents with their own cap
@@ -55,3 +55,4 @@ this list leaves out an ADR.
 - [0042](0042-task-graph-and-living-spec.md) One task graph, run by a scheduler, and a living spec per task
 - [0043](0043-core-split-into-crates.md) The core is split into crates by layer
 - [0044](0044-signed-updates-in-the-background.md) Signed updates in the background, Stable and Beta
+- [0045](0045-tasks-land-as-pull-requests.md) Tasks land as pull requests, merged under an agreement

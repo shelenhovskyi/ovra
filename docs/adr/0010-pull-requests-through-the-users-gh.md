@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-11-25
+- Amended by: ADR 0045 (tasks land as pull requests, merged in Ovra under
+  an agreement; GitLab through `glab`)
 
 ## Context
 
