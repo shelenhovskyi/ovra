@@ -99,3 +99,68 @@ export function overlappingRows(pairs = false): string[] {
   }
   return [...new Set(hits)];
 }
+
+// Something laid over a conversation from outside it: a pill, a badge or a
+// button placed over the box that scrolls, with nothing kept free under it.
+// The owner's Mac build showed "1 waiting" over the steps the Coordinator
+// offered (2026-12-11): it lay over the conversation's end. Whatever is
+// placed (absolute, fixed or sticky) around a conversation, in the panel
+// that holds it, must not cross the part of a line that shows in the
+// conversation's frame. Menus, dialogs and tooltips float on purpose, and
+// parts that wait for hover or take no pointer (scroll marks) are left out.
+
+export function coveredRows(): string[] {
+  const floats = "[role=menu], [role=dialog], [role=listbox], [role=tooltip], [popover]";
+  const label = (el: Element): string => {
+    const id = el.getAttribute("data-testid");
+    const text = (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const cls = [...el.classList].filter((c) => !c.startsWith("svelte-")).join(".");
+    return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ""}${id ? ` [${id}]` : ""}${text ? ` "${text}"` : ""}`;
+  };
+  const placed = (el: Element): boolean => ["absolute", "fixed", "sticky"].includes(getComputedStyle(el).position);
+  const quiet = (el: Element): boolean => {
+    for (let a: Element | null = el; a; a = a.parentElement) {
+      const style = getComputedStyle(a);
+      if (Number(style.opacity) === 0) return true;
+    }
+    return getComputedStyle(el).pointerEvents === "none";
+  };
+  const frameOf = (el: Element): Element => {
+    for (let a = el.parentElement; a; a = a.parentElement)
+      if (["auto", "scroll"].includes(getComputedStyle(a).overflowY)) return a;
+    return el;
+  };
+  const cut = (a: DOMRect, b: DOMRect): DOMRect | null => {
+    const left = Math.max(a.left, b.left);
+    const top = Math.max(a.top, b.top);
+    const right = Math.min(a.right, b.right);
+    const bottom = Math.min(a.bottom, b.bottom);
+    return right - left > 0.5 && bottom - top > 0.5 ? new DOMRect(left, top, right - left, bottom - top) : null;
+  };
+  const hits: string[] = [];
+  for (const log of document.querySelectorAll("[role=log]")) {
+    if (!log.checkVisibility()) continue;
+    const list = log.querySelector("ol, ul");
+    if (!list) continue;
+    const frame = frameOf(log);
+    const panel = frame.parentElement ?? frame;
+    const seen = frame.getBoundingClientRect();
+    const rows = [...list.children]
+      .filter((row) => row.checkVisibility())
+      .flatMap((row) => {
+        const part = cut(row.getBoundingClientRect(), seen);
+        return part ? [{ row, part }] : [];
+      });
+    const over: Element[] = [];
+    for (const el of panel.querySelectorAll("*")) {
+      if (log.contains(el) || el.contains(log) || over.some((o) => o.contains(el))) continue;
+      if (!placed(el) || el.closest(floats) || !el.checkVisibility({ visibilityProperty: true }) || quiet(el)) continue;
+      over.push(el);
+    }
+    for (const el of over) {
+      const box = el.getBoundingClientRect();
+      for (const { row, part } of rows) if (cut(box, part)) hits.push(`${label(el)} over ${label(row)}`);
+    }
+  }
+  return [...new Set(hits)];
+}

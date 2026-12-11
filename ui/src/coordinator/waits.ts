@@ -14,15 +14,30 @@ export type Wait = { need: Need; word: string };
 /** What an answer given in a row did, in words; `review` when it was a decision on changes. */
 export type Said = { text: string; review: boolean };
 
+/** What a row opens in place: the approval box, the decision bar, or nothing (its title opens the task). */
+export type Inline = "approval" | "review" | null;
+
 /**
- * What a row opens in place: an approval box for a request to allow
- * something, the decision bar for changes (a failed check too); null when
- * the row opens the task.
+ * What a row of each kind opens in place: an approval box for a request to
+ * allow something, the decision bar for changes (a failed check too, with
+ * Ask the agent to fix it and Keep anyway); null when the row opens the task.
+ * Every kind is named, so a new one cannot fall through to an empty card.
  */
-export function inline(need: Need): "approval" | "review" | null {
-  if (need.what === "tool" || need.what === "site") return "approval";
-  if (need.what === "review" || need.what === "check") return "review";
-  return null;
+const INLINE = {
+  tool: "approval",
+  site: "approval",
+  review: "review",
+  check: "review",
+  "pr-check": null,
+  question: null,
+  plan: null,
+  "signed-out": null,
+  failed: null,
+  setup: null,
+} as const satisfies Record<Need["what"], Inline>;
+
+export function inline(need: Need): Inline {
+  return INLINE[need.what];
 }
 
 function wordOf(need: Need): Word {

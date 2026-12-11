@@ -1447,14 +1447,12 @@ export function focus(): void {
     display: flex;
     flex-direction: column;
   }
-  /* Over the box, never taking its room: it lies over the conversation's end. */
+  /* On the box, in a room of its own: laid over the conversation's end it hid the line there (the steps the
+     Coordinator offers, owner's Mac 2026-12-11). Nothing lies over a conversation line (tests/e2e/rows.ts). */
   .wait-line {
-    position: absolute;
-    bottom: calc(100% + var(--sp-2));
-    left: 50%;
-    z-index: 2;
-    margin: 0;
-    transform: translateX(-50%);
+    display: flex;
+    justify-content: center;
+    margin: 0 0 var(--sp-2);
   }
   .wait-pill {
     display: inline-flex;

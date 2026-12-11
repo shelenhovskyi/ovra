@@ -47,6 +47,28 @@ export function protectedTick(
   };
 }
 
+/**
+ * Whether a decision bar draws for `items`: some are there, and nothing of
+ * their task still works (`undecided`, the core would refuse Keep). The bar
+ * and every place that opens one in place of a link go by this one rule, so
+ * a row never opens onto an empty space.
+ */
+export function barShows(
+  items: readonly ReviewItem[],
+  undecided: (session: ReviewItem["session"]) => boolean,
+): boolean {
+  return (
+    items.length > 0 && !items.some((i) => (i.state === "open" || i.state === "published") && undecided(i.session))
+  );
+}
+
+/** What the failed check said, beside Keep anyway: its reason, or the command that did not pass. */
+export function failedLine(item: ReviewItem): string {
+  const check = item.check;
+  if (!check) return "The check did not pass.";
+  return check.detail ? `${check.command}: ${check.detail}` : `${check.command} did not pass.`;
+}
+
 /** The item whose check failed, which turns Keep into "Keep anyway". */
 export function failedCheck(items: readonly ReviewItem[]): ReviewItem | null {
   return items.find((i) => i.check?.state === "failed" && !i.check.stale) ?? null;

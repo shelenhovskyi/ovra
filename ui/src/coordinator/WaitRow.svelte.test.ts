@@ -10,7 +10,19 @@ import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
 
+/**
+ * Rows that open in place onto nothing: a card with only its title, which
+ * tells the person something waits but gives nothing to press (owner,
+ * 2026-12-11, a failed check). Checked after every test here, for every kind.
+ */
+function deadRows(): string[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-testid="coordinator-wait"]')]
+    .filter((r) => r.querySelector('[aria-expanded="true"]') && !r.querySelector(".inline button"))
+    .map((r) => r.textContent?.replace(/\s+/g, " ").trim() ?? "");
+}
+
 afterEach(() => {
+  if (app) expect(deadRows(), "a row opened onto nothing to press").toEqual([]);
   if (app) unmount(app);
   app = null;
   document.body.replaceChildren();
@@ -156,4 +168,31 @@ it("lets go of open changes Ovra kept itself: no Ready for review row is left ov
   core.emit({ type: "review.changed", data: { project: "p1", id: "r1" } });
   await settle();
   expect(rows().join(" ")).not.toMatch(/Ready for review/);
+});
+
+it("says what a failed check said, with Ask the agent to fix it and Keep anyway, never an empty card", async () => {
+  const core = new FakeAgentCore();
+  const done = core.addSession("p1", "Build prototype skills", { state: "idle" });
+  core.reviews = [
+    review("r1", {
+      session: done.id,
+      files: [change("skills/a.md")],
+      check: { state: "failed", command: "just check", detail: "2 tests failed" },
+    }),
+  ];
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await reviewInbox(core).show("p1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace } });
+  await settle();
+
+  const card = row("Build prototype skills");
+  expect(card?.textContent).toMatch(/Check failed/);
+  expect(card?.querySelector("[data-testid=review-check-failed]")?.textContent).toBe("just check: 2 tests failed");
+  expect(button(card, "Keep anyway")).toBeDefined();
+  button(card, "Ask the agent to fix it")?.click();
+  await settle();
+  expect(core.sent("review.comment").map((c) => c.params.id)).toEqual(["r1"]);
 });

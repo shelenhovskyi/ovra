@@ -86,12 +86,18 @@ describe("needs", () => {
           session("s", "idle", { planning: true, status_since_ms: 50 }),
           session("f", "failed", { status_since_ms: 5 }),
           session("r", "idle"),
+          session("k", "idle"),
         ],
         tasks: [task("t", "c", ["w1", "w2"], ["w2"])],
         approvals: [ask("w1", 30), ask("s", 10, "q-old")],
         sites: [{ page: "pg", session: "w1", origin: "https://a.test" }],
         questions: new Map([["t", [question("b3", 40)]]]),
-        reviews: [review("r", 2), review("w1", 1, { check: { state: "failed", command: "just check" } })],
+        reviews: [
+          review("r", 2),
+          review("k", 1, { check: { state: "failed", command: "just check" } }),
+          // Its task still works (its lead, a question): the check waits for the agent, not the person.
+          review("w1", 1, { check: { state: "failed", command: "just check" } }),
+        ],
       }),
     );
     expect(keys(list)).toEqual([
@@ -100,7 +106,7 @@ describe("needs", () => {
       "site:pg:https://a.test",
       "question:t:b3",
       "plan:s",
-      "check:r-w1",
+      "check:r-k",
       "failed:f",
       "setup:w2",
       "review:r-r",
@@ -153,6 +159,25 @@ describe("needs", () => {
     );
     // A coordinator's failed part is the coordinator's; a stale failed check is not a failure yet.
     expect(keys(list)).toEqual(["review:r-c"]);
+  });
+
+  it("keeps a part's failed check out while its task still works, as its changes: the bar to decide it stands back", () => {
+    const failed = review("ready", 1, { check: { state: "failed", command: "just test", detail: "2 tests failed" } });
+    const list = (states: Record<string, State>) =>
+      keys(
+        needs(
+          source({
+            sessions: Object.entries({ lead: "idle", ready: "idle", other: "idle", ...states }).map(([id, state]) =>
+              session(id, state as State),
+            ),
+            tasks: [task("t", "lead", ["ready", "other"])],
+            reviews: [failed],
+          }),
+        ),
+      );
+    expect(list({ lead: "working" })).toEqual([]);
+    expect(list({ other: "working" })).toEqual([]);
+    expect(list({})).toEqual(["check:r-ready"]);
   });
 
   it("keeps a part's changes out while its lead or another part of the task still works", () => {

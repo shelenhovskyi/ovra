@@ -149,11 +149,14 @@ export function needs(source: NeedsSource): Need[] {
   // Nor while its lead waits for the person's answer: the work goes on after it, so it is not ready yet.
   for (const need of out) if (need.what === "question") working.add(need.lead);
   for (const review of source.reviews) {
-    if (review.check?.state === "failed" && !review.check.stale && review.state === "open")
-      add("failed", `check:${review.id}`, review.session, review.ready_ms, { what: "check", review });
-    else if (review.state === "published" && review.pull_request?.status?.checks.some((c) => c.state === "failed"))
+    const works = working.has(leads.get(review.session) ?? review.session);
+    // A failed check is a decision on the same changes (Ask the agent to fix it, Keep anyway): it waits on the
+    // same terms, or its card opened onto nothing (the decision bar stands back while the task works).
+    if (review.check?.state === "failed" && !review.check.stale && review.state === "open") {
+      if (!works) add("failed", `check:${review.id}`, review.session, review.ready_ms, { what: "check", review });
+    } else if (review.state === "published" && review.pull_request?.status?.checks.some((c) => c.state === "failed"))
       add("failed", `pr-check:${review.id}`, review.session, review.ready_ms, { what: "pr-check", review });
-    else if (waitsForReview(review) && !working.has(leads.get(review.session) ?? review.session))
+    else if (waitsForReview(review) && !works)
       add("review", `review:${review.id}`, review.session, review.ready_ms, { what: "review", review });
   }
 

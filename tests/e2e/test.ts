@@ -9,7 +9,7 @@ import { startSharedDaemon } from "./daemon";
 import { contentAtEdge, PADDED } from "./edges";
 import { crampedButtons, crampedPills } from "./insets";
 import { scrollingHeaders } from "./pinned";
-import { overlappingRows } from "./rows";
+import { coveredRows, overlappingRows } from "./rows";
 
 // The desktop window runs with Tauri's `freezePrototype` (app/tauri.conf.json),
 // so every page here does too: code that assigns a property Object.prototype
@@ -87,6 +87,9 @@ export const test = base.extend<object, { daemon: string }>({
         .then(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()))
         .then(() => page.evaluate(overlappingRows, true))
         .catch(() => []);
+    // Nor anything placed around a conversation over the lines it shows (a pill over its end).
+    let covered: string[] = [];
+    if (!page.isClosed()) covered = await page.evaluate(coveredRows).catch(() => []);
     page.emulateMedia = original;
     page.off("pageerror", pageError);
     page.off("console", consoleMessage);
@@ -94,6 +97,7 @@ export const test = base.extend<object, { daemon: string }>({
     if (!page.isClosed()) await page.evaluate(() => sessionStorage.clear()).catch(() => {});
     expect(errors, "uncaught errors in the page").toEqual([]);
     expect(overlapping, "conversation lines over each other").toEqual([]);
+    expect(covered, "something laid over conversation lines").toEqual([]);
     expect(svelte, "Svelte runtime warnings in the page").toEqual([]);
   },
 });

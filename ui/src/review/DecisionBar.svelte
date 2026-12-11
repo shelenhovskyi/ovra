@@ -33,9 +33,11 @@ import Icon from "../shell/Icon.svelte";
 import { changesSide, NARROW } from "../side/changes-width";
 import { sidePick } from "../side/pick.svelte";
 import {
+  barShows,
   bigReadLine,
   decidedLine,
   failedCheck,
+  failedLine,
   gitWord,
   heldLine,
   keepLine,
@@ -104,7 +106,7 @@ const keeps = $derived(review.keeps);
  * bar stands under its Thinking (the core would refuse Keep); nor while
  * anything else of its task works: its lead or any part, with changes or not.
  */
-const working = $derived(open.some((i) => sessions?.taskUndecided(i.session) === true));
+const shows = $derived(barShows(review.items, (s) => sessions?.taskUndecided(s) === true));
 const busy = $derived(review.busy);
 const failed = $derived(failedCheck(open));
 /** Keep would throw away a line comment not sent yet: it waits, as for Show changes (owner, 2026-12-05). */
@@ -226,7 +228,7 @@ function tickText(t: { item: ReviewItem; label: string; waits: string | null }):
 }
 
 async function keep(): Promise<void> {
-  if (working || busy || waits !== null || keeps.length === 0) return;
+  if (!shows || busy || waits !== null || keeps.length === 0) return;
   if (await review.keep()) decided();
 }
 
@@ -313,7 +315,7 @@ function typing(): boolean {
 }
 
 $effect(() =>
-  keys && !working
+  keys && shows
     ? registerBoardCommand("review.keep", () => {
         if (typing()) return;
         // Never nothing (KEY-13): what Keep waits for is read out.
@@ -325,12 +327,12 @@ $effect(() =>
 
 // The bar's other answers, from the palette (Show changes also by key): the open task's verbs (design-leads 6A).
 $effect(() =>
-  keys && !shown && !working
+  keys && !shown && shows
     ? registerBoardCommand("review.show_changes", () => (typing() ? undefined : showChanges()))
     : undefined,
 );
-$effect(() => (keys && !working ? registerBoardCommand("review.ask", () => void ask()) : undefined));
-$effect(() => (keys && !working ? registerBoardCommand("review.discard", () => void discard()) : undefined));
+$effect(() => (keys && shows ? registerBoardCommand("review.ask", () => void ask()) : undefined));
+$effect(() => (keys && shows ? registerBoardCommand("review.discard", () => void discard()) : undefined));
 
 // Words put in the box from elsewhere (a second opinion's problem) open it, for the person to send.
 $effect(() => {
@@ -349,7 +351,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
 
 <svelte:window bind:innerWidth={windowWidth} />
 <!-- Nothing to decide (a task that changed no files): no bar; the Changes tab says it once. -->
-{#if !working && review.items.length > 0}
+{#if shows}
 <div class="bar" class:compact data-testid="review-decision" bind:this={barEl} {@attach measure}>
   {#if open.length === 0}
     {#each partly as item (item.id)}
@@ -414,6 +416,9 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
         <div class="line">
           {#if review.said}
             <ResultLine text={review.said} />
+          {:else if failed}
+            {@const why = failedLine(failed)}
+            <span class="say" data-testid="review-check-failed" title={why}>{why}</span>
           {:else if clash && !failed}
             <span class="say" title="Bring in adds your project's newest changes to the agent's copy first."
               >Bring in adds your project's newest changes to the agent's copy first.</span

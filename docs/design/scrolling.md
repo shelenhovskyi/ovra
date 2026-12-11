@@ -155,3 +155,9 @@ between lines. So nothing hangs into the room under a line that has a time
 (a task's line, what was decided, reactions start a whole gap below it).
 The e2e harness checks every conversation a test leaves on screen, with one
 line of each kind set under one of each other kind (`tests/e2e/rows.ts`).
+
+Nor does anything placed around a conversation: the "N waiting" line over
+the Coordinator's box has a room of its own above the box, never the
+conversation's end (owner's Mac, 2026-12-11, it hid the offered steps). The
+harness checks that nothing placed (absolute, fixed or sticky) in the panel
+of a conversation covers a line it shows (`coveredRows` in the same file).

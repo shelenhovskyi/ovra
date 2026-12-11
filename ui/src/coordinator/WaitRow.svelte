@@ -14,6 +14,7 @@ import { reviewInbox } from "../inbox/reviews.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import type { SessionId } from "../lib/protocol";
 import DecisionBar from "../review/DecisionBar.svelte";
+import { barShows } from "../review/decision";
 import { openReview } from "../review/open-review.svelte";
 import { splitParts } from "../review/parts";
 import UndoDecision from "../review/UndoDecision.svelte";
@@ -78,8 +79,8 @@ $effect(() => {
     onopen(false);
   }
 });
-const how = $derived(shown ? inline(shown.need) : null);
-const decides = $derived(how === "review" || (shown === null && said?.review === true));
+const kind = $derived(shown ? inline(shown.need) : null);
+const decides = $derived(kind === "review" || (shown === null && said?.review === true));
 
 /** The task's review, as its own page draws it: a split task's parts are decided together. */
 const review = $derived(
@@ -89,6 +90,14 @@ $effect(() => {
   const held = review;
   return () => held?.close();
 });
+/**
+ * What the row opens in place. The decision bar draws only when it has
+ * something to decide (`barShows`, the bar's own rule): until then the row
+ * opens the task, never an empty card under its title.
+ */
+const how = $derived(
+  kind === "review" && !(review && barShows(review.items, (s) => sessions.taskUndecided(s))) ? null : kind,
+);
 
 /** Show changes: the task opens with its changes, where they can be read. */
 function show(): void {
