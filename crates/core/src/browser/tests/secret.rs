@@ -583,7 +583,7 @@ async fn a_query_cannot_test_guesses_at_a_key_the_page_shows() {
         guess,
         format!("Nothing on the page holds {:?}.\n", &KEY[..6])
     );
-    assert_eq!(ask("Your token").await.contains(KEY), false);
+    assert!(!ask("Your token").await.contains(KEY));
 }
 
 #[test]

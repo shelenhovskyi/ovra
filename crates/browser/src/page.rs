@@ -593,12 +593,21 @@ impl Page {
         depth: Option<u32>,
     ) -> Result<String> {
         let root = target.map(|t| self.node(&t)).transpose()?;
+        let document = lock(&self.state).refs.document();
         let tree = self.call("Accessibility.getFullAXTree", json!({})).await?;
         let nodes = tree["nodes"]
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
-        snapshot::render(nodes, root, depth, &mut lock(&self.state).refs)
+        let refs = &mut lock(&self.state).refs;
+        // A new document came meanwhile: these ids may name its elements.
+        if refs.document() != document {
+            return Err(error(
+                ErrorCode::Conflict,
+                "the page loaded a new document meanwhile: take a new snapshot",
+            ));
+        }
+        snapshot::render(nodes, root, depth, refs)
     }
 
     /// What changed in the tree since the agent last read it.
@@ -606,11 +615,16 @@ impl Page {
         if !lock(&self.state).refs.has_seen() {
             return Ok(None);
         }
+        let document = lock(&self.state).refs.document();
         let tree = self.call("Accessibility.getFullAXTree", json!({})).await?;
         let nodes = tree["nodes"]
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
-        Ok(snapshot::changes(nodes, &mut lock(&self.state).refs))
+        let refs = &mut lock(&self.state).refs;
+        if refs.document() != document {
+            return Ok(None);
+        }
+        Ok(snapshot::changes(nodes, refs))
     }
 }

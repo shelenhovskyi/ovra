@@ -180,3 +180,35 @@ async fn a_map_read_for_the_last_document_is_not_kept() {
     );
     assert_eq!(s.sent(&["Network.load"]).len(), 2);
 }
+
+#[tokio::test]
+async fn a_new_document_forgets_the_refs_and_numbers_on() {
+    let s = setup();
+    let page = open(&s).await;
+    let tree = s
+        .browser
+        .snapshot(&page, None, None)
+        .await
+        .expect("snapshot");
+    assert!(tree.contains("[ref=e5]"), "{tree}");
+    // A frame's session's event leaves them; the page's own forgets them.
+    let frame =
+        json!({"method": "Runtime.executionContextsCleared", "params": {}, "sessionId": "F9"});
+    for e in [frame, event("Runtime.executionContextsCleared", json!({}))] {
+        let _ = s.inject.send(e);
+    }
+    let hover = || ovra_services::PageAction::Hover {
+        target: "e5".into(),
+    };
+    let gone = wait::until_some_async("the refs forgotten", async || {
+        s.browser.act(&page, hover()).await.err().map(|e| e.message)
+    })
+    .await;
+    assert_eq!(gone, "e5 is not a ref of this page: take a new snapshot");
+    assert_eq!(s.browser.changes(&page).await.expect("changes"), None);
+    let tree = s.browser.snapshot(&page, None, None).await.expect("again");
+    assert!(
+        tree.starts_with("- RootWebArea \"Demo\" [ref=e7]"),
+        "{tree}"
+    );
+}

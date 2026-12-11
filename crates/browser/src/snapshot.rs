@@ -40,6 +40,9 @@ pub(crate) struct Refs {
     next: u64,
     /// The last whole, uncut tree the agent read, for [`changes`].
     seen: Option<Vec<Line>>,
+    /// How many documents were forgotten: a tree read across a forget is
+    /// of the old document, whose ids the new one may reuse.
+    documents: u64,
 }
 
 impl Refs {
@@ -55,6 +58,12 @@ impl Refs {
                 format!("{target} is not a ref of this page: take a new snapshot"),
             )
         })
+    }
+
+    /// Counts forgets: read before a tree is asked for, it tells whether
+    /// the tree that came back is still of the page's document.
+    pub(crate) fn document(&self) -> u64 {
+        self.documents
     }
 
     /// Whether there is a tree to compare with.
@@ -84,6 +93,7 @@ impl Refs {
     /// and its process may number the new one's elements again, so no ref
     /// carries over. Numbers go on, so no ref is ever given again.
     pub(crate) fn forget(&mut self) {
+        self.documents += 1;
         self.nodes.clear();
         self.by_node.clear();
         self.names.clear();
@@ -540,7 +550,13 @@ pub(crate) mod tests {
             changes(&nodes(), &mut refs).as_deref(),
             Some("No change in the accessibility tree.\n")
         );
+        let before = refs.document();
         refs.forget();
+        assert_eq!(
+            refs.document(),
+            before + 1,
+            "a tree read across it is stale"
+        );
         assert_eq!(
             changes(&nodes(), &mut refs),
             None,
