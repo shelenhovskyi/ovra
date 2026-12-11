@@ -533,19 +533,29 @@ pub(crate) fn settings_args(settings: serde_json::Value) -> Vec<OsString> {
     ]
 }
 
-/// `args` with Claude's own deny rules for `walled`, the folders of
-/// projects on the other side of the wall between groups (ADR 0038,
-/// amendment 2026-12-10), in the `--settings` value: its file tools never
-/// read or change them, whatever the mode or the person's own rules.
-pub(crate) fn with_walls(args: Vec<OsString>, walled: &[std::path::PathBuf]) -> Vec<OsString> {
-    let rules = walled
+/// `args` with Claude's own rules for the wall between groups (ADR 0038,
+/// amendments 2026-12-10 and 2026-12-11), in the `--settings` value:
+/// `Edit` ask rules for `walled`, which it reads and changes only after
+/// Ovra asks the person, and `Read` and `Edit` deny rules for `hidden`,
+/// which it never reads or changes, whatever the mode or the person's own
+/// rules allow.
+pub(crate) fn with_walls(
+    args: Vec<OsString>,
+    walled: &[std::path::PathBuf],
+    hidden: &[std::path::PathBuf],
+) -> Vec<OsString> {
+    let asks = walled
+        .iter()
+        .map(|folder| format!("Edit({}/**)", rule_path(folder)))
+        .collect();
+    let denies = hidden
         .iter()
         .flat_map(|folder| {
             let folder = rule_path(folder);
             ["Read", "Edit"].map(|tool| format!("{tool}({folder}/**)"))
         })
         .collect();
-    with_rules(args, "deny", rules)
+    with_rules(with_rules(args, "ask", asks), "deny", denies)
 }
 
 /// `args` with Claude's own allow rules for `spec`'s
@@ -562,7 +572,7 @@ pub(crate) fn with_own_tools(args: Vec<OsString>, spec: &AgentSpec) -> Vec<OsStr
 }
 
 /// `args` with `rules` added to the `permissions` list `kind` (`allow`,
-/// `deny`) of the `--settings` value Ovra passes.
+/// `ask`, `deny`) of the `--settings` value Ovra passes.
 fn with_rules(mut args: Vec<OsString>, kind: &str, rules: Vec<String>) -> Vec<OsString> {
     if rules.is_empty() {
         return args;
@@ -621,44 +631,58 @@ pub(crate) mod tests {
     use super::*;
 
     #[test]
-    fn walled_folders_become_claude_s_own_deny_rules() {
+    fn walled_folders_become_claude_s_own_ask_rules() {
         let args = settings_args(serde_json::json!({"enabledPlugins": {"a@m": false}}));
         let args = with_walls(
             args,
             &["/w/tgym".into(), std::path::PathBuf::from(r"C:\w\spark\")],
+            &[],
         );
         let settings: serde_json::Value =
             serde_json::from_str(&args[1].to_string_lossy()).expect("json");
         assert_eq!(
-            settings["permissions"]["deny"],
-            serde_json::json!([
-                "Read(//w/tgym/**)",
-                "Edit(//w/tgym/**)",
-                "Read(//c/w/spark/**)",
-                "Edit(//c/w/spark/**)"
-            ])
+            settings["permissions"]["ask"],
+            serde_json::json!(["Edit(//w/tgym/**)", "Edit(//c/w/spark/**)"])
         );
+        assert_eq!(settings["permissions"].get("deny"), None);
         assert_eq!(settings["crossSessionInbound"], "refuse");
         // Nothing walled: the line as it was.
         let plain = settings_args(serde_json::json!({}));
-        assert_eq!(with_walls(plain.clone(), &[]), plain);
+        assert_eq!(with_walls(plain.clone(), &[], &[]), plain);
         let walled = [std::path::PathBuf::from("/w/a")];
-        let deny_of = |value: &str| {
+        let ask_of = |value: &str| {
             let args = with_walls(
                 vec![OsString::from("--settings"), OsString::from(value)],
                 &walled,
+                &[],
             );
             args[1].to_string_lossy().into_owned()
         };
         // A settings file, not JSON, is left as it is.
-        assert_eq!(deny_of("/etc/settings.json"), "/etc/settings.json");
-        // Odd shapes are mended; a deny list of its own is kept.
-        let rules = r#"["Read(//w/a/**)","Edit(//w/a/**)"]"#;
-        assert!(deny_of(r#"{"permissions":1}"#).contains(rules));
-        assert!(deny_of(r#"{"permissions":{"deny":"x"}}"#).contains(rules));
+        assert_eq!(ask_of("/etc/settings.json"), "/etc/settings.json");
+        // Odd shapes are mended; an ask list of its own is kept.
+        let rules = r#"["Edit(//w/a/**)"]"#;
+        assert!(ask_of(r#"{"permissions":1}"#).contains(rules));
+        assert!(ask_of(r#"{"permissions":{"ask":"x"}}"#).contains(rules));
         assert!(
-            deny_of(r#"{"permissions":{"deny":["Bash(rm:*)"]}}"#)
-                .contains(r#"["Bash(rm:*)","Read(//w/a/**)","Edit(//w/a/**)"]"#)
+            ask_of(r#"{"permissions":{"ask":["Bash(rm:*)"]}}"#)
+                .contains(r#"["Bash(rm:*)","Edit(//w/a/**)"]"#)
+        );
+    }
+
+    #[test]
+    fn hidden_folders_become_claude_s_own_read_and_edit_deny_rules() {
+        let args = settings_args(serde_json::json!({}));
+        let args = with_walls(args, &["/w/a".into()], &["/w/client".into()]);
+        let settings: serde_json::Value =
+            serde_json::from_str(&args[1].to_string_lossy()).expect("json");
+        assert_eq!(
+            settings["permissions"]["deny"],
+            serde_json::json!(["Read(//w/client/**)", "Edit(//w/client/**)"])
+        );
+        assert_eq!(
+            settings["permissions"]["ask"],
+            serde_json::json!(["Edit(//w/a/**)"])
         );
     }
 
@@ -1175,6 +1199,7 @@ pub(crate) mod tests {
         AgentSpec {
             add_dirs: Vec::new(),
             walled: Vec::new(),
+            hidden: Vec::new(),
             session: ovra_core::protocol::agents::SessionId("s1".into()),
             agent: ovra_core::protocol::agents::AgentKind::Claude,
             mode: ovra_core::protocol::agents::SessionMode::Direct,

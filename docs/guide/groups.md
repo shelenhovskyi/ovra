@@ -51,15 +51,18 @@ group.
 
 ## The wall between groups
 
-Agents of a group never read or change the projects of another group, or
-the projects outside any group, and agents of those never read a group's.
-So a client's code stays in that client's group. Home reads only the
-projects outside groups: it knows a group's projects by their names and
-tasks and passes questions about their files to them. When a task asks to
-start work in a project on another side, you always see the card with the
-exact text that goes over.
+Agents of a group read the projects of another group, or the projects
+outside any group, as any folder outside their own, but a change there
+asks you on a card, at every access level, Bypass included. **Always
+allow** on that card lets agents of this project change that one project
+without asking from then on (it is the folder's **Read and write** in
+Settings > Access > Folders). Home reads only the projects outside groups:
+it knows a group's projects by their names and tasks and passes questions
+about their files to them. When a task asks to start work in a project on
+another side, you always see the card with the exact text that goes over.
 
-To let two projects read each other, put them in one group.
+To let two projects change each other without asking, put them in one
+group.
 
 ## Read only
 

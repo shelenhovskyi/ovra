@@ -107,14 +107,17 @@ folder yet. Agents also need to read a backend they must not change.
 ## The wall between groups (2026-12-10)
 
 ADR 0038, amendment 2026-12-10: each group is one side, the loose
-projects another. Sessions: the core's check on every tool call
-(`agents/walls.rs`, paths, a command's text, another server's input) and
-Claude's `Read`/`Edit` deny rules (`AgentSpec::walled`). Home reads loose
+projects another. Since the amendment of 2026-12-11 reads cross it and a
+change asks the person at every level unless a `WriteFolder` `auto` rule
+lets it: the core's check (`agents/walls.rs`, paths, a command's text,
+another server's input) and Claude's `Edit` ask rules
+(`AgentSpec::walled`). Home reads loose
 projects only; its facts mark a group's projects. `start_task` across the
-wall always asks. Tests: `groups` (sides), `agents::walls` (calls),
+wall always asks. Tests: `groups` (sides), `agents::walls` (changes found, rules that let them),
 `a_group_s_coordinator_reads_its_projects_and_hands_asks_on` (Home and
 group answers), `across_the_wall_between_groups_the_card_asks_whatever_the_rules`,
-launch (`walled_folders_become_claude_s_own_deny_rules`).
+`at_bypass_a_change_past_the_wall_between_groups_asks_until_the_person_allows_it`,
+launch (`walled_folders_become_claude_s_own_ask_rules`).
 
 ## Not in this
 

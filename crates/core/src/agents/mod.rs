@@ -48,7 +48,7 @@ pub(crate) mod term_tools;
 mod terminal;
 mod transcript;
 mod usage;
-mod walls;
+pub(crate) mod walls;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -1729,7 +1729,7 @@ impl AgentHost {
         let read_only = core.read_only_roots();
         // Folders the person's own Claude settings add: as in Claude Code,
         // worked in as the project is. Read-only projects still win.
-        let claude_dirs = self.claude_dirs(&core);
+        let (walled, claude_dirs) = self.walled_and_dirs(&core);
         let policy = claude_dirs::with_dirs(policy, &claude_dirs);
         let policy = crate::policy::folders::with_read_only(policy, &read_only);
         let cwd = cwd.ok_or(())?;
@@ -1764,6 +1764,26 @@ impl AgentHost {
                 sandbox.as_ref(),
             )
         };
+        // A change in another group's project asks the person, at every
+        // level, unless their own rule refuses it or lets agents change
+        // that project (ADR 0038, amendment 2026-12-11).
+        let walled: Vec<String> = walled
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        let counts = crate::policy::counts_auto(&policy, sandbox.as_ref());
+        if let Some(root) = walls::changed(&walled, &cwd, tool)
+            .into_iter()
+            .find(|root| !walls::allowed(&policy, root, counts))
+            && !matches!(decided, Some((PolicyAction::Deny, _)))
+        {
+            return Ok((
+                None,
+                Some(crate::policy::full::Asks::Wall {
+                    folder: root.to_owned(),
+                }),
+            ));
+        }
         // The files the person pasted or dropped for the project's tasks,
         // in Ovra's data folder: read unasked at every level, unless the
         // person's own rule refuses or asks (`docs/specs/attachments.md`).
@@ -2164,7 +2184,6 @@ impl AgentHost {
         let name = tool.name.as_str();
         if let Some(why) = self
             .outside_research(tool)
-            .or_else(|| self.walled_off(tool))
             .or_else(|| self.outside_coordinator(tool))
             .or_else(|| self.claimed_by_other(tool))
             .or_else(|| (!typed).then(|| prompts::waits_for_input(&tool.call))?)
@@ -2202,7 +2221,13 @@ impl AgentHost {
                     s.auto_mode() || s.spec().is_some_and(|spec| spec.auto_mode)
                 })
                 .unwrap_or(false);
-            let decided = self.policy_and_why(tool, true).map(|(d, _)| d);
+            let (decided, wall) = match self.policy_and_why(tool, true) {
+                Ok((decided, Some(why @ crate::policy::full::Asks::Wall { .. }))) => {
+                    (Ok(decided), Some(why.reason()))
+                }
+                Ok((decided, _)) => (Ok(decided), None),
+                Err(()) => (Err(()), None),
+            };
             // In Claude's auto mode a call the hook lets through is decided
             // by the classifier alone, never by `Self::ask`: only what the
             // classifier should decide goes on. Everything else is asked,
@@ -2260,6 +2285,11 @@ impl AgentHost {
                 let by = DecidedBy::Policy { rule };
                 self.audit_tool(tool, false, by).await;
                 return BeforeTool::Deny(why);
+            }
+            // The CLI asks whatever the person's own settings or mode
+            // allow, and `Self::ask` puts it to the person.
+            if let Some(why) = wall {
+                verdict = BeforeTool::Ask(why);
             }
         } else if matches!(verdict, BeforeTool::Proceed)
             && let Some(refused) = self.own_tool(id, tool).await
@@ -2737,7 +2767,6 @@ impl AgentHost {
     ) -> PermissionAnswer {
         if let Some(why) = self
             .outside_research(&tool)
-            .or_else(|| self.walled_off(&tool))
             .or_else(|| self.outside_coordinator(&tool))
             .or_else(|| self.claimed_by_other(&tool))
         {
@@ -2885,11 +2914,26 @@ impl AgentHost {
         if let Some(policy) = policy.as_mut().filter(|_| unknown) {
             policy.saved_answers = Some(true);
         }
+        let wall = match &full_asks {
+            Some(crate::policy::full::Asks::Wall { folder }) => Some(folder.clone()),
+            _ => None,
+        };
         let always = |cwd: Option<&Path>, sandbox: Option<&SandboxReport>| {
             let (Some(policy), Some(cwd)) = (policy.as_ref(), cwd.filter(|_| open && offered))
             else {
                 return Offer::default();
             };
+            // Another group's project: changes anywhere in it ("Read and
+            // write"), never a rule for this one call.
+            if let Some(root) = &wall {
+                let exact = walls::always(policy, root);
+                return Offer {
+                    needs_saved_answers: exact.is_some()
+                        && !crate::policy::counts_auto(policy, sandbox),
+                    exact,
+                    ..Offer::default()
+                };
+            }
             crate::policy::offer::offer(policy, &tool.name, &tool.call, cwd, sandbox)
         };
         let reason = match (hold, full_asks) {
@@ -3140,28 +3184,6 @@ impl AgentHost {
             .unwrap_or(false)
     }
 
-    /// Why a call of this session is refused by the wall between groups
-    /// (ADR 0038, amendment 2026-12-10), at every level.
-    fn walled_off(&self, request: &ToolRequest) -> Option<String> {
-        let core = self.sessions.core()?;
-        let cwd = self
-            .sessions
-            .find(&self.session, |s| s.launch().map(|l| l.cwd))
-            .ok()
-            .flatten()?;
-        let own = core.root(&self.project).ok();
-        let linked: Vec<ProjectId> = crate::orchestration::linked_projects(&core, &self.session)
-            .into_iter()
-            .map(|(project, _)| project)
-            .collect();
-        let walled = self.walled(&core, own.as_deref(), &linked).0;
-        let walled: Vec<String> = walled
-            .into_iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        walls::refusal(&walled, &cwd, request)
-    }
-
     /// The folders behind the wall between groups for this session, and
     /// the ones Claude's settings add that it works in, placed against
     /// that wall as at launch ([`claude_dirs::through_wall`]).
@@ -3188,14 +3210,15 @@ impl AgentHost {
         (walled, dirs)
     }
 
-    /// The folders Claude's settings add that this session works in.
-    fn claude_dirs(&self, core: &crate::Core) -> Vec<PathBuf> {
+    /// [`Self::walled`] for this session's own project and the projects
+    /// joined to its task.
+    fn walled_and_dirs(&self, core: &crate::Core) -> (Vec<PathBuf>, Vec<PathBuf>) {
         let own = core.root(&self.project).ok();
         let linked: Vec<ProjectId> = crate::orchestration::linked_projects(core, &self.session)
             .into_iter()
             .map(|(project, _)| project)
             .collect();
-        self.walled(core, own.as_deref(), &linked).1
+        self.walled(core, own.as_deref(), &linked)
     }
 
     /// Why `tool` is refused, if this session is a task's coordinator and the

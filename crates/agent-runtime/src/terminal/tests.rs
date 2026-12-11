@@ -132,7 +132,7 @@ fn a_research_session_hook_allows_only_its_tools() {
 }
 
 #[test]
-fn a_terminal_session_gets_the_wall_between_groups_as_deny_rules() {
+fn a_terminal_session_gets_the_wall_between_groups_as_ask_rules() {
     let mut spec = crate::launch::tests::spec();
     spec.terminal = true;
     spec.walled = vec!["/w/tgym".into()];
@@ -151,10 +151,16 @@ fn a_terminal_session_gets_the_wall_between_groups_as_deny_rules() {
         .unwrap_or_else(|| panic!("no settings"));
     let settings: serde_json::Value =
         serde_json::from_str(&line.args[at + 1].to_string_lossy()).unwrap_or_default();
-    let deny = settings["permissions"]["deny"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    assert!(deny.contains(&"Read(//w/tgym/**)".into()), "{settings}");
-    assert!(deny.contains(&"Edit(//w/tgym/**)".into()), "{settings}");
+    // Read there; a change asks in the terminal, where the person answers.
+    let rules = |list: &str| {
+        settings["permissions"][list]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert!(
+        rules("ask").contains(&"Edit(//w/tgym/**)".into()),
+        "{settings}"
+    );
+    assert!(rules("deny").is_empty(), "{settings}");
 }

@@ -114,6 +114,9 @@ pub(crate) enum Asks {
     /// A shell's startup file outside the task's folder: every command
     /// the agent runs starts through it, outside any sandbox.
     ShellStartup,
+    /// A change in a project of another group (ADR 0038, amendment
+    /// 2026-12-11), at every level: `folder` is its root.
+    Wall { folder: String },
 }
 
 impl Asks {
@@ -158,6 +161,7 @@ impl Asks {
             Self::ShellStartup => "Your shell's startup files ask every time, even at Auto: \
                  every command starts through them."
                 .to_owned(),
+            Self::Wall { folder } => crate::agents::walls::reason(folder),
         }
     }
 
@@ -166,7 +170,10 @@ impl Asks {
     /// the folder, the rule stays). The rest of the "Always asks" list
     /// asks every time.
     pub(crate) fn always_offered(&self) -> bool {
-        matches!(self, Self::Unknown | Self::Folder { .. })
+        matches!(
+            self,
+            Self::Unknown | Self::Folder { .. } | Self::Wall { .. }
+        )
     }
 }
 

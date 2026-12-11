@@ -60,8 +60,13 @@ pub(crate) async fn over(
     spec.add_dirs.extend(also);
     match walled {
         // Home's own wall: nothing behind it stays readable, a folder
-        // Claude's settings add included.
+        // Claude's settings add included, and Claude never reads there:
+        // Home answers without a hook, so its own rules are the guard.
         Some(walled) => {
+            // The first project's own wall made its folders readable:
+            // never Home's, whose wall is its own.
+            let theirs = std::mem::take(&mut spec.walled);
+            spec.sandbox.read.retain(|dir| !theirs.contains(dir));
             for list in [&mut spec.sandbox.read, &mut spec.add_dirs] {
                 list.retain(|dir| {
                     !walled
@@ -69,7 +74,7 @@ pub(crate) async fn over(
                         .any(|root| super::claude_dirs::crosses(root, dir))
                 });
             }
-            spec.walled = walled;
+            spec.hidden = walled;
         }
         // A group's: a walled folder that holds one it reads is the
         // sandbox's to keep.
@@ -222,6 +227,9 @@ pub(super) async fn once_spec(
             .collect();
     let claude_dirs = super::claude_dirs::through_wall(&added, &mut walled);
     sandbox.read.extend(claude_dirs.iter().cloned());
+    // Other groups' projects are read, never changed (ADR 0038, amendment
+    // 2026-12-11).
+    sandbox.read.extend(walled.iter().cloned());
     let spec = AgentSpec {
         session: id,
         agent: AgentKind::Claude,
@@ -230,6 +238,7 @@ pub(super) async fn once_spec(
         add_dirs: claude_dirs,
         allowed_tools: Vec::new(),
         walled,
+        hidden: Vec::new(),
         prompt,
         executable: account.executable.map(PathBuf::from),
         config_dir: account.config_dir.map(PathBuf::from),

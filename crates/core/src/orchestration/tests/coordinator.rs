@@ -313,7 +313,8 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
     assert!(over.prompt.contains("Group: spark\n\nProject: "));
     assert!(over.prompt.contains(&format!("Folder: {api}\n")));
     assert!(!over.prompt.contains(crate::test_path!("/other")));
-    // Behind the wall between groups: never the loose project's folder.
+    // Behind the wall between groups: the loose project, changed only on
+    // the person's yes.
     assert_eq!(over.walled, [PathBuf::from(crate::test_path!("/other"))]);
     // Home reads only the project in no group, and knows spark's by its
     // facts: their folders are Claude's deny rules there.
@@ -336,7 +337,21 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
     .await;
     assert_eq!(home.cwd, PathBuf::from(crate::test_path!("/other")));
     assert!(home.add_dirs.is_empty());
-    assert_eq!(home.walled, [PathBuf::from(ROOT), PathBuf::from(api)]);
+    // Home never reads a group's project: hidden from its own tools, not
+    // only walled (it answers without a hook).
+    assert_eq!(home.hidden, [PathBuf::from(ROOT), PathBuf::from(api)]);
+    assert!(home.walled.is_empty());
+    for root in &home.hidden {
+        assert!(
+            !home
+                .sandbox
+                .read
+                .iter()
+                .any(|dir| dir.starts_with(root) || root.starts_with(dir)),
+            "{:?}",
+            home.sandbox.read
+        );
+    }
     // Home reads the web, as a research session does.
     assert!(!home.no_web && home.prompt.contains("You have the web"));
     assert!(
@@ -373,7 +388,7 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
     assert!(alone.cwd.ends_with("home"), "{:?}", alone.cwd);
     assert_eq!(alone.sandbox.work_dir, alone.cwd);
     assert!(alone.add_dirs.is_empty());
-    assert_eq!(alone.walled.len(), 3);
+    assert_eq!(alone.hidden.len(), 3);
     // Unknown groups are refused.
     let refused = call(
         &core,
@@ -381,6 +396,59 @@ async fn a_group_s_coordinator_reads_its_projects_and_hands_asks_on() {
     )
     .await;
     assert_eq!(code(refused), ErrorCode::NotFound);
+}
+
+/// Home never reads a group's project, even one that holds a project in no
+/// group (ADR 0038): the first project's own wall makes no folder readable
+/// to Home.
+#[tokio::test]
+async fn home_never_reads_a_group_project_that_holds_a_loose_one() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(Arc::new(MemoryWorktrees::default()))
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .attachments(Arc::new(crate::fakes::MemoryAttachments::default()))
+        .build();
+    let other = crate::test_path!("/other");
+    let group = crate::test_path!("/spark");
+    let inside = crate::test_path!("/spark/sub");
+    for root in [other, group, inside] {
+        ok(
+            &core,
+            json!({"method": "projects.add", "params": {"root": root}}),
+        )
+        .await;
+    }
+    ok(
+        &core,
+        json!({"method": "projects.group", "params": {"name": "spark", "projects": ["p2"]}}),
+    )
+    .await;
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "home", "text": "[Fine.]"}}),
+    )
+    .await;
+    let home = wait::until_some("Home's turn", || {
+        let asked = agent
+            .answered_once
+            .lock()
+            .map(|a| a.clone())
+            .unwrap_or_default();
+        asked
+            .iter()
+            .find(|a| a.prompt.contains("Home: all"))
+            .cloned()
+    })
+    .await;
+    assert!(
+        !home.sandbox.read.contains(&PathBuf::from(group)),
+        "{:?}",
+        home.sandbox.read
+    );
+    assert!(home.walled.is_empty());
 }
 
 #[tokio::test]

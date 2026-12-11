@@ -18,7 +18,6 @@ impl AgentHost {
             Some("the session was stopped".to_owned())
         } else {
             self.outside_research(tool)
-                .or_else(|| self.walled_off(tool))
                 .or_else(|| self.outside_coordinator(tool))
                 .or_else(|| self.claimed_by_other(tool))
                 .or_else(|| (self.plan_hold(tool) != plan::Hold::None).then(Self::plan_refusal))

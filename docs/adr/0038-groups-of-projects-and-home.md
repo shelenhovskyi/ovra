@@ -52,7 +52,8 @@ Owner, 2026-12-10: Home reads every project, so one client's code could
 reach another client's task through its context or notes; isolation must
 be in code, not in a prompt. This narrows access, so it needs no ask.
 
-- **Each group is a side of a wall**; the projects in no group share one
+- **Each group is a side of a wall** (reads cross it and changes ask since
+  the amendment of 2026-12-11 below); the projects in no group share one
   side. An agent never reads or changes a folder of a project on another
   side, at any level, Bypass included. Every tool call passes this check
   in the core before anything else decides it (`agents/walls.rs`), and
@@ -112,3 +113,48 @@ Claude, and then said yes to Home reading the web.
 - The runtime passes the web only to a one-shot answer whose spec has it:
   `--tools` gains `WebSearch,WebFetch` and `--allowedTools` allows both,
   since `-p` has no one to ask. Every other answer keeps `Read,Grep,Glob`.
+
+## Amendment 2026-12-11 (2): reads cross the wall, changes ask
+
+Owner, 2026-12-11 ("fix this wall", then "reading is allowed by default,
+changing on request, but it can be turned on without asking"): a task of one
+group could not even read another group's project to copy it and try a
+migration on the copy. Claude Code reads anywhere, and that is the default
+the owner wants (security principle, 2026-12-05). This loosens the
+2026-12-10 wall; the owner decided it.
+
+- **Reads cross the wall.** An agent reads and searches a project of
+  another group as any other folder outside its own, and the folder is
+  readable in the sandbox. A command that only reads it (a reading command
+  of `policy/reads.rs`) or copies out of it (a plain `cp` with options that
+  only copy, to a destination outside every walled folder) is no change.
+- **Changes ask the person, at every level, Bypass included**
+  (`agents/walls.rs`): an edit, delete or move of a path there, a command
+  that names the folder (in full, relative to where its `cd`s lead, or
+  from the home folder) and is neither of the above, another server's tool
+  that names it and does not read by its name. Every walled project a call
+  changes counts: one the person allowed does not let another through. The core decides this
+  before the levels do; the hook answers `ask`, so the CLI asks whatever
+  the person's own Claude settings allow, and each Claude run gets `Edit`
+  ask rules (not deny) for those folders, which a terminal session shows
+  in its own prompt. A rule of the person that refuses still refuses.
+- **The person can let changes run unasked**: the card's "Always allow"
+  offers `WriteFolder(<that project's root>)` `auto` ("Read and write" in
+  Settings > Access > Folders, where it can be set too). Only a rule for
+  that very folder opens it, not one for a folder holding it; it counts as
+  any `auto` folder rule does (with saved answers or a sandbox); a
+  `WriteFolder` `deny` of the person's there wins, and then nothing is
+  offered.
+- The check runs after the person's own rules (a deny of theirs still
+  refuses) and before every level's own decision. A command's words are
+  placed from every folder its `cd`s may lead to, quotes taken out.
+- Lexical, as the folder rules are: a path a shell builds (a variable, a
+  glob, braces), a link (a copy out may carry links back in), and keys
+  typed into a terminal opened unasked are the sandbox's to keep; in a
+  sandbox the folder stays read-only, as every folder rule's folder does.
+- **Home still never reads a group's project**: it answers without a
+  hook, so its runs get those folders as `Read` and `Edit` deny rules
+  (`AgentSpec::hidden`), and its sandbox leaves them out.
+- Projects the person joined to a task (ADR 0018), and the project that
+  the project's own trusted Claude settings add
+  (`docs/specs/claude-folders.md`), are not behind the wall at all.

@@ -700,11 +700,13 @@ async fn after_its_browser_read_the_web_bypass_asks_what_full_access_asks() {
     assert_eq!(outcome, ["npm test: runs", "git push origin main: asks"]);
 }
 
-/// The wall between groups (ADR 0038, amendment 2026-12-10): a session of
-/// a group's project never reads a project outside it, even at Bypass, and
-/// its runtime is told the folder as well.
+/// The wall between groups (ADR 0038, amendments 2026-12-10 and
+/// 2026-12-11): a session of a group's project reads a project outside it
+/// unasked, but a change there asks the person even at Bypass; "Always
+/// allow" lets changes there run unasked from then on. Its runtime is told
+/// the folder as well.
 #[tokio::test]
-async fn at_bypass_a_session_still_never_reads_past_the_wall_between_groups() {
+async fn at_bypass_a_change_past_the_wall_between_groups_asks_until_the_person_allows_it() {
     let agent = Arc::new(ScriptedAgent::default());
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
@@ -712,12 +714,15 @@ async fn at_bypass_a_session_still_never_reads_past_the_wall_between_groups() {
         .agents(agent.clone())
         .build();
     project(&core).await;
-    let other = crate::test_path!("/work/other");
-    ok(
-        &core,
-        json!({"method": "projects.add", "params": {"root": other}}),
-    )
-    .await;
+    let other = crate::test_path!("/home/me/other");
+    let third = crate::test_path!("/home/me/third");
+    for root in [other, third] {
+        ok(
+            &core,
+            json!({"method": "projects.add", "params": {"root": root}}),
+        )
+        .await;
+    }
     ok(
         &core,
         json!({"method": "projects.group", "params": {"name": "client", "projects": ["p1"]}}),
@@ -734,14 +739,95 @@ async fn at_bypass_a_session_still_never_reads_past_the_wall_between_groups() {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)[0]
         .clone();
-    assert_eq!(started.walled, [std::path::PathBuf::from(other)]);
+    assert_eq!(
+        started.walled,
+        [
+            std::path::PathBuf::from(other),
+            std::path::PathBuf::from(third)
+        ]
+    );
+    assert!(
+        started
+            .sandbox
+            .read
+            .contains(&std::path::PathBuf::from(other))
+    );
     let read = crate::fakes::tool("Read", json!({ "file_path": format!("{other}/src/a.rs") }));
-    let BeforeTool::Deny(why) = host(&core).before_tool(None, &read).await else {
-        panic!("the wall let it through");
+    assert!(matches!(
+        host(&core).before_tool(None, &read).await,
+        BeforeTool::Proceed
+    ));
+    assert_eq!(
+        host(&core).ask(read, None, None).await.decision,
+        Decision::Allow
+    );
+    let edit = crate::fakes::tool(
+        "Edit",
+        json!({ "file_path": format!("{other}/src/a.rs"), "old_string": "a", "new_string": "b" }),
+    );
+    let BeforeTool::Ask(why) = host(&core).before_tool(None, &edit).await else {
+        panic!("the wall let a change through unasked");
     };
     assert!(why.contains("another group"), "{why}");
-    let answer = host(&core).ask(read, None, None).await;
-    assert_eq!(answer.decision, Decision::Deny);
+    // The card offers changes anywhere in that project, and the person
+    // takes it.
+    let mut rx = core.subscribe();
+    let asking = host(&core);
+    let call = edit.clone();
+    let answer = tokio::spawn(async move { asking.ask(call, None, None).await });
+    let request = loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            break r;
+        }
+    };
+    let offered = request.always.clone().map(|r| crate::policy::text(&r));
+    assert_eq!(offered, Some(format!("WriteFolder({other})")));
+    let always = json!({"method": "permissions.answer",
+        "params": {"id": request.id.0, "decision": "allow", "always": true,
+            "saved_answers": request.always_needs_saved_answers}});
+    ok(&core, always).await;
+    assert_eq!(
+        answer.await.unwrap_or_else(|e| panic!("{e}")).decision,
+        Decision::Allow
+    );
+    // From then on changes there run unasked; a command too.
+    assert!(matches!(
+        host(&core).before_tool(None, &edit).await,
+        BeforeTool::Proceed
+    ));
+    assert_eq!(
+        host(&core).ask(edit, None, None).await.decision,
+        Decision::Allow
+    );
+    let rm = crate::fakes::tool("Bash", json!({ "command": format!("rm {other}/old.txt") }));
+    assert!(matches!(
+        host(&core).before_tool(None, &rm).await,
+        BeforeTool::Proceed
+    ));
+    // A call that also changes a project not allowed still asks.
+    let both = crate::fakes::tool(
+        "Bash",
+        json!({ "command": format!("cp {other}/a.rs {third}/a.rs") }),
+    );
+    let BeforeTool::Ask(why) = host(&core).before_tool(None, &both).await else {
+        panic!("a change past the wall ran unasked");
+    };
+    assert!(why.contains(third), "{why}");
+    // A rule of the person that refuses changes there still refuses.
+    let deny = json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [
+        {"tool": "WriteFolder", "match": third, "action": "deny"}]}}});
+    ok(&core, deny).await;
+    ok(&core, set_access("bypass", &[])).await;
+    let edit_third = crate::fakes::tool(
+        "Edit",
+        json!({ "file_path": format!("{third}/a.rs"), "old_string": "a", "new_string": "b" }),
+    );
+    assert!(matches!(
+        host(&core).before_tool(None, &edit_third).await,
+        BeforeTool::Deny(_)
+    ));
     // Its own files go on as before.
     let own = crate::fakes::tool("Read", json!({"file_path": "src/a.rs"}));
     assert!(matches!(
@@ -752,8 +838,8 @@ async fn at_bypass_a_session_still_never_reads_past_the_wall_between_groups() {
 
 /// A project behind the wall that the project's own Claude settings add
 /// (`permissions.additionalDirectories`, `docs/specs/claude-folders.md`):
-/// the wall opens for it at launch and when a call is decided alike, and
-/// stays for every other project.
+/// the wall opens for its changes at launch and when a call is decided
+/// alike, and stays for every other project.
 #[tokio::test]
 async fn the_wall_opens_for_a_project_the_project_s_claude_settings_add() {
     use crate::services::ProjectStore;
@@ -817,8 +903,18 @@ async fn the_wall_opens_for_a_project_the_project_s_claude_settings_add() {
         host(&core).ask(read(desk), None, None).await.decision,
         Decision::Allow
     );
-    let BeforeTool::Deny(why) = host(&core).before_tool(None, &read(other)).await else {
-        panic!("the wall let it through");
+    let edit = |root: &str| {
+        crate::fakes::tool(
+            "Edit",
+            json!({ "file_path": format!("{root}/src/a.ts"), "old_string": "a", "new_string": "b" }),
+        )
+    };
+    assert!(matches!(
+        host(&core).before_tool(None, &edit(desk)).await,
+        BeforeTool::Proceed
+    ));
+    let BeforeTool::Ask(why) = host(&core).before_tool(None, &edit(other)).await else {
+        panic!("the wall let a change through unasked");
     };
     assert!(why.contains("another group"), "{why}");
 }

@@ -2043,14 +2043,16 @@ async fn run(
     let mut walled = walled;
     let claude_dirs = super::claude_dirs::through_wall(&added, &mut walled);
     sandbox.read.extend(claude_dirs.iter().cloned());
+    // Other groups' projects are read, never changed (ADR 0038, amendment
+    // 2026-12-11).
+    sandbox.read.extend(walled.iter().cloned());
     // A terminal session's hook decides from the policy alone; one that
     // cannot be read does not start (`docs/specs/claude-terminal-fallback.md`).
     let policy = if target.terminal {
         let policy = super::claude_dirs::with_dirs(ctx.projects.policy(&project)?, &claude_dirs);
-        // Another group's projects: no write there either (its reads are
-        // the sandbox's to keep, as a terminal's hook knows no other).
-        let mut kept = read_only_roots(ctx.projects);
-        kept.extend(walled.iter().map(|p| p.to_string_lossy().into_owned()));
+        // Another group's projects are left to Claude's own `Edit` ask
+        // rules (`AgentSpec::walled`): the terminal asks the person.
+        let kept = read_only_roots(ctx.projects);
         Some(crate::policy::folders::with_read_only(policy, &kept))
     } else {
         None
@@ -2118,6 +2120,7 @@ async fn run(
             .chain(claude_dirs.iter().cloned())
             .collect(),
         walled,
+        hidden: Vec::new(),
         tools,
         allowed_tools,
         prompt,

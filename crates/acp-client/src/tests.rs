@@ -779,6 +779,7 @@ fn spec() -> AgentSpec {
     AgentSpec {
         add_dirs: Vec::new(),
         walled: Vec::new(),
+        hidden: Vec::new(),
         session: SessionId("s1".into()),
         agent: AgentKind::Claude,
         mode: SessionMode::Isolated,

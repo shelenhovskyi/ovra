@@ -22,10 +22,16 @@ pub struct AgentSpec {
     /// cannot add folders refuses a spec with any.
     pub add_dirs: Vec<PathBuf>,
     /// Folders of projects on the other side of the wall between groups
-    /// (ADR 0038, amendment 2026-12-10): the agent's own file tools never
-    /// read or change them, whatever the level or the person's settings.
-    /// A runtime that cannot hold them back leaves the core's check alone.
+    /// (ADR 0038, amendments 2026-12-10 and 2026-12-11): the agent reads
+    /// them, but its own file tools ask before changing them, whatever the
+    /// level or the person's settings. A runtime that cannot ask leaves the
+    /// core's check alone.
     pub walled: Vec<PathBuf>,
+    /// Folders the agent's own file tools never read or change, whatever
+    /// its settings: the projects of groups behind Home's own wall, as Home
+    /// answers without a hook (ADR 0038). Only Claude's runtime is given
+    /// any.
+    pub hidden: Vec<PathBuf>,
     pub prompt: String,
     /// The executable the user chose for this agent, if any.
     pub executable: Option<PathBuf>,
