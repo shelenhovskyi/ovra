@@ -167,6 +167,39 @@ test("the project name switches projects, each open one is a block, closing one 
   await expect(centre).toBeVisible();
   await expect(blocks).toHaveCount(2);
 
+  // Sort projects… on a head's More orders the blocks by name.
+  const labels = () => blocks.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? ""));
+  const names = async () => (await labels()).map((l) => (l.includes(basename(first)) ? "a" : "b"));
+  const head = (n: number) => blocks.nth(n).locator(".who");
+  await head(0).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Sort projects…" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "By name" }).click();
+  await expect.poll(names).toEqual(["a", "b"]);
+
+  // A head dragged by the pointer onto the other block goes before it, and the order is the person's own
+  // again (Manually), kept after a reload. The pointer carries it: the app's web view never drops an HTML
+  // drag (kit/press-drag.ts).
+  const from = await head(1).boundingBox();
+  const to = await head(0).boundingBox();
+  if (!from || !to) throw new Error("no block heads");
+  await page.mouse.move(from.x + 20, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 20, to.y + to.height / 2, { steps: 4 });
+  await expect(list.locator(".block.over")).toHaveCount(1);
+  await page.mouse.up();
+  await expect.poll(names).toEqual(["b", "a"]);
+  // The release was the drag's, not a click that opened the dragged head's Coordinator.
+  await expect(list.locator(".block.over")).toHaveCount(0);
+  await page.reload();
+  await expect.poll(names).toEqual(["b", "a"]);
+  await head(0).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Sort projects…" }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Manually (drag to reorder)" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+
   // Closing the window's project shows the next block's, the list staying on screen all along;
   // closing the last goes back to the start, remembered too.
   await page.evaluate(() => {

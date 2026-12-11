@@ -41,6 +41,7 @@ import ProjectBlock from "./ProjectBlock.svelte";
 import ProjectIconPicker from "./ProjectIconPicker.svelte";
 import { numberedRows, rowDigit, rowKeys } from "./row-keys";
 import { servedElsewhere } from "./served.svelte";
+import { blockKey, keepOrder, latestWork, SORTS, sortBlocks } from "./sort";
 import { urgent } from "./urgent";
 
 let {
@@ -125,6 +126,16 @@ const now = $derived(clock.now);
 let pointer = $state(false);
 let focus = $state(false);
 const held = $derived(pointer || focus);
+/** The blocks in the order the person chose (`sort.ts`); a sort by work keeps them put while the list is held. */
+let shown: { sort: string; keys: string[] } = { sort: "", keys: [] };
+const ordered = $derived.by((): Arranged[] => {
+  const sort = blocks.sort;
+  const latest = sort === "recent" ? latestWork(sessions.byId.values()) : new Map<ProjectId, number>();
+  let out = sortBlocks(arranged, sort, (id) => latest.get(id) ?? 0);
+  if (sort === "recent" && held && shown.sort === sort) out = keepOrder(out, shown.keys);
+  shown = { sort, keys: out.map(blockKey) };
+  return out;
+});
 /**
  * Focus holds the rows only when the keyboard brought it: a row clicked keeps the focus after the
  * pointer leaves, and holding then would keep a task that needs the person among the other tasks.
@@ -332,8 +343,16 @@ function headMenu(at: MenuAnchor, project: Project): void {
       run: () => void tried(groups.setReadOnly(project.id, !groups.readOnly(project.id))),
     },
     group && { label: "Take out of the group", run: () => void tried(groups.move(project.id, null)) },
+    { label: "Sort projects…", run: () => sortMenu(at) },
     { label: "Close project", run: () => void closeProject(project) },
   ]);
+}
+
+/** How the blocks are ordered: dragged by hand, or by one key (`sort.ts`). */
+function sortMenu(at: MenuAnchor): void {
+  openContextMenu(at, () =>
+    SORTS.map(({ sort, label }) => ({ label, checked: blocks.sort === sort, run: () => blocks.setSort(sort) })),
+  );
 }
 
 /** A group's More menu: fold or unfold it, rename it, or ungroup it (with Undo). */
@@ -344,6 +363,7 @@ function groupMenu(at: MenuAnchor, id: string): void {
   openContextMenu(at, [
     { label: folded ? "Unfold" : "Fold", run: () => blocks.fold(id) },
     { label: "Rename", run: () => (renaming = id) },
+    { label: "Sort projects…", run: () => sortMenu(at) },
     { label: "Ungroup", run: () => void ungroup(id) },
   ]);
 }
@@ -429,7 +449,12 @@ function carried(): ProjectId[] {
  */
 function dragFrom(event: PointerEvent, what: { kind: "project" | "group"; id: string }): void {
   pressDrag(event, {
-    start: () => (dragging = what),
+    start: () => {
+      // Dragging under a sort starts from the order shown, which becomes the person's own.
+      if (blocks.sort !== "manual")
+        blocks.keep(ordered.flatMap((b) => (b.kind === "group" ? b.projects : [b.project])).map((p) => p.id));
+      dragging = what;
+    },
     move: (at) => (target = dropTarget(at)),
     drop: (at) => {
       const where = dropTarget(at);
@@ -654,7 +679,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       </div>
     {/if}
     {#if ungrouped}<div class="offer"><UndoLine text="Ungrouped {ungrouped.name}." onundo={() => void undoUngroup()} /></div>{/if}
-    {#each settled ? arranged : [] as item (item.kind === "group" ? item.group.id : item.project.id)}
+    {#each settled ? ordered : [] as item (blockKey(item))}
       {#if item.kind === "group"}
         {@const group = item.group}
         <GroupBlock

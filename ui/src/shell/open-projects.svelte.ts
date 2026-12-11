@@ -10,6 +10,10 @@ import type { Workspace } from "./workspace.svelte";
 const KEY = "ovra.projects";
 const FOLDED_KEY = "ovra.projects.folded";
 const HUES_KEY = "ovra.projects.hues";
+const SORT_KEY = "ovra.projects.sort";
+
+/** How the list orders its blocks: as dragged, newest work first, or by name (`list/sort.ts`). */
+export type ProjectSort = "manual" | "recent" | "name";
 
 function storage(): Storage | null {
   try {
@@ -31,6 +35,8 @@ function readIds(store: Storage | null, key: string): ProjectId[] {
 export class OpenProjects {
   /** The open projects, in the order they were opened. */
   list = $state<Project[]>([]);
+  /** How the list orders the blocks; `list` keeps the manual order under any (`list/sort.ts`). */
+  sort = $state<ProjectSort>("manual");
   /** The blocks the person folded. */
   folded = $state<ProjectId[]>([]);
   /** Each project's mark colour, picked when it joins and kept after it closes. */
@@ -47,6 +53,8 @@ export class OpenProjects {
     this.store = store;
     this.remembered = readIds(store, KEY);
     this.folded = readIds(store, FOLDED_KEY);
+    const sort = store?.getItem(SORT_KEY);
+    if (sort === "recent" || sort === "name") this.sort = sort;
     try {
       const value: unknown = JSON.parse(store?.getItem(HUES_KEY) ?? "{}");
       if (value && typeof value === "object") this.hues = value as Record<ProjectId, number>;
@@ -109,6 +117,20 @@ export class OpenProjects {
     this.save();
   }
 
+  /** Orders the blocks by `sort`; `manual` brings back the order last dragged. */
+  setSort(sort: ProjectSort): void {
+    this.sort = sort;
+    this.save();
+  }
+
+  /** Takes `ids`, the order the blocks show in, as the manual order. */
+  keep(ids: ProjectId[]): void {
+    const at = new Map(ids.map((id, i) => [id, i]));
+    this.list = [...this.list].sort((a, b) => (at.get(a.id) ?? ids.length) - (at.get(b.id) ?? ids.length));
+    this.sort = "manual";
+    this.save();
+  }
+
   isFolded(id: ProjectId): boolean {
     return this.folded.includes(id);
   }
@@ -149,6 +171,7 @@ export class OpenProjects {
       this.store?.setItem(KEY, JSON.stringify(this.list.map((p) => p.id)));
       this.store?.setItem(FOLDED_KEY, JSON.stringify(this.folded));
       this.store?.setItem(HUES_KEY, JSON.stringify(this.hues));
+      this.store?.setItem(SORT_KEY, this.sort);
     } catch {
       // A full or blocked storage only costs the blocks after a reload.
     }

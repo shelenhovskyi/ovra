@@ -18,6 +18,13 @@ name (or press F2, or use ⋯ > Rename) to rename a project or a group.
 **Ungroup** in the group's ⋯ menu leaves its projects as they were, with
 their tasks; Undo brings the group back.
 
+**Sort projects…** in a project's or a group's ⋯ menu orders the list
+**Manually** (as you drag), **By recent activity** (the project whose tasks
+moved last comes first; nothing moves while the pointer is over the list) or
+**By name**. A sort orders the projects and groups of the list; a group's own
+projects keep their order. Dragging a project while a sort is on keeps the
+order you see and makes it your own again.
+
 ## The group's Coordinator
 
 Press the group's name to talk with its Coordinator. It reads every project
