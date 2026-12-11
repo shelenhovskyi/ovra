@@ -146,10 +146,9 @@ fn shapes_setup(path: &str, named: &[String]) -> bool {
 /// script they run (`./scripts/bootstrap.sh` names `scripts/bootstrap.sh`).
 async fn named(core: &Core, dir: &Path) -> Vec<String> {
     let steps = prepare::read(core, dir).await.unwrap_or_default();
-    steps
+    setup::named_paths(&steps)
         .into_iter()
-        .flat_map(|s| s.command)
-        .map(|arg| arg.trim_start_matches("./").to_owned())
+        .map(|p| p.as_str().to_owned())
         .collect()
 }
 
@@ -626,12 +625,13 @@ pub(super) async fn use_setup(core: &Core, project: &ProjectId) -> Result<ReadyC
     let path = RelPath::parse(setup::FILE)?;
     let text = setup::text(&steps);
     core.fs_service()
-        .create_file(root.clone(), path, text.into_bytes())
+        .create_file(root.clone(), path, text.clone().into_bytes())
         .await?;
-    // The person pressed Use on these very steps: they are allowed.
-    if let prepare::Gate::NotAllowed(written) = prepare::gate(core, project, &root).await {
-        allow(core, project, written.fingerprint);
-    }
+    // The person pressed Use on these very steps: the text written is
+    // allowed, not whatever stands in the file by now.
+    let written = setup::parse(&text).map_err(|e| ProtocolError::new(ErrorCode::Internal, e))?;
+    let fingerprint = prepare::setup_fingerprint(core, &root, &text, &written).await;
+    allow(core, project, fingerprint);
     view(core, project).await
 }
 

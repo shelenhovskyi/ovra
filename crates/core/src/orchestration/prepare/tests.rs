@@ -99,8 +99,7 @@ async fn allow(core: &Core, dir: &Path, text: &str) {
     let Ok(steps) = super::setup::parse(text) else {
         return;
     };
-    let fingerprint = super::setup_fingerprint(core, dir, &steps).await;
-    let fingerprint = fingerprint.unwrap_or_else(|| panic!("no fingerprint in {}", dir.display()));
+    let fingerprint = super::setup_fingerprint(core, dir, text, &steps).await;
     super::super::ready::allow(core, &ProjectId("p1".into()), fingerprint);
 }
 
@@ -702,48 +701,95 @@ async fn setup_steps_run_only_as_the_person_allowed_them() {
     assert_eq!(setups(&f), 2);
 }
 
-/// The fingerprint covers the file and every file its steps name, and
-/// tells a file's bytes from its name.
+/// The fingerprint covers the file and every path its steps name, a large
+/// file's whole bytes, where a link leads and a folder, and tells a file's
+/// bytes from its name.
 #[tokio::test]
 async fn the_fingerprint_changes_with_the_file_and_the_scripts_it_names() {
     let f = fx().await;
-    let steps = super::setup::parse(SETUP).unwrap_or_else(|e| panic!("{e}"));
-    let print = |name: &'static str| {
+    let print = |name: &'static str, text: &'static str| {
         let core = f.core.clone();
-        let steps = &steps;
-        async move { super::setup_fingerprint(&core, &dir(name), steps).await }
+        async move {
+            let steps = super::setup::parse(text).unwrap_or_else(|e| panic!("{e}"));
+            super::setup_fingerprint(&core, &dir(name), text, &steps).await
+        }
     };
-    assert_eq!(print("none").await, None);
     for (name, script, other) in [
         ("a", "make deps\n", None),
         ("b", "make deps\n", None),
         ("c", "make other\n", None),
         ("d", "make deps\n", Some("pnpm-lock.yaml")),
     ] {
-        f.fs.put(&dir(name), ".ovra/worktree.json", SETUP);
         f.fs.put(&dir(name), ".ovra/setup.sh", script);
         if let Some(other) = other {
             f.fs.put(&dir(name), other, "lock\n");
         }
     }
-    let (a, b, c, d) = (
-        print("a").await,
-        print("b").await,
-        print("c").await,
-        print("d").await,
+    let a = print("a", SETUP).await;
+    assert_eq!(a, print("b", SETUP).await, "same files, same fingerprint");
+    assert_ne!(
+        a,
+        print("c", SETUP).await,
+        "a changed script is a changed setup"
     );
-    assert!(a.is_some());
-    assert_eq!(a, b, "same files, same fingerprint");
-    assert_ne!(a, c, "a changed script is a changed setup");
     // A file no step names is not part of the setup.
-    assert_eq!(a, d);
-    f.fs.put(
-        &dir("e"),
-        ".ovra/worktree.json",
-        &SETUP.replace("900", "901"),
+    assert_eq!(a, print("d", SETUP).await);
+    let longer = r#"{"setup": [{"command": ["pnpm", "install"]}, {"command": ["sh", ".ovra/setup.sh"], "timeout": 901}]}"#;
+    assert_ne!(
+        a,
+        print("a", longer).await,
+        "a changed file is a changed setup"
     );
-    f.fs.put(&dir("e"), ".ovra/setup.sh", "make deps\n");
-    assert_ne!(a, print("e").await, "a changed file is a changed setup");
+
+    // A large binary differs past where any one read stops.
+    let big = |last: u8| {
+        let mut bytes = vec![7u8; 3 << 20];
+        bytes.push(last);
+        bytes
+    };
+    const BIN: &str = r#"{"setup": [{"command": ["./bin/setup", "--config=conf/a.toml"]}]}"#;
+    f.fs.put_bytes(&dir("e"), "bin/setup", &big(1));
+    f.fs.put_bytes(&dir("g"), "bin/setup", &big(2));
+    assert_ne!(print("e", BIN).await, print("g", BIN).await);
+    // An option's value names a file too.
+    f.fs.put(&dir("e"), "conf/a.toml", "x = 1\n");
+    let with_conf = print("e", BIN).await;
+    f.fs.put(&dir("e"), "conf/a.toml", "x = 2\n");
+    assert_ne!(with_conf, print("e", BIN).await);
+
+    // Bytes moved from a name into a body are another setup.
+    const TWO: &str = r#"{"setup": [{"command": ["sh", "ab", "c"]}]}"#;
+    f.fs.put(&dir("h"), "ab", "c");
+    f.fs.put(&dir("i"), "ab", "");
+    f.fs.put(&dir("i"), "c", "");
+    assert_ne!(print("h", TWO).await, print("i", TWO).await);
+
+    // A link out of the copy counts by where it leads; a folder by itself.
+    const LINK: &str = r#"{"setup": [{"command": ["./setup"]}]}"#;
+    let link = dir("j").join("setup");
+    f.fs.put(Path::new("/usr/bin"), "true", "");
+    f.fs.put(Path::new("/bin"), "sh", "");
+    f.fs.links_out
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert((dir("j"), "setup".into()));
+    f.fs.leads
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push((link.clone(), "/usr/bin/true".into()));
+    let to_true = print("j", LINK).await;
+    f.fs.leads.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    f.fs.leads
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push((link, "/bin/sh".into()));
+    assert_ne!(to_true, print("j", LINK).await, "a link pointed elsewhere");
+    f.fs.put(&dir("k"), "setup/run", "");
+    assert_ne!(
+        print("k", LINK).await,
+        print("l", LINK).await,
+        "a folder is no missing word"
+    );
 }
 
 /// One Allow answers every part that waits on the same steps: the person
@@ -779,5 +825,32 @@ async fn one_allow_starts_every_part_waiting_on_the_same_steps() {
     assert!(
         y.setup.and_then(|s| s.allow).is_some(),
         "y ran its own script"
+    );
+}
+
+/// What the person allows reads as what runs: an argument with a space is
+/// quoted, a newline or a bidi mark is escaped, so no argument passes for
+/// two, fakes another step or hides a part.
+#[tokio::test]
+async fn steps_to_allow_read_as_they_run() {
+    let f = fx().await;
+    let text = json!({"setup": [
+        {"command": ["sh", "-c", "a b"]},
+        {"command": ["sh", "-c", "a", "b"]},
+        {"command": ["echo", "ok\nrm -rf x", "\u{202e}evil"]},
+    ]})
+    .to_string();
+    f.fs.put(&dir("w"), ".ovra/worktree.json", &text);
+    let gate = super::gate(&f.core, &ProjectId("p1".into()), &dir("w")).await;
+    let super::Gate::NotAllowed(allow) = gate else {
+        panic!("allowed without the person");
+    };
+    assert_eq!(
+        allow.commands,
+        [
+            r#"sh -c "a b""#,
+            "sh -c a b",
+            r#"echo "ok\u{a}rm -rf x" "\u{202e}evil""#,
+        ]
     );
 }

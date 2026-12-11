@@ -57,8 +57,7 @@ async fn fx() -> Fx {
 /// The person allowed the steps `text` as they read in `dir`.
 async fn allow(core: &Core, dir: &Path, text: &str) {
     let steps = super::super::setup::parse(text).unwrap_or_else(|e| panic!("{e}"));
-    let fingerprint = super::super::prepare::setup_fingerprint(core, dir, &steps).await;
-    let fingerprint = fingerprint.unwrap_or_else(|| panic!("no fingerprint in {}", dir.display()));
+    let fingerprint = super::super::prepare::setup_fingerprint(core, dir, text, &steps).await;
     super::allow(core, &ProjectId("p1".into()), fingerprint);
 }
 
@@ -292,6 +291,30 @@ async fn a_failed_setup_leaves_no_copy() {
     .await;
     let none = until(&f.core, ReadyState::None).await;
     assert!(none.on);
+    let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
+    assert_eq!(removed[0].0, copy(1));
+}
+
+/// The copy made ahead runs its own steps only as allowed: one whose
+/// steps differ from the allowed ones in the project runs nothing and goes.
+#[tokio::test]
+async fn a_copy_made_ahead_with_other_steps_runs_nothing() {
+    let f = fx().await;
+    f.fs.put(
+        &copy(1),
+        ".ovra/worktree.json",
+        &SETUP.replace("pnpm", "npm"),
+    );
+    ok(
+        &f.core,
+        json!({"method": "orchestration.set_ready", "params": {"project": "p1", "on": true}}),
+    )
+    .await;
+    wait::until("a copy removed", || {
+        !f.wt.removed.lock().map(|r| r.is_empty()).unwrap_or(true)
+    })
+    .await;
+    assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or_default(), 0);
     let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
     assert_eq!(removed[0].0, copy(1));
 }

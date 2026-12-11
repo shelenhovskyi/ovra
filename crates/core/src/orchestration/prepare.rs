@@ -586,64 +586,128 @@ pub(super) enum Gate {
 /// person allowed (from Orca's setup trust by hash, item G4 of the
 /// 2026-12-11 comparison).
 pub(super) async fn gate(core: &Core, project: &ProjectId, dir: &Path) -> Gate {
-    let steps = match read(core, dir).await {
+    // One read: the steps that run are the bytes the fingerprint covers.
+    let text = match read_text(core, dir).await {
+        Ok(Some(text)) => text,
+        Ok(None) => return Gate::Steps(Allowed(Vec::new())),
+        Err(why) => return Gate::Broken(why),
+    };
+    let steps = match setup::parse(&text) {
         Ok(steps) => steps,
         Err(why) => return Gate::Broken(why),
     };
     if steps.is_empty() {
         return Gate::Steps(Allowed(steps));
     }
-    let Some(fingerprint) = setup_fingerprint(core, dir, &steps).await else {
-        return Gate::Broken(format!("{} could not be read", setup::FILE));
-    };
+    let fingerprint = setup_fingerprint(core, dir, &text, &steps).await;
     if super::ready::allowed(core, project).as_deref() == Some(fingerprint.as_str()) {
         return Gate::Steps(Allowed(steps));
     }
     Gate::NotAllowed(SetupAllow {
         fingerprint,
-        commands: steps.iter().map(|s| s.command.join(" ")).collect(),
+        commands: steps.iter().map(|s| step_shown(&s.command)).collect(),
     })
 }
 
-/// SHA-256 over `.ovra/worktree.json` in `dir` and every file of `dir` a
-/// step names as its program or an argument (`sh .ovra/setup.sh`,
-/// `./scripts/setup`): a changed script is a changed setup. Each part is
-/// length-prefixed, so no file can pass for another. `None` when the file
-/// cannot be read.
+/// A step as one line for the person to allow: arguments that hold a
+/// space, a quote or a backslash are quoted, and control and bidi
+/// characters escaped, so no argument can pass for two, hide a part or fake
+/// another step.
+fn step_shown(command: &[String]) -> String {
+    let word = |w: &String| {
+        let mut out = String::new();
+        for c in w.chars() {
+            match c {
+                '"' | '\\' => {
+                    out.push('\\');
+                    out.push(c);
+                }
+                c if c.is_control() || is_bidi(c) => {
+                    out.push_str(&c.escape_unicode().to_string());
+                }
+                c => out.push(c),
+            }
+        }
+        if out.is_empty() || out.contains(char::is_whitespace) || out != *w {
+            format!("\"{out}\"")
+        } else {
+            out
+        }
+    };
+    command.iter().map(word).collect::<Vec<_>>().join(" ")
+}
+
+/// Characters that reorder the text around them.
+fn is_bidi(c: char) -> bool {
+    matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// SHA-256 over the setup file's `text` and every path of `dir` a step
+/// names (`setup::named_paths`): a file's whole bytes, however large; for a
+/// path that is no file of the copy (a folder, a link out of the copy)
+/// where it leads, so a link pointed elsewhere is a changed setup. Each
+/// part is length-prefixed, so no file can pass for another; a path that
+/// names nothing is a word, not part of it.
 pub(super) async fn setup_fingerprint(
     core: &Core,
     dir: &Path,
+    text: &str,
     steps: &[setup::SetupDef],
-) -> Option<String> {
+) -> String {
     use sha2::{Digest as _, Sha256};
+    /// Read in parts, so no file is held whole.
+    const CHUNK: u64 = 1 << 20;
     let fs = core.fs_service();
-    let read = |path: RelPath| fs.read_file(dir.to_owned(), path);
-    let file = read(RelPath::parse(setup::FILE).ok()?).await.ok()?;
-    let mut named = BTreeSet::new();
-    for word in steps.iter().flat_map(|s| s.command.iter()) {
-        let word = word.strip_prefix("./").unwrap_or(word);
-        if word.starts_with('-') || word == setup::FILE {
-            continue;
-        }
-        if let Ok(path) = RelPath::parse(word) {
-            named.insert(path);
-        }
-    }
     let mut hash = Sha256::new();
-    hash.update(b"ovra-setup-v1\0");
-    let mut field = |bytes: &[u8]| {
+    let field = |hash: &mut Sha256, bytes: &[u8]| {
         hash.update((bytes.len() as u64).to_le_bytes());
         hash.update(bytes);
     };
-    field(&serde_json::to_vec(&file.body).ok()?);
-    for path in named {
-        // Only files: a word that names nothing in the copy is a word.
-        if let Ok(found) = read(path.clone()).await {
-            field(path.as_str().as_bytes());
-            field(&serde_json::to_vec(&found.body).ok()?);
+    hash.update(b"ovra-setup-v2\0");
+    field(&mut hash, text.as_bytes());
+    for path in setup::named_paths(steps) {
+        let first = fs.read_part(dir.to_owned(), path.clone(), 0, CHUNK).await;
+        match first {
+            Ok((mut bytes, size)) => {
+                field(&mut hash, path.as_str().as_bytes());
+                hash.update(b"file\0");
+                hash.update(size.to_le_bytes());
+                let mut read = 0u64;
+                loop {
+                    read += bytes.len() as u64;
+                    hash.update(&bytes);
+                    if bytes.is_empty() || read >= size {
+                        break;
+                    }
+                    bytes = match fs
+                        .read_part(dir.to_owned(), path.clone(), read, CHUNK)
+                        .await
+                    {
+                        Ok((bytes, _)) => bytes,
+                        Err(_) => break,
+                    };
+                }
+                // A file that changed while it was read differs too.
+                hash.update(read.to_le_bytes());
+            }
+            Err(e) if e.code == ErrorCode::NotFound => {}
+            Err(e) => {
+                field(&mut hash, path.as_str().as_bytes());
+                hash.update(b"other\0");
+                let real = fs
+                    .real_path(path.under(dir).to_string_lossy().into_owned())
+                    .await;
+                match real {
+                    Ok(real) => {
+                        field(&mut hash, real.path.to_string_lossy().as_bytes());
+                        hash.update([u8::from(real.folder), u8::from(real.file)]);
+                    }
+                    Err(_) => field(&mut hash, format!("{:?}", e.code).as_bytes()),
+                }
+            }
         }
     }
-    Some(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// A worker's setup that was not allowed: it does not start, and its row
@@ -730,13 +794,21 @@ pub(super) async fn read(
     core: &Core,
     dir: &Path,
 ) -> std::result::Result<Vec<setup::SetupDef>, String> {
+    match read_text(core, dir).await? {
+        Some(text) => setup::parse(&text),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// The worktree's setup file as text; `None` without one.
+async fn read_text(core: &Core, dir: &Path) -> std::result::Result<Option<String>, String> {
     let path = RelPath::parse(setup::FILE).map_err(|e| e.message)?;
     match core.fs_service().read_file(dir.to_owned(), path).await {
         Ok(file) => match file.body {
-            FileBody::Text { text } => setup::parse(&text),
+            FileBody::Text { text } => Ok(Some(text)),
             _ => Err(format!("{} is not a text file", setup::FILE)),
         },
-        Err(e) if e.code == ErrorCode::NotFound => Ok(Vec::new()),
+        Err(e) if e.code == ErrorCode::NotFound => Ok(None),
         Err(e) => Err(format!("{} could not be read: {}", setup::FILE, e.message)),
     }
 }

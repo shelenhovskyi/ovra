@@ -2,9 +2,38 @@
 //! (`docs/specs/worktree-setup.md`), checked as the spec says. `.ovra` is
 //! protected, so only the person changes it.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use serde::Deserialize;
+
+use crate::path::RelPath;
+
+/// The paths of the copy the steps name as a program or an argument
+/// (`sh .ovra/setup.sh`, `./scripts/setup`, `--require=./x.js`): what a
+/// change of may make the setup do something else. Options without `=`
+/// and the setup file itself are no paths; a word that names nothing in the
+/// copy is left for whoever reads the paths.
+pub(crate) fn named_paths(steps: &[SetupDef]) -> BTreeSet<RelPath> {
+    let mut named = BTreeSet::new();
+    for word in steps.iter().flat_map(|s| s.command.iter()) {
+        let word = match word.strip_prefix('-') {
+            Some(option) => match option.split_once('=') {
+                Some((_, value)) => value,
+                None => continue,
+            },
+            None => word.as_str(),
+        };
+        let word = word.strip_prefix("./").unwrap_or(word);
+        if word.is_empty() || word == FILE {
+            continue;
+        }
+        if let Ok(path) = RelPath::parse(word) {
+            named.insert(path);
+        }
+    }
+    named
+}
 
 /// Where a project defines its worktree setup.
 pub(crate) const FILE: &str = ".ovra/worktree.json";

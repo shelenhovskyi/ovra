@@ -138,23 +138,32 @@ The same file Claude Code and Codex read, so one file serves all three.
   Start anyway.
 - **Allowed by content** (item G4 of the 2026-12-11 Orca comparison).
   Steps run only while their fingerprint is the one the person allowed
-  in this project: SHA-256 over the file and every file of the copy a
-  step names (`sh .ovra/setup.sh`, `./scripts/setup`), each part
-  length-prefixed (`prepare::setup_fingerprint`). A cloned repository, a
-  pulled commit or an agent's change to a script therefore runs nothing
-  before the person saw it. Steps new to the project, or changed since,
-  leave the worker preparing with the steps listed and **Allow and run**
-  beside Start anyway (`orchestration.retry_setup` with `allow`, the
-  fingerprint the person saw: refused when the copy's steps changed
-  since; not from the phone). One Allow starts every part that waits on
-  the same fingerprint. The coordinator hears the steps as data and may
-  only start the worker without them (`skip_setup`). Use on suggested
-  steps allows what it writes. The copy made ahead is made only for
-  allowed steps. One fingerprint per project is kept (`Ready.allowed`):
+  in this project: SHA-256 over the file (read once: the steps that run
+  are the bytes hashed) and every path of the copy a step names
+  (`sh .ovra/setup.sh`, `./scripts/setup`, the value of
+  `--config=conf/a.toml`; `setup::named_paths`, the one rule): a file's
+  whole bytes however large, for a folder or a link out of the copy
+  where it leads; each part length-prefixed
+  (`prepare::setup_fingerprint`). A cloned repository, a pulled commit
+  or an agent's change to a script therefore runs nothing before the
+  person saw it. Steps new to the project, or changed since, leave the
+  worker preparing with the steps listed, one line each (an argument
+  with a space quoted, control and bidi characters escaped), and
+  **Allow and run** beside Start anyway (`orchestration.retry_setup`
+  with `allow`, the fingerprint the person saw: refused when the copy's
+  steps changed since; not from the phone or the control socket). One
+  Allow starts every part that waits on the same fingerprint. The
+  coordinator hears the steps as data and may only start the worker
+  without them (`skip_setup`). Use on suggested steps allows the text it
+  wrote, not what stands in the file later. The copy made ahead runs its
+  own steps only when they are the allowed ones. One fingerprint per
+  project is kept (`Ready.allowed`, in Ovra's data, never the repo):
   allowing new steps replaces the old ones. Not covered: code a step
   reaches without naming its file (`npm run setup` reads `package.json`,
-  `pnpm install` runs `postinstall`); those run as the project's code
-  does in the agent's own commands.
+  `pnpm install` runs lifecycle scripts, `make` reads `Makefile`, `sh -c
+  "sh x.sh"`), and an allowed step that rewrites a later step's script
+  between the hash and its run; those run as the project's code does in
+  the agent's own commands.
 - Without the file nothing runs, as today. A broken file is an error the
   Agents panel shows; the worker starts without setup and its first
   message says so.

@@ -335,7 +335,24 @@ impl FsService for MemoryFs {
             if let Some(swap) = lock(&self.swap_on_read).take() {
                 lock(&self.leads).push(swap);
             }
+            // As the real one: a link out of the root, or a folder, is no
+            // file to read.
+            if lock(&self.links_out).contains(&(root.clone(), path.to_string())) {
+                return Err(ProtocolError::new(
+                    ErrorCode::Forbidden,
+                    format!("{path} points outside the project"),
+                ));
+            }
             let key = (root, path.to_string());
+            let folder = lock(&self.files)
+                .keys()
+                .any(|(r, p)| *r == key.0 && p.starts_with(&format!("{}/", key.1)));
+            if folder {
+                return Err(ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    format!("{path} is not a plain file"),
+                ));
+            }
             let bytes = match lock(&self.binaries).get(&key) {
                 Some(bytes) => bytes.clone(),
                 None => lock(&self.files)
