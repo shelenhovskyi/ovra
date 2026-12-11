@@ -1556,8 +1556,9 @@ pub(super) async fn keep(
         words,
     } = choice;
     // One keep of an item at a time, the person's or Ovra's: both would
-    // copy the files, and Undo would not take back the first.
-    let _claim = Claim::take(core, id)?;
+    // copy the files, and Undo would not take back the first. A second
+    // Keep waits for the first and then reads the item again.
+    let _claim = Claim::take(core, id).await;
     if auto {
         // Read again under the lock: the person may have taken it in hand
         // while Ovra looked.
@@ -1579,6 +1580,12 @@ pub(super) async fn keep(
     // A check still running must not touch files being applied;
     // it runs in the main repository's copy only.
     let entry = find(core, id)?;
+    // The person's Keep of work that is kept already (Ovra closed it as in
+    // the project while the Keep waited, or a second press) is done: what
+    // they asked for holds, and nothing is copied twice.
+    if !auto && words.is_none() && entry.state == ReviewState::Approved {
+        return Ok((self::item(core, &entry).await?, Vec::new(), Vec::new()));
+    }
     if main_item(core, &entry) {
         super::check::forget(core, &entry.session);
     }
@@ -1737,24 +1744,35 @@ struct Claim<'a> {
 }
 
 impl<'a> Claim<'a> {
-    fn take(core: &'a Core, id: &ReviewId) -> Result<Self> {
-        if !core.orchestration_state().lock().keeping.insert(id.clone()) {
-            return Err(conflict("these changes are being kept already"));
+    /// The claim on `id`, once no other Keep holds it.
+    async fn take(core: &'a Core, id: &ReviewId) -> Self {
+        loop {
+            let ended = {
+                let mut state = core.orchestration_state().lock();
+                if state.keeping.insert(id.clone()) {
+                    return Self {
+                        core,
+                        id: id.clone(),
+                    };
+                }
+                state.keep_ended.clone()
+            };
+            let mut wait = std::pin::pin!(ended.notified());
+            // Listening before the second look, so an end in between is heard.
+            wait.as_mut().enable();
+            if !core.orchestration_state().lock().keeping.contains(id) {
+                continue;
+            }
+            wait.await;
         }
-        Ok(Self {
-            core,
-            id: id.clone(),
-        })
     }
 }
 
 impl Drop for Claim<'_> {
     fn drop(&mut self) {
-        self.core
-            .orchestration_state()
-            .lock()
-            .keeping
-            .remove(&self.id);
+        let mut state = self.core.orchestration_state().lock();
+        state.keeping.remove(&self.id);
+        state.keep_ended.notify_waiters();
     }
 }
 

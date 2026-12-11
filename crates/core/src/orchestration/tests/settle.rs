@@ -642,6 +642,50 @@ async fn a_parts_work_already_in_the_project_closes_by_itself() {
     assert!(!item.can_undo_keep && item.in_project, "{item:?}");
 }
 
+/// The person's Keep of work Ovra already closed as in the project (Keep
+/// all of a split task presses each part in turn) is done, not refused:
+/// what they asked for holds, and the close stays as it was.
+#[tokio::test]
+async fn keeping_work_ovra_closed_as_in_the_project_is_done() {
+    let f = fx(say()).await;
+    ready(&f).await;
+    f.wt.put(ROOT, "b.rs", "new\n");
+    crate::orchestration::landed::close(&f.core, &sid("s1")).await;
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Approved);
+    ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
+    let item = reviews(&f.core).await.remove(0);
+    assert!(
+        item.state == ReviewState::Approved && item.in_project && !item.can_undo_keep,
+        "{item:?}"
+    );
+}
+
+/// A Keep that comes while another Keep of the same item runs (Ovra
+/// closing it as in the project) waits for it instead of failing.
+#[tokio::test]
+async fn a_keep_waits_for_another_keep_of_its_item() {
+    let f = fx(say()).await;
+    ready(&f).await;
+    let id = crate::protocol::review::ReviewId("r1".into());
+    f.core
+        .orchestration_state()
+        .lock()
+        .keeping
+        .insert(id.clone());
+    let core = f.core.clone();
+    let request = approval(&f.core, "r1", json!(null)).await;
+    let keep = tokio::spawn(async move { call(&core, request).await });
+    wait::stays("the Keep waits", || !keep.is_finished()).await;
+    {
+        let mut state = f.core.orchestration_state().lock();
+        state.keeping.remove(&id);
+        state.keep_ended.notify_waiters();
+    }
+    let kept = keep.await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(kept.is_ok(), "{kept:?}");
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Approved);
+}
+
 /// Work the person took in hand stays theirs, though it is in the project.
 #[tokio::test]
 async fn a_part_the_person_took_in_hand_is_not_closed_as_in_the_project() {

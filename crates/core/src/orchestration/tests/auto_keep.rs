@@ -373,6 +373,8 @@ async fn ovra_keeps_by_default() {
 
 #[tokio::test]
 async fn two_keeps_at_once_copy_the_files_once() {
+    // The second Keep waits for the first and then answers as done: the
+    // item is kept once and neither Keep fails.
     let f = fx(say()).await;
     worker(&f, &[("b.rs", "new\n")]).await;
     ask_for_review(&f).await;
@@ -382,8 +384,7 @@ async fn two_keeps_at_once_copy_the_files_once() {
         .into_iter()
         .map(|r| r.err().map(|e| e.code))
         .collect();
-    assert!(codes.contains(&None), "{codes:?}");
-    assert!(codes.contains(&Some(ErrorCode::Conflict)), "{codes:?}");
+    assert_eq!(codes, vec![None, None]);
     assert_eq!(first(&f.core).await.state, ReviewState::Approved);
 }
 
