@@ -68,8 +68,8 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   const line = target.querySelector('[data-entry] [data-testid="coordinator-task"] button');
   expect(line?.textContent?.trim()).toBe("Add a health check endpoint");
   expect(line?.querySelector("[data-status]")).not.toBeNull();
-  // On screen, the reply is read at once.
-  expect(core.sent("coordinator.read")).toHaveLength(1);
+  // The task started for the person's own line is its receipt, no news: nothing waits to be read.
+  expect(core.sent("coordinator.read")).toHaveLength(0);
 
   // A quick question gets the Coordinator's own answer, a live "Thinking" until it comes.
   core.answers = "hold";

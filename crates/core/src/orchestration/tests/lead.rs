@@ -1896,8 +1896,9 @@ async fn once_a_day_finished_work_counts_as_read_until_the_days_line() {
         said(&core).last(),
         Some(Said::Report { quiet: true, .. })
     ));
-    // Only the Started line is news.
-    assert_eq!(unread(&core).await, 1);
+    // The quiet report is no news, nor the Started line (the person's own
+    // ask's receipt).
+    assert_eq!(unread(&core).await, 0);
 
     // The day's line comes at 09:00 in the person's zone, once.
     tokio::time::advance(std::time::Duration::from_secs(25 * 3600)).await;
@@ -1916,7 +1917,7 @@ async fn once_a_day_finished_work_counts_as_read_until_the_days_line() {
             waiting: 0
         }]
     );
-    assert_eq!(unread(&core).await, 2);
+    assert_eq!(unread(&core).await, 1);
 }
 
 #[tokio::test(start_paused = true)]

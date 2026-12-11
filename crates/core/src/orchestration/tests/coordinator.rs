@@ -110,13 +110,9 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
             },
         ]
     );
-    // Every Coordinator line counts as unread, the report too if it came.
-    let replies = thread
-        .entries
-        .iter()
-        .filter(|e| !matches!(e.said, Said::You { .. }))
-        .count();
-    assert_eq!(thread.unread as usize, replies);
+    // The task started for the person's own line is its receipt, no news;
+    // the line that says it could not start is.
+    assert_eq!(thread.unread, 1);
     let mut unread = Vec::new();
     while let Ok(event) = events.try_recv() {
         if let Event::Coordinator(CoordinatorEvent::Message { unread: n, .. }) = event {

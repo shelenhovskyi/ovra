@@ -3,7 +3,7 @@
   "cases": [
     { "said": { "kind": "you", "text": "Fix it" }, "news": false },
     { "said": { "kind": "reply", "reply_to": 1, "text": "Done." }, "news": true },
-    { "said": { "kind": "started", "reply_to": 1, "task": "t1", "session": "s1" }, "news": true },
+    { "said": { "kind": "started", "reply_to": 1, "task": "t1", "session": "s1" }, "news": false },
     { "said": { "kind": "not_started", "reply_to": 1, "message": "No room." }, "news": true },
     {
       "said": { "kind": "report", "items": [{ "task": "t1", "session": "s1", "outcome": { "state": "done" } }] },
@@ -34,12 +34,24 @@
       },
       "news": false
     },
-    { "said": { "kind": "forwarded", "reply_to": 1, "task": "t1", "session": "s1" }, "news": true },
+    { "said": { "kind": "forwarded", "reply_to": 1, "task": "t1", "session": "s1" }, "news": false },
     { "said": { "kind": "handed", "from": "home", "name": "Home", "text": "Look at it" }, "news": true },
-    { "said": { "kind": "handed_to", "reply_to": 1, "project": "p2", "text": "Look at it" }, "news": true },
-    { "said": { "kind": "resumed", "reply_to": 1 }, "news": true },
-    { "said": { "kind": "closed", "reply_to": 1, "sessions": [] }, "news": true },
-    { "said": { "kind": "answered", "reply_to": 1 }, "news": true },
+    { "said": { "kind": "handed_to", "reply_to": 1, "project": "p2", "text": "Look at it" }, "news": false },
+    { "said": { "kind": "resumed", "reply_to": 1 }, "news": false },
+    {
+      "said": { "kind": "resumed", "reply_to": 1, "not_resumed": [{ "session": "s1", "reason": "Its copy is gone." }] },
+      "news": true
+    },
+    { "said": { "kind": "closed", "reply_to": 1, "sessions": [] }, "news": false },
+    { "said": { "kind": "answered", "reply_to": 1 }, "news": false },
+    {
+      "said": {
+        "kind": "answered",
+        "reply_to": 1,
+        "left": [{ "task": "t1", "session": "s1", "question": "Which?", "answer": "It was closed." }]
+      },
+      "news": true
+    },
     {
       "said": { "kind": "decided", "task": "t1", "session": "s1", "question": "Which?", "answer": "A", "rule": "r" },
       "news": true

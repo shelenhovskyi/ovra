@@ -57,7 +57,7 @@ describe("the Coordinator conversation", () => {
     await threads.read("p1");
     expect([threads.unread("p1"), core.sent("coordinator.read")]).toHaveLength(2);
     threads.onScreen = "p1";
-    core.say("p1", { kind: "started", reply_to: 1, task: "t1", session: "s1" });
+    core.say("p1", { kind: "reply", reply_to: 1, text: "Signed in again, starting it." });
     await settle();
     expect([threads.entries("p1").length, threads.unread("p1"), core.sent("coordinator.read").length]).toEqual([
       3, 0, 2,

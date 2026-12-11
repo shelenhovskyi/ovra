@@ -9,6 +9,16 @@ export function isNews(entry: CoordinatorEntry): boolean {
   switch (entry.kind) {
     case "report":
       return !entry.quiet && !entry.items.every((i) => i.by_you);
+    // Receipts of what the person's own line asked for: news only in what went wrong.
+    case "started":
+    case "forwarded":
+    case "handed_to":
+    case "closed":
+      return false;
+    case "resumed":
+      return (entry.not_resumed ?? []).length > 0;
+    case "answered":
+      return (entry.left ?? []).length > 0;
     // Said beside the reply that brings the news (the next steps offered under it, too); the person's own.
     case "remembered":
     case "lesson":

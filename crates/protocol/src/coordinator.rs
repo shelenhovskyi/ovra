@@ -432,11 +432,21 @@ impl Said {
     }
 
     /// A line the person has news in: a reply, but not a report of only
-    /// what they decided themselves (ADHD-3).
+    /// what they decided themselves (ADHD-3), nor the receipt of what their
+    /// own line asked for when all of it went through (a task started, a
+    /// line passed on, work stopped or resumed, answers sent): the person
+    /// caused it, so a "New" line over it on their return says nothing new.
+    /// What went wrong in such a receipt (`not_resumed`, `left`) is news.
     pub fn is_news(&self) -> bool {
         match self {
             Self::Report { quiet: true, .. } => false,
             Self::Report { items, .. } => !items.iter().all(|i| i.by_you),
+            Self::Started { .. }
+            | Self::Forwarded { .. }
+            | Self::HandedTo { .. }
+            | Self::Closed { .. } => false,
+            Self::Resumed { not_resumed, .. } => !not_resumed.is_empty(),
+            Self::Answered { left, .. } => !left.is_empty(),
             // Said beside the reply that brings the news (the next steps
             // offered under it, too); the person's own.
             Self::Remembered { .. }
