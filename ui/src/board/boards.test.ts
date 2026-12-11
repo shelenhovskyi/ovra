@@ -27,6 +27,24 @@ describe("task boards", () => {
     expect(boards.entries.get("t1")?.map((e) => e.id)).toEqual(["b1", "b2"]);
   });
 
+  it("keeps what an event says waits over a list read before it, also when the list has the event's entry", async () => {
+    const core = new FakeAgentCore();
+    const ask: BoardEntry = {
+      id: "b1",
+      author: { kind: "coordinator" },
+      body: { kind: "question", to: { kind: "person" }, text: "A?" },
+    };
+    core.boards.set("t1", [ask]);
+    const boards = new TaskBoards(core);
+    boards.watch("t1");
+    expect(boards.listed("t1")).toBe(false);
+    // The task was archived while its board loaded: the core no longer asks b1.
+    core.emit({ type: "board.changed", data: { project: "p1", task: "t1", entry: ask, open_for_person: [] } });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(boards.openForPerson("t1")).toEqual([]);
+    expect(boards.listed("t1")).toBe(true);
+  });
+
   it("counts only questions for the person that nobody answered", async () => {
     const core = new FakeAgentCore();
     const lint = { kind: "worker", name: "lint" } as const;

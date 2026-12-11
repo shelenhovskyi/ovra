@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expectScrollEnds, gapAboveDock, gapUnderHead } from "../scroll";
-import { callCore, expect, loadProject, test } from "../test";
+import { callCore, expect, loadProject, stopAgents, test } from "../test";
 
 /** A long answer with a table: the fake Coordinator answers a question with itself. */
 function question(project: string, n: number): string {
@@ -114,20 +114,30 @@ test("a conversation opens drawn whole: lines that read its tasks do not come un
   const named = conversation.getByTestId("coordinator-named");
   await expect(named).toBeVisible();
   // The task list comes only after the conversation's history, two frames later.
+  // Once let go, the route passes everything at once: it stays on the page for the worker's next tests.
   const held: (() => void)[] = [];
   let history = false;
+  let hold = true;
   await page.routeWebSocket(/\/ws/, (ws) => {
     const server = ws.connectToServer();
     const lists = new Set<number>();
+    const read = (message: string | Buffer): { id?: number; method?: string; result?: { data?: unknown } } => {
+      try {
+        return JSON.parse(String(message));
+      } catch {
+        return {};
+      }
+    };
     ws.onMessage((message) => {
-      const frame = JSON.parse(String(message)) as { id?: number; method?: string };
+      const frame = read(message);
       if (frame.method === "agents.list" && frame.id !== undefined) lists.add(frame.id);
       server.send(message);
     });
     server.onMessage((message) => {
-      const frame = JSON.parse(String(message)) as { id?: number; result?: { data?: { entries?: unknown } } };
-      if (frame.result?.data?.entries !== undefined) history = true;
-      if (frame.id !== undefined && lists.has(frame.id)) held.push(() => ws.send(message));
+      const frame = read(message);
+      const data = frame.result?.data as { entries?: unknown } | undefined;
+      if (data?.entries !== undefined) history = true;
+      if (hold && frame.id !== undefined && lists.has(frame.id)) held.push(() => ws.send(message));
       else ws.send(message);
     });
   });
@@ -145,9 +155,12 @@ test("a conversation opens drawn whole: lines that read its tasks do not come un
   await page.reload();
   await expect.poll(() => history && held.length > 0).toBe(true);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  hold = false;
   for (const send of held.splice(0)) send();
   await expect(named).toBeVisible();
   await expect(conversation.getByTestId("coordinator-reply")).toBeVisible();
   const tops = await page.evaluate(() => (window as unknown as { e2eTops: number[] }).e2eTops);
   expect(new Set(tops).size, `the answer's top on each frame: ${tops.join(", ")}`).toBe(1);
+  // Its task asks the person: stopped, it leaves the next tests' "Needs you" (one daemon per worker).
+  await stopAgents(page);
 });

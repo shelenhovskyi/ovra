@@ -25,6 +25,8 @@ export class TaskBoards {
    */
   private readonly open = new SvelteMap<TaskId, EntryId[]>();
   private readonly watched = new Set<TaskId>();
+  /** How many changes each board's events brought: a list read while one came is older than it. */
+  private readonly changes = new Map<TaskId, number>();
   /** Boards that came once, or failed to (`listed`). */
   private readonly came = new SvelteSet<TaskId>();
   /** Questions skipped a moment ago: gone from every card list, sent once their Undo time is over. */
@@ -108,6 +110,7 @@ export class TaskBoards {
 
   private async load(task: TaskId): Promise<void> {
     try {
+      const before = this.changes.get(task) ?? 0;
       const { data } = await this.transport.call({ method: "board.list", params: { task } });
       // Events may come while it loads: keep any entry the list lacks.
       const listed = new Set(data.entries.map((e) => e.id));
@@ -116,8 +119,9 @@ export class TaskBoards {
         task,
         [...data.entries, ...extra].sort((a, b) => order(a.id) - order(b.id)),
       );
-      // An event that came meanwhile is newer than the list.
-      if (extra.length === 0) this.open.set(task, data.open_for_person);
+      // An event that came meanwhile is newer than the list, also when its entry is in the list (an answer that
+      // closed a question).
+      if (extra.length === 0 && (this.changes.get(task) ?? 0) === before) this.open.set(task, data.open_for_person);
     } catch {
       // A core without boards, or a task that is gone: no board to show.
       this.watched.delete(task);
@@ -133,6 +137,7 @@ export class TaskBoards {
   private apply(event: CoreEvent): void {
     if (event.type === "info.resync") this.reload();
     else if (event.type === "board.changed" && this.watched.has(event.data.task)) {
+      this.changes.set(event.data.task, (this.changes.get(event.data.task) ?? 0) + 1);
       this.add(event.data.task, event.data.entry);
       this.open.set(event.data.task, event.data.open_for_person);
     }
