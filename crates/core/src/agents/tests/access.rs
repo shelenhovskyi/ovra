@@ -750,6 +750,79 @@ async fn at_bypass_a_session_still_never_reads_past_the_wall_between_groups() {
     ));
 }
 
+/// A project behind the wall that the project's own Claude settings add
+/// (`permissions.additionalDirectories`, `docs/specs/claude-folders.md`):
+/// the wall opens for it at launch and when a call is decided alike, and
+/// stays for every other project.
+#[tokio::test]
+async fn the_wall_opens_for_a_project_the_project_s_claude_settings_add() {
+    use crate::services::ProjectStore;
+    let agent = Arc::new(ScriptedAgent::default());
+    let fs = Arc::new(crate::fakes::MemoryFs::default());
+    let projects = Arc::new(MemoryProjects::default());
+    let core = Core::builder("test")
+        .projects(projects.clone())
+        .terminals(Arc::new(EchoTerminals::default()))
+        .fs(fs.clone())
+        .agents(agent.clone())
+        .build();
+    project(&core).await;
+    let desk = crate::test_path!("/home/me/desk");
+    let other = crate::test_path!("/home/me/other");
+    for root in [desk, other] {
+        ok(
+            &core,
+            json!({"method": "projects.add", "params": {"root": root}}),
+        )
+        .await;
+    }
+    ok(
+        &core,
+        json!({"method": "projects.group", "params": {"name": "flow", "projects": ["p1"]}}),
+    )
+    .await;
+    let settings = json!({"permissions": {"additionalDirectories": [desk]}});
+    fs.put(
+        std::path::Path::new(crate::test_path!("/work/a")),
+        ".claude/settings.local.json",
+        &settings.to_string(),
+    );
+    let config = agent.config.lock().map(|c| c.clone());
+    let config = config.unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        projects
+            .set_trusted(&ProjectId("p1".into()), Some(config))
+            .is_ok()
+    );
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("bypass");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    host(&core).status(AgentStatus::Working);
+    let started = agent
+        .started
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)[0]
+        .clone();
+    assert_eq!(started.add_dirs, [std::path::PathBuf::from(desk)]);
+    assert_eq!(started.walled, [std::path::PathBuf::from(other)]);
+    let read =
+        |root: &str| crate::fakes::tool("Read", json!({ "file_path": format!("{root}/src/a.ts") }));
+    assert!(matches!(
+        host(&core).before_tool(None, &read(desk)).await,
+        BeforeTool::Proceed
+    ));
+    assert_eq!(
+        host(&core).ask(read(desk), None, None).await.decision,
+        Decision::Allow
+    );
+    let BeforeTool::Deny(why) = host(&core).before_tool(None, &read(other)).await else {
+        panic!("the wall let it through");
+    };
+    assert!(why.contains("another group"), "{why}");
+}
+
 #[tokio::test]
 async fn at_bypass_the_hook_still_refuses_what_a_deny_rule_names() {
     let (core, _audit) = running("bypass").await;

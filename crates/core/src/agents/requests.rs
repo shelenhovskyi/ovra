@@ -2021,10 +2021,32 @@ async fn run(
     .into_iter()
     .map(PathBuf::from)
     .collect();
+    // The folders the person's own Claude settings add to the project
+    // (`docs/specs/claude-folders.md`): passed as `--add-dir`, since a
+    // copy of the project has no `.claude/settings.local.json` of its own,
+    // readable in the sandbox and open through the wall. Claude's alone.
+    let added = match &core {
+        Some(core) if agent == AgentKind::Claude => {
+            let (account, home) =
+                super::claude_dirs::account_and_home(ctx.runtime, config_dir.clone());
+            super::claude_dirs::of_project(
+                core,
+                account,
+                home.as_deref(),
+                Path::new(&target.project.root),
+                target.trusted,
+            )
+            .await
+        }
+        _ => Vec::new(),
+    };
+    let mut walled = walled;
+    let claude_dirs = super::claude_dirs::through_wall(&added, &mut walled);
+    sandbox.read.extend(claude_dirs.iter().cloned());
     // A terminal session's hook decides from the policy alone; one that
     // cannot be read does not start (`docs/specs/claude-terminal-fallback.md`).
     let policy = if target.terminal {
-        let policy = ctx.projects.policy(&project)?;
+        let policy = super::claude_dirs::with_dirs(ctx.projects.policy(&project)?, &claude_dirs);
         // Another group's projects: no write there either (its reads are
         // the sandbox's to keep, as a terminal's hook knows no other).
         let mut kept = read_only_roots(ctx.projects);
@@ -2073,7 +2095,11 @@ async fn run(
         agent,
         mode,
         cwd: launch.cwd,
-        add_dirs: linked.into_iter().map(|(dir, _)| dir).collect(),
+        add_dirs: linked
+            .into_iter()
+            .map(|(dir, _)| dir)
+            .chain(claude_dirs.iter().cloned())
+            .collect(),
         walled,
         // A provider that cannot reach Ovra's IDE tools works without them
         // in its role (`docs/specs/more-agents.md`).
@@ -2131,7 +2157,7 @@ async fn run(
         ..spec.clone()
     };
     sessions.find(id, |s| {
-        s.set_spec(base, key_names);
+        s.set_spec(base, key_names, added);
         // How it runs, for a later level that needs another launch.
         s.relaunch().ran(RunsAs {
             outside_sandbox,
@@ -2274,7 +2300,7 @@ pub(super) async fn trusted_in(ctx: &Ctx<'_>, mut target: Target, cwd: &Path) ->
 }
 
 /// What the project would load now, and what the user trusted.
-async fn review(ctx: &Ctx<'_>, project: &ProjectId) -> Result<ProjectConfigReview> {
+pub(super) async fn review(ctx: &Ctx<'_>, project: &ProjectId) -> Result<ProjectConfigReview> {
     let root = PathBuf::from(ctx.projects.get(project)?.root);
     let current = ctx.runtime.project_config(root).await?;
     let trusted = ctx.projects.trusted_config(project)?;

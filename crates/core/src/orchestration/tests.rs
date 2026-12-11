@@ -5060,6 +5060,7 @@ mod auto_keep;
 mod background;
 mod behind;
 mod check;
+mod claude_dirs;
 mod coordinator;
 mod copy_turns;
 mod file;

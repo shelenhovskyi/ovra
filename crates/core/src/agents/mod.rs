@@ -11,6 +11,7 @@ mod aside;
 pub(crate) mod background;
 mod blocked;
 pub(crate) mod claude_deny;
+pub(crate) mod claude_dirs;
 mod crossing;
 pub(crate) mod debug;
 pub(crate) mod edit;
@@ -270,6 +271,9 @@ struct Session {
     /// The keys this run's agent got as variables (no values): its own
     /// commands outside the sandbox get those keys only.
     key_names: Vec<requests::KeyVariable>,
+    /// The folders the person's Claude settings add to this run
+    /// ([`claude_dirs`]), placed against the wall when a call is decided.
+    claude_dirs: Vec<claude_dirs::Added>,
     /// Set while a side question is answered; a stop wakes it, which ends
     /// the question and its process.
     aside: Option<Arc<tokio::sync::Notify>>,
@@ -463,6 +467,7 @@ impl Sessions {
                 reacted: reactions::Waiting::default(),
                 spec: None,
                 key_names: Vec::new(),
+                claude_dirs: Vec::new(),
                 aside: None,
                 asked_name: false,
                 about: None,
@@ -602,6 +607,7 @@ impl Sessions {
             reacted: reactions::Waiting::default(),
             spec: None,
             key_names: Vec::new(),
+            claude_dirs: Vec::new(),
             aside: None,
             asked_name: false,
             about: None,
@@ -1157,8 +1163,18 @@ impl SessionView<'_> {
     pub(crate) fn key_names(&self) -> Vec<requests::KeyVariable> {
         self.session.key_names.clone()
     }
-    pub(crate) fn set_spec(&mut self, spec: AgentSpec, key_names: Vec<requests::KeyVariable>) {
+    /// The folders Claude's settings add to this run ([`claude_dirs`]).
+    pub(crate) fn claude_dirs(&self) -> Vec<claude_dirs::Added> {
+        self.session.claude_dirs.clone()
+    }
+    pub(crate) fn set_spec(
+        &mut self,
+        spec: AgentSpec,
+        key_names: Vec<requests::KeyVariable>,
+        claude_dirs: Vec<claude_dirs::Added>,
+    ) {
         self.session.spec = Some(spec);
+        self.session.claude_dirs = claude_dirs;
         self.session.key_names = key_names;
         // A new run reports its permission mode again.
         self.session.auto_mode = false;
@@ -1704,6 +1720,10 @@ impl AgentHost {
         let policy = crate::policy::access::for_task(policy, access);
         // Projects the person set to read only: no agent writes there.
         let read_only = core.read_only_roots();
+        // Folders the person's own Claude settings add: as in Claude Code,
+        // worked in as the project is. Read-only projects still win.
+        let claude_dirs = self.claude_dirs(&core);
+        let policy = claude_dirs::with_dirs(policy, &claude_dirs);
         let policy = crate::policy::folders::with_read_only(policy, &read_only);
         let cwd = cwd.ok_or(())?;
         // Its own task copy: where it may change its extension drafts.
@@ -3074,13 +3094,48 @@ impl AgentHost {
             .into_iter()
             .map(|(project, _)| project)
             .collect();
-        let walled = crate::groups::walled_for(
+        let walled = self.walled(&core, own.as_deref(), &linked).0;
+        let walled: Vec<String> = walled
+            .into_iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        walls::refusal(&walled, &cwd, request)
+    }
+
+    /// The folders behind the wall between groups for this session, and
+    /// the ones Claude's settings add that it works in, placed against
+    /// that wall as at launch ([`claude_dirs::through_wall`]).
+    fn walled(
+        &self,
+        core: &crate::Core,
+        own: Option<&Path>,
+        linked: &[ProjectId],
+    ) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let mut walled: Vec<PathBuf> = crate::groups::walled_for(
             core.project_store(),
             &self.project,
-            &own.as_deref().into_iter().collect::<Vec<_>>(),
-            &linked,
-        );
-        walls::refusal(&walled, &cwd, request)
+            &own.into_iter().collect::<Vec<_>>(),
+            linked,
+        )
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+        let added = self
+            .sessions
+            .find(&self.session, |s| s.claude_dirs())
+            .unwrap_or_default();
+        let dirs = claude_dirs::through_wall(&added, &mut walled);
+        (walled, dirs)
+    }
+
+    /// The folders Claude's settings add that this session works in.
+    fn claude_dirs(&self, core: &crate::Core) -> Vec<PathBuf> {
+        let own = core.root(&self.project).ok();
+        let linked: Vec<ProjectId> = crate::orchestration::linked_projects(core, &self.session)
+            .into_iter()
+            .map(|(project, _)| project)
+            .collect();
+        self.walled(core, own.as_deref(), &linked).1
     }
 
     /// Why `tool` is refused, if this session is a task's coordinator and the

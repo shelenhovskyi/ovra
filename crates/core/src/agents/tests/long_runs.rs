@@ -374,7 +374,7 @@ async fn a_command_outside_the_sandbox_gets_no_key_its_agent_did_not() {
     let s1 = crate::protocol::agents::SessionId("s1".into());
     let reset = fx.core.sessions().find(&s1, |s| {
         let spec = s.spec().unwrap_or_else(|| panic!("no spec"));
-        s.set_spec(spec, Vec::new());
+        s.set_spec(spec, Vec::new(), Vec::new());
     });
     assert!(reset.is_ok());
     run_long(&fx.core, "allow")
@@ -1132,7 +1132,7 @@ async fn at_auto_another_agents_long_run_keeps_the_always_asks_list() {
     let gemini = fx.core.sessions().find(&s1, |s| {
         let mut spec = s.spec().unwrap_or_else(|| panic!("no spec"));
         spec.agent = crate::protocol::agents::AgentKind::Gemini;
-        s.set_spec(spec, Vec::new());
+        s.set_spec(spec, Vec::new(), Vec::new());
     });
     assert!(gemini.is_ok());
     host(&fx.core).auto_mode(true);

@@ -57,9 +57,20 @@ pub(crate) async fn over(
     // through its own proxy where a sandbox runs.
     spec.no_web = !web;
     spec.sandbox.read.extend(also.iter().cloned());
-    spec.add_dirs = also;
+    spec.add_dirs.extend(also);
     match walled {
-        Some(walled) => spec.walled = walled,
+        // Home's own wall: nothing behind it stays readable, a folder
+        // Claude's settings add included.
+        Some(walled) => {
+            for list in [&mut spec.sandbox.read, &mut spec.add_dirs] {
+                list.retain(|dir| {
+                    !walled
+                        .iter()
+                        .any(|root| super::claude_dirs::crosses(root, dir))
+                });
+            }
+            spec.walled = walled;
+        }
         // A group's: a walled folder that holds one it reads is the
         // sandbox's to keep.
         None => spec.walled.retain(|root| {
@@ -185,17 +196,39 @@ pub(super) async fn once_spec(
             .core()
             .and_then(|core| crate::context::attachments::readable(&core, project)),
     );
+    // The folders the person's Claude settings add to the project, read
+    // as the project is (`docs/specs/claude-folders.md`): the project's own
+    // settings count once the person trusts them, as for its tasks.
+    let added = match ctx.sessions.core() {
+        Some(core) => {
+            let trusted = found.trusted
+                && super::requests::review(ctx, project)
+                    .await
+                    .is_ok_and(|r| r.applies());
+            let (account_dir, home) = super::claude_dirs::account_and_home(
+                ctx.runtime,
+                account.config_dir.clone().map(PathBuf::from),
+            );
+            super::claude_dirs::of_project(&core, account_dir, home.as_deref(), &root, trusted)
+                .await
+        }
+        None => Vec::new(),
+    };
+    // The wall between groups (ADR 0038, amendment 2026-12-10).
+    let mut walled: Vec<PathBuf> =
+        crate::groups::walled_for(ctx.projects, project, &[Path::new(&found.root)], &[])
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+    let claude_dirs = super::claude_dirs::through_wall(&added, &mut walled);
+    sandbox.read.extend(claude_dirs.iter().cloned());
     let spec = AgentSpec {
         session: id,
         agent: AgentKind::Claude,
         mode: SessionMode::Research,
         cwd: root,
-        add_dirs: Vec::new(),
-        // The wall between groups (ADR 0038, amendment 2026-12-10).
-        walled: crate::groups::walled_for(ctx.projects, project, &[Path::new(&found.root)], &[])
-            .into_iter()
-            .map(PathBuf::from)
-            .collect(),
+        add_dirs: claude_dirs,
+        walled,
         prompt,
         executable: account.executable.map(PathBuf::from),
         config_dir: account.config_dir.map(PathBuf::from),
