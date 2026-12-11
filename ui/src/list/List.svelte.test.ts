@@ -155,6 +155,71 @@ it("gives each row a menu and lists the tasks in Search or run", async () => {
   expect(extras?.forText("Add a test").map((e) => e.id)).toEqual(["ask:new", "ask:send"]);
 });
 
+it("answers a right-click on every row, and offers Archive on every task row that does not work", async () => {
+  localStorage.clear();
+  const { contextMenu } = await import("../menu/context-menu.svelte");
+  /** Read through a function: TypeScript would keep `null` from the line that closed it. */
+  const opened = () => contextMenu.open;
+  // The done rows open, so every kind of row is drawn.
+  doneRows.reset();
+  doneRows.toggle("p1");
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Working task", { state: "working" });
+  core.addSession("p1", "Idle task", { state: "idle" });
+  core.addSession("p1", "Stopped task", { state: "stopped" });
+  core.addSession("p1", "Failed task", { state: "failed", message: "boom" });
+  const lead = core.addSession("p1", "Lead", { state: "idle" }).id;
+  const parts = ["Stopped part", "Working part"].map((t) => core.addSession("p1", t, { state: "stopped" }).id);
+  core.status(parts[1] as string, { state: "working" });
+  // A part whose task's lead is in no list here: it stands as a row of its own (the owner's
+  // "Loader" task, 2026-12-11), and must act as a task row, not as a part with nothing to offer.
+  const alone = core.addSession("p1", "Part alone", { state: "stopped" }).id;
+  const worker = (session: string, i: number) => ({
+    session,
+    name: `part-${i}`,
+    branch: `ovra/t/part-${i}`,
+    worktree: `/wt/part-${i}`,
+    kept: null,
+  });
+  const limits = { max_workers: 3, budget_micro_usd: null };
+  core.tasks.push(
+    { id: "t1", project: "p1", coordinator: lead, workers: parts.map(worker), limits, spent_micro_usd: 0 },
+    { id: "t2", project: "p1", coordinator: "s99", workers: [worker(alone, 9)], limits, spent_micro_usd: 0 },
+  );
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+
+  const rows = [...target.querySelectorAll<HTMLElement>("[data-row]")].map((r) => r.getAttribute("data-row") ?? "");
+  // The fixture draws every kind: the Coordinator, tasks, a task's agents, a lone part and the done fold.
+  expect(rows).toEqual(expect.arrayContaining(["coordinator", "s1", lead, ...parts, alone, "done:p1"]));
+  const sessionRows = new Set(["s1", "s2", "s3", "s4", lead, alone]);
+  for (const row of rows) {
+    contextMenu.open = null;
+    const at = target.querySelector(`[data-row="${CSS.escape(row)}"]`);
+    at?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    const labels = opened()?.entries.flatMap((e) => (e === "separator" ? [] : [e.label])) ?? [];
+    expect(labels.length, `right-click on row ${row}`).toBeGreaterThan(0);
+    if (sessionRows.has(row)) expect(labels.includes("Archive"), `Archive on row ${row}`).toBe(row !== "s1");
+  }
+  // The menu key opens it too.
+  contextMenu.open = null;
+  target
+    .querySelector("[data-row=coordinator]")
+    ?.dispatchEvent(new KeyboardEvent("keydown", { code: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+  expect(opened()).not.toBeNull();
+
+  // Archive on the lone part takes it out of the list.
+  contextMenu.open = null;
+  target.querySelector(`[data-row="${alone}"]`)?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  const archive = opened()?.entries.find((e) => e !== "separator" && e.label === "Archive");
+  if (archive && archive !== "separator") await archive.run();
+  await settle();
+  expect(target.querySelector(`[data-row="${alone}"]`)).toBeNull();
+  contextMenu.open = null;
+});
+
 it("marks the open row itself and slides no copy of its fill at rest", async () => {
   localStorage.clear();
   const core = new FakeAgentCore();

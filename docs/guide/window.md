@@ -36,7 +36,10 @@ commands and tasks) and **Settings** (Cmd+,).
   review…); hover it to read the kind. Ovra picks it from the task's name.
 - Right-click (or More) on a task: Open, Change icon…, Stop, Undo keep,
   Start again (a new task from its first ask), Archive. Or ask the
-  Coordinator ("stop the login task", "archive it"). On a project:
+  Coordinator ("stop the login task", "archive it"). On one of a task's
+  agents: Open, Stop; any other row offers what a press on it does.
+  Archive takes a task with all its agents, and a task comes back from
+  Earlier tasks with them. On a project:
   Rename, Icon and colour… (a symbol, an emoji, your own picture, the
   letters, and the card's colour), Take out of the group, Close project.
 - At the foot: **Open a folder…** adds a project, **New group…** groups

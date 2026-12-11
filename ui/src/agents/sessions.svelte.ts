@@ -433,6 +433,7 @@ export class AgentSessions {
             ...(task.serves ? { serves: task.serves } : {}),
           });
       }
+      if (this.followLeads(project)) this.saveClosed(project);
     } catch {
       // No tasks to show.
     }
@@ -600,14 +601,48 @@ export class AgentSessions {
    * stopped first. A task's coordinator takes its workers along.
    */
   async close(id: SessionId): Promise<void> {
-    const info = this.byId.get(id);
+    // A part is never archived alone: it goes with its task, as its row does.
+    const lead = this.taskOf(id);
+    const info = this.byId.get(lead);
     if (!info || isBusy(info.status)) return;
-    if (!isEnded(info.status)) await this.stop(id);
-    else await this.endTask(id);
-    this.closed.add(id);
+    if (!isEnded(info.status)) await this.stop(lead);
+    else await this.endTask(lead);
+    this.closed.add(lead);
     // A task closes with its workers; stopping its coordinator stopped them.
-    if (this.roles.get(id)?.kind === "coordinator") for (const worker of this.workers(id)) this.closed.add(worker);
+    this.followLeads(info.project);
     this.saveClosed(info.project);
+  }
+
+  /** Whether archiving `id` can go ahead now: its task's lead (`id` itself for a task) is not at work. */
+  canClose(id: SessionId): boolean {
+    const info = this.byId.get(this.taskOf(id));
+    return info !== undefined && !isBusy(info.status) && info.status.state !== "queued";
+  }
+
+  /** The session whose row stands for `id`'s task: its lead while the lead is known, else `id`. */
+  taskOf(id: SessionId): SessionId {
+    const lead = this.leadOf(id);
+    return this.byId.has(lead) ? lead : id;
+  }
+
+  /**
+   * Keeps each part archived exactly when its lead is: a part shown without
+   * its task would stand alone in the list with none of the task's actions,
+   * and one hidden under a shown task would be missing from its rows.
+   * Returns whether anything changed.
+   */
+  private followLeads(project: ProjectId): boolean {
+    let changed = false;
+    for (const s of this.inProject(project)) {
+      const lead = this.taskOf(s.id);
+      if (lead === s.id) continue;
+      const archived = this.closed.has(lead);
+      if (archived === this.closed.has(s.id)) continue;
+      if (archived) this.closed.add(s.id);
+      else this.closed.delete(s.id);
+      changed = true;
+    }
+    return changed;
   }
 
   /**
@@ -634,9 +669,12 @@ export class AgentSessions {
 
   /** Shows a closed session in its project's list again (History opened it). */
   reopen(id: SessionId): void {
-    const info = this.byId.get(id);
-    if (!info || !this.closed.delete(id)) return;
-    this.saveClosed(info.project);
+    // A part comes back with its task, as it went.
+    const lead = this.taskOf(id);
+    const info = this.byId.get(lead);
+    if (!info) return;
+    const changed = this.closed.delete(lead);
+    if (this.followLeads(info.project) || changed) this.saveClosed(info.project);
   }
 
   /**
@@ -1093,7 +1131,7 @@ export class AgentSessions {
       // A turn ended: what it changed is in the session's review item now.
       if (known && status.state === "idle") void this.loadReviews(project);
       // A closed session that works again (resumed elsewhere) shows again.
-      if (known && isBusy(status) && this.closed.delete(session)) this.saveClosed(project);
+      if (known && isBusy(status) && this.closed.has(session)) this.reopen(session);
       if (known) {
         // A restart clears the sandbox report without an event of its own.
         const fresh = status.state === "starting" ? { sandbox: null, sandbox_reported: false } : {};

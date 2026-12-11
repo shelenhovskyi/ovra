@@ -233,3 +233,58 @@ it("says why a queued session has not started: the limit and its place in line, 
   sessions.pressure.set("p1", "low_memory");
   expect(sessions.whyQueued("s2")).toBe("The computer is low on memory; it starts when some frees up.");
 });
+
+/** A task led by a coordinator with two parts in their own copies, all stopped. */
+function ledTask(core: FakeAgentCore): { lead: string; parts: string[] } {
+  const lead = core.addSession("p1", "Find the bug", { state: "stopped" }).id;
+  const parts = ["Find the cause", "Fix the loader"].map((title) => {
+    const info = core.addSession("p1", title, { state: "stopped" });
+    info.mode = "isolated";
+    return info.id;
+  });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead,
+    workers: parts.map((session, i) => ({
+      session,
+      name: `part-${i}`,
+      branch: `ovra/t1/part-${i}`,
+      worktree: `/wt/t1/part-${i}`,
+      kept: null,
+    })),
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  return { lead, parts };
+}
+
+it("archives and brings back a part only with its whole task, however it got there", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const { lead, parts } = ledTask(core);
+  const [first, second] = parts as [string, string];
+  // As on the owner's Mac: the lead was archived, one of its parts was saved as not archived.
+  localStorage.setItem("ovra.agents.closed.p1", JSON.stringify([lead, first]));
+  const sessions = new AgentSessions(core);
+  await sessions.load("p1");
+  // The part follows its lead: no part stands alone in the list without its task.
+  expect(sessions.shown("p1").map((s) => s.id)).toEqual([]);
+  expect(JSON.parse(localStorage.getItem("ovra.agents.closed.p1") ?? "[]")).toEqual([lead, first, second]);
+
+  // Bringing a part back brings back its task with every part.
+  sessions.reopen(second);
+  expect(sessions.shown("p1").map((s) => s.id)).toEqual([lead, first, second]);
+
+  // Archiving from a part's page archives its task.
+  await sessions.close(first);
+  expect(sessions.shown("p1").map((s) => s.id)).toEqual([]);
+
+  // A part that works again shows again, with its task.
+  core.status(second, { state: "working" });
+  expect(sessions.shown("p1").map((s) => s.id)).toEqual([lead, first, second]);
+  // While a part works its task cannot be archived; the menus offer no Archive then.
+  expect(sessions.canClose(first)).toBe(true);
+  core.status(lead, { state: "working" });
+  expect(sessions.canClose(first)).toBe(false);
+});

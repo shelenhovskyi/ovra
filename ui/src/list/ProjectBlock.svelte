@@ -53,6 +53,7 @@ let {
   folded,
   onopen,
   onmenu,
+  onpartmenu,
   onfold,
   onheadmenu,
   coordinator = null,
@@ -78,7 +79,10 @@ let {
   head: boolean;
   folded: boolean;
   onopen: (id: SessionId) => void;
+  /** A task row's menu: what the task does as a whole. */
   onmenu: (at: MenuAnchor, id: SessionId) => void;
+  /** An agent row's menu, under its task. */
+  onpartmenu: (at: MenuAnchor, id: SessionId) => void;
   onfold: () => void;
   onheadmenu: (at: MenuAnchor) => void;
   /**
@@ -358,7 +362,7 @@ $effect(() => {
       waits={agentWaits}
       {selected}
       {onopen}
-      {onmenu}
+      onmenu={onpartmenu}
     />{/if}
 {/snippet}
 

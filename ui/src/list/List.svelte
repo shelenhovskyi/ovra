@@ -22,7 +22,7 @@ import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
 import UndoLine from "../kit/UndoLine.svelte";
 import type { Project, ProjectId, SessionId, TaskKind } from "../lib/protocol";
-import { type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
+import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { intoProject, intoProjectOf } from "../needs/project";
 import { provideSearchExtras } from "../palette/extras";
@@ -173,6 +173,20 @@ function run(id: string): void {
     ?.run();
 }
 
+/**
+ * Every row answers a right-click (or the menu key): a row with no menu of its own offers what a press
+ * on it does. A right-click that opens nothing reads as a broken list, so no row is left without one.
+ */
+function rowMenu(event: MouseEvent | KeyboardEvent): void {
+  if (event.defaultPrevented || !(event.target instanceof Element)) return;
+  const row = event.target.closest<HTMLElement>("[data-row]");
+  if (!row || !nav?.contains(row)) return;
+  const expanded = row.getAttribute("aria-expanded");
+  openContextMenu(event, [
+    { label: expanded === null ? "Open" : expanded === "true" ? "Fold" : "Unfold", run: () => row.click() },
+  ]);
+}
+
 /** Up, Down, Home and End move between the rows; the foot is reached with Tab. */
 function onkeydown(event: KeyboardEvent): void {
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.code)) return;
@@ -241,12 +255,14 @@ async function setKind(id: SessionId, kind: TaskKind): Promise<void> {
   }
 }
 
+/**
+ * A task row's menu. The row decides it, not the session's role: a part that stands as a row of its
+ * own (its task's lead is in no list here) is a task to the person and gets everything a task row has.
+ */
 function menu(at: MenuAnchor, id: SessionId): void {
   const role = sessions.roles.get(id);
-  if (role?.kind === "worker" && role.coordinator) {
-    agentMenu(at, id);
-    return;
-  }
+  // A part's ask is its lead's, not the person's: Start again belongs to the task.
+  const part = role?.kind === "worker" && role.coordinator !== null && role.coordinator !== id;
   const info = sessions.byId.get(id);
   const title = byId.get(id)?.title ?? "task";
   const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
@@ -269,14 +285,16 @@ function menu(at: MenuAnchor, id: SessionId): void {
       },
     info &&
       !busy &&
+      !part &&
       canStartAgain(info, kept?.state === "rejected") && {
         label: "Start again",
         run: () => tried(startAgainFrom(transport, workspace, id)),
       },
-    !busy && {
+    sessions.canClose(id) && {
       label: "Archive",
       run: async () => {
         await sessions.close(id);
+        if (!sessions.closed.has(id)) return;
         if (workspace.selected === id) workspace.openCoordinator();
         announce(`Archived "${title}". It is in Earlier tasks.`);
       },
@@ -284,11 +302,17 @@ function menu(at: MenuAnchor, id: SessionId): void {
   ]);
 }
 
-/** An agent's row menu: Stop while it works; it opens in the centre only (owner, 2026-12-09), so nothing else. */
+/**
+ * An agent's row menu: Open (in the centre only, owner 2026-12-09) and Stop while it works. Never empty:
+ * a right-click that opens nothing reads as a broken list.
+ */
 function agentMenu(at: MenuAnchor, id: SessionId): void {
   const info = sessions.byId.get(id);
   const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
-  if (busy) openContextMenu(at, [{ label: "Stop", run: () => sessions.stop(id) }]);
+  openContextMenu(at, [
+    { label: "Open", run: () => void open(id) },
+    busy && { label: "Stop", run: () => sessions.stop(id) },
+  ]);
 }
 
 /** A block's More menu: fold or unfold it, rename it, choose its icon and colour, take it out of its group, or close its project. */
@@ -510,6 +534,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         folded={several && blocks.isFolded(project.id) && openIn !== project.id}
         onopen={(id) => void open(id)}
         onmenu={menu}
+        onpartmenu={agentMenu}
         onfold={() => blocks.fold(project.id)}
         onheadmenu={(at) => headMenu(at, project)}
         coordinator={{
@@ -541,7 +566,11 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   onpointerleave={() => (pointer = false)}
   onfocusin={(e) => (focus = keyboard(e.target))}
   onfocusout={(e) => (focus = (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null))}
-  {onkeydown}
+  onkeydown={(event) => {
+    if (isMenuKey(event)) rowMenu(event);
+    else onkeydown(event);
+  }}
+  oncontextmenu={rowMenu}
 >
   {#if !settled}<!-- Nothing yet: see `settled`. -->{:else if !several}<div class="head">
     <button

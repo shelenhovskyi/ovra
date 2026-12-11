@@ -105,15 +105,17 @@ const sandbox = $derived(sandboxLine(sandboxState(session), isEnded(session.stat
 const gaps = $derived(sandboxGaps(sandboxState(session), isEnded(session.status)));
 const passport = $derived(agentPrefs.showPassport ? latestPassport(messages) : null);
 const used = $derived(session.usage.input_tokens + session.usage.output_tokens > 0);
+/** The task Archive takes: a part's page archives its whole task, as the task's row does. */
+const lead = $derived(sessions.taskOf(session.id));
 /** Parts of the task still work: archiving stops them, so it asks first. */
 const stopsWork = $derived(
-  sessions.roles.get(session.id)?.kind === "coordinator" &&
-    sessions.workers(session.id).some((w) => isBusy(sessions.byId.get(w)?.status ?? null)),
+  sessions.roles.get(lead)?.kind === "coordinator" &&
+    sessions.workers(lead).some((w) => isBusy(sessions.byId.get(w)?.status ?? null)),
 );
 const role = $derived(sessions.roles.get(session.id));
 /** "Next task on top of this…" fits: one agent's copy whose changes wait for review. */
 const followable = $derived(canFollow(role, sessions.waitsForReview(session.id)));
-const archivable = $derived(!isBusy(session.status) && session.status.state !== "queued");
+const archivable = $derived(sessions.canClose(session.id));
 
 /** Its conversation can go on in the person's own terminal: the task stopped and the agent said how. */
 const toTerminal = $derived(session.agent === "claude" && isEnded(session.status) && session.resumable);
@@ -304,7 +306,7 @@ function menu(): void {
       </Popover>
     </div>
   {:else if open === "archive"}
-    {@const parts = sessions.workers(session.id).length}
+    {@const parts = sessions.workers(lead).length}
     <div class="place" {@attach inside}>
       <Popover label="Archive this task?" onclose={() => (open = null)}>
         <div class="details">
