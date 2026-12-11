@@ -4,9 +4,11 @@
 // answers from what the projects show, or hands each part of an ask to the
 // project's own Coordinator, whose page then shows it and its work.
 import AgentText from "../agents/AgentText.svelte";
+import MicButton from "../agents/MicButton.svelte";
 import { MessageHistory } from "../agents/message-history";
 import Pulse from "../kit/Pulse.svelte";
-import type { Project, ProjectId } from "../lib/protocol";
+import RunSettings from "../levels/RunSettings.svelte";
+import type { AgentEffort, AgentModel, Project, ProjectId } from "../lib/protocol";
 import { intoProject } from "../needs/project";
 import { skillDescription } from "../requests/changes";
 import { useOvra } from "../shell/context";
@@ -23,6 +25,14 @@ const entries = $derived(threads.entries(over));
 const answering = $derived(threads.answering(over).length > 0);
 
 let text = $state("");
+let field = $state<HTMLTextAreaElement>();
+/** What the answers run with: the effort and the Claude account; the model is the Coordinator's own. */
+const run = $state({
+  model: null as AgentModel | null,
+  modelTyped: false,
+  effort: null as AgentEffort | null,
+  account: null as string | null,
+});
 let error = $state<string | null>(null);
 let sending = $state(false);
 /** Up in the empty box brings back the person's earlier lines here. */
@@ -35,7 +45,15 @@ async function send(): Promise<void> {
   sending = true;
   error = null;
   try {
-    await transport.call({ method: "coordinator.send", params: { project: over, text: words } });
+    await transport.call({
+      method: "coordinator.send",
+      params: {
+        project: over,
+        text: words,
+        ...(run.effort ? { levels: { fixed: { effort: run.effort } } } : {}),
+        ...(run.account ? { account: run.account } : {}),
+      },
+    });
     text = "";
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
@@ -59,6 +77,12 @@ async function saveSkill(id: number): Promise<void> {
   } finally {
     saving = null;
   }
+}
+
+/** Stops the answer being written and the ones waiting for it; the box keeps the person's words. */
+function stop(): void {
+  void transport.call({ method: "coordinator.stop", params: { project: over } }).catch(() => {});
+  field?.focus();
 }
 
 /** Every project, open in the window or not: Home is over all of them. */
@@ -135,6 +159,7 @@ async function openProject(id: ProjectId): Promise<void> {
     {/each}
     {#if answering}<li class="said thinking"><Pulse word="Reading the projects" /></li>{/if}
   </ol>
+  <div class="dock">
   <form
     class="msg-field bare"
     onsubmit={(event) => {
@@ -147,6 +172,7 @@ async function openProject(id: ProjectId): Promise<void> {
       aria-label="Message to the {name} Coordinator"
       placeholder="Ask about {name}, or what to do across it"
       rows="1"
+      bind:this={field}
       bind:value={text}
       onkeydown={(event) => {
         const box = event.currentTarget;
@@ -165,10 +191,19 @@ async function openProject(id: ProjectId): Promise<void> {
         }
       }}
     ></textarea>
-    <button type="submit" class="btn primary icon msg-send" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || sending}
-      ><Icon name="send" /></button
-    >
+    <MicButton bind:value={text} {field} key="over-{over}" />
+    {#if answering && !text.trim()}
+      <button type="button" class="btn primary icon msg-send" aria-label="Stop" title="Stops this answer; you can write again" onclick={stop}
+        ><Icon name="stop" /></button
+      >
+    {:else}
+      <button type="submit" class="btn primary icon msg-send" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || sending}
+        ><Icon name="send" /></button
+      >
+    {/if}
   </form>
+  <div class="msg-under"><RunSettings composer={run} withModel={false} /></div>
+  </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
 
@@ -265,7 +300,7 @@ async function openProject(id: ProjectId): Promise<void> {
   .skill .btn {
     align-self: flex-end;
   }
-  .msg-field {
+  .dock {
     flex: none;
   }
 </style>

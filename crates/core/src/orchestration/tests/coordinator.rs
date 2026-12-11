@@ -4361,4 +4361,30 @@ async fn home_drafts_a_personal_skill_that_the_person_saves_once_as_a_new_one() 
     )
     .await;
     assert!(format!("{kept:?}").contains("\"mine\""), "{kept:?}");
+    // Home answers at the effort the person picked, on the Coordinator's
+    // own model.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "home", "text": "[Fine.]",
+            "levels": {"fixed": {"effort": "high"}}}}),
+    )
+    .await;
+    let level = loop {
+        let asked = agent
+            .answered_once
+            .lock()
+            .map(|a| a.clone())
+            .unwrap_or_default();
+        if let [_, second, ..] = &asked[..] {
+            break second.level;
+        }
+        tokio::task::yield_now().await;
+    };
+    assert_eq!(
+        (level.model, level.effort),
+        (
+            Some(crate::protocol::agents::AgentModel::Opus),
+            Some(crate::protocol::levels::AgentEffort::High)
+        )
+    );
 }

@@ -1719,7 +1719,7 @@ const GUIDE_NOTE: &str = "These are the sections of Ovra's guide you asked for. 
 
 /// The level of the Coordinator's own answers: the message's effort, always
 /// on Opus (owner, 2026-12-07; `docs/specs/coordinator-setup.md` section 6).
-fn own_level(mut level: Level) -> Level {
+pub(super) fn own_level(mut level: Level) -> Level {
     level.model = Some(crate::protocol::agents::AgentModel::Opus);
     level
 }

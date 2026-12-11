@@ -80,3 +80,32 @@ it("shows a skill Home drafted with its whole text and saves it on the person's 
   expect(target.querySelector("[data-testid=over-skill-save]")).toBeNull();
   expect(target.querySelector("[data-testid=over-skill-saved]")?.textContent).toBe("Saved");
 });
+
+it("answers at the effort picked under the box, with no model to pick, and stops an answer", async () => {
+  const core = new FakeAgentCore();
+  core.answers = "hold";
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  workspace.openOver("home", "Home");
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=run-settings]")?.click();
+  await settle();
+  expect(target.querySelector("[role=radiogroup][aria-label=Model]")).toBeNull();
+  target.querySelector<HTMLButtonElement>("[role=radiogroup][aria-label=Effort] [role=radio]:nth-child(4)")?.click();
+  await settle();
+  const field = target.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message to the Home Coordinator']");
+  if (!field) throw new Error("no field");
+  field.value = "Where is each project?";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+  await settle();
+  expect(core.calls.find((c) => c.method === "coordinator.send")?.params).toEqual({
+    project: "home",
+    text: "Where is each project?",
+    levels: { fixed: { effort: "high" } },
+  });
+  target.querySelector<HTMLButtonElement>("button[aria-label=Stop]")?.click();
+  await settle();
+  expect(core.calls.some((c) => c.method === "coordinator.stop")).toBe(true);
+});

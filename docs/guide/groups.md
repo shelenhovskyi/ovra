@@ -34,6 +34,14 @@ With several projects open, **Home** heads the list: the same kind of
 Coordinator, over all your projects. Projects that share a name go by the
 repository they sit in, as in the list (`tgym / ios`).
 
+Home also makes skills for your own Claude, the ones every project loads:
+ask it for one and it shows the whole skill with a **Save** button, which
+saves it in your Claude folder (never over a skill already there). When the
+skill needs web pages, Home hands it to a project, whose task drafts it and
+asks you to save it the same way. Under Home's box you pick how hard it
+thinks and, with several Claude accounts, which one answers and gets the
+skill.
+
 ## The wall between groups
 
 Agents of a group never read or change the projects of another group, or

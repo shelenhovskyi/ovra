@@ -21,7 +21,14 @@ import { EFFORTS, MODELS } from "./rule";
 import { planWord } from "./usage";
 import { EFFORT_NAMES, MODEL_NAMES } from "./words";
 
-let { composer }: { composer: Composer } = $props();
+let {
+  composer,
+  withModel = true,
+}: {
+  composer: Pick<Composer, "model" | "modelTyped" | "effort" | "account">;
+  /** Whether the model is the person's pick: Home's answers always run on one model, as a Coordinator's do. */
+  withModel?: boolean;
+} = $props();
 
 const { transport } = useOvra();
 const accounts = claudeAccounts(transport);
@@ -39,7 +46,7 @@ const other = $derived(
 );
 const model = $derived(composer.model ? MODEL_NAMES[composer.model] : "Default model");
 const effort = $derived(composer.effort ? EFFORT_NAMES[composer.effort] : null);
-const words = $derived([other, model, effort].filter((w) => w !== null));
+const words = $derived([other, withModel ? model : null, effort].filter((w) => w !== null));
 const near = $derived(agentPrefs.planLimits && planUsageNow.windows ? planWord(planUsageNow.windows) : null);
 const nearPercent = $derived(near?.match(/\d+%/)?.[0] ?? null);
 
@@ -78,10 +85,10 @@ function manage(): void {
     aria-haspopup="dialog"
     aria-expanded={open}
     aria-label="Run settings: {words.join(', ')}"
-    title="Model, effort, account and plan use"
+    title={withModel ? "Model, effort, account and plan use" : "Effort, account and plan use"}
     data-testid="run-settings"
     onclick={() => (open ? close() : (open = true))}
-    >{#if other}<span class="dim">{other}</span>{/if}{model}{#if effort}<span class="dim">{effort}</span>{/if}{#if nearPercent}<span
+    >{#if other}<span class="dim">{other}</span>{/if}{#if withModel}{model}{:else if !effort}Default effort{/if}{#if effort}<span class:dim={withModel}>{effort}</span>{/if}{#if nearPercent}<span
         class="warn">{nearPercent}</span
       >{/if}</button
   >
@@ -90,6 +97,7 @@ function manage(): void {
       <Popover label="Run settings" onclose={close}>
         <div class="panel">
           <PlanMeters />
+          {#if withModel}
           <div class="group">
             <span class="label" aria-hidden="true">Model</span>
             <div class="seg" role="radiogroup" aria-label="Model">
@@ -106,6 +114,7 @@ function manage(): void {
             {/each}
             </div>
           </div>
+          {/if}
           <div class="group">
             <span class="label" aria-hidden="true">Effort</span>
             <div class="seg" role="radiogroup" aria-label="Effort">

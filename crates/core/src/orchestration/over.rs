@@ -133,6 +133,9 @@ pub(super) async fn answer(
             (cwd, walled),
             message.account.as_deref(),
             prompt,
+            // As a project Coordinator's own answers: the effort the person
+            // picked, on one model.
+            answer::own_level(message.levels.first().0),
         ) => said,
     };
     let said = match said {
