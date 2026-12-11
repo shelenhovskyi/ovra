@@ -1,8 +1,9 @@
 <script lang="ts">
 // A preparing worker's setup under its row (docs/specs/worktree-setup.md):
 // the end of the current step's output on request, after a failed step
-// the reason with Retry and Start anyway, and a note on copied files that
-// look like secrets, which its agent can read.
+// the reason with Retry and Start anyway, steps new to the project (or
+// changed since the person allowed them) with Allow and run, and a note on
+// copied files that look like secrets, which its agent can read.
 
 import type { SessionId, SetupProgress } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
@@ -24,11 +25,13 @@ let error = $state<string | null>(null);
 const failed = $derived(setup !== null && setup.failed !== null);
 const logId = $derived(`setup-log-${session}`);
 
-async function retry(skip: boolean): Promise<void> {
+const allow = $derived(setup?.allow ?? null);
+
+async function retry(skip: boolean, allowed?: string): Promise<void> {
   busy = true;
   error = null;
   try {
-    await sessions.retrySetup(session, skip);
+    await sessions.retrySetup(session, skip, allowed);
   } catch (e) {
     error = e instanceof CoreError ? e.message : String(e);
   } finally {
@@ -44,7 +47,10 @@ async function retry(skip: boolean): Promise<void> {
       <button type="button" class="link" onclick={() => openSettings("network")}>project secrets</button> instead.
     </p>
   {/if}
-  {#if setup?.failed}
+  {#if allow}
+    <p class="note" data-testid="worker-setup-allow">New setup steps for this project, to run in each task's copy:</p>
+    <pre class="log" data-testid="worker-setup-steps">{allow.commands.join("\n")}</pre>
+  {:else if setup?.failed}
     <p class="why" data-testid="worker-setup-failed">Step {stepLine(setup)} {setup.failed}</p>
   {/if}
   <div class="actions">
@@ -62,7 +68,17 @@ async function retry(skip: boolean): Promise<void> {
           title="Start without a ready copy"
           onclick={() => void retry(true)}>Start anyway</button
         >
-        <button type="button" class="btn primary sm" disabled={busy} onclick={() => void retry(false)}>Retry</button>
+        {#if allow}
+          <button
+            type="button"
+            class="btn primary sm"
+            disabled={busy}
+            title="Run these steps now and in this project's next copies"
+            onclick={() => void retry(false, allow.fingerprint)}>Allow and run</button
+          >
+        {:else}
+          <button type="button" class="btn primary sm" disabled={busy} onclick={() => void retry(false)}>Retry</button>
+        {/if}
       </span>
     {/if}
   </div>

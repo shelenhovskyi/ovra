@@ -40,8 +40,11 @@ type What =
   | { what: "signed-out"; message: string }
   /** The task's agent failed. */
   | { what: "failed"; message: string }
-  /** A part's copy could not be set up: it waits for Retry or Start anyway. */
-  | { what: "setup"; message: string }
+  /**
+   * A part's copy could not be set up: it waits for Retry or Start anyway. `allow`: its setup steps are new
+   * to the project or changed, and wait for the person's Allow (an approval, not a failure).
+   */
+  | { what: "setup"; message: string; allow: boolean }
   /** The project's check before review failed. */
   | { what: "check"; review: ReviewItem }
   /** A check of the pull request the changes became failed. */
@@ -132,12 +135,18 @@ export function needs(source: NeedsSource): Need[] {
   for (const task of source.tasks) for (const worker of task.workers) parts.set(worker.session, worker);
   for (const session of source.sessions) {
     const signedOut = source.signedOut?.get(session.id);
-    const setup = parts.get(session.id)?.setup?.failed;
+    const setup = parts.get(session.id)?.setup;
     const since = session.status_since_ms;
     if (signedOut !== undefined)
       add("failed", `signed-out:${session.id}`, session.id, since, { what: "signed-out", message: signedOut });
-    else if (setup && session.status.state === "preparing")
-      add("failed", `setup:${session.id}`, session.id, since, { what: "setup", message: setup });
+    else if (setup?.failed && session.status.state === "preparing") {
+      const allow = !!setup.allow;
+      add(allow ? "approval" : "failed", `setup:${session.id}`, session.id, since, {
+        what: "setup",
+        message: setup.failed,
+        allow,
+      });
+    }
     // A coordinator's part that failed is the coordinator's to handle; the task failed when its lead did.
     else if (session.status.state === "failed" && (leads.get(session.id) ?? session.id) === session.id)
       add("failed", `failed:${session.id}`, session.id, since, { what: "failed", message: session.status.message });

@@ -149,7 +149,9 @@ export function watchAgents(
           level: "attention",
           subject: title,
           about: [task.coordinator],
-          text: `${title}: setup failed for ${which}`,
+          text: setupFailed.every((w) => w.setup?.allow)
+            ? `${title}: setup steps wait for your approval for ${which}`
+            : `${title}: setup failed for ${which}`,
         },
         "Setup failed",
       );

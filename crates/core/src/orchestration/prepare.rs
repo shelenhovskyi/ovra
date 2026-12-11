@@ -22,7 +22,7 @@ use crate::protected::COPIES_DIR;
 use crate::protocol::ErrorCode;
 use crate::protocol::agents::{AgentStatus, MessageFrom, SessionId};
 use crate::protocol::fs::{DirListing, EntryKind, FileBody};
-use crate::protocol::orchestration::{Leftover, OrchestrationEvent, SetupProgress};
+use crate::protocol::orchestration::{Leftover, OrchestrationEvent, SetupAllow, SetupProgress};
 use crate::protocol::projects::ProjectId;
 use crate::services::{CommandLine, IncludedFile, SetupEnd, SetupSink, SetupStep, WorkEnv};
 use crate::untrusted::untrusted;
@@ -437,9 +437,9 @@ async fn run_setup(
     root: &Path,
     dir: &Path,
 ) -> Result<()> {
-    let steps = match read(core, dir).await {
-        Ok(steps) => steps,
-        Err(why) => {
+    let steps = match gate(core, project, dir).await {
+        Gate::Steps(steps) => steps,
+        Gate::Broken(why) => {
             let note = format!("Ovra: this worktree was not set up, because {why}");
             with_prep(core, session, |t, _, p| {
                 let prep = &mut t.prep[p];
@@ -452,20 +452,15 @@ async fn run_setup(
             });
             return Ok(());
         }
+        Gate::NotAllowed(allow) => return not_allowed(core, session, allow),
     };
-    if steps.is_empty() {
+    if steps.0.is_empty() {
         with_prep(core, session, |t, _, p| t.prep[p].ready = true);
         return Ok(());
     }
     let port = with_prep(core, session, |t, _, p| t.prep[p].port).unwrap_or(FIRST_PORT);
-    let commands: Vec<String> = steps.iter().map(|s| s.command.join(" ")).collect();
-    let lines = steps
-        .into_iter()
-        .map(|def| SetupStep {
-            line: step_line(&def.command, dir, root, port),
-            timeout: def.timeout,
-        })
-        .collect();
+    let commands = steps.commands();
+    let lines = steps.lines(dir, root, port);
     let sink = Arc::new(Progress {
         core: core.downgrade(),
         session: session.clone(),
@@ -513,6 +508,7 @@ async fn run_setup(
         command: commands[step].clone(),
         log: log.clone(),
         failed: Some(why.clone()),
+        allow: None,
     };
     let found = with_prep(core, session, |t, w, _| {
         t.workers[w].setup = Some(progress);
@@ -543,6 +539,192 @@ async fn run_setup(
     )))
 }
 
+/// Setup steps that may run: only [`gate`] makes them, so every way a
+/// copy is set up (a worker's, the copy made ahead) checks that the person
+/// allowed them.
+pub(super) struct Allowed(Vec<setup::SetupDef>);
+
+impl Allowed {
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Each step's program and arguments, joined with spaces, for people.
+    pub(super) fn commands(&self) -> Vec<String> {
+        self.0.iter().map(|s| s.command.join(" ")).collect()
+    }
+
+    /// The steps as command lines in the copy `dir` of `root`, with the
+    /// first of its ports.
+    pub(super) fn lines(self, dir: &Path, root: &Path, port: u16) -> Vec<SetupStep> {
+        self.0
+            .into_iter()
+            .map(|def| SetupStep {
+                line: step_line(&def.command, dir, root, port),
+                timeout: def.timeout,
+            })
+            .collect()
+    }
+}
+
+/// What a copy's `.ovra/worktree.json` lets run.
+pub(super) enum Gate {
+    /// Allowed (or none: nothing to run).
+    Steps(Allowed),
+    /// The file cannot be used, in words for people.
+    Broken(String),
+    /// Never allowed in this project, or changed since the person allowed
+    /// it.
+    NotAllowed(SetupAllow),
+}
+
+/// The setup of the copy `dir` of `project`: a setup runs the project's own
+/// commands before any agent decides anything, without a sandbox where
+/// there is none, so a cloned repository or a pulled commit must not run
+/// one the person never saw. It runs only while its fingerprint (the file
+/// and every file its steps name, [`setup_fingerprint`]) is the one the
+/// person allowed (from Orca's setup trust by hash, item G4 of the
+/// 2026-12-11 comparison).
+pub(super) async fn gate(core: &Core, project: &ProjectId, dir: &Path) -> Gate {
+    let steps = match read(core, dir).await {
+        Ok(steps) => steps,
+        Err(why) => return Gate::Broken(why),
+    };
+    if steps.is_empty() {
+        return Gate::Steps(Allowed(steps));
+    }
+    let Some(fingerprint) = setup_fingerprint(core, dir, &steps).await else {
+        return Gate::Broken(format!("{} could not be read", setup::FILE));
+    };
+    if super::ready::allowed(core, project).as_deref() == Some(fingerprint.as_str()) {
+        return Gate::Steps(Allowed(steps));
+    }
+    Gate::NotAllowed(SetupAllow {
+        fingerprint,
+        commands: steps.iter().map(|s| s.command.join(" ")).collect(),
+    })
+}
+
+/// SHA-256 over `.ovra/worktree.json` in `dir` and every file of `dir` a
+/// step names as its program or an argument (`sh .ovra/setup.sh`,
+/// `./scripts/setup`): a changed script is a changed setup. Each part is
+/// length-prefixed, so no file can pass for another. `None` when the file
+/// cannot be read.
+pub(super) async fn setup_fingerprint(
+    core: &Core,
+    dir: &Path,
+    steps: &[setup::SetupDef],
+) -> Option<String> {
+    use sha2::{Digest as _, Sha256};
+    let fs = core.fs_service();
+    let read = |path: RelPath| fs.read_file(dir.to_owned(), path);
+    let file = read(RelPath::parse(setup::FILE).ok()?).await.ok()?;
+    let mut named = BTreeSet::new();
+    for word in steps.iter().flat_map(|s| s.command.iter()) {
+        let word = word.strip_prefix("./").unwrap_or(word);
+        if word.starts_with('-') || word == setup::FILE {
+            continue;
+        }
+        if let Ok(path) = RelPath::parse(word) {
+            named.insert(path);
+        }
+    }
+    let mut hash = Sha256::new();
+    hash.update(b"ovra-setup-v1\0");
+    let mut field = |bytes: &[u8]| {
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    };
+    field(&serde_json::to_vec(&file.body).ok()?);
+    for path in named {
+        // Only files: a word that names nothing in the copy is a word.
+        if let Ok(found) = read(path.clone()).await {
+            field(path.as_str().as_bytes());
+            field(&serde_json::to_vec(&found.body).ok()?);
+        }
+    }
+    Some(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// A worker's setup that was not allowed: it does not start, and its row
+/// shows the steps with Allow; its lead hears why, as for a failed step.
+fn not_allowed(core: &Core, session: &SessionId, allow: SetupAllow) -> Result<()> {
+    let commands = allow.commands.clone();
+    let progress = SetupProgress {
+        step: 0,
+        steps: u32::try_from(commands.len()).unwrap_or(u32::MAX),
+        command: commands.first().cloned().unwrap_or_default(),
+        log: Vec::new(),
+        failed: Some(NOT_ALLOWED.to_owned()),
+        allow: Some(allow),
+    };
+    let found = with_prep(core, session, |t, w, _| {
+        t.workers[w].setup = Some(progress);
+        (t.project.clone(), t.id.clone(), t.workers[w].name.clone())
+    });
+    let Some((project, task, name)) = found else {
+        return Err(conflict("this worker is not known"));
+    };
+    changed(core, &project, &task);
+    let steps = untrusted("setup steps", &commands.join("\n"));
+    let next = "Call spawn_agent with its name and skip_setup to start it without them, or tell \
+                the person: only they allow a project's setup.";
+    tasks::tell_coordinator(
+        core,
+        session,
+        &format!("its copy's setup steps {NOT_ALLOWED}: {steps}\n{next}"),
+    );
+    Err(conflict(format!(
+        "worker {name} (agent_id {}) did not start: its copy's setup steps {NOT_ALLOWED}: \
+         {steps}\n{next}",
+        session.0
+    )))
+}
+
+/// Why setup steps did not run, after "Step 1 of 2 (...)" or "its setup".
+const NOT_ALLOWED: &str =
+    "were never allowed in this project, or changed since they were, so none ran";
+
+/// The person's Allow of the setup steps of `session`'s copy they saw as
+/// `fingerprint`: refused when the copy's setup is another now. Answers the
+/// project's other workers that wait on these very steps, which the Allow
+/// covers too, so the person allows a setup once, not once per part.
+pub(super) async fn allow_setup(
+    core: &Core,
+    session: &SessionId,
+    fingerprint: &str,
+) -> Result<Vec<SessionId>> {
+    let found = with_prep(core, session, |t, w, _| {
+        (t.project.clone(), PathBuf::from(&t.workers[w].worktree))
+    });
+    let Some((project, dir)) = found else {
+        return Err(conflict("this worker is not known"));
+    };
+    match gate(core, &project, &dir).await {
+        Gate::NotAllowed(now) if now.fingerprint == fingerprint => {
+            super::ready::allow(core, &project, fingerprint.to_owned());
+        }
+        Gate::Steps(_) => {}
+        _ => {
+            return Err(conflict(
+                "the setup steps changed since you saw them; look at them again",
+            ));
+        }
+    }
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    let waiting = guard.tasks.iter().filter(|t| t.project == project);
+    Ok(waiting
+        .flat_map(|t| t.workers.iter())
+        .filter(|w| &w.session != session)
+        .filter(|w| {
+            let allow = w.setup.as_ref().and_then(|s| s.allow.as_ref());
+            allow.is_some_and(|a| a.fingerprint == fingerprint)
+        })
+        .map(|w| w.session.clone())
+        .collect())
+}
+
 /// The worktree's setup steps, or why the file cannot be used.
 pub(super) async fn read(
     core: &Core,
@@ -561,7 +743,7 @@ pub(super) async fn read(
 
 /// A setup step's command line: no shell, in the worktree, with the
 /// roots and the first of its ports.
-pub(super) fn step_line(command: &[String], dir: &Path, root: &Path, port: u16) -> CommandLine {
+fn step_line(command: &[String], dir: &Path, root: &Path, port: u16) -> CommandLine {
     let var = |k: &str, v: OsString| (OsString::from(k), Some(v));
     CommandLine {
         program: PathBuf::from(&command[0]),
@@ -601,6 +783,7 @@ impl Progress {
             command: self.commands.get(index).cloned().unwrap_or_default(),
             log: self.lock_log().clone(),
             failed: None,
+            allow: None,
         };
         let shown = with_prep(&core, &self.session, |t, w, _| {
             t.workers[w].setup = Some(progress);

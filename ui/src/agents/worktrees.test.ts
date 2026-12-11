@@ -45,6 +45,8 @@ describe("worktrees", () => {
     expect(preparingLabel(null)).toBe("Preparing a copy");
     expect(preparingLabel(setup())).toBe("Preparing a copy · 2 of 3: pnpm install");
     expect(preparingLabel(setup({ failed: "exited with code 1" }))).toBe("Setup failed at 2 of 3: pnpm install");
+    const allow = { fingerprint: "f1", commands: ["pnpm install"] };
+    expect(preparingLabel(setup({ failed: "were never allowed", allow }))).toBe("Setup steps wait for your approval");
   });
 
   it("says why a worker waits in a few words", () => {

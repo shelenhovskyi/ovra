@@ -262,7 +262,14 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
         OrchestrationRequest::RetrySetup {
             session,
             skip_setup,
+            allow,
         } => {
+            if let Some(fingerprint) = allow {
+                for other in prepare::allow_setup(core, &session, &fingerprint).await? {
+                    // Its own retry: one that ended meanwhile is no error here.
+                    let _launching = prepare::retry(core, &other, false);
+                }
+            }
             // Prepared in the background; its worker's status follows.
             let _launching = prepare::retry(core, &session, skip_setup)?;
             Ok(Response::Ok(OkResponse::Ok))

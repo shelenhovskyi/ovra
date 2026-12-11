@@ -45,7 +45,9 @@ function lineOf(need: Need): string {
     case "failed":
       return plainError(need.message);
     case "setup":
-      return `Could not set up its copy: ${need.message}`;
+      return need.allow
+        ? "Its copy's setup steps wait for your approval"
+        : `Could not set up its copy: ${need.message}`;
     case "check":
       return `The check failed: ${need.review.check?.command ?? ""}`.trim();
     case "pr-check":

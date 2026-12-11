@@ -22,6 +22,7 @@ export function stepLine(setup: SetupProgress): string {
 /** A preparing worker's state line. */
 export function preparingLabel(setup: SetupProgress | null | undefined): string {
   if (!setup) return "Preparing a copy";
+  if (setup.allow) return "Setup steps wait for your approval";
   if (setup.failed !== null) return `Setup failed at ${stepLine(setup)}`;
   return `Preparing a copy · ${stepLine(setup)}`;
 }

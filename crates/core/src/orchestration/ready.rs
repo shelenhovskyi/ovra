@@ -20,7 +20,7 @@ use crate::protocol::fs::EntryKind;
 use crate::protocol::orchestration::{DiskUsage, ReadyCopy, ReadyState, TaskId};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{IncludedFile, SetupEnd, SetupSink, SetupStep};
+use crate::services::{IncludedFile, SetupEnd, SetupSink};
 
 /// A setup that takes longer than this is heavy...
 const HEAVY_SETUP: Duration = Duration::from_secs(5 * 60);
@@ -44,6 +44,10 @@ pub(super) struct Ready {
     copy: Option<Ahead>,
     /// Copies made so far, for their names.
     made: u64,
+    /// The fingerprint of the setup steps the person allowed in this
+    /// project's copies (`prepare::gate`); `None` until they allowed any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    allowed: Option<String>,
     /// A copy is being made now.
     #[serde(skip)]
     making: bool,
@@ -147,6 +151,23 @@ async fn named(core: &Core, dir: &Path) -> Vec<String> {
         .flat_map(|s| s.command)
         .map(|arg| arg.trim_start_matches("./").to_owned())
         .collect()
+}
+
+/// The fingerprint of the setup steps the person allowed in `project`'s
+/// copies, if any.
+pub(super) fn allowed(core: &Core, project: &ProjectId) -> Option<String> {
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    guard.ready.get(project).and_then(|r| r.allowed.clone())
+}
+
+/// The person allowed the setup steps with `fingerprint` in `project`'s
+/// copies: they run from now on, and steps that differ ask again.
+pub(super) fn allow(core: &Core, project: &ProjectId, fingerprint: String) {
+    let state = core.orchestration_state();
+    let mut guard = state.lock();
+    guard.ready.entry(project.clone()).or_default().allowed = Some(fingerprint);
+    state.save(&guard);
 }
 
 /// A copy made ahead that a worker claimed.
@@ -412,10 +433,11 @@ async fn make(core: &Core, project: &ProjectId) {
     if crate::resources::holds_back(core) {
         return;
     }
-    // Most projects have no setup steps: nothing to claim or save.
-    let steps = prepare::read(core, &root).await.unwrap_or_default();
-    if steps.is_empty() {
-        return;
+    // Most projects have no setup steps: nothing to claim or save. Steps
+    // the person has not allowed make no copy either: none would run.
+    match prepare::gate(core, project, &root).await {
+        prepare::Gate::Steps(steps) if !steps.is_empty() => {}
+        _ => return,
     }
     let (claimed, stale) = claim(core, project, limit);
     if let Some(stale) = stale {
@@ -479,15 +501,10 @@ async fn set_up(core: &Core, project: &ProjectId, root: &Path, mut copy: Ahead) 
     };
     copy.included = made.included;
     let started = Instant::now();
-    let done = match prepare::read(core, &copy.dir).await {
-        Ok(steps) if !steps.is_empty() => {
-            let lines = steps
-                .into_iter()
-                .map(|def| SetupStep {
-                    line: prepare::step_line(&def.command, &copy.dir, root, copy.port),
-                    timeout: def.timeout,
-                })
-                .collect();
+    // The copy's own steps, as a worker's would be: only as allowed.
+    let done = match prepare::gate(core, project, &copy.dir).await {
+        prepare::Gate::Steps(steps) if !steps.is_empty() => {
+            let lines = steps.lines(&copy.dir, root, copy.port);
             let end = crate::servers::run_steps(
                 core,
                 project,
@@ -609,8 +626,12 @@ pub(super) async fn use_setup(core: &Core, project: &ProjectId) -> Result<ReadyC
     let path = RelPath::parse(setup::FILE)?;
     let text = setup::text(&steps);
     core.fs_service()
-        .create_file(root, path, text.into_bytes())
+        .create_file(root.clone(), path, text.into_bytes())
         .await?;
+    // The person pressed Use on these very steps: they are allowed.
+    if let prepare::Gate::NotAllowed(written) = prepare::gate(core, project, &root).await {
+        allow(core, project, written.fingerprint);
+    }
     view(core, project).await
 }
 

@@ -118,6 +118,14 @@ describe("needs", () => {
     expect([needsOf(list, "w2"), needsOf(list, "c")]).toEqual(["failed", "approval"]);
   });
 
+  it("lists setup steps that wait for an Allow as an approval of their part", () => {
+    const waits = task("t", "c", ["w1"], ["w1"]);
+    const allow = { fingerprint: "f1", commands: ["npm ci"] };
+    for (const worker of waits.workers) if (worker.setup) worker.setup = { ...worker.setup, allow };
+    const list = needs(source({ sessions: [session("c", "idle"), session("w1", "preparing")], tasks: [waits] }));
+    expect(list).toMatchObject([{ key: "setup:w1", kind: "approval", what: "setup", allow: true, lead: "c" }]);
+  });
+
   it("gives a part's question to the person to that part, answered in its task's footer", () => {
     const asked: BoardEntry = { ...question("b47", 5), author: { kind: "worker", name: "worker w2" } };
     const list = needs(

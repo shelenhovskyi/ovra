@@ -1,4 +1,5 @@
 use crate::fakes::wait;
+use crate::protocol::projects::ProjectId;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -49,7 +50,16 @@ async fn fx() -> Fx {
         json!({"method": "projects.add", "params": {"root": ROOT}}),
     )
     .await;
+    allow(&core, Path::new(ROOT), SETUP).await;
     Fx { core, wt, fs, dev }
+}
+
+/// The person allowed the steps `text` as they read in `dir`.
+async fn allow(core: &Core, dir: &Path, text: &str) {
+    let steps = super::super::setup::parse(text).unwrap_or_else(|e| panic!("{e}"));
+    let fingerprint = super::super::prepare::setup_fingerprint(core, dir, &steps).await;
+    let fingerprint = fingerprint.unwrap_or_else(|| panic!("no fingerprint in {}", dir.display()));
+    super::allow(core, &ProjectId("p1".into()), fingerprint);
 }
 
 fn copy(n: u32) -> PathBuf {
@@ -362,6 +372,24 @@ async fn a_project_without_setup_steps_gets_no_copy_ahead() {
     assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or_default(), 1);
 }
 
+/// Steps the person never allowed make no copy ahead: none would run
+/// (item G4, 2026-12-11).
+#[tokio::test]
+async fn steps_never_allowed_get_no_copy_ahead() {
+    let f = fx().await;
+    f.fs.put(
+        Path::new(ROOT),
+        ".ovra/worktree.json",
+        &SETUP.replace("pnpm", "npm"),
+    );
+    solo(&f.core).await;
+    wait::settle().await;
+    let none = ready(&f.core).await;
+    assert_eq!(none.state, ReadyState::None);
+    // Only the task's own copy, whose steps the person allowed, set up.
+    assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or_default(), 1);
+}
+
 #[tokio::test]
 async fn a_copy_left_half_made_or_half_taken_goes_after_a_restart() {
     let f = fx().await;
@@ -442,6 +470,9 @@ async fn steps_are_suggested_from_lockfiles_and_use_writes_them() {
     };
     assert!(after.needed);
     assert!(after.suggested.is_empty());
+    // The person pressed Use on these steps: they run without asking.
+    let used = super::super::prepare::gate(&core, &ProjectId("p1".into()), Path::new(ROOT)).await;
+    assert!(matches!(used, super::super::prepare::Gate::Steps(s) if !s.is_empty()));
     let request: Request = serde_json::from_value(
         json!({"method": "orchestration.use_setup", "params": {"project": "p1"}}),
     )

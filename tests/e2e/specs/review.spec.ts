@@ -437,19 +437,24 @@ test("a research task changes nothing, its report is saved as a doc, and a sched
   }
 });
 
-// Worktree setup (docs/specs/worktree-setup.md): the fake dev servers run a
-// setup step named `fail` as a failure, so each part stays preparing with the
-// failed step until the person starts it anyway.
-test("a part is prepared, its setup fails, and Start anyway starts it", async ({ page }) => {
+// Worktree setup (docs/specs/worktree-setup.md): steps new to the project
+// wait for the person's Allow; the fake dev servers then run a setup step
+// named `fail` as a failure, so each part stays preparing with the failed
+// step until the person starts it anyway.
+test("a part's new setup waits for Allow, then fails, and Start anyway starts it", async ({ page }) => {
   const setup = { setup: [{ command: ["pnpm", "install"] }, { command: ["fail"] }] };
   await openGitProject(page, "ovra-review-setup-", { ".ovra/worktree.json": JSON.stringify(setup) });
   await start(page, "Write the notes");
-  // A part whose setup failed: its task's row says so, and its page says where.
+  // Nothing of a cloned project's setup runs before the person saw it.
   const lead = row(page, "Write the notes");
-  await expect(lead).toContainText("Setup failed");
+  await expect(lead).toContainText("Wants approval");
   await lead.click();
   const task = page.getByRole("main", { name: "Task" });
   const prepared = task.getByTestId("worker-setup");
+  await expect(prepared.getByTestId("worker-setup-steps")).toHaveText("pnpm install\nfail");
+  await prepared.getByRole("button", { name: "Allow and run" }).click();
+  // A part whose setup failed: its task's row says so, and its page says where.
+  await expect(lead).toContainText("Setup failed");
   await expect(prepared.getByTestId("worker-setup-failed")).toHaveText("Step 2 of 2: fail exited with code 1");
   await prepared.getByRole("button", { name: "Show output" }).click();
   await expect(prepared.getByTestId("worker-setup-log")).toHaveText("fake fail");

@@ -455,9 +455,13 @@ export class AgentSessions {
     await this.loadLeftovers(project);
   }
 
-  /** Runs a worker's failed setup again, or with `skip` starts it without (Start anyway). */
-  async retrySetup(session: SessionId, skip: boolean): Promise<void> {
-    await this.transport.call({ method: "orchestration.retry_setup", params: { session, skip_setup: skip } });
+  /**
+   * Runs a worker's failed setup again, or with `skip` starts it without (Start anyway). `allow`: the
+   * fingerprint of the setup steps the person saw and allowed, which run from now on in the project.
+   */
+  async retrySetup(session: SessionId, skip: boolean, allow?: string): Promise<void> {
+    const params = allow === undefined ? { session, skip_setup: skip } : { session, skip_setup: skip, allow };
+    await this.transport.call({ method: "orchestration.retry_setup", params });
   }
 
   /**
@@ -521,7 +525,14 @@ export class AgentSessions {
       const workers = [...this.roles]
         .filter(([, r]) => r.kind === "worker" && r.coordinator === id)
         .map(([session]) => this.byId.get(session)?.status ?? null);
-      if (this.workers(id).some((w) => this.setupFailed(w))) return "An agent's setup failed";
+      const stuck = this.workers(id).filter((w) => this.setupFailed(w));
+      if (stuck.length > 0) {
+        const allow = stuck.every((w) => {
+          const role = this.roles.get(w);
+          return role?.kind === "worker" && !!role.setup?.allow;
+        });
+        return allow ? "An agent's setup steps wait for your approval" : "An agent's setup failed";
+      }
       if (workers.some(isBusy)) return "Agents are on it";
       if (workers.some((s) => s?.state === "queued")) {
         const pressure = this.pressure.get(info.project);

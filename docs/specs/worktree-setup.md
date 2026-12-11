@@ -136,6 +136,25 @@ The same file Claude Code and Codex read, so one file serves all three.
   can retry, start it anyway (`spawn_agent` gains `skip_setup`, a
   `tools.json` change that needs an independent security review), or tell the person. The person sees the same in the worker's row, with Retry and
   Start anyway.
+- **Allowed by content** (item G4 of the 2026-12-11 Orca comparison).
+  Steps run only while their fingerprint is the one the person allowed
+  in this project: SHA-256 over the file and every file of the copy a
+  step names (`sh .ovra/setup.sh`, `./scripts/setup`), each part
+  length-prefixed (`prepare::setup_fingerprint`). A cloned repository, a
+  pulled commit or an agent's change to a script therefore runs nothing
+  before the person saw it. Steps new to the project, or changed since,
+  leave the worker preparing with the steps listed and **Allow and run**
+  beside Start anyway (`orchestration.retry_setup` with `allow`, the
+  fingerprint the person saw: refused when the copy's steps changed
+  since; not from the phone). One Allow starts every part that waits on
+  the same fingerprint. The coordinator hears the steps as data and may
+  only start the worker without them (`skip_setup`). Use on suggested
+  steps allows what it writes. The copy made ahead is made only for
+  allowed steps. One fingerprint per project is kept (`Ready.allowed`):
+  allowing new steps replaces the old ones. Not covered: code a step
+  reaches without naming its file (`npm run setup` reads `package.json`,
+  `pnpm install` runs `postinstall`); those run as the project's code
+  does in the agent's own commands.
 - Without the file nothing runs, as today. A broken file is an error the
   Agents panel shows; the worker starts without setup and its first
   message says so.

