@@ -215,6 +215,8 @@ function keptFrom(item: ReviewItem): Map<string, string> {
     const role = sessions?.roles.get(other.session);
     if (other.id === item.id || role?.kind !== "worker" || !role.coordinator) continue;
     if (other.state !== "approved" && other.state !== "partly_approved") continue;
+    // Closed as already in the project: none of its versions was copied.
+    if (other.in_project) continue;
     for (const f of other.files)
       if (item.not_copied.includes(f.path) && !by.has(f.path))
         by.set(f.path, sessions?.partTitle(other.session) ?? role.name);

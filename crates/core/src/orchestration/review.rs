@@ -122,6 +122,9 @@ pub(super) struct Entry {
     /// `ReviewItem::auto_kept`.
     #[serde(default)]
     pub(super) auto_kept: bool,
+    /// `ReviewItem::in_project`.
+    #[serde(default)]
+    pub(super) in_project: bool,
     /// The person took the item in hand (asked for changes, discarded a
     /// part, brought the project in, undid a decision): it waits for their
     /// own Keep (`docs/specs/auto-keep.md`).
@@ -364,6 +367,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         ready_ms: None,
         ready_tick: 0,
         auto_kept: false,
+        in_project: false,
         manual: false,
         asked_to_check: false,
         held: None,
@@ -1168,6 +1172,7 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
         behind: None,
         last_step: super::step::base(core, entry).await.is_some(),
         auto_kept: entry.auto_kept && !live(entry.state),
+        in_project: entry.in_project && !live(entry.state),
         held: entry
             .held
             .clone()
@@ -1615,7 +1620,10 @@ pub(super) async fn keep(
     // A close that copied nothing has nothing to take back: the person's
     // Undo stays with their own last Keep.
     if landed && !partly {
-        let entry = update(core, id, |e| e.kept = None)?;
+        let entry = update(core, id, |e| {
+            e.kept = None;
+            e.in_project = true;
+        })?;
         item = self::item(core, &entry).await?;
     }
     let action = match (auto, partly) {
@@ -2946,6 +2954,7 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         ready_ms: Some(agents::now_ms()),
         ready_tick: super::settle::tick(),
         auto_kept: false,
+        in_project: false,
         // What follows a discard, or an item the person took in hand,
         // is new work they asked for: it waits for them too.
         manual: decided.manual || decided.state == ReviewState::Rejected,

@@ -96,6 +96,8 @@ export type ReviewItem = {
   last_step?: boolean;
   /** Ovra kept it by "Keep changes: Automatically" (docs/specs/auto-keep.md), not the person's own Keep. */
   auto_kept?: boolean;
+  /** Closed by Ovra because every change of it was already in the project: nothing was copied (docs/specs/auto-keep.md). */
+  in_project?: boolean;
   /** The commit message the agent asked Keep to commit its changes with, as the person asked (`docs/specs/task-git.md`). */
   commit?: string;
   /** After that commit, Ovra pushes the folder's branch. */

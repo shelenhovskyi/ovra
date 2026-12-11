@@ -638,7 +638,8 @@ async fn a_parts_work_already_in_the_project_closes_by_itself() {
     assert!(told, "the lead hears it closed");
     // Nothing was copied, so nothing is offered to take back: the person's
     // Undo stays with their own last Keep.
-    assert!(!reviews(&f.core).await[0].can_undo_keep);
+    let item = reviews(&f.core).await.remove(0);
+    assert!(!item.can_undo_keep && item.in_project, "{item:?}");
 }
 
 /// Work the person took in hand stays theirs, though it is in the project.

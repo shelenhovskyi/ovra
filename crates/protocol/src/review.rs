@@ -159,6 +159,11 @@ pub struct ReviewItem {
     /// (`docs/specs/auto-keep.md`), not the person's own Keep.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_kept: bool,
+    /// Closed by Ovra because every change of it was already in the
+    /// project (`docs/specs/auto-keep.md`): kept with nothing copied, so no
+    /// file of the project is its version.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_project: bool,
     /// With "Keep changes: Automatically", why Ovra left this open item for
     /// the person (`docs/specs/auto-keep.md`); `None` when it did not look
     /// or nothing held it.
