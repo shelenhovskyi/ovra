@@ -28,10 +28,14 @@ unstaged and new files), and runs the checks and tests those files reach:
 The full suite (`just test && just e2e && just lint`) and the time budgets run
 in CI on each batch of pushes to main. A pass is remembered by the change's
 patch id: after a rebase that did not change the patch, the gate says so and
-runs nothing. `--plan` prints what would run and stops.
+runs nothing. Gates of one repository run one at a time (agents in their own
+copies share it and the machine): a second gate waits for the first, as two
+at once slow each other down and make timing-dependent tests fail. `--plan`
+prints what would run and stops.
 """
 
 import argparse
+import contextlib
 import fnmatch
 import json
 import pathlib
@@ -59,6 +63,28 @@ BUILT_IN = {
 UI_ALL = ["ui/package.json", "ui/vite.config.ts", "ui/tsconfig.json", "ui/src/test-setup.ts", "ui/src/test-runner.ts", "pnpm-lock.yaml", "package.json"]
 # Files whose change reaches every e2e spec (look ones included).
 E2E_ALL = ["tests/e2e/*.ts", "tests/e2e/package.json", "pnpm-lock.yaml"]
+
+
+@contextlib.contextmanager
+def one_at_a_time(lock: pathlib.Path, waiting):
+    """Hold `lock` (an exclusive file lock) while the block runs; when another
+    holder has it, call `waiting()` once and wait. Without `fcntl` (Windows)
+    gates run side by side, as before."""
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    with open(lock, "a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            waiting()
+            fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def git(*args: str) -> str:
@@ -347,12 +373,14 @@ def main() -> int:
         print("  -", line)
     if args.plan:
         return 0
-    started = time.monotonic()
-    for cmd in steps(p, base):
-        print("\n$", shlex.join(cmd), flush=True)
-        if subprocess.run(cmd, cwd=ROOT).returncode != 0:
-            print(f"\ngate: failed at `{shlex.join(cmd)}` after {time.monotonic() - started:.0f} s")
-            return 1
+    lock = pathlib.Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()) / "ovra-gate.lock"
+    with one_at_a_time(lock, lambda: print("gate: waits for another gate of this repository to end", flush=True)):
+        started = time.monotonic()
+        for cmd in steps(p, base):
+            print("\n$", shlex.join(cmd), flush=True)
+            if subprocess.run(cmd, cwd=ROOT).returncode != 0:
+                print(f"\ngate: failed at `{shlex.join(cmd)}` after {time.monotonic() - started:.0f} s")
+                return 1
     STAMP.parent.mkdir(parents=True, exist_ok=True)
     STAMP.write_text(patch + "\n")
     print(f"\ngate: passed in {time.monotonic() - started:.0f} s")

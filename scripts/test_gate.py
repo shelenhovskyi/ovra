@@ -1,5 +1,7 @@
 import json
 import pathlib
+import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -110,3 +112,30 @@ class Areas(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OneAtATime(unittest.TestCase):
+    def test_a_second_gate_says_it_waits_and_runs_after_the_first(self):
+        lock = pathlib.Path(tempfile.mkdtemp()) / "gate.lock"
+        held, release, order = threading.Event(), threading.Event(), []
+
+        def first():
+            with gate.one_at_a_time(lock, lambda: order.append("first waited")):
+                held.set()
+                release.wait(2)
+                order.append("first ends")
+
+        thread = threading.Thread(target=first)
+        thread.start()
+        held.wait(2)
+        with gate.one_at_a_time(lock, lambda: (order.append("second waits"), release.set())):
+            order.append("second runs")
+        thread.join(2)
+        self.assertEqual(order, ["second waits", "first ends", "second runs"])
+
+    def test_a_free_lock_does_not_wait(self):
+        lock = pathlib.Path(tempfile.mkdtemp()) / "gate.lock"
+        waited = []
+        with gate.one_at_a_time(lock, lambda: waited.append(True)):
+            pass
+        self.assertEqual(waited, [])
