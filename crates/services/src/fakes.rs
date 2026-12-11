@@ -20,6 +20,7 @@ mod simulator;
 mod ssh;
 mod tunnels;
 mod updates;
+pub mod wait;
 mod worktrees;
 
 /// An absolute path for tests on every OS, as a `&'static str`: the Unix
