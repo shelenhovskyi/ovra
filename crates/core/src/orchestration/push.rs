@@ -246,14 +246,27 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
         Err(e) => return Err(e),
     };
     let against = format!("{remote}/{}", base.as_deref().unwrap_or(&branch));
+    // A pull request's branch moves only from the head Ovra last pushed
+    // there: every commit on it stays one Ovra pushed, which is what the
+    // merge agreement's risk rule reads, and nothing goes on a merge the
+    // server is set to finish.
+    let own_pr = entry
+        .pull_request
+        .as_ref()
+        .filter(|pr| pr.remote == remote && pr.branch == branch);
+    if let Some(pr) = own_pr {
+        super::land::open_for_more(core, &entry.session, &remote, &branch)?;
+        if pr.pushed != onto {
+            return Err(conflict(format!(
+                "someone pushed to {remote}/{branch} since Ovra did; Ovra does not build on \
+                 their work: ask the person"
+            )));
+        }
+    }
     // On top of its own last push, only what changed since goes in: the
     // head already holds the rest, and picking it again would conflict.
     // The same for the item's pull request as the person last pushed it.
-    let published = || {
-        let pr = entry.pull_request.as_ref()?;
-        let same = pr.remote == remote && pr.branch == branch && pr.pushed == onto;
-        same.then(|| entry.published_from.clone()).flatten()
-    };
+    let published = || own_pr.and_then(|_| entry.published_from.clone());
     let start = entry
         .agent_pushed
         .as_ref()

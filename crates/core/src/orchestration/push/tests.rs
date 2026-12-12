@@ -424,6 +424,30 @@ async fn a_push_to_the_items_pull_request_moves_its_lease_but_not_what_was_revie
 }
 
 #[tokio::test]
+async fn a_pull_request_branch_someone_else_pushed_to_takes_no_push_on_top() {
+    let f = fx().await;
+    let (_, pr) = opened(&f).await;
+    let theirs = ("origin".to_owned(), pr.branch.clone());
+    lock(&f.forge.branches).insert(theirs, "theirs".into());
+    f.wt.put(dir(), "c.rs", "three\n");
+    ok(&f.core, allow_exactly(&pr.branch)).await;
+    let before = lock(&f.forge.pushed).len();
+    let refused = f
+        .core
+        .push_work(&caller(ToolRole::Worker), args(Some(&pr.branch)))
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("pushed on top of someone else's commit"));
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert!(
+        refused.message.contains("someone pushed"),
+        "{}",
+        refused.message
+    );
+    assert_eq!(lock(&f.forge.pushed).len(), before);
+}
+
+#[tokio::test]
 async fn a_branch_that_moved_while_the_person_looked_is_not_overwritten() {
     let f = fx().await;
     let mut rx = f.core.subscribe();

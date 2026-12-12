@@ -250,6 +250,8 @@ async fn look(core: &Core, task: &Followed) {
         return;
     }
     if working(core, task) {
+        // Its pull request waits until it settles done again.
+        super::land::works_again(core, &task.id);
         // Its earlier result no longer holds. What needs the person is
         // remembered: a task that wants one approval after another says so
         // once, not after each one (the rows of what waits show it now).

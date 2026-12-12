@@ -5,11 +5,12 @@
 //! the one rule that calls a pull request risky, so that under
 //! `unless_risky` Ovra leaves it to the person's press and says why.
 
-use super::{Result, conflict, land, review};
+use super::land::{self, Queued};
+use super::{Result, conflict, review};
 use crate::Core;
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::orchestration::TaskId;
-use crate::protocol::pr::{CheckState, Merged, PrMerge, PrState, PullRequest};
+use crate::protocol::pr::{CheckState, Merged, PrMerge, PrState, PrStatus, PullRequest};
 use crate::protocol::review::{FileChange, ReviewId, ReviewState};
 use crate::protocol::team::MergeRule;
 
@@ -24,25 +25,54 @@ pub(super) enum By {
 
 /// Merges task `task`'s pull request while its branch is at `head`, by
 /// the first method the repository allows, with its auto-merge where it
-/// has one (the server then merges once its checks and rules pass).
+/// has one (the server then merges once its checks and rules pass). One
+/// merge at a time per task: a second ask meanwhile is refused.
 pub(super) async fn merge(core: &Core, task: &TaskId, head: &str, by: By) -> Result<Merged> {
-    let Some((landing, holder)) = land::of_task(core, task) else {
+    let Some((_, holder)) = land::of_task(core, task) else {
         return Err(conflict("this task has no pull request"));
     };
     let Some(pr) = holder.pull_request.clone() else {
         return Err(conflict("this task has no pull request"));
     };
-    if landing.merged {
-        return Err(conflict(format!(
-            "pull request #{} is merged already",
-            pr.number
-        )));
-    }
     if pr.pushed != head {
         return Err(conflict(
             "the pull request moved since it was looked at; look at it again",
         ));
     }
+    let claimed = land::with(core, task, |l| {
+        if l.merged {
+            Err(conflict(format!(
+                "pull request #{} is merged already",
+                pr.number
+            )))
+        } else if l.queued.is_some() {
+            Err(conflict(format!(
+                "pull request #{} is set to merge once its checks pass",
+                pr.number
+            )))
+        } else if l.merging {
+            Err(conflict(format!(
+                "pull request #{} is merging now",
+                pr.number
+            )))
+        } else {
+            l.merging = true;
+            Ok(())
+        }
+    });
+    claimed.unwrap_or_else(|| Err(conflict("this task has no pull request")))?;
+    let merged = claimed_merge(core, task, &holder, &pr, by).await;
+    land::with(core, task, |l| l.merging = false);
+    merged
+}
+
+async fn claimed_merge(
+    core: &Core,
+    task: &TaskId,
+    holder: &review::Entry,
+    pr: &PullRequest,
+    by: By,
+) -> Result<Merged> {
     let Some(repo) = pr.repo.clone() else {
         return Err(conflict("the pull request names no repository"));
     };
@@ -54,47 +84,66 @@ pub(super) async fn merge(core: &Core, task: &TaskId, head: &str, by: By) -> Res
     };
     let ask = PrMerge {
         method,
-        head: head.to_owned(),
+        head: pr.pushed.clone(),
         auto: facts.auto_merge,
     };
     let merged = forge.merge(root.clone(), repo, pr.number, ask).await?;
-    match merged {
-        Merged::Now => {
-            after(core, task, &holder, &pr, by).await;
-            // The server deletes it itself where the repository says so.
-            if !facts.deletes_branch {
-                let gone = forge.delete_branch(
-                    root,
-                    pr.remote.clone(),
-                    pr.branch.clone(),
-                    head.to_owned(),
-                );
-                let _ = gone.await;
-            }
-        }
-        Merged::Queued => {
-            let said = format!(
-                "Pull request #{} merges once its checks and the repository's rules pass.",
-                pr.number
-            );
-            super::board::record(core, task, said);
-        }
-    }
-    Ok(merged)
-}
-
-/// Task `task`'s pull request merged: recorded, said on its board, and
-/// its landed items close as kept, as the work is now in the base branch.
-async fn after(core: &Core, task: &TaskId, holder: &review::Entry, pr: &PullRequest, by: By) {
-    land::change(core, task, |l| l.merged = true);
+    let queued = merged == Merged::Queued;
+    // The decision is in the log as it is made, whenever the server
+    // merges.
     let event = AuditEvent::PullRequestMerged {
         review: holder.id.clone(),
         number: pr.number,
         url: pr.url.clone(),
         head: pr.pushed.clone(),
         agreed: by == By::Agreement,
+        queued,
     };
     crate::audit::record(core, &holder.project, Some(&holder.session), event);
+    if queued {
+        land::with(core, task, |l| {
+            l.queued = Some(Queued {
+                head: pr.pushed.clone(),
+                agreed: by == By::Agreement,
+            });
+        });
+        let said = format!(
+            "Pull request #{} merges once its checks and the repository's rules pass.",
+            pr.number
+        );
+        super::board::record(core, task, said);
+        // Followed until the server merges it.
+        super::publish::follow(core, &holder.id);
+    } else {
+        after(core, task, pr, &pr.pushed, by).await;
+        drop_branch(core, root, pr, facts.deletes_branch).await;
+    }
+    Ok(merged)
+}
+
+/// Deletes the merged branch, unless the server does it itself; only at
+/// the head that merged (the forge refuses anything but Ovra's branches).
+async fn drop_branch(core: &Core, root: std::path::PathBuf, pr: &PullRequest, server_does: bool) {
+    if server_does {
+        return;
+    }
+    let gone = core.forge().delete_branch(
+        root,
+        pr.remote.clone(),
+        pr.branch.clone(),
+        pr.pushed.clone(),
+    );
+    let _ = gone.await;
+}
+
+/// Task `task`'s pull request merged at `head`: said on its board, and
+/// its landed items close as kept, as the work is now in the base branch.
+async fn after(core: &Core, task: &TaskId, pr: &PullRequest, head: &str, by: By) {
+    land::with(core, task, |l| {
+        l.merged = true;
+        l.queued = None;
+    });
+    // An item that worked on after it landed stays open for that work.
     let landed: Vec<ReviewId> = {
         let state = core.orchestration_state();
         let guard = state.lock();
@@ -104,22 +153,31 @@ async fn after(core: &Core, task: &TaskId, holder: &review::Entry, pr: &PullRequ
         guard
             .reviews
             .iter()
-            .filter(|r| t.has_session(&r.session) && r.state == ReviewState::Published)
+            .filter(|r| t.has_session(&r.session))
+            .filter(|r| matches!(r.state, ReviewState::Published | ReviewState::Open))
             .filter(|r| {
                 r.pull_request
                     .as_ref()
-                    .is_some_and(|p| p.branch == pr.branch)
+                    .is_some_and(|p| p.branch == pr.branch && p.remote == pr.remote)
             })
             .map(|r| r.id.clone())
             .collect()
     };
     for id in landed {
         let _ = review::update(core, &id, |e| {
-            e.state = ReviewState::Approved;
-            e.in_project = true;
-            // What landed is what the copy holds as done, as a Keep moves
-            // its start: nothing of it shows as new work again.
-            if let Some(landed) = e.published_from.clone() {
+            if e.state == ReviewState::Published {
+                e.state = ReviewState::Approved;
+                e.in_project = true;
+            }
+            // What merged is what the copy holds as done, as a Keep moves
+            // its start: the agent's own push when it is the merged head,
+            // else what the item last landed. Nothing of it shows as new
+            // work again.
+            let pushed = e
+                .agent_pushed
+                .as_ref()
+                .and_then(|p| p.start_for(&pr.remote, &pr.branch, head));
+            if let Some(landed) = pushed.or_else(|| e.published_from.clone()) {
                 e.workspace.base = landed;
             }
         });
@@ -135,10 +193,13 @@ async fn after(core: &Core, task: &TaskId, holder: &review::Entry, pr: &PullRequ
     );
 }
 
-/// The pull request of item `id` changed on the server: under the
-/// project's merge agreement, Ovra merges it once its task is done, it is
-/// ready, its checks passed and the server calls it mergeable.
-pub(super) async fn on_status(core: &Core, id: &ReviewId) {
+/// The pull request of item `id` changed on the server. A merge it was
+/// set to finishes; otherwise, under the project's merge agreement, Ovra
+/// merges it once its task settled done, it is ready, its checks ran and
+/// passed on the head Ovra pushed and the server calls it mergeable.
+/// `quiet`: no check has come for long enough that the repository runs
+/// none (an empty list read sooner may be checks not yet registered).
+pub(super) async fn on_status(core: &Core, id: &ReviewId, quiet: bool) {
     let Some(task) = review::find(core, id)
         .ok()
         .and_then(|e| super::tasks::of_worker(core, &e.session))
@@ -151,7 +212,26 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId) {
     let Some(pr) = holder.pull_request.clone().filter(|_| &holder.id == id) else {
         return;
     };
-    if !landing.ready || landing.merged || !green(&pr) {
+    let Some(status) = pr.status.clone() else {
+        return;
+    };
+    if let Some(queued) = &landing.queued {
+        finish(core, &task.id, &holder, &pr, &status, queued.agreed).await;
+        return;
+    }
+    if !landing.ready || !landing.settled || landing.merged || landing.merging {
+        return;
+    }
+    if status.state == PrState::Open && status.head != pr.pushed {
+        let said = format!(
+            "Pull request #{} waits for your Merge: {}.",
+            pr.number,
+            Risk::NotOvras.said()
+        );
+        say_once(core, &task.id, &status.head, said);
+        return;
+    }
+    if !green(&pr, quiet) {
         return;
     }
     let rule = core
@@ -159,53 +239,147 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId) {
         .agent_settings()
         .ok()
         .and_then(|s| s.more.get(&holder.project).and_then(|m| m.merge));
-    let foreign = pr.status.as_ref().is_some_and(|s| s.head != pr.pushed);
-    let risky = risks(&landing.files, landing.warnings, foreign);
+    let risky = match rule {
+        Some(MergeRule::UnlessRisky) => risks_now(core, &holder, &pr).await,
+        _ => Vec::new(),
+    };
     let goes = match rule {
         Some(MergeRule::WhenGreen) => true,
         Some(MergeRule::UnlessRisky) => risky.is_empty(),
         Some(MergeRule::Ask) | None => false,
     };
     if !goes {
-        if !landing.waits_said {
-            land::change(core, &task.id, |l| l.waits_said = true);
-            let why: Vec<String> = risky.iter().map(Risk::said).collect();
-            let said = if why.is_empty() || rule != Some(MergeRule::UnlessRisky) {
-                format!(
-                    "Pull request #{} is green and waits for your Merge.",
-                    pr.number
-                )
-            } else {
-                format!(
-                    "Pull request #{} is green and waits for your Merge: {}.",
-                    pr.number,
-                    why.join("; ")
-                )
-            };
-            super::board::record(core, &task.id, said);
-        }
+        let why: Vec<String> = risky.iter().map(Risk::said).collect();
+        let said = if why.is_empty() {
+            format!(
+                "Pull request #{} is green and waits for your Merge.",
+                pr.number
+            )
+        } else {
+            format!(
+                "Pull request #{} is green and waits for your Merge: {}.",
+                pr.number,
+                why.join("; ")
+            )
+        };
+        say_once(core, &task.id, &status.head, said);
         return;
     }
-    if let Err(e) = merge(core, &task.id, &pr.pushed, By::Agreement).await {
+    if let Err(e) = merge(core, &task.id, &status.head, By::Agreement).await {
         let said = format!("Could not merge pull request #{}: {}", pr.number, e.message);
-        super::board::record(core, &task.id, said);
+        say_once(core, &task.id, &status.head, said);
     }
 }
 
-/// Open, ready, every check passed or skipped, and mergeable as the server
-/// says (GitHub `CLEAN`/`HAS_HOOKS`, GitLab `mergeable`); unknown is not.
-fn green(pr: &PullRequest) -> bool {
+/// Whether item `id` holds a pull request whose merge the server was set
+/// to finish and has not yet.
+pub(super) fn waits_on_server(core: &Core, id: &ReviewId) -> bool {
+    let Some(task) = review::find(core, id)
+        .ok()
+        .and_then(|e| super::tasks::of_worker(core, &e.session))
+    else {
+        return false;
+    };
+    land::of_task(core, &task.id).is_some_and(|(l, holder)| &holder.id == id && l.queued.is_some())
+}
+
+/// A merge the server was set to do: done once it says merged, dropped
+/// when the pull request closed without merging.
+async fn finish(
+    core: &Core,
+    task: &TaskId,
+    holder: &review::Entry,
+    pr: &PullRequest,
+    status: &PrStatus,
+    agreed: bool,
+) {
+    match status.state {
+        PrState::Open => {}
+        PrState::Closed => {
+            land::with(core, task, |l| l.queued = None);
+            let said = format!("Pull request #{} closed without merging.", pr.number);
+            super::board::record(core, task, said);
+        }
+        PrState::Merged => {
+            let claimed = land::with(core, task, |l| {
+                let free = !l.merged && !l.merging;
+                l.merging |= free;
+                free
+            });
+            if claimed != Some(true) {
+                return;
+            }
+            let by = if agreed { By::Agreement } else { By::Person };
+            after(core, task, pr, &status.head, by).await;
+            if let (Ok(root), Some(repo)) = (core.root(&holder.project), pr.repo.clone()) {
+                let facts = core.forge().repo(root.clone(), repo).await;
+                // Unknown: the branch stays rather than go unasked.
+                let server_does = facts.map_or(true, |f| f.deletes_branch);
+                drop_branch(core, root, pr, server_does).await;
+            }
+            land::with(core, task, |l| l.merging = false);
+        }
+    }
+}
+
+/// Says `said` on the task's board unless it was the last thing said
+/// about head `head`.
+fn say_once(core: &Core, task: &TaskId, head: &str, said: String) {
+    let key = format!("{head}\n{said}");
+    let new = land::with(core, task, |l| {
+        let new = l.waits_said.as_deref() != Some(key.as_str());
+        l.waits_said = Some(key.clone());
+        new
+    });
+    if new == Some(true) {
+        super::board::record(core, task, said);
+    }
+}
+
+/// Open, ready, the status about the head Ovra pushed, mergeable as the
+/// server says (GitHub `CLEAN`/`HAS_HOOKS`, GitLab `mergeable`; unknown
+/// is not), no check pending or failed, and at least one check that ran
+/// and passed; no checks at all only once `quiet`. All skipped is not
+/// green: those are the draft-time runs, not the ones ready starts.
+fn green(pr: &PullRequest, quiet: bool) -> bool {
     pr.status.as_ref().is_some_and(|s| {
+        let done = s
+            .checks
+            .iter()
+            .all(|c| matches!(c.state, CheckState::Passed | CheckState::Skipped));
+        let ran = s.checks.iter().any(|c| c.state == CheckState::Passed);
         s.state == PrState::Open
             && !s.draft
-            && s.checks
-                .iter()
-                .all(|c| matches!(c.state, CheckState::Passed | CheckState::Skipped))
+            && s.head == pr.pushed
             && matches!(
                 s.merge_state.as_deref(),
                 Some("CLEAN" | "HAS_HOOKS" | "mergeable")
             )
+            && done
+            && (ran || (s.checks.is_empty() && quiet))
     })
+}
+
+/// The risks of pull request `pr` as it is on its branch now, read from
+/// git: everything from where its first commit was built to the head
+/// Ovra pushed, whoever's push put it there (a Keep, `pr.update`, the
+/// agent's push), with the leak check's key lines the person called fine
+/// left out. Unreadable is a risk of its own.
+async fn risks_now(core: &Core, holder: &review::Entry, pr: &PullRequest) -> Vec<Risk> {
+    let Some(start) = pr.start.clone() else {
+        return vec![Risk::Unread];
+    };
+    let Ok(root) = core.root(&holder.project) else {
+        return vec![Risk::Unread];
+    };
+    let read = super::warnings::between(core, root, start, pr.pushed.clone(), &holder.keys_fine);
+    match read.await {
+        Ok((files, warnings)) => {
+            let holding = warnings.iter().filter(|w| super::warnings::holds(w));
+            risks(&files, holding.count())
+        }
+        Err(_) => vec![Risk::Unread],
+    }
 }
 
 /// More files than this make a pull request big.
@@ -215,7 +389,7 @@ const MOST_LINES: u64 = 1_000;
 
 /// Why a pull request is risky, one reason each.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Risk {
+enum Risk {
     /// It changes protected files (agent settings, workflows, hooks).
     Protected(Vec<String>),
     /// It changes what the project depends on or builds with.
@@ -226,11 +400,13 @@ pub(super) enum Risk {
     Warnings(usize),
     /// Its branch holds a commit Ovra did not push.
     NotOvras,
+    /// Ovra could not read what it changes.
+    Unread,
 }
 
 impl Risk {
     /// The reason as the Merge card says it.
-    pub(super) fn said(&self) -> String {
+    fn said(&self) -> String {
         match self {
             Self::Protected(paths) => format!("changes protected files: {}", paths.join(", ")),
             Self::Dependencies(paths) => format!("changes dependencies: {}", paths.join(", ")),
@@ -238,14 +414,14 @@ impl Risk {
             Self::Warnings(1) => "Review found 1 warning".to_owned(),
             Self::Warnings(n) => format!("Review found {n} warnings"),
             Self::NotOvras => "its branch holds a commit Ovra did not push".to_owned(),
+            Self::Unread => "Ovra could not read what it changes".to_owned(),
         }
     }
 }
 
 /// The risks of a pull request that changes `files`, with `warnings`
-/// from Review, and `foreign` when its branch holds a commit Ovra did not
-/// push. Empty: not risky.
-pub(super) fn risks(files: &[FileChange], warnings: usize, foreign: bool) -> Vec<Risk> {
+/// that would hold Ovra's own keep. Empty: not risky.
+fn risks(files: &[FileChange], warnings: usize) -> Vec<Risk> {
     let mut out = Vec::new();
     let paths = |keep: &dyn Fn(&FileChange) -> bool| -> Vec<String> {
         files
@@ -280,9 +456,6 @@ pub(super) fn risks(files: &[FileChange], warnings: usize, foreign: bool) -> Vec
     if warnings > 0 {
         out.push(Risk::Warnings(warnings));
     }
-    if foreign {
-        out.push(Risk::NotOvras);
-    }
     out
 }
 
@@ -307,7 +480,7 @@ mod tests {
     #[test]
     fn a_small_plain_change_is_not_risky() {
         let files = [file("src/a.rs", 40), file("src/b.rs", 10)];
-        assert_eq!(risks(&files, 0, false), []);
+        assert_eq!(risks(&files, 0), []);
     }
 
     #[test]
@@ -322,7 +495,7 @@ mod tests {
             file("Cargo.lock", 9),
             moved,
         ];
-        let found = risks(&files, 2, true);
+        let found = risks(&files, 2);
         assert_eq!(
             found,
             [
@@ -333,18 +506,17 @@ mod tests {
                     "tools/lock.json".into()
                 ]),
                 Risk::Warnings(2),
-                Risk::NotOvras,
             ]
         );
         let said: Vec<String> = found.iter().map(Risk::said).collect();
-        assert_eq!(said[3], "its branch holds a commit Ovra did not push");
+        assert_eq!(said[2], "Review found 2 warnings");
     }
 
     #[test]
     fn more_than_thirty_files_or_a_thousand_lines_is_big() {
         let many: Vec<FileChange> = (0..31).map(|i| file(&format!("f{i}.rs"), 1)).collect();
         assert_eq!(
-            risks(&many, 0, false),
+            risks(&many, 0),
             [Risk::Big {
                 files: 31,
                 lines: 31
@@ -352,13 +524,13 @@ mod tests {
         );
         let long = [file("a.rs", 600), file("b.rs", 401)];
         assert_eq!(
-            risks(&long, 0, false),
+            risks(&long, 0),
             [Risk::Big {
                 files: 2,
                 lines: 1_001
             }]
         );
         let edge: Vec<FileChange> = (0..30).map(|i| file(&format!("f{i}.rs"), 1)).collect();
-        assert_eq!(risks(&edge, 0, false), []);
+        assert_eq!(risks(&edge, 0), []);
     }
 }

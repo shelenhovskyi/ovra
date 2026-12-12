@@ -52,6 +52,9 @@ pub(super) struct PendingPush {
     commit: String,
     /// The worker's snapshot it was picked from.
     snapshot: String,
+    /// The commit of `base` it was built on (`PullRequest::start`).
+    #[serde(default)]
+    start: Option<String>,
     /// It was pushed for a pull request that did not open yet: the copy
     /// stays for Create pull request ([`review::settled`]).
     #[serde(default)]
@@ -424,7 +427,7 @@ struct Branch<'a> {
 /// The worker's changes up to `snapshot` picked onto `branch` (or, when it
 /// is new, onto `base`) and pushed there; the commit. A push before this
 /// one that `gh` never followed with a pull request goes on from where it
-/// left the branch.
+/// left the branch. Also the commit of `base` the branch was built on.
 async fn push_picked(
     core: &Core,
     id: &ReviewId,
@@ -433,7 +436,7 @@ async fn push_picked(
     to: Branch<'_>,
     message: String,
     snapshot: &str,
-) -> Result<String> {
+) -> Result<(String, Option<String>)> {
     let pr_wanted = to.for_pr;
     let (remote, base, branch) = (
         to.remote.to_owned(),
@@ -462,18 +465,26 @@ async fn push_picked(
         }
         None => false,
     };
-    let commit = match resumed {
-        Some(p) if same => p.commit,
+    let (commit, built_on) = match resumed {
+        Some(p) if same => (p.commit, p.start),
         resumed => {
-            let (onto, start, expect, against) = match resumed {
+            let (onto, start, expect, against, built_on) = match resumed {
                 Some(p) => {
                     let against = format!("{remote}/{branch}");
-                    (p.commit.clone(), p.snapshot, Some(p.commit), against)
+                    (
+                        p.commit.clone(),
+                        p.snapshot,
+                        Some(p.commit),
+                        against,
+                        p.start,
+                    )
                 }
                 None => {
                     let head = forge.fetch(root.clone(), remote.clone(), base.clone());
+                    let head = head.await?;
                     let start = entry.workspace.base.clone();
-                    (head.await?, start, None, format!("{remote}/{base}"))
+                    let against = format!("{remote}/{base}");
+                    (head.clone(), start, None, against, Some(head))
                 }
             };
             let commit = pick(
@@ -507,10 +518,11 @@ async fn push_picked(
                 branch: branch.clone(),
                 commit: commit.clone(),
                 snapshot: snapshot.clone(),
+                start: built_on.clone(),
                 pr_wanted,
             };
             review::update(core, id, |e| e.pending_push = Some(pending))?;
-            commit
+            (commit, built_on)
         }
     };
     // A push-only push that a pull request now goes on from.
@@ -521,7 +533,7 @@ async fn push_picked(
             }
         })?;
     }
-    Ok(commit)
+    Ok((commit, built_on))
 }
 
 /// What a pull request is made of: what the person saw in the dialog, or
@@ -559,7 +571,7 @@ async fn create(core: &Core, id: &ReviewId, draft: PrDraft, from: Source) -> Res
         Source::AfterKeep(snapshot) => snapshot,
     };
     let message = message(&title, &draft.body);
-    let commit = push_picked(
+    let (commit, start) = push_picked(
         core,
         id,
         &entry,
@@ -608,6 +620,7 @@ async fn create(core: &Core, id: &ReviewId, draft: PrDraft, from: Source) -> Res
         base,
         branch,
         pushed: commit,
+        start,
         status: None,
     };
     let entry = review::update(core, id, |e| {
@@ -658,6 +671,7 @@ async fn push_more(
     snapshot: String,
 ) -> Result<PullRequest> {
     let id = &entry.id;
+    super::land::open_for_more(core, &entry.session, &pr.remote, &pr.branch)?;
     let forge = core.forge();
     let head = forge
         .fetch(root.clone(), pr.remote.clone(), pr.branch.clone())
@@ -734,7 +748,7 @@ pub(super) async fn refresh(core: &Core, id: &ReviewId) -> Result<PullRequest> {
     };
     let entry = review::update(core, id, |e| e.pull_request = Some(pr.clone()))?;
     emit(core, &entry);
-    super::merge_pr::on_status(core, id).await;
+    super::merge_pr::on_status(core, id, false).await;
     if polled(&pr) {
         poll(core, &entry);
     }
@@ -763,6 +777,15 @@ fn polled(pr: &PullRequest) -> bool {
                 && (status.checks.is_empty()
                     || status.checks.iter().any(|c| c.state == CheckState::Pending))
         }
+    }
+}
+
+/// Follows item `id`'s pull request from now, whatever it said last:
+/// its checks start again (ready for review) or its merge waits on the
+/// server.
+pub(super) fn follow(core: &Core, id: &ReviewId) {
+    if let Ok(entry) = review::find(core, id) {
+        poll(core, &entry);
     }
 }
 
@@ -868,19 +891,23 @@ async fn polling(weak: WeakCore, id: ReviewId, generation: u64, begun: Instant) 
             status: Some(status),
             ..pr
         };
-        let done = !polled(&pr)
-            || (pr.status.as_ref().is_some_and(|s| s.checks.is_empty()) && elapsed >= FAST.1);
+        // No check for this long: the repository runs none.
+        let quiet = elapsed >= FAST.1;
+        let checked =
+            !polled(&pr) || (pr.status.as_ref().is_some_and(|s| s.checks.is_empty()) && quiet);
         let changed = entry.pull_request.as_ref() != Some(&pr);
         if changed
             && let Ok(entry) = review::update(&core, &id, |e| e.pull_request = Some(pr.clone()))
         {
             emit(&core, &entry);
         }
-        // A green pull request may merge under the project's agreement.
-        if changed {
-            super::merge_pr::on_status(&core, &id).await;
+        // A green pull request may merge under the project's agreement,
+        // a merge set on the server may have finished.
+        if changed || checked {
+            super::merge_pr::on_status(&core, &id, quiet).await;
         }
-        if done {
+        // Followed while the server still has a merge of it to finish.
+        if checked && !super::merge_pr::waits_on_server(&core, &id) {
             stop_poll(&core, &id, generation);
             return;
         }

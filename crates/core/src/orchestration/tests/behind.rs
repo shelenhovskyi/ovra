@@ -194,6 +194,7 @@ async fn pushed_work_is_not_updated_under_its_pull_request() {
             base: "main".into(),
             branch: "ovra/w".into(),
             pushed: "c1".into(),
+            start: None,
             status: None,
         });
     let refused = call(

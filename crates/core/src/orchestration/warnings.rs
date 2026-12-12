@@ -30,9 +30,60 @@ const MAX_TEXT: usize = 160;
 /// assertion line holds even when the count of assertions stays
 /// (`assert x == 5` made `assert True`).
 pub(super) fn holding(warnings: &[ReviewWarning]) -> Option<&ReviewWarning> {
-    warnings.iter().find(|w| {
-        w.kind != ReviewWarningKind::TestEdited || w.text.as_deref().is_some_and(is_assertion)
-    })
+    warnings.iter().find(|w| holds(w))
+}
+
+/// Whether warning `w` is one that [`holding`] stops at.
+pub(super) fn holds(w: &ReviewWarning) -> bool {
+    w.kind != ReviewWarningKind::TestEdited || w.text.as_deref().is_some_and(is_assertion)
+}
+
+/// What commits `from` to `to` of the repository at `root` change, as
+/// agent changes, and the warnings on them (`fine`: key lines the person
+/// called fine): what a pull request holds, read from git, whoever's push
+/// put it there.
+pub(super) async fn between(
+    core: &Core,
+    root: std::path::PathBuf,
+    from: String,
+    to: String,
+    fine: &[String],
+) -> Result<(Vec<FileChange>, Vec<ReviewWarning>), ProtocolError> {
+    let worktrees = core.worktrees();
+    let deltas = worktrees
+        .diff(root.clone(), from.clone(), to.clone())
+        .await?;
+    let files: Vec<FileChange> = deltas
+        .into_iter()
+        .map(|d| FileChange {
+            protected: crate::protected::changes(&d.path, d.from.as_deref()),
+            path: d.path,
+            kind: d.kind,
+            from: d.from,
+            by: ChangedBy::Agent,
+            additions: d.additions,
+            deletions: d.deletions,
+            blocked: false,
+        })
+        .collect();
+    let paths: Vec<RelPath> = files
+        .iter()
+        .filter(|f| f.kind != ChangeKind::Deleted)
+        .filter_map(|f| RelPath::parse(&f.path).ok())
+        .collect();
+    let patches = if paths.is_empty() {
+        BTreeMap::new()
+    } else {
+        worktrees.patches(root, from, to, paths).await?
+    };
+    let with = || {
+        files
+            .iter()
+            .map(|f| (f, patches.get(&f.path).map(String::as_str)))
+    };
+    let mut out = scan(with());
+    out.extend(super::leaks::warnings(with(), fine));
+    Ok((files, out))
 }
 
 /// `review.warnings`: the warnings for `entry`'s item as it is now, or as

@@ -325,6 +325,11 @@ impl Forge for MemoryForge {
         let key = (remote.clone(), branch.clone());
         let result = if branches.get(&key) == expect.as_ref() {
             branches.insert(key, commit.clone());
+            drop(branches);
+            // An open pull request from the branch moves with it.
+            if let Some(open) = self.open_from(&remote, &branch) {
+                let _ = self.with_pull(Self::REPO, open.number, |p| p.head = commit.clone());
+            }
             lock(&self.pushed).push((remote, commit, branch));
             Ok(())
         } else {

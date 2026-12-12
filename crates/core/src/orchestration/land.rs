@@ -11,7 +11,7 @@ use crate::Core;
 use crate::protocol::agents::SessionMode;
 use crate::protocol::orchestration::TaskId;
 use crate::protocol::pr::PullRequest;
-use crate::protocol::review::{FileChange, ReviewId, ReviewState, ReviewWarningKind};
+use crate::protocol::review::{ReviewId, ReviewState, ReviewWarningKind};
 use crate::protocol::team::Lands;
 use crate::protocol::{ErrorCode, ProtocolError};
 
@@ -35,28 +35,42 @@ pub(super) enum Decided {
 /// item only (`pr.update` and the agent's approved push move them there).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Landing {
-    pub(super) remote: String,
-    pub(super) base: String,
-    pub(super) branch: String,
+    remote: String,
+    base: String,
+    branch: String,
     /// The item whose work landed last, once any did.
     #[serde(default)]
-    pub(super) holder: Option<ReviewId>,
+    holder: Option<ReviewId>,
     /// Ovra marked its pull request ready for review.
     #[serde(default)]
     pub(super) ready: bool,
-    /// Every file the task's landings changed, lines summed, for the
-    /// merge agreement's risk rule (`merge_pr`).
+    /// The task settled done on it and has not worked since: only then
+    /// may the merge agreement merge it.
     #[serde(default)]
-    pub(super) files: Vec<FileChange>,
-    /// Review warnings its landed work had.
-    #[serde(default)]
-    pub(super) warnings: usize,
+    pub(super) settled: bool,
     /// It merged (`merge_pr`).
     #[serde(default)]
     pub(super) merged: bool,
-    /// The board said once why it waits for the person's Merge.
+    /// The server was asked to merge it once its checks and rules pass,
+    /// and has not yet: nothing more lands on it meanwhile.
     #[serde(default)]
-    pub(super) waits_said: bool,
+    pub(super) queued: Option<Queued>,
+    /// A merge of it is being asked now (not saved).
+    #[serde(skip)]
+    pub(super) merging: bool,
+    /// The head and the line the board said last about why it waits for
+    /// the person's Merge, so each is said once.
+    #[serde(default)]
+    pub(super) waits_said: Option<String>,
+}
+
+/// A merge the server finishes once checks and rules pass.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Queued {
+    /// The head it was asked at.
+    pub(super) head: String,
+    /// The project's merge agreement asked, not the person's press.
+    pub(super) agreed: bool,
 }
 
 /// The task's landing and the item that holds its pull request, once one
@@ -76,19 +90,61 @@ pub(super) fn of_task(core: &Core, task: &TaskId) -> Option<(Landing, review::En
     Some((landing, holder))
 }
 
-/// Changes task `task`'s landing, saved.
-pub(super) fn change(core: &Core, task: &TaskId, f: impl FnOnce(&mut Landing)) {
+/// Changes task `task`'s landing under the state lock, saved; `None`
+/// when the task has none.
+pub(super) fn with<R>(core: &Core, task: &TaskId, f: impl FnOnce(&mut Landing) -> R) -> Option<R> {
     let state = core.orchestration_state();
     let mut guard = state.lock();
-    if let Some(Decided::PullRequest(landing)) = guard
+    let Some(Decided::PullRequest(landing)) = guard
         .tasks
         .iter_mut()
         .find(|t| &t.id == task)
         .and_then(|t| t.lands.as_mut())
-    {
-        f(landing);
+    else {
+        return None;
+    };
+    let before = landing.clone();
+    let out = f(landing);
+    if *landing != before {
+        state.save(&guard);
     }
-    state.save(&guard);
+    Some(out)
+}
+
+/// Refuses more work on `remote`/`branch` when it is the pull request
+/// branch of the task of `session` and that pull request merged or is
+/// set to merge: a commit added now would merge unseen, or not at all.
+pub(super) fn open_for_more(
+    core: &Core,
+    session: &crate::protocol::agents::SessionId,
+    remote: &str,
+    branch: &str,
+) -> Result<()> {
+    let state = core.orchestration_state().lock();
+    let landing = state
+        .tasks
+        .iter()
+        .find(|t| t.has_session(session))
+        .and_then(|t| match &t.lands {
+            Some(Decided::PullRequest(l)) if l.remote == remote && l.branch == branch => Some(l),
+            _ => None,
+        });
+    match landing {
+        Some(l) if l.merged => Err(conflict(
+            "the task's pull request merged; Ovra adds nothing more to it",
+        )),
+        Some(l) if l.queued.is_some() => Err(conflict(
+            "the task's pull request is set to merge once its checks pass; Ovra adds nothing \
+             to it until it merges",
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Task `task` works again: its pull request no longer merges by the
+/// agreement until it settles done again.
+pub(super) fn works_again(core: &Core, task: &TaskId) {
+    with(core, task, |l| l.settled = false);
 }
 
 impl Landing {
@@ -99,26 +155,12 @@ impl Landing {
             branch,
             holder: None,
             ready: false,
-            files: Vec::new(),
-            warnings: 0,
+            settled: false,
             merged: false,
-            waits_said: false,
+            queued: None,
+            merging: false,
+            waits_said: None,
         }
-    }
-
-    /// Adds what one landing changed.
-    fn add(&mut self, files: Vec<FileChange>, warnings: usize) {
-        for file in files {
-            match self.files.iter_mut().find(|f| f.path == file.path) {
-                Some(had) => {
-                    had.additions += file.additions;
-                    had.deletions += file.deletions;
-                    had.protected |= file.protected;
-                }
-                None => self.files.push(file),
-            }
-        }
-        self.warnings += warnings;
     }
 }
 
@@ -137,10 +179,15 @@ pub(super) async fn wanted(core: &Core, entry: &review::Entry) -> Result<Option<
         return Ok(None);
     }
     if let Some(decided) = task.lands {
-        return Ok(match decided {
-            Decided::Keep => None,
-            Decided::PullRequest(landing) => Some(landing),
-        });
+        return match decided {
+            Decided::Keep => Ok(None),
+            // Work after the merge would need a second pull request,
+            // which a task does not open yet.
+            Decided::PullRequest(landing) if landing.merged => Err(conflict(
+                "the task's pull request merged; start a new task for more work",
+            )),
+            Decided::PullRequest(landing) => Ok(Some(landing)),
+        };
     }
     let decided = decide(core, entry, &task).await?;
     let state = core.orchestration_state();
@@ -292,8 +339,7 @@ pub(super) async fn take(
             key.text.as_deref().unwrap_or("a key"),
         )));
     }
-    // What this landing changes, for the merge agreement's risk rule.
-    let (files, _, _) = review::listed(core, entry, Some(&snapshot)).await?;
+    open_for_more(core, &entry.session, &landing.remote, &landing.branch)?;
     let held = landing
         .holder
         .as_ref()
@@ -335,7 +381,6 @@ pub(super) async fn take(
         .and_then(|t| t.lands.as_mut())
     {
         landing.holder = Some(id.clone());
-        landing.add(files, warnings.len());
     }
     state.save(&guard);
     Ok(pr)
@@ -344,19 +389,27 @@ pub(super) async fn take(
 /// Task `task` settled with its work on its pull request: Ovra marks the
 /// draft ready for review, once (spec: "Ready for review"), which starts
 /// server CI in the recommended CI mode. The outcome is a board line.
+/// Its checks are then followed; the merge agreement decides only on a
+/// later look, never on the status read before the new checks register.
 pub(super) async fn ready(core: &Core, task: &TaskId) {
     let Some((landing, holder)) = of_task(core, task) else {
         return;
     };
-    let Some(pr) = holder.pull_request.clone().filter(|_| !landing.ready) else {
+    let Some(pr) = holder.pull_request.clone() else {
         return;
     };
+    if landing.ready {
+        with(core, task, |l| l.settled = true);
+        publish::follow(core, &holder.id);
+        return;
+    }
     let said = match readied(core, &holder, &pr).await {
         Ok(()) => {
-            change(core, task, |l| l.ready = true);
-            // Its checks now run on the server: follow them, for the
-            // merge agreement.
-            let _ = publish::refresh(core, &holder.id).await;
+            with(core, task, |l| {
+                l.ready = true;
+                l.settled = true;
+            });
+            publish::follow(core, &holder.id);
             format!("Pull request #{} is ready for review.", pr.number)
         }
         Err(e) => format!(

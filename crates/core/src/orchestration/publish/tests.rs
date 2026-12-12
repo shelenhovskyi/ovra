@@ -680,6 +680,7 @@ fn a_pull_request_saved_without_its_repository_is_read_from_its_url() {
         base: "main".into(),
         branch: "ovra/t1/w".into(),
         pushed: "c1".into(),
+        start: None,
         status: None,
     };
     let url = "https://ghe.example.com/o/r/pull/3";
