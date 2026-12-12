@@ -305,7 +305,7 @@ async fn a_held_comment_that_cannot_reach_the_agent_still_waits_for_the_person()
     let send =
         json!({"method": "pr.send_comments", "params": {"task": "t1", "ids": ["comment:4"]}});
     assert!(call(&f.core, send).await.is_err());
-    // Where it stood, and still not the agent's to answer.
+    // Back first in the list, and still not the agent's to answer.
     assert_eq!(held_ids(&shown(&f).await), ["comment:4", "comment:2"]);
     assert!(!told(&f.core).contains("huge"));
     let lead = caller("s1", ToolRole::Coordinator);
@@ -338,4 +338,107 @@ async fn held_comments_the_person_sends_go_in_as_many_messages_as_they_take() {
         );
     }
     assert_eq!(held_ids(&shown(&f).await), ["comment:2"]);
+}
+
+/// Comment `comment:2` sent to the agent, which drafted `words` for it;
+/// answers the draft's body as the person sees it.
+async fn drafted(f: &Fx, words: &str) -> String {
+    ok(
+        &f.core,
+        json!({"method": "pr.send_comments", "params": {"task": "t1", "ids": ["comment:2"]}}),
+    )
+    .await;
+    let lead = caller("s1", ToolRole::Coordinator);
+    let done = f.core.reply_on_pr(&lead, "comment:2", words).await;
+    assert_eq!(done.ok(), Some(ReplyDone::Waits));
+    shown(f).await.reply_drafts[0].body.clone()
+}
+
+fn post_json(body: &str) -> serde_json::Value {
+    json!({"method": "pr.post_reply",
+        "params": {"task": "t1", "comment": "comment:2", "body": body}})
+}
+
+fn drafts(task: &crate::protocol::pr::TaskPullRequest) -> Vec<String> {
+    task.reply_drafts.iter().map(|d| d.body.clone()).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_the_server_turns_down_waits_again_unless_the_agent_wrote_a_newer_one() {
+    let f = handed().await;
+    let body = drafted(&f, "Done.").await;
+    // The server lost the comment: the post fails, the draft waits again.
+    let gone = |f: &Fx| {
+        if let Some(all) = lock(&f.forge.comments).get_mut(&1) {
+            all.retain(|c| c.id != "comment:2");
+        }
+    };
+    gone(&f);
+    assert!(call(&f.core, post_json(&body)).await.is_err());
+    assert_eq!(drafts(&shown(&f).await), std::slice::from_ref(&body));
+
+    // The agent writes a newer one while the post is out: only that stays.
+    let hold = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    *lock(&f.forge.hold_replies) = Some(hold.clone());
+    let lead = caller("s1", ToolRole::Coordinator);
+    let (posted, newer) = tokio::join!(call(&f.core, post_json(&body)), async {
+        let done = f.core.reply_on_pr(&lead, "comment:2", "Better.").await;
+        hold.add_permits(1);
+        done
+    });
+    assert!(posted.is_err());
+    assert_eq!(newer.ok(), Some(ReplyDone::Waits));
+    assert_eq!(
+        drafts(&shown(&f).await),
+        ["Better.\n\n\u{2014} via Ovra agent"]
+    );
+    assert!(lock(&f.forge.replies).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_the_merge_neither_held_comments_nor_waiting_replies_go_out() {
+    let f = handed().await;
+    let body = drafted(&f, "Done.").await;
+    also_on_server(&f, vec![comment("comment:3", false, "late")]).await;
+    // The person merges the green pull request.
+    let check = |state| crate::protocol::pr::PrCheck {
+        name: "test".into(),
+        state,
+        url: None,
+        run: None,
+    };
+    let server = |change: &dyn Fn(&mut crate::protocol::pr::PrStatus)| {
+        if let Some(pull) = lock(&f.forge.pulls).get_mut(&1) {
+            change(pull);
+        }
+    };
+    server(&|p| p.checks = vec![check(crate::protocol::pr::CheckState::Pending)]);
+    let id = item(&f.core).await.id.0;
+    let refresh = json!({"method": "pr.refresh", "params": {"id": id}});
+    ok(&f.core, refresh).await;
+    server(&|p| {
+        p.merge_state = Some("CLEAN".into());
+        p.checks = vec![check(crate::protocol::pr::CheckState::Passed)];
+    });
+    let head = lock(&f.forge.pushed)[0].1.clone();
+    ok(
+        &f.core,
+        json!({"method": "pr.merge", "params": {"task": "t1", "head": head}}),
+    )
+    .await;
+    let before = shown(&f).await;
+    assert!(before.merged);
+
+    let send =
+        json!({"method": "pr.send_comments", "params": {"task": "t1", "ids": ["comment:3"]}});
+    assert_eq!(code(call(&f.core, send).await), Some(ErrorCode::Conflict));
+    assert_eq!(
+        code(call(&f.core, post_json(&body)).await),
+        Some(ErrorCode::Conflict)
+    );
+    let after = shown(&f).await;
+    assert_eq!(held_ids(&after), held_ids(&before));
+    assert_eq!(drafts(&after), [body]);
+    assert!(lock(&f.forge.replies).is_empty());
+    assert!(!told(&f.core).contains("late"));
 }

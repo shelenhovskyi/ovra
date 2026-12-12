@@ -165,7 +165,8 @@ pub(in super::super) async fn send_held(
         let sent = &left[..fitted];
         let gone = review::continue_session(core, &lead, vec![(text, MessageFrom::Ovra)]).await;
         if let Err(e) = gone {
-            // First again, where they stood: nothing they push out.
+            // Back first in the list, so they push nothing out; the first
+            // to go once the list is full again.
             with(core, task, |l| {
                 let back: Vec<PrComment> = left
                     .iter()
