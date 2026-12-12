@@ -120,18 +120,14 @@ it("saves a rule only from a deliberate press, and says the truth about Undo", a
   const [first, second] = [...target.querySelectorAll<HTMLElement>("[data-testid=approval-box]")];
   const status = (box: HTMLElement | undefined) => box?.querySelector("[role=status]")?.textContent;
   const slot = (box: HTMLElement | undefined) => box?.querySelector(".slot")?.textContent?.trim();
-  expect(first?.querySelector("[data-testid=approval-always]")?.textContent).toBe(
-    "Always allow exactly this command in demo",
-  );
+  // The button keeps its two words; what it covers is the line over the buttons, which wraps.
+  expect(first?.querySelector("[data-testid=approval-always]")?.textContent).toBe("Always allow");
+  expect(slot(first)).toMatch(/^Always allow covers exactly this command in demo\./);
   // Tab reaches Deny and Allow once before the widest answer.
   const order = [...(first?.querySelectorAll<HTMLButtonElement>(".acts button") ?? [])].map((b) =>
     b.textContent?.trim(),
   );
-  expect(order.slice(0, 3)).toEqual([
-    "Deny",
-    expect.stringMatching(/^Allow/),
-    "Always allow exactly this command in demo",
-  ]);
+  expect(order.slice(0, 3)).toEqual(["Deny", expect.stringMatching(/^Allow/), "Always allow"]);
 
   // A held Enter on the menu button repeats onto the menu's first item: nothing is saved.
   first?.querySelector<HTMLButtonElement>("[data-testid=approval-always-more]")?.click();
@@ -198,7 +194,7 @@ it("says what a saved rule reaches beside Always allow, has no access chip of it
   expect(box?.querySelector("[data-testid=change-access]")).toBeNull();
   // No sandbox holds the agent: the card's reserved line says what Always allow would save, in sight.
   expect(box?.querySelector(".slot")?.textContent?.trim()).toBe(
-    "No sandbox. With Always allow, this runs as you without asking.",
+    "Always allow covers exactly this command in demo. No sandbox. With Always allow, this runs as you without asking.",
   );
   // Always allow takes the left of the buttons' row: the risk goes on its own line just above them.
   expect(box?.querySelector(".acts > .slot")).toBeNull();

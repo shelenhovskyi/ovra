@@ -5,7 +5,7 @@
 // computer (ADR 0014, amendment 2026-12-07). The buttons wait ARM_MS after the
 // request and the card appear, so the tap that opened the task cannot answer it.
 import { onDestroy, type Snippet } from "svelte";
-import { alwaysOffer } from "../approvals/box";
+import { alwaysOffer, coversLine } from "../approvals/box";
 import { describeTool, KEY_TOOL, verbAndObject } from "../approvals/describe";
 import { ARM_MS } from "../approvals/queue.svelte";
 import type { PermissionRequest } from "../lib/protocol";
@@ -109,10 +109,11 @@ function answer(decision: "allow" | "deny", forever = false): void {
             title={always.note || undefined}
             aria-disabled={!armed}
             data-testid="always"
-            onclick={() => answer("allow", true)}>{always.label}</button
+            onclick={() => answer("allow", true)}>Always allow</button
           >
         {/if}
       </div>
+      {#if always && coversLine(always)}<p class="covers">{coversLine(always)}</p>{/if}
     {/if}
   {/if}
 </article>
@@ -176,6 +177,13 @@ function answer(decision: "allow" | "deny", forever = false): void {
     justify-content: space-between;
     gap: 0 var(--sp-2);
     margin-top: calc(-1 * var(--sp-1));
+  }
+  /* What Always allow covers: small print that wraps, so a long name never widens the button. */
+  .covers {
+    margin: 0;
+    font: var(--t-small);
+    color: var(--text-3);
+    overflow-wrap: anywhere;
   }
   form {
     display: grid;

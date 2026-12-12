@@ -34,6 +34,7 @@ import { useOvra } from "../shell/context";
 import {
   allowLabel,
   alwaysOffer,
+  coversLine,
   type Asked,
   boxText,
   uncontainedLine,
@@ -137,9 +138,9 @@ let confirmButton = $state<HTMLButtonElement>();
 const slot = $derived.by(() => {
   if (answered) return "";
   if (confirming) return optInLine(computer.here.computer, where);
-  if (uncontained) return uncontained;
-  if (offer?.note) return offer.note;
-  return text.why ? `Why it asks: ${text.why}` : (refused ?? "");
+  const covers = offer ? coversLine(offer) : "";
+  const rest = uncontained || offer?.note || (text.why ? `Why it asks: ${text.why}` : (refused ?? ""));
+  return [covers, rest].filter(Boolean).join(" ");
 });
 /** The reason sits beside Deny and Allow, unless Always allow or the opt-in's buttons take that room. */
 const inlineSlot = $derived(offer === null && confirming === null);
@@ -516,7 +517,7 @@ function pageKeydown(event: KeyboardEvent): void {
             data-testid="approval-always"
             aria-disabled={!armed}
             onkeydown={held}
-            onclick={() => pressAlways(false)}><Cut text={offer.label} /></button
+            onclick={() => pressAlways(false)}>Always allow</button
           >
           {#if offer.prefix}
             <button

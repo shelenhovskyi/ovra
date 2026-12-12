@@ -189,9 +189,14 @@ export function identical(pending: readonly PermissionRequest[], request: Permis
   ).length;
 }
 
-/** "Always allow" as a box offers it: the rule the core built, its words, and the wider prefix rule for a command. */
+/**
+ * "Always allow" as a box offers it: the rule the core built, what it covers in words, and the wider prefix rule
+ * for a command. The button always says "Always allow": what it covers is a line that wraps, so a long
+ * command, branch or project name never widens a button (docs/specs/chat-style-a.md, 3).
+ */
 export type AlwaysOffer = {
-  label: string;
+  /** What the rule covers ("exactly this command in spark-api"); empty when the note says it. */
+  covers: string;
   rule: PolicyRule;
   /** The core's wider rule: a second choice in the menu (a command's prefix rule, every tool of an MCP server). */
   prefix: PolicyRule | null;
@@ -229,23 +234,22 @@ export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOf
   const optIn = request.always_needs_saved_answers === true;
   const place = where || "this project";
   if (rule.tool === READ_FOLDER && rule.match)
-    return { label: `Always allow reading ${rule.match}`, rule, prefix: null, note: "", optIn };
-  if (request.tool === KEY_TOOL) return { label: "Always allow", rule, prefix: null, note: KEY_NOTE, optIn };
+    return { covers: `reading ${rule.match}`, rule, prefix: null, note: "", optIn };
+  if (request.tool === KEY_TOOL) return { covers: "", rule, prefix: null, note: KEY_NOTE, optIn };
   if (request.tool === START_TASK_TOOL) {
     const input = request.input as { project?: unknown } | null;
     const project = input?.project;
     if (typeof project !== "string") return null;
-    return { label: `Always allow tasks in ${project}`, rule, prefix: null, note: START_TASK_NOTE, optIn };
+    return { covers: `tasks in ${project}`, rule, prefix: null, note: START_TASK_NOTE, optIn };
   }
   const push = request.tool === PUSH_TOOL && rule.match ? pushScope(rule.match) : null;
-  if (push)
-    return { label: `Always allow pushes to ${push.branches} on ${push.remote}`, rule, prefix: null, note: "", optIn };
+  if (push) return { covers: `pushes to ${push.branches} on ${push.remote}`, rule, prefix: null, note: "", optIn };
   const server = mcpServer(rule.tool);
   if (server !== null && rule.tool === request.tool) {
     const wider = request.always_prefix?.tool === `mcp__${server}` ? request.always_prefix : null;
     const name = serverLabel(server);
     return {
-      label: `Always allow this tool in ${place}`,
+      covers: `this tool in ${place}`,
       rule,
       prefix: wider,
       note: "",
@@ -261,7 +265,7 @@ export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOf
     // Only an exact rule may be called "exactly this command" (ROUND-3 rule 5).
     if (rule.tool !== "Bash" || !rule.exact) return null;
     return {
-      label: `Always allow exactly this command in ${place}`,
+      covers: `exactly this command in ${place}`,
       rule,
       prefix: request.always_prefix?.match && !request.always_prefix.exact ? request.always_prefix : null,
       note: COMMAND_NOTE,
@@ -270,7 +274,12 @@ export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOf
   }
   if (!rule.match || pathScopes(request.input, request.cwd ?? null).some((scope) => scope.scope !== "inside"))
     return null;
-  return { label: `Always allow ${rule.match} in ${place}`, rule, prefix: null, note: "", optIn };
+  return { covers: `${rule.match} in ${place}`, rule, prefix: null, note: "", optIn };
+}
+
+/** The line over the buttons that says what "Always allow" covers; empty when its note says it. */
+export function coversLine(offer: AlwaysOffer): string {
+  return offer.covers ? `Always allow covers ${offer.covers}.` : "";
 }
 
 /** The server of another MCP server's tool id (`mcp__xcode__Build` → `xcode`); null for Ovra's own and other names. */

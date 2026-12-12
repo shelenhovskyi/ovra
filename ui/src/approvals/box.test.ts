@@ -91,7 +91,7 @@ it("offers Always allow only as the core built it, with the prefix rule named a 
   const asked = tool("Bash", { command: "cargo test -p core" }, { always, always_prefix: prefix });
   const offer = alwaysOffer(asked.request, "spark-api");
   expect(offer).toEqual({
-    label: "Always allow exactly this command in spark-api",
+    covers: "exactly this command in spark-api",
     rule: always,
     prefix,
     note: "Runs whatever this project's scripts say.",
@@ -187,7 +187,7 @@ it("says a task for another project in plain words first, its brief folded, and 
     "Allow",
     "Allowed. The task works in its own copy of that project.",
   ]);
-  expect(alwaysOffer(asked.request, "equip")?.label).toBe("Always allow tasks in product-docs");
+  expect(alwaysOffer(asked.request, "equip")?.covers).toBe("tasks in product-docs");
 });
 
 it("takes the brief's first line when the agent gave no summary", () => {
@@ -249,7 +249,7 @@ it("offers another MCP server's tool, or every tool of that server", () => {
   );
   const offer = alwaysOffer(asked.request, "equip_iOS");
   expect(offer).toEqual({
-    label: "Always allow this tool in equip_iOS",
+    covers: "this tool in equip_iOS",
     rule: always,
     prefix: server,
     note: "",

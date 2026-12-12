@@ -530,7 +530,10 @@ it("offers Always allow with the request's own rule, never for a key or with sav
   app = mount(ApprovalCard, { target, props: { phone, request: test } });
   flushSync();
   const always = target.querySelector<HTMLButtonElement>("[data-testid=always]");
-  expect(always?.textContent?.trim()).toBe("Always allow exactly this command in this project");
+  expect(always?.textContent?.trim()).toBe("Always allow");
+  expect(target.querySelector(".covers")?.textContent).toBe(
+    "Always allow covers exactly this command in this project.",
+  );
   await vi.advanceTimersByTimeAsync(500);
   always?.click();
   await vi.waitFor(() =>
