@@ -105,6 +105,12 @@ async fn fx_built(
         json!({"method": "projects.add", "params": {"root": ROOT}}),
     )
     .await;
+    // Work lands in the folder here; pull request tests choose otherwise.
+    ok(
+        &core,
+        json!({"method": "team.set_more", "params": {"project": "p1", "more": {"lands": "keep"}}}),
+    )
+    .await;
     // The person keeps changes here; `auto_keep` tests turn Ovra's keep on.
     set_auto_keep(&core, false).await;
     Fx {
@@ -2651,6 +2657,12 @@ impl DirectFx {
         ok(
             &core,
             json!({"method": "projects.add", "params": {"root": ROOT}}),
+        )
+        .await;
+        // Work lands in the folder here, as in [`fx`].
+        ok(
+            &core,
+            json!({"method": "team.set_more", "params": {"project": "p1", "more": {"lands": "keep"}}}),
         )
         .await;
         let mut rx = core.subscribe();

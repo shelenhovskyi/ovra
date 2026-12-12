@@ -101,7 +101,7 @@ export const MERGE: readonly Choice<MergeRule>[] = [
 ];
 
 /** Where tasks land when the project left it out: the core's default (`land.rs` DEFAULT). */
-export const DEFAULT_LANDS: Lands = "keep";
+export const DEFAULT_LANDS: Lands = "auto";
 
 /** "Replies to comments" (More settings): an agent's reply goes on the server by itself, or waits for Post. */
 export const REPLIES: readonly Choice<"post" | "wait">[] = [

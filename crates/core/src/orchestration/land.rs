@@ -22,9 +22,13 @@ use crate::protocol::review::{ReviewId, ReviewState, ReviewWarningKind};
 use crate::protocol::team::Lands;
 use crate::protocol::{ErrorCode, ProtocolError};
 
-/// Ovra's choice when the project names none. Keep until the task's PR
-/// bar and the Push card below Auto are in the window (step P6).
-const DEFAULT: Lands = Lands::Keep;
+/// Ovra's choice when the project names none: a pull request where the
+/// forge can open one (step P6), else Keep.
+const DEFAULT: Lands = Lands::Auto;
+
+/// Why a project whose `origin` is on no host keeps its work: said only
+/// when the person chose pull requests, never under Ovra's default.
+const NO_FORGE: &str = "the project has no origin remote on GitHub or GitLab";
 
 /// The remote a task's pull request goes to.
 const REMOTE: &str = "origin";
@@ -581,10 +585,21 @@ async fn decide(core: &Core, entry: &review::Entry, task: &super::tasks::Entry) 
             ..Landing::new(pr.remote.clone(), pr.base.clone(), pr.branch.clone())
         })));
     }
-    match landing(core, entry).await? {
+    // Under Auto, a build without the forge service keeps the work here,
+    // as a forge that says no does; any other failing call decides nothing.
+    let found = match landing(core, entry).await {
+        Ok(found) => found,
+        Err(e) if lands == Lands::Auto && e.code == ErrorCode::Unavailable => {
+            Err(format!("pull requests need the forge: {}", e.message))
+        }
+        Err(e) => return Err(e),
+    };
+    match found {
         Ok(landing) => Ok(Decided::PullRequest(Box::new(landing))),
         Err(reason) if lands == Lands::Auto => {
-            super::board::record(core, &task.id, format!("Kept here: {reason}"));
+            if reason != NO_FORGE {
+                super::board::record(core, &task.id, format!("Kept here: {reason}"));
+            }
             Ok(Decided::Keep)
         }
         // Not kept on the task: a sign-in later lets the next Keep land.
@@ -603,6 +618,11 @@ async fn landing(
     let (_, worker, root) = publish::worker_item(core, &entry.id)?;
     let forge = core.forge();
     let status = forge.status(root.clone(), REMOTE.to_owned()).await?;
+    // No origin on a host at all: nothing to open a pull request on, and
+    // nothing for the person to do about it (`NO_FORGE`).
+    if status.host.is_none() {
+        return Ok(Err(NO_FORGE.to_owned()));
+    }
     if !(status.installed && status.signed_in) {
         return Ok(Err(
             "a pull request needs GitHub CLI (gh) or GitLab CLI (glab) signed in for the \

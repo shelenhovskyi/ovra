@@ -368,3 +368,40 @@ async fn after_keep_commit_commits_what_a_keep_takes_in() {
     // A commit is not undone.
     assert!(!item_of(&reviews(&f.core).await, "r1").can_undo_keep);
 }
+
+/// Ovra's default lands on a pull request only where a forge can open
+/// one: a build without the forge keeps the work in the folder, with the
+/// reason on the task's board, and Keep never fails for it.
+#[tokio::test]
+async fn by_default_a_build_without_the_forge_keeps_in_the_folder() {
+    let f = fx(say()).await;
+    // The project names nothing: Ovra's default.
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1", "more": {}}}),
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.put(&worker.worktree, "b.rs", "new\n");
+    let approve = approval(&f.core, "r1", json!(null)).await;
+    ok(&f.core, approve).await;
+    assert_eq!(
+        f.wt.files(ROOT).get("b.rs").map(String::as_str),
+        Some("new\n")
+    );
+    let board = ok(
+        &f.core,
+        json!({"method": "board.list", "params": {"task": "t1"}}),
+    )
+    .await;
+    let said = format!("{board:?}");
+    assert!(
+        said.contains("Kept here: pull requests need the forge"),
+        "{said}"
+    );
+}

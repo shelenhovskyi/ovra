@@ -188,11 +188,18 @@ async fn a_repository_not_known_to_be_private_keeps_its_work_here_under_auto() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn ovras_default_still_keeps_in_the_folder() {
+async fn a_project_that_names_nothing_lands_on_a_pull_request_where_one_can_open() {
     let f = fx_in(vec![vec![Step::Say("done")]], None).await;
+    // The person's project says nothing of where tasks end: Ovra's default.
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1", "more": {}}}),
+    )
+    .await;
     assert!(keep(&f.core).await.is_ok());
-    assert_eq!(item(&f.core).await.state, ReviewState::Approved);
-    assert!(lock(&f.forge.pushed).is_empty());
+    assert_eq!(item(&f.core).await.state, ReviewState::Published);
+    assert_eq!(lock(&f.forge.created).len(), 1);
+    assert_eq!(folder(&f), [("a.rs".into(), "one\n".into())]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -809,4 +816,26 @@ async fn the_lead_settling_alone_at_auto_does_not_push_past_a_rule_that_asks() {
     assert!(e.message.contains("Ovra does not push"), "{}", e.message);
     assert!(lock(&f.forge.pushed).is_empty());
     assert_eq!(item(&f.core).await.state, ReviewState::Open);
+}
+
+#[tokio::test]
+async fn a_project_without_a_hosted_origin_keeps_quietly_by_default_and_says_why_when_asked() {
+    let f = fx_in(vec![vec![Step::Say("done")]], None).await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1", "more": {}}}),
+    )
+    .await;
+    lock(&f.forge.gh).host = None;
+    assert!(keep(&f.core).await.is_ok());
+    assert_eq!(item(&f.core).await.state, ReviewState::Approved);
+    assert!(board(&f.core).is_empty(), "{:?}", board(&f.core));
+
+    // The person chose pull requests: the Keep says why it cannot.
+    let f = fx("pull_request").await;
+    lock(&f.forge.gh).host = None;
+    let refused = keep(&f.core).await.err();
+    assert!(refused.is_some_and(|e| e.code == ErrorCode::Unavailable
+        && e.message.contains("no origin remote on GitHub or GitLab")),);
+    assert!(lock(&f.forge.pushed).is_empty());
 }

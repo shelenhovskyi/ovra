@@ -165,6 +165,12 @@ async fn fx_full(
         json!({"method": "projects.add", "params": {"root": ROOT}}),
     )
     .await;
+    // Work lands in the folder here; pull request tests choose otherwise.
+    ok(
+        &core,
+        json!({"method": "team.set_more", "params": {"project": "p1", "more": {"lands": "keep"}}}),
+    )
+    .await;
     ok(
         &core,
         json!({"method": "orchestration.start", "params": {"project": "p1", "prompt": "split"}}),
@@ -894,7 +900,7 @@ async fn keep_after(f: &Fx, after_keep: &str) -> String {
     ok(
         &f.core,
         json!({"method": "team.set_more", "params": {"project": "p1",
-            "more": {"after_keep": after_keep}}}),
+            "more": {"lands": "keep", "after_keep": after_keep}}}),
     )
     .await;
     let shown = item(&f.core).await;

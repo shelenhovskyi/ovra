@@ -374,7 +374,7 @@ it("checks in on long tasks once More says so, naming it while folded", async ()
   expect(core.sent("team.set_more")[1]?.params).toEqual({ project: "p1", more: {} });
 });
 
-it("says where tasks end, and only then how pull requests merge and replies go, naming each while folded", async () => {
+it("says where tasks end, and how pull requests merge and replies go only where tasks may end as one, naming each while folded", async () => {
   const { core } = await show();
   target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
   flushSync();
@@ -387,19 +387,17 @@ it("says where tasks end, and only then how pull requests merge and replies go, 
     [...target.querySelectorAll<HTMLButtonElement>(`[data-testid=${id}] [role=radio]`)]
       .find((b) => b.textContent === label)
       ?.click();
-  // Tasks keep by default: nothing about merging or replies to set.
-  expect(chips("setup-lands")).toEqual(["Pull request when possible", "Pull request", "[Keep here]"]);
-  expect(chips("setup-merge")).toEqual([]);
-  expect(chips("setup-replies")).toEqual([]);
+  // A pull request where one can open, by default: how it merges and replies go are set here too.
+  expect(chips("setup-lands")).toEqual(["[Pull request when possible]", "Pull request", "Keep here"]);
+  expect(chips("setup-merge")).toEqual(["[Ask me]", "When checks pass, unless risky", "When checks pass"]);
+  expect(chips("setup-replies")).toEqual(["[Wait for my Post]", "Post them"]);
+  // After Keep is for tasks that keep.
+  expect(chips("setup-after-keep")).toEqual([]);
 
   press("setup-lands", "Pull request");
   await settle();
   expect(core.sent("team.set_more").at(-1)?.params).toEqual({ project: "p1", more: { lands: "pull_request" } });
   expect(summary()).toContain("Tasks end as: Pull request");
-  expect(chips("setup-merge")).toEqual(["[Ask me]", "When checks pass, unless risky", "When checks pass"]);
-  expect(chips("setup-replies")).toEqual(["[Wait for my Post]", "Post them"]);
-  // After Keep is for tasks that keep.
-  expect(chips("setup-after-keep")).toEqual([]);
 
   press("setup-merge", "When checks pass, unless risky");
   await settle();
@@ -415,15 +413,22 @@ it("says where tasks end, and only then how pull requests merge and replies go, 
   // Back to waiting for Post and to the default: nothing of either is kept.
   press("setup-replies", "Wait for my Post");
   await settle();
-  press("setup-lands", "Keep here");
+  press("setup-lands", "Pull request when possible");
   await settle();
   expect(core.sent("team.set_more").at(-1)?.params).toEqual({ project: "p1", more: { merge: "unless_risky" } });
+  // Keep here: nothing about pull requests, After Keep instead.
+  press("setup-lands", "Keep here");
+  await settle();
+  expect(summary()).toContain("Tasks end as: Keep here");
   expect(chips("setup-merge")).toEqual([]);
   expect(chips("setup-after-keep")).toEqual(["[Nothing]", "Commit", "Push", "Pull request"]);
 });
 
 it("keeps what done means and commits after Keep, naming both while folded", async () => {
-  const { core } = await show();
+  // After Keep is for a project whose tasks keep.
+  const start = new FakeAgentCore();
+  start.team = { ...start.team, more: { lands: "keep" } };
+  const { core } = await show(start);
   target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
   flushSync();
   const items = contextMenu.open?.entries.filter((e): e is MenuItem => !!e && e !== "separator") ?? [];
@@ -437,14 +442,14 @@ it("keeps what done means and commits after Keep, naming both while folded", asy
   await settle();
   expect(core.sent("team.set_more")[0]?.params).toEqual({
     project: "p1",
-    more: { done_means: ["The tests pass", "Docs updated"] },
+    more: { lands: "keep", done_means: ["The tests pass", "Docs updated"] },
   });
   expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("2 lines of done");
   target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-after-keep] [role=radio]")[1]?.click();
   await settle();
   expect(core.sent("team.set_more")[1]?.params).toEqual({
     project: "p1",
-    more: { done_means: ["The tests pass", "Docs updated"], after_keep: "commit" },
+    more: { lands: "keep", done_means: ["The tests pass", "Docs updated"], after_keep: "commit" },
   });
   expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Commits after Keep");
   target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-after-keep] [role=radio]")[3]?.click();
