@@ -29,7 +29,7 @@ const COORDINATOR_TOOLS: [&str; 10] = [
 /// Tools every session with IDE tools may call; the board's act on the
 /// caller's own task, the `server_*` ones on the caller's own work dir
 /// only, the `browser_*` ones on its own session's browser.
-const SHARED_TOOLS: [&str; 53] = [
+const SHARED_TOOLS: [&str; 54] = [
     "request_review",
     "show_image",
     "about_ovra",
@@ -44,6 +44,7 @@ const SHARED_TOOLS: [&str; 53] = [
     "answer",
     "post",
     "read_board",
+    "reply_on_pr",
     "open_in_ui",
     "server_list",
     "server_start",
