@@ -371,6 +371,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                 access,
                 account,
                 phone,
+                handed: false,
                 words: None,
                 task_words: None,
             };
@@ -681,6 +682,7 @@ fn react(
         access: phone_access(core, project, by),
         account: None,
         phone,
+        handed: false,
         words: None,
         task_words: asked,
     };
@@ -772,6 +774,7 @@ pub(super) fn handed(
         },
         account: None,
         phone,
+        handed: true,
         words: Some((text, Vec::new())),
         task_words: None,
     };
@@ -935,6 +938,7 @@ fn edit(core: &Core, project: &ProjectId, id: u64, text: &str, by: &DecidedBy) -
         access: phone_access(core, project, by),
         account: None,
         phone,
+        handed: false,
         words: Some((new.to_owned(), context)),
         task_words: None,
     };

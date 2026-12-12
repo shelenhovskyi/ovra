@@ -129,6 +129,11 @@ pub(super) struct Message {
     pub(super) account: Option<String>,
     /// Sent from a phone: what it starts again runs below Bypass.
     pub(super) phone: bool,
+    /// Another Coordinator wrote it from the person's message (Home's or a
+    /// group's, ADR 0038, [`super::coordinator::handed`]): `words` are a
+    /// model's, not the person's.
+    #[serde(default)]
+    pub(super) handed: bool,
     /// The person's own words and what they attached, when `text` is
     /// Ovra's note about them (an edited line): a task started from it, a
     /// question answered or a task told by it takes these, never the note.
@@ -259,6 +264,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         access,
         account,
         phone,
+        handed,
         words,
         task_words,
     } = message;
@@ -399,7 +405,12 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         }
         Ok(Answer::Say(asked)) => {
             let asked = *asked;
-            let sent = board::answer_in_words(core, &asked.task, &asked.id, &words, phone);
+            let source = match (handed, phone) {
+                (true, _) => board::Source::Handed,
+                (false, true) => board::Source::Phone,
+                (false, false) => board::Source::Computer,
+            };
+            let sent = board::answer_in_words(core, &asked.task, &asked.id, &words, source);
             let answer = QuestionAnswer {
                 task: asked.task,
                 session: asked.session,

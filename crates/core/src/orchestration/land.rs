@@ -113,6 +113,23 @@ pub(super) fn of_task(core: &Core, task: &TaskId) -> Option<(Landing, review::En
     Some((*landing, holder))
 }
 
+/// Task `task`'s landing in `state`, for a change made under a lock the
+/// caller holds (and saves); `None` when the task has none.
+pub(super) fn landing_in<'a>(
+    state: &'a mut super::State,
+    task: &TaskId,
+) -> Option<&'a mut Landing> {
+    match state
+        .tasks
+        .iter_mut()
+        .find(|t| &t.id == task)
+        .and_then(|t| t.lands.as_mut())
+    {
+        Some(Decided::PullRequest(landing)) => Some(landing),
+        _ => None,
+    }
+}
+
 /// Changes task `task`'s landing under the state lock, saved; `None`
 /// when the task has none.
 pub(super) fn with<R>(core: &Core, task: &TaskId, f: impl FnOnce(&mut Landing) -> R) -> Option<R> {

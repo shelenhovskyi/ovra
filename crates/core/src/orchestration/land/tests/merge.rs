@@ -501,10 +501,15 @@ fn answers_by_ovra(core: &Core) -> Vec<String> {
 
 /// The person's words in the Coordinator conversation, routed to the
 /// merge question.
-fn words_to_how(f: &Fx, question: &str, words: &str, phone: bool) -> Result<(), ProtocolError> {
+fn words_to_how(
+    f: &Fx,
+    question: &str,
+    words: &str,
+    source: super::super::super::board::Source,
+) -> Result<(), ProtocolError> {
     let task = crate::protocol::orchestration::TaskId("t1".into());
     let question = crate::protocol::board::EntryId(question.into());
-    super::super::super::board::answer_in_words(&f.core, &task, &question, words, phone)
+    super::super::super::board::answer_in_words(&f.core, &task, &question, words, source)
 }
 
 #[tokio::test(start_paused = true)]
@@ -513,7 +518,8 @@ async fn words_in_the_coordinator_conversation_answer_how_to_merge_too() {
     ready_and_green(&f).await;
     refresh(&f).await;
     let question = ovras_questions(&f.core)[0].id.clone();
-    assert!(words_to_how(&f, &question, "Merge everything that passes", false).is_ok());
+    let computer = super::super::super::board::Source::Computer;
+    assert!(words_to_how(&f, &question, "Merge everything that passes", computer).is_ok());
     assert_eq!(
         merge_rule(&f),
         Some(crate::protocol::team::MergeRule::WhenGreen)
@@ -525,13 +531,17 @@ async fn words_in_the_coordinator_conversation_answer_how_to_merge_too() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn words_from_the_phone_do_not_answer_how_to_merge() {
+async fn words_from_the_phone_or_another_coordinator_do_not_answer_how_to_merge() {
+    use super::super::super::board::Source;
     let f = fx("pull_request").await;
     ready_and_green(&f).await;
     refresh(&f).await;
     let question = ovras_questions(&f.core)[0].id.clone();
-    let refused = words_to_how(&f, &question, "Merge everything that passes", true);
-    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    // Home's Coordinator wrote these words: a model's, not the person's.
+    for source in [Source::Phone, Source::Handed] {
+        let refused = words_to_how(&f, &question, "Merge everything that passes", source);
+        assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    }
     assert_eq!(merge_rule(&f), None);
     assert!(!ovras_questions(&f.core)[0].answered);
 }

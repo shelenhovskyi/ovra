@@ -56,13 +56,16 @@ pub(super) fn ask(core: &Core, task: &TaskId, project: &ProjectId) {
         must_answer: true,
         ..Choices::default()
     };
-    match board::ovra_asks_person(core, task, QUESTION, choices) {
-        Ok(id) => {
-            if land::with(core, task, |l| l.asked = Some(id)).is_none() {
-                tracing::warn!("the merge question was asked of a task without a pull request");
-            }
-        }
-        Err(e) => tracing::warn!(error = %e.message, "could not ask how to merge"),
+    // Recorded as it is asked, so no answer finds it unknown; a task
+    // without a pull request is not asked.
+    let record = |state: &mut super::super::State, id: &EntryId| {
+        let landing = land::landing_in(state, task)
+            .ok_or_else(|| super::super::conflict("this task has no pull request"))?;
+        landing.asked = Some(id.clone());
+        Ok(())
+    };
+    if let Err(e) = board::ovra_asks_person(core, task, QUESTION, choices, record) {
+        tracing::warn!(error = %e.message, "could not ask how to merge");
     }
 }
 

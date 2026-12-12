@@ -547,7 +547,7 @@ async fn a_call_claudes_check_stopped_is_put_to_the_person_once() {
             &task,
             &asked[0],
             "Applied: yes",
-            false
+            crate::orchestration::board::Source::Computer
         )
         .is_err()
     );

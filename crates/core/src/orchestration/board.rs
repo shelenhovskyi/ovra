@@ -394,8 +394,11 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
             text,
         } => {
             let seat = person(core, &task, by)?;
-            let phone = matches!(by, DecidedBy::Phone { .. });
-            let entry = from_person(core, &seat, &question, &text, phone, || {
+            let source = match by {
+                DecidedBy::Phone { .. } => Source::Phone,
+                _ => Source::Computer,
+            };
+            let entry = from_person(core, &seat, &question, &text, source, || {
                 match once_action(core, &task, &question) {
                     Some(action) => {
                         // Only the card on the computer applies settings,
@@ -574,13 +577,25 @@ pub(super) fn answer_from_words(
 /// `text`, unchanged: the message they wrote in the Coordinator
 /// conversation, which the Coordinator only routed here (ADR 0025). Their
 /// own words answer a `must_answer` question too.
-/// `phone`: the person wrote from their phone.
+/// Where an answer to a question that only the person answers came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Source {
+    /// The person, on the computer.
+    Computer,
+    /// The person, on their phone.
+    Phone,
+    /// Another Coordinator's words about the person's message (Home's or
+    /// a group's, ADR 0038): a model wrote them, not the person.
+    Handed,
+}
+
+/// `source`: whose words they are and where they were written.
 pub(super) fn answer_in_words(
     core: &Core,
     task: &TaskId,
     question: &EntryId,
     text: &str,
-    phone: bool,
+    source: Source,
 ) -> Result<()> {
     let seat = person(core, task, &DecidedBy::Person)?;
     // The Coordinator picks which question the person's words answer: a
@@ -590,7 +605,7 @@ pub(super) fn answer_in_words(
             "a call Claude's check stopped is answered on its card",
         ));
     }
-    from_person(core, &seat, question, text, phone, || {
+    from_person(core, &seat, question, text, source, || {
         answer_said(core, &seat, question, text, None)
     })
     .map(|_| ())
@@ -598,21 +613,22 @@ pub(super) fn answer_in_words(
 
 /// Every answer of the person's own to a question passes here, whichever
 /// way it came (a press on its card, their words in the Coordinator
-/// conversation): Ovra's merge question is answered only on the computer,
-/// as the phone can't change how a project merges (ADR 0045), and its
-/// answer sets that once `answer` wrote it.
+/// conversation): Ovra's merge question is answered only by the person on
+/// the computer, as the phone can't change how a project merges (ADR
+/// 0045) and another Coordinator's words are a model's, and its answer
+/// sets that once `answer` wrote it.
 fn from_person(
     core: &Core,
     seat: &Seat,
     question: &EntryId,
     text: &str,
-    phone: bool,
+    source: Source,
     answer: impl FnOnce() -> Result<BoardEntry>,
 ) -> Result<BoardEntry> {
     let merge = super::merge_pr::asks_how(core, &seat.task.id, question);
-    if merge && phone {
+    if merge && source != Source::Computer {
         return Err(forbidden(
-            "how this project merges pull requests is answered on the computer",
+            "how this project merges pull requests is answered on its card, on the computer",
         ));
     }
     let entry = answer()?;
@@ -828,12 +844,14 @@ pub(super) fn record(core: &Core, task: &TaskId, text: String) {
 }
 
 /// Ovra's own question for the person on `task`'s board: no agent asked
-/// it, so its answer reaches none; Ovra acts on it (`merge_pr::ask`).
+/// it, so its answer reaches none; Ovra acts on it (`merge_pr::ask`),
+/// knowing it by the id `record` notes under the board's lock.
 pub(super) fn ovra_asks_person(
     core: &Core,
     task: &TaskId,
     text: &str,
     choices: Choices,
+    record: impl FnOnce(&mut State, &EntryId) -> Result<()>,
 ) -> Result<EntryId> {
     let seat = Seat {
         task: tasks::find(core, task)?,
@@ -845,7 +863,7 @@ pub(super) fn ovra_asks_person(
         text: text.to_owned(),
         choices: Box::new(choices),
     };
-    let (entry, _) = push(core, &seat, body, |_| Ok(()))?;
+    let (entry, _) = push_recorded(core, &seat, body, |_| Ok(()), record)?;
     Ok(entry.id)
 }
 
@@ -1124,14 +1142,30 @@ fn push(
     body: EntryBody,
     check: impl FnOnce(&mut Board) -> Result<()>,
 ) -> Result<(BoardEntry, usize)> {
+    push_recorded(core, seat, body, check, |_, _| Ok(()))
+}
+
+/// [`push`], once `record` noted the new entry's id elsewhere in the
+/// state, under the same lock: nothing sees the entry without that note.
+/// An error from `record` adds nothing.
+fn push_recorded(
+    core: &Core,
+    seat: &Seat,
+    body: EntryBody,
+    check: impl FnOnce(&mut Board) -> Result<()>,
+    record: impl FnOnce(&mut State, &EntryId) -> Result<()>,
+) -> Result<(BoardEntry, usize)> {
     let state = core.orchestration_state();
     let mut guard = state.lock();
     let board = guard.boards.entry(seat.task.id.clone()).or_default();
     check(board)?;
     first_answer_wins(board, &body)?;
     let index = board.entries.len();
+    let id = EntryId(format!("b{}", index + 1));
+    record(&mut guard, &id)?;
+    let board = guard.boards.entry(seat.task.id.clone()).or_default();
     let entry = BoardEntry {
-        id: EntryId(format!("b{}", index + 1)),
+        id,
         author: seat.author.clone(),
         body,
         at_ms: Some(now_ms()),
