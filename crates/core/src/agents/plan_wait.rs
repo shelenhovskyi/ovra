@@ -62,8 +62,14 @@ const NEEDS_PERSON: [&str; 9] = [
 
 /// Whether an error's first line names a failure that may pass by itself.
 pub(crate) fn passing_failure(line: &str) -> bool {
+    !needs_person(line) && TRANSIENT.iter().any(|w| line.to_lowercase().contains(w))
+}
+
+/// Whether an error's first line names something only the person can fix
+/// (sign in, limits, billing, access).
+pub(crate) fn needs_person(line: &str) -> bool {
     let line = line.to_lowercase();
-    !NEEDS_PERSON.iter().any(|w| line.contains(w)) && TRANSIENT.iter().any(|w| line.contains(w))
+    NEEDS_PERSON.iter().any(|w| line.contains(w))
 }
 
 impl SessionView<'_> {

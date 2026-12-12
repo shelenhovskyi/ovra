@@ -458,7 +458,7 @@ impl Core {
         };
         let entry = review::request(self, &session, summary.to_owned(), wants)?;
         // The request describes the copy as it is now (ADR 0042 decision 8).
-        super::parts::requested(self, &session).await;
+        super::parts::requested(self, caller.role, &session).await;
         // The lead hears of keys in the agent's lines with the request, so
         // it can have them taken out before the person looks.
         if caller.role == ToolRole::Worker

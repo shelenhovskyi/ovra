@@ -27,7 +27,7 @@ mod level;
 pub(crate) mod long_runs;
 mod naming;
 mod net;
-mod no_fable;
+pub(crate) mod no_fable;
 mod opens_page;
 mod permissions;
 mod pictures;

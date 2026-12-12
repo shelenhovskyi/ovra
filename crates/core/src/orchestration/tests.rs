@@ -4744,6 +4744,24 @@ async fn the_first_answer_to_a_question_wins_on_every_path() {
         "{}",
         err.message
     );
+    // The same words again (a retried call) change nothing either, and say so.
+    let retried = f.core.board_answer(&boss, &to_lead.id, "8080");
+    let err = retried
+        .err()
+        .unwrap_or_else(|| panic!("the same answer was added twice"));
+    assert_eq!(err.code, ErrorCode::Conflict);
+    assert!(err.message.contains("nothing changed"), "{}", err.message);
+    // Nor can a question to the person cover it: that answer would be a second.
+    let covering = f.core.board_ask_choosing(
+        &boss,
+        "person",
+        "Which port, really?",
+        crate::protocol::board::Choices {
+            covers: vec![to_lead.id.clone()],
+            ..crate::protocol::board::Choices::default()
+        },
+    );
+    assert_eq!(code(covering), ErrorCode::Conflict);
     // The lead's question to the person: answered by the person, then
     // refused to Ovra's rule and to the person's second answer.
     let (to_person, _) = f

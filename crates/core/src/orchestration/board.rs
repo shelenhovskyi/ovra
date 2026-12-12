@@ -2645,26 +2645,34 @@ fn chain(core: &Core, task: &TaskId, a: &Author, b: &Author) -> usize {
         .count()
 }
 
-/// Whether `question` has an answer: the one place the core reads it
-/// (`docs/specs/flow-state.md`, D). A `Withdrawn:` or `Skipped` answer
-/// settles it too.
 /// The first answer to a question is its answer (ADR 0042, decision 8,
 /// from Orca): a second one, whoever gives it and whatever path it comes
-/// by, is refused under the lock that would add it, naming the first. A
-/// change of mind is a new message or note, never a second answer. Kept
-/// in [`push`], the one place an entry is added, so no path can skip it.
+/// by, is refused under the lock that would add it, naming the first. The
+/// same words again (a retried call, a double press) are refused saying
+/// nothing changed. A change of mind is a new message or note, never a
+/// second answer. Kept in [`push`], the one place an entry is added, so no
+/// path can skip it.
 fn first_answer_wins(board: &Board, body: &EntryBody) -> Result<()> {
-    let EntryBody::Answer { question, .. } = body else {
+    let EntryBody::Answer { question, text, .. } = body else {
         return Ok(());
     };
-    match first_answer(&board.entries, question) {
-        Some(first) => Err(conflict(format!(
+    let Some(first) = first_answer(&board.entries, question) else {
+        return Ok(());
+    };
+    let same =
+        matches!(&first.body, EntryBody::Answer { text: was, .. } if was.trim() == text.trim());
+    Err(conflict(if same {
+        format!(
+            "{} has this answer already ({}); nothing changed.",
+            question.0, first.id.0
+        )
+    } else {
+        format!(
             "answer_conflict: {} already has an answer ({}); the first answer stands. \
              To change course, send a message or post a note instead.",
             question.0, first.id.0
-        ))),
-        None => Ok(()),
-    }
+        )
+    }))
 }
 
 /// The answer `question` got first, if any.
@@ -2674,6 +2682,9 @@ fn first_answer<'a>(entries: &'a [BoardEntry], question: &EntryId) -> Option<&'a
         .find(|e| matches!(&e.body, EntryBody::Answer { question: q, .. } if q == question))
 }
 
+/// Whether `question` has an answer: the one place the core reads it
+/// (`docs/specs/flow-state.md`, D). A `Withdrawn:` or `Skipped` answer
+/// settles it too.
 fn answered(entries: &[BoardEntry], question: &EntryId) -> bool {
     entries
         .iter()

@@ -1012,10 +1012,6 @@ pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
         return;
     };
     let senders = turn_senders(&transcript);
-    // The person's own message to a part is a new start (ADR 0042 decision 8).
-    if senders.contains(&MessageFrom::Person) {
-        super::parts::person_wrote(core, worker);
-    }
     // Ovra's finish note started it: its end is read like a dispatch's.
     let finishing = super::parts::take_finishing(core, worker);
     // A report that asks something (`## Needs you`) is for the lead,
@@ -1084,7 +1080,7 @@ pub(super) fn is_part(core: &Core, session: &SessionId) -> bool {
 
 /// Whether `session` runs in Claude's cloud: its report is its commit's
 /// `Ovra-Part:` line (`docs/specs/cloud-parts.md`), not `request_review`.
-fn in_the_cloud(core: &Core, session: &SessionId) -> bool {
+pub(super) fn in_the_cloud(core: &Core, session: &SessionId) -> bool {
     core.sessions()
         .find(session, |s| {
             s.info().agent == crate::protocol::agents::AgentKind::ClaudeCloud

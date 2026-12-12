@@ -465,8 +465,9 @@ the scheduler, and carries over to nodes.
 - **A report belongs to its dispatch** (A2). A dispatch is one assignment
   of a part: the lead's brief or `send_message`, or the person's message
   to it. A `request_review` records the copy (its tree) it describes. When
-  a later turn ends with the copy changed and no request of its own, the
-  earlier request is void: the item waits for the part's next
+  a later dispatched turn changes the copy and ends with no request of its
+  own, the earlier request is void (a turn that leaves the copy as it
+  found it voids nothing, whatever changed the copy meanwhile): the item waits for the part's next
   `request_review`, and neither the lead's `settle_review` nor Ovra's Keep
   takes the half-done copy, nor anything while that end is being read. In
   the graph, a node's `result` carries its dispatch number, and only the
@@ -480,13 +481,17 @@ the scheduler, and carries over to nodes.
   request and no open question of its own gets one finish note from Ovra
   that asks for the request, or for what blocks it; that counts as a
   failed attempt.
-- **Three failures stop a part** (A4). A failed attempt is a failure Ovra
-  does not retry by itself (not a passing error such as a busy service, ADR 0006)
-  or an end without the report above. After the third, Ovra sends no
+- **Three failures stop a part** (A4). A failed attempt is a failure that
+  is the part's own: not one Ovra retries by itself (a passing error such
+  as a busy service, ADR 0006; a plan without Fable going on on Opus), nor
+  one only the person can fix (sign in, limits, billing, access); or an
+  end without the report above. After the third, Ovra sends no
   finish note, the lead's `send_message` no longer resumes or reaches it,
   and the lead hears once: plan another way (another part with a new
   brief, within the task's cap) or ask the person. The person's own
-  message to the part still reaches it and clears the count. In the
+  message to the part still reaches it and clears the count; the part's
+  own `request_review` ends a run of failures too, its lead's on its
+  behalf does not. In the
   graph: the node is `failed`, and a retry is a new node. The count lives
   in memory and starts again after a restart.
 - **Nesting depth only the person changes** (A5). A task that an agent
@@ -498,8 +503,9 @@ the scheduler, and carries over to nodes.
 - **The first answer wins** (A6). A question has one answer. A second
   answer with other words, from anyone (the person, an agent, Ovra's
   default, a settle from the conversation), is refused as
-  `answer_conflict` naming the first; the same words again are accepted
-  and change nothing. A change of mind is a new message or note (the
+  `answer_conflict` naming the first; the same words again (a retried
+  call, a double press) are refused saying nothing changed, so the answer
+  is never delivered twice. A change of mind is a new message or note (the
   person's Change posts one), never a second answer. The rule lives where
   the board adds an entry, so no path can skip it.
 - **A part's built-in question goes to its lead** (A7). Parts run without

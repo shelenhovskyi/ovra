@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use super::{lock, not_found};
@@ -60,6 +60,11 @@ pub struct MemoryWorktrees {
     pub slow_snapshot: AtomicBool,
     /// When set, the next `create` waits until its sender sends or drops.
     pub create_gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    /// While set, every `look` waits until [`Self::release_looks`], then
+    /// reads the tree as it is by then; `looks_held` counts those waiting.
+    pub hold_looks: AtomicBool,
+    pub looks_held: AtomicUsize,
+    looks_released: tokio::sync::Notify,
     /// `(dir, branch, base)` of every `reuse` call; the tree becomes
     /// `base`'s files.
     pub reused: Mutex<Vec<(PathBuf, String, String)>>,
@@ -85,6 +90,12 @@ pub struct MemoryWorktrees {
 }
 
 impl MemoryWorktrees {
+    /// Lets every `look` held by `hold_looks` go on.
+    pub fn release_looks(&self) {
+        self.hold_looks.store(false, Ordering::SeqCst);
+        self.looks_released.notify_waiters();
+    }
+
     /// Writes a file in a working tree, creating the tree if needed.
     pub fn put(&self, dir: impl Into<PathBuf>, path: &str, text: &str) {
         lock(&self.dirs)
@@ -366,6 +377,19 @@ impl Worktrees for MemoryWorktrees {
         Box::pin(async move {
             if self.slow_snapshot.load(Ordering::Relaxed) {
                 super::wait::a_turn().await;
+            }
+            if self.hold_looks.load(Ordering::SeqCst) {
+                self.looks_held.fetch_add(1, Ordering::SeqCst);
+                loop {
+                    let released = self.looks_released.notified();
+                    tokio::pin!(released);
+                    released.as_mut().enable();
+                    if !self.hold_looks.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    released.await;
+                }
+                self.looks_held.fetch_sub(1, Ordering::SeqCst);
             }
             let files = self.tree(&dir)?;
             let seen = lock(&self.commits).iter().position(|c| *c == files);

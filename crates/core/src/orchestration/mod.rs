@@ -230,8 +230,11 @@ struct State {
     /// Messages each session sent to each other task (`message_task`,
     /// [`other_tasks`]); not saved.
     task_messages: BTreeMap<(SessionId, SessionId), u32>,
-    /// Each part's copy tree as its turn started ([`parts`]); not saved.
-    turn_trees: BTreeMap<SessionId, String>,
+    /// Each part's turn now running, by its number in `turns_started`,
+    /// with its copy's tree once read ([`parts`]); not saved.
+    turn_trees: BTreeMap<SessionId, (u64, Option<String>)>,
+    /// Parts' turns started since Ovra started ([`parts`]).
+    turns_started: u64,
     /// Each part's failed attempts in a row ([`parts`]); not saved: a
     /// restart starts the count again.
     failures: BTreeMap<SessionId, u32>,
@@ -592,11 +595,9 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
                 .take(200)
                 .collect();
             let message = crate::provenance::escaped(&line);
-            // A failure Ovra does not retry by itself is a failed attempt
-            // of a part (ADR 0042 decision 8): the third stops it.
-            let last = !crate::agents::plan_wait::passing_failure(&line)
-                && tasks::is_part(core, session)
-                && parts::failed(core, session);
+            // A failure that is the part's own is a failed attempt (ADR
+            // 0042 decision 8): the third stops it.
+            let last = parts::own_failure(core, session, &line) && parts::failed(core, session);
             let what = if last {
                 format!("failed: {message}. It {}", parts::stop_line())
             } else {
@@ -605,6 +606,10 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
             tasks::tell_coordinator(core, session, &what);
         }
         _ => {}
+    }
+    if status.is_ended() {
+        // A turn that ends with its session is read by no turn end.
+        core.orchestration_state().lock().turn_trees.remove(session);
     }
     if !(status.is_ended() || *status == AgentStatus::Idle) {
         return;

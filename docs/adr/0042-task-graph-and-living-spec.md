@@ -116,9 +116,10 @@ restart. The scenarios come from the person's own transcripts.
    sleeps until mail: it wakes for a part's report, question, failure or
    stop and for the person's words, never for a turn that ended with
    nothing to say. A part's work is one dispatch at a time: a request for
-   review belongs to the dispatch it was made in, and a new dispatch (the
-   lead's or the person's message) voids it until the part asks again, so
-   a stale request never keeps work. A part with changes ends each dispatch
+   review describes the copy it was made for, and a new dispatch (the
+   lead's or the person's message) whose turn changes the copy and ends
+   without a request voids it until the part asks again, so a stale
+   request never keeps work. A part with changes ends each dispatch
    with exactly one `request_review` (`Done:`, `Checked:`, `Left:`); one
    that ends without it gets one finish note from Ovra, not its lead. A
    part that fails three times (a failure Ovra does not retry, or an end

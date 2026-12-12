@@ -472,18 +472,146 @@ async fn rework_that_ends_without_a_request_voids_the_earlier_one() {
         !crate::orchestration::parts::ending(&f.core, &SessionId("s2".into()))
     })
     .await;
-    let requested = f.core.orchestration_state().lock().reviews[0].requested;
+    set_auto_keep(&f.core, true).await;
+    auto_keep::run(&f.core, &SessionId("s2".into())).await;
+    assert_eq!(first(&f.core).await.state, ReviewState::Open, "not kept");
+}
+
+/// A2: a turn that leaves the copy as it found it voids nothing, whatever
+/// changed the copy meanwhile (here the project's changes brought in).
+#[tokio::test]
+async fn a_turn_that_leaves_the_copy_alone_keeps_the_request() {
+    let f = fx(say()).await;
+    let dir = worker(&f, &[("b.rs", "new\n")]).await;
+    ask_for_review(&f).await;
+    f.wt.put(&dir, "d.rs", "theirs\n");
+    let boss = caller("s1", ToolRole::Coordinator);
+    let before = turn_notes(&f.core, "s1").await.len();
+    let sent = f
+        .core
+        .send_message(&boss, &SessionId("s2".into()), "what did you test?")
+        .await;
+    assert!(sent.is_ok(), "{sent:?}");
+    let told = turn_notes_past(&f.core, "s1", before).await;
     assert!(
-        !requested,
-        "the request described the copy before the rework"
+        told[before].contains("its request for review stands"),
+        "{told:?}"
     );
     set_auto_keep(&f.core, true).await;
-    let settled = f
+    auto_keep::run(&f.core, &SessionId("s2".into())).await;
+    assert_eq!(first(&f.core).await.state, ReviewState::Approved);
+}
+
+/// A4: only the person goes on with a part Ovra stopped. Its lead's
+/// request on its behalf is taken, but does not resume it; the person's
+/// own message does.
+#[tokio::test]
+async fn only_the_person_goes_on_with_a_stopped_part() {
+    let f = fx(say()).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let s2 = SessionId("s2".into());
+    let before = turn_notes(&f.core, "s1").await.len();
+    assert!(f.core.send_message(&boss, &s2, "go on").await.is_ok());
+    let told = turn_notes_past(&f.core, "s1", before).await;
+    assert!(told[before].contains("failed 3 times in a row"), "{told:?}");
+
+    let behalf = f
         .core
-        .settle_review(&boss, &[SessionId("s2".into())], crate::Settle::Keep)
+        .request_review(&boss, Some(&s2), "usable as is")
         .await;
-    assert!(settled.is_err(), "{settled:?}");
-    assert_eq!(first(&f.core).await.state, ReviewState::Open);
+    assert!(behalf.is_ok(), "{behalf:?}");
+    let again = f.core.send_message(&boss, &s2, "one more thing").await;
+    assert_eq!(code(again), ErrorCode::Conflict);
+
+    let mut rx = f.core.subscribe();
+    ok(
+        &f.core,
+        json!({"method": "agents.send", "params": {"session": "s2", "text": "carry on"}}),
+    )
+    .await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let resumed = f.core.send_message(&boss, &s2, "one more thing").await;
+    assert!(resumed.is_ok(), "{resumed:?}");
+}
+
+/// A2: a turn end that is still being read when the part's next turn
+/// starts and asks for review leaves that new request alone, and sends no
+/// finish note: the new turn's end decides.
+#[tokio::test(start_paused = true)]
+async fn a_request_made_while_an_end_is_read_stands() {
+    // Each later turn takes a while of paused time, so the test acts
+    // inside it.
+    let turn = vec![Step::Say("on it"), Step::Wait(5_000), Step::Say("so far")];
+    let f = fx(vec![vec![Step::Say("x")], turn.clone(), turn]).await;
+    let dir = worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    let s2 = SessionId("s2".into());
+    // The copy changes while the next turn runs; the end's read of it waits.
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.send_message(&boss, &s2, "also c.rs").await.is_ok());
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    // The turn start's own look is done; then the turn edits the copy, and
+    // its end's read waits.
+    wait::settle().await;
+    f.wt.put(&dir, "c.rs", "half\n");
+    f.wt.hold_looks
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    wait::until("the end's read waits", || {
+        crate::orchestration::parts::ending(&f.core, &s2)
+            && f.wt.looks_held.load(std::sync::atomic::Ordering::SeqCst) >= 2
+    })
+    .await;
+    // The person writes, and the part's new turn asks for review.
+    ok(
+        &f.core,
+        json!({"method": "agents.send", "params": {"session": "s2", "text": "finish it"}}),
+    )
+    .await;
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    // The end's read goes on only once the request is made: nothing in
+    // `request_review` waits before it records the request.
+    f.wt.release_looks();
+    let me = caller("s2", ToolRole::Worker);
+    let asked = f.core.request_review(&me, None, "done with c.rs").await;
+    assert!(asked.is_ok(), "{asked:?}");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    wait::until("both ends read", || {
+        !crate::orchestration::parts::ending(&f.core, &s2)
+    })
+    .await;
+    let finish = transcript(&f.core, "s2")
+        .await
+        .into_iter()
+        .filter(|m| matches!(m, AgentMessage::UserText { text, .. } if text == crate::orchestration::parts::FINISH))
+        .count();
+    assert_eq!(finish, 0);
+    set_auto_keep(&f.core, true).await;
+    auto_keep::run(&f.core, &s2).await;
+    assert_eq!(first(&f.core).await.state, ReviewState::Approved);
+}
+
+/// A4: only a failure that is the part's own counts: not one Ovra tries
+/// again by itself, nor one only the person can fix, nor any of a lead.
+#[tokio::test]
+async fn only_a_parts_own_failures_count() {
+    let f = fx(say()).await;
+    worker(&f, &[]).await;
+    let (part, lead) = (SessionId("s2".into()), SessionId("s1".into()));
+    let own = |session: &SessionId, line: &str| {
+        crate::orchestration::parts::own_failure(&f.core, session, line)
+    };
+    let lines = [
+        "the model crashed",
+        "API Error: 529 overloaded",
+        "Please log in again",
+        "Your plan has no access to Fable",
+    ];
+    let counted: Vec<bool> = lines.iter().map(|l| own(&part, l)).collect();
+    assert_eq!(counted, vec![true, false, false, false], "{lines:?}");
+    assert!(!own(&lead, "the model crashed"));
 }
 
 /// The project's "Checks before Keep" step names a Claude template.

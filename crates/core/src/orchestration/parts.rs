@@ -4,26 +4,33 @@
 //! - A part's request for review describes its copy as the request found
 //!   it: a later dispatch (the lead's or the person's message) that changes
 //!   the copy and ends without a request of its own voids it, so neither
-//!   the lead's `settle_review` nor Ovra's Keep takes half-done rework.
+//!   the lead's `settle_review` nor Ovra's Keep takes half-done rework. A
+//!   turn that leaves the copy as it found it voids nothing.
 //! - A part that ends with changes, no request and no open question of its
 //!   own gets one finish note from Ovra; its lead is not woken for it (a
 //!   lead sleeps until mail).
 //! - Three failed attempts in a row (an end without the report, or a
 //!   failure Ovra does not retry) stop the part: no more finish notes, and
 //!   its lead's `send_message` no longer reaches it. The lead hears it
-//!   once. The person's own message to the part clears the count.
+//!   once. Only the person's own message to the part clears the count
+//!   (`settle::person_wrote`); the part's own request for review ends a
+//!   run of failures too, its lead's on its behalf does not.
+//!
+//! Parts in Claude's cloud keep their own contract (an `Ovra-Part:` commit)
+//! and none of this applies to them.
 
 use super::review::{self, live};
 use super::tasks;
 use crate::Core;
 use crate::protocol::agents::{MessageFrom, SessionId, SessionMode};
 use crate::protocol::review::ReviewState;
+use crate::services::ToolRole;
 
 /// Failed attempts that stop a part.
-pub(crate) const MAX_FAILURES: u32 = 3;
+const MAX_FAILURES: u32 = 3;
 
 /// The note a part gets when it ended with changes and no report.
-pub(crate) const FINISH: &str = "Ovra: your turn ended with changes in your copy and no \
+pub(super) const FINISH: &str = "Ovra: your turn ended with changes in your copy and no \
      request_review, so they cannot be kept. Finish your subtask, then call request_review with \
      Done:, Checked: and Left:. If you cannot finish, call it anyway with Left: saying what \
      blocks you.";
@@ -38,32 +45,62 @@ fn copy_of(core: &Core, session: &SessionId) -> Option<(review::Entry, std::path
         })
 }
 
-/// A part's turn started: its copy's tree as the turn found it, so its end
-/// can tell whether the turn changed the copy. Soon: an agent needs a
-/// model's answer before its first tool runs (as `super::step` assumes).
+/// Whether `session` is a part this contract binds: a part of a led task
+/// that runs on this computer.
+fn bound(core: &Core, session: &SessionId) -> bool {
+    tasks::is_part(core, session) && !tasks::in_the_cloud(core, session)
+}
+
+/// A part's turn started: marks it running at once (a turn end being read
+/// meanwhile then leaves it to this turn), then reads its copy's tree as
+/// the turn found it, so its end can tell whether the turn changed the
+/// copy. Soon: an agent needs a model's answer before its first tool runs
+/// (as `super::step` assumes).
 pub(super) fn turn_started(core: &Core, session: &SessionId) {
+    if !bound(core, session) {
+        return;
+    }
     let Some((_, dir)) = copy_of(core, session) else {
         return;
     };
     let Ok(runtime) = tokio::runtime::Handle::try_current() else {
         return;
     };
+    let turn = {
+        let state = core.orchestration_state();
+        let mut state = state.lock();
+        state.turns_started += 1;
+        let turn = state.turns_started;
+        state.turn_trees.insert(session.clone(), (turn, None));
+        turn
+    };
     let core = core.clone();
     let session = session.clone();
     runtime.spawn(async move {
-        if let Ok(tree) = core.worktrees().look(dir).await {
-            core.orchestration_state()
-                .lock()
-                .turn_trees
-                .insert(session, tree);
+        let Ok(tree) = core.worktrees().look(dir).await else {
+            return;
+        };
+        // Only for the turn it was read for, if that is still running.
+        if let Some((now, found)) = core
+            .orchestration_state()
+            .lock()
+            .turn_trees
+            .get_mut(&session)
+            && *now == turn
+        {
+            *found = Some(tree);
         }
     });
 }
 
-/// The part `worker` asked for review: its copy as it is now is what the
-/// request describes, and its run of failures ends.
-pub(super) async fn requested(core: &Core, worker: &SessionId) {
-    core.orchestration_state().lock().failures.remove(worker);
+/// `caller` asked for review of the part `worker`: its copy as it is now
+/// is what the request describes. The part's own request ends its run of
+/// failures; its lead's on its behalf does not (only the person goes on
+/// with a part Ovra stopped).
+pub(super) async fn requested(core: &Core, caller: ToolRole, worker: &SessionId) {
+    if caller == ToolRole::Worker {
+        core.orchestration_state().lock().failures.remove(worker);
+    }
     let Some((entry, dir)) = copy_of(core, worker) else {
         return;
     };
@@ -74,23 +111,29 @@ pub(super) async fn requested(core: &Core, worker: &SessionId) {
 
 /// Whether `worker`'s turn end is still being read: what Ovra and the lead
 /// would keep may yet lose its request ([`ended_without_report`]).
-pub(crate) fn ending(core: &Core, worker: &SessionId) -> bool {
+pub(super) fn ending(core: &Core, worker: &SessionId) -> bool {
     core.orchestration_state().lock().ending.contains(worker)
 }
 
-/// The person wrote to `worker`: their message is a new start, and the
-/// part's failures are forgotten.
-pub(super) fn person_wrote(core: &Core, worker: &SessionId) {
-    core.orchestration_state().lock().failures.remove(worker);
-}
-
 /// Whether `worker` failed [`MAX_FAILURES`] times in a row.
-pub(crate) fn stopped_by_failures(core: &Core, worker: &SessionId) -> bool {
+pub(super) fn stopped_by_failures(core: &Core, worker: &SessionId) -> bool {
     core.orchestration_state()
         .lock()
         .failures
         .get(worker)
         .is_some_and(|n| *n >= MAX_FAILURES)
+}
+
+/// Whether the failure `line` of `session` is a failed attempt of a part:
+/// not one Ovra tries again by itself (a passing error, a plan without
+/// Fable going on on Opus), nor one only the person can fix (sign in,
+/// limits, billing, access).
+pub(super) fn own_failure(core: &Core, session: &SessionId, line: &str) -> bool {
+    use crate::agents::{no_fable, plan_wait};
+    !plan_wait::passing_failure(line)
+        && !plan_wait::needs_person(line)
+        && !no_fable::refused(line)
+        && bound(core, session)
 }
 
 /// One more failed attempt of `worker`; `true` when it is the one that
@@ -140,7 +183,12 @@ pub(super) fn ended_without_report(core: &Core, worker: &SessionId, dispatch: bo
 
 /// [`ended_without_report`]'s reading: what the lead hears, if anything.
 async fn read_end(core: &Core, worker: &SessionId, dispatch: bool) -> Option<String> {
-    let started = core.orchestration_state().lock().turn_trees.remove(worker);
+    let started = core
+        .orchestration_state()
+        .lock()
+        .turn_trees
+        .remove(worker)
+        .and_then(|(_, tree)| tree);
     let Some((entry, dir)) = copy_of(core, worker) else {
         return Some(READ_ONLY.to_owned());
     };
@@ -151,23 +199,39 @@ async fn read_end(core: &Core, worker: &SessionId, dispatch: bool) -> Option<Str
         return Some(READ_ONLY.to_owned());
     }
     let now = core.worktrees().look(dir).await.ok();
-    // A request stands while the copy is the one it described.
+    // A request stands while the copy is the one it described, or when
+    // this turn left the copy as it found it (what changed it meanwhile,
+    // such as the project's changes brought in, is not the turn's).
+    let left_alone = started.is_some() && started == now;
     let stands = entry.state == ReviewState::Open
         && entry.requested
         && match (&entry.requested_tree, &now) {
-            (Some(asked), Some(now)) => asked == now,
-            // Asked before Ovra kept trees: a turn that left the copy as it
-            // found it changed nothing the request said.
-            (None, Some(now)) => !dispatch || started.as_ref() == Some(now),
+            (Some(asked), Some(now)) => asked == now || left_alone,
+            // Asked before Ovra kept trees.
+            (None, Some(_)) => !dispatch || left_alone,
             (_, None) => true,
         };
     if stands {
         return Some("ended its turn; its request for review stands".to_owned());
     }
+    {
+        // Nothing awaits from here to the finish note's send: a new turn or
+        // request seen now is one that came while the end was read.
+        let state = core.orchestration_state();
+        let state = state.lock();
+        if state.turn_trees.contains_key(worker) {
+            // A new turn started meanwhile: its own end decides.
+            return None;
+        }
+    }
     if entry.requested {
+        // Void only the request this end read, not one made since.
         let _ = review::update(core, &entry.id, |e| {
-            e.requested = false;
-            e.requested_tree = None;
+            if e.requested && e.requested_tree == entry.requested_tree && e.summary == entry.summary
+            {
+                e.requested = false;
+                e.requested_tree = None;
+            }
         });
     }
     if failed(core, worker) {

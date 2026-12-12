@@ -926,33 +926,55 @@ async fn a_worktree_of_a_listed_project_never_becomes_a_project() {
 #[tokio::test]
 async fn tasks_agents_start_nest_at_most_four_deep() {
     let f = fx().await;
-    let (_, started) = answered(&f, "allow").await;
-    let started = started.unwrap_or_else(|e| panic!("{e}"));
-    let depth_of = |task: &crate::protocol::orchestration::TaskId| {
-        let state = f.core.orchestration_state();
-        let guard = state.lock();
-        guard.tasks.iter().find(|t| &t.id == task).map(|t| t.depth)
-    };
-    assert_eq!(depth_of(&started.task.id), Some(1));
-    // The asking task is at the limit: refused at once, with no card.
+    // Each started task's own agent starts the next, back and forth between
+    // the two projects.
+    let mut from = lead();
+    for (level, to) in ["product-docs", "a", "product-docs", "a"]
+        .iter()
+        .enumerate()
     {
-        let state = f.core.orchestration_state();
-        let mut guard = state.lock();
-        if let Some(task) = guard
-            .tasks
-            .iter_mut()
-            .find(|t| t.has_session(&lead().session))
-        {
-            task.depth = super::MAX_DEPTH;
-        }
+        let started = start_from(&f, &from, to).await;
+        let started = started.unwrap_or_else(|e| panic!("level {}: {e}", level + 1));
+        let task = &started.task;
+        from = ToolCaller {
+            session: task.workers[0].session.clone(),
+            project: task.project.clone(),
+            role: ToolRole::Worker,
+        };
     }
+    // A fifth level is refused at once, with no card.
     let refused = f
         .core
-        .start_task_elsewhere(&lead(), "product-docs", TASK, SUMMARY, true)
+        .start_task_elsewhere(&from, "product-docs", TASK, SUMMARY, false)
         .await;
     let err = refused
         .err()
         .unwrap_or_else(|| panic!("a fifth level started"));
     assert_eq!(err.code, ErrorCode::Forbidden);
     assert!(err.message.contains("4 agents"), "{}", err.message);
+}
+
+/// `from` starts a task in `project`; each card it brings is allowed.
+async fn start_from(f: &Fx, from: &ToolCaller, project: &str) -> Result<Started, ProtocolError> {
+    let mut rx = f.core.subscribe();
+    let (core, from, project) = (f.core.clone(), from.clone(), project.to_owned());
+    let mut start = tokio::spawn(async move {
+        core.start_task_elsewhere(&from, &project, TASK, SUMMARY, false)
+            .await
+    });
+    loop {
+        tokio::select! {
+            done = &mut start => return done.unwrap_or_else(|e| panic!("{e}")),
+            event = Core::next_event(&mut rx) => match event {
+                Some(Event::Permissions(PermissionsEvent::Requested(r))) => {
+                    let allow = json!({"method": "permissions.answer",
+                        "params": {"id": r.id, "decision": "allow"}});
+                    let sent = call(&f.core, allow).await;
+                    assert!(sent.is_ok(), "{sent:?}");
+                }
+                Some(_) => {}
+                None => panic!("core closed"),
+            },
+        }
+    }
 }

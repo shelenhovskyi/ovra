@@ -91,6 +91,9 @@ impl Written {
 pub(crate) fn person_wrote(core: &Core, session: &SessionId, text: &str, written: Written) {
     let orchestration = core.orchestration_state();
     let mut state = orchestration.lock();
+    // The person's own message to a part is a new start: its failed
+    // attempts are forgotten (ADR 0042 decision 8, `parts`).
+    state.failures.remove(session);
     if state
         .tasks
         .iter()
