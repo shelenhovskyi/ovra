@@ -22,6 +22,9 @@ const DEFAULT: Lands = Lands::Keep;
 /// The remote a task's pull request goes to.
 const REMOTE: &str = "origin";
 
+/// Heads of a task's branch remembered (`Landing::heads`).
+const HEADS: usize = 32;
+
 /// Where a task's kept work goes, decided at its first Keep.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "to")]
@@ -67,6 +70,11 @@ pub(super) struct Landing {
     /// are that run, not ones from before (a draft-time lint).
     #[serde(default)]
     pub(super) ran: bool,
+    /// The heads Ovra pushed to the branch, oldest first (at most
+    /// [`HEADS`]): a status that names an earlier one is a read from
+    /// before the last push, or the server not caught up yet.
+    #[serde(default)]
+    pub(super) heads: Vec<String>,
     /// The head and the line the board said last about why it waits for
     /// the person's Merge, so each is said once.
     #[serde(default)]
@@ -174,6 +182,7 @@ impl PushClaim {
     /// The push left the branch at `commit`: the pull request's one home
     /// (the holder item) says so, whichever item of the task pushed.
     pub(super) fn landed(&self, commit: &str) -> Result<()> {
+        pushed_head(&self.core, &self.task, commit);
         let Some(holder) = &self.holder else {
             return Ok(());
         };
@@ -183,6 +192,24 @@ impl PushClaim {
             }
         })?;
         Ok(())
+    }
+}
+
+/// Ovra pushed `commit` to task `task`'s branch.
+fn pushed_head(core: &Core, task: &TaskId, commit: &str) {
+    with(core, task, |l| {
+        if !l.heads.iter().any(|h| h == commit) {
+            l.heads.push(commit.to_owned());
+        }
+        let over = l.heads.len().saturating_sub(HEADS);
+        l.heads.drain(..over);
+    });
+}
+
+impl Landing {
+    /// Whether `head` is one Ovra pushed before `now`.
+    pub(super) fn earlier(&self, head: &str, now: &str) -> bool {
+        head != now && self.heads.iter().any(|h| h == head)
     }
 }
 
@@ -276,16 +303,17 @@ pub(super) fn begin_push(
     }))
 }
 
-/// Whether `entry` holds its task's pull request and the server was set
-/// to merge it and has not yet.
-pub(super) fn queued_holder(state: &super::State, entry: &review::Entry) -> bool {
+/// Whether `entry` holds its task's pull request and it waits to merge:
+/// ready, or set to merge on the server, and not merged yet. It is
+/// followed until then, so a merge made on the server is seen.
+pub(super) fn waits_to_merge(state: &super::State, entry: &review::Entry) -> bool {
     state
         .tasks
         .iter()
         .find(|t| t.has_session(&entry.session))
         .is_some_and(|t| match &t.lands {
             Some(Decided::PullRequest(l)) => {
-                l.queued.is_some() && l.holder.as_ref() == Some(&entry.id)
+                l.holder.as_ref() == Some(&entry.id) && !l.merged && (l.ready || l.queued.is_some())
             }
             _ => false,
         })
@@ -314,6 +342,7 @@ impl Landing {
             merging: false,
             pushing: false,
             ran: false,
+            heads: Vec::new(),
             waits_said: None,
         }
     }
@@ -529,15 +558,19 @@ pub(super) async fn take(
     };
     let state = core.orchestration_state();
     let mut guard = state.lock();
-    if let Some(Decided::PullRequest(landing)) = guard
+    let task = guard
         .tasks
         .iter_mut()
-        .find(|t| t.has_session(&entry.session))
-        .and_then(|t| t.lands.as_mut())
-    {
+        .find(|t| t.has_session(&entry.session));
+    let task_id = task.as_ref().map(|t| t.id.clone());
+    if let Some(Decided::PullRequest(landing)) = task.and_then(|t| t.lands.as_mut()) {
         landing.holder = Some(id.clone());
     }
     state.save(&guard);
+    drop(guard);
+    if let Some(task) = task_id {
+        pushed_head(core, &task, &pr.pushed);
+    }
     Ok(pr)
 }
 

@@ -193,8 +193,17 @@ line, as other More settings do today.
 **Risky** is one rule in the core, shown in the Merge card when it
 holds. It holds when any of these is true: a protected file; a
 dependency manifest or lockfile (`warnings.rs` already knows them); more
-than 30 files or 1,000 changed lines; any `review.warnings` (weakened
-tests and the like); a commit on the branch that Ovra did not push.
+than 30 files or 1,000 changed lines; a `review.warnings` entry that
+would hold Ovra's own keep (a weakened test, a silenced check, a key; an
+edited test line that is not an assertion only shows); a commit on the
+branch that Ovra did not push. It is read from the pull request's own
+diff, from where its first commit was built to the head Ovra pushed,
+whoever's push put the change there. The agreement merges only after a
+run of checks was seen on that head since the PR turned ready or took a
+push, every check passed (skipped or none count only after ten quiet
+minutes), and the server calls it mergeable. A ready PR is followed
+until it merges, so a merge made on the server closes the task's work
+too.
 
 **How it merges.** The method is the repository's: the one it allows,
 in the order squash, merge, rebase, unless the repository says

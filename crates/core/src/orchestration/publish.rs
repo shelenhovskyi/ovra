@@ -673,7 +673,7 @@ async fn push_more(
     let id = &entry.id;
     // Held until the new head is saved: no merge of the pull request
     // starts meanwhile, and none is under way.
-    let _claim = super::land::begin_push(core, &entry.session, &pr.remote, &pr.branch)?;
+    let claim = super::land::begin_push(core, &entry.session, &pr.remote, &pr.branch)?;
     let forge = core.forge();
     let head = forge
         .fetch(root.clone(), pr.remote.clone(), pr.branch.clone())
@@ -723,6 +723,9 @@ async fn push_more(
         commit: commit.clone(),
     };
     audit(core, entry, pushed);
+    if let Some(claim) = &claim {
+        claim.landed(&commit)?;
+    }
     let pr = PullRequest {
         pushed: commit,
         ..pr
@@ -835,7 +838,7 @@ pub(super) fn resume_polls(core: &Core, project: &ProjectId) {
             .filter(|r| &r.project == project && !state.polls.contains_key(&r.id))
             .filter(|r| {
                 r.pull_request.as_ref().is_some_and(polled)
-                    || super::merge_pr::waits_on_server_in(&state, r)
+                    || super::land::waits_to_merge(&state, r)
             })
             .cloned()
             .collect()
@@ -918,8 +921,10 @@ async fn polling(weak: WeakCore, id: ReviewId, generation: u64, begun: Instant) 
         if changed || checked {
             super::merge_pr::on_status(&core, &id, quiet).await;
         }
-        // Followed while the server still has a merge of it to finish.
-        if checked && !super::merge_pr::waits_on_server(&core, &id) {
+        // A task's ready pull request is followed until it merges, also
+        // when someone merges it on the server.
+        let open = pr.status.as_ref().is_some_and(|s| s.state == PrState::Open);
+        if checked && !(open && super::merge_pr::waits_to_merge(&core, &id)) {
             stop_poll(&core, &id, generation);
             return;
         }

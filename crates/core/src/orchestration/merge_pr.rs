@@ -225,6 +225,11 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId, quiet: bool) {
     if ran && !landing.ran {
         land::with(core, &task.id, |l| l.ran = true);
     }
+    // A read from before Ovra's last push, or a server not caught up with
+    // it: nothing to act on, the next read says more.
+    if status.state == PrState::Open && landing.earlier(&status.head, &pr.pushed) {
+        return;
+    }
     if let Some(queued) = &landing.queued {
         finish(core, &task.id, &holder, &pr, &status, queued).await;
         return;
@@ -293,20 +298,15 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId, quiet: bool) {
     }
 }
 
-/// Whether item `id` holds a pull request whose merge the server was set
-/// to finish and has not yet.
-pub(super) fn waits_on_server(core: &Core, id: &ReviewId) -> bool {
+/// Whether item `id` holds its task's pull request and it waits to merge
+/// (`land::waits_to_merge`).
+pub(super) fn waits_to_merge(core: &Core, id: &ReviewId) -> bool {
     let state = core.orchestration_state().lock();
     state
         .reviews
         .iter()
         .find(|r| &r.id == id)
-        .is_some_and(|r| land::queued_holder(&state, r))
-}
-
-/// [`waits_on_server`] for `entry`, under a lock already held.
-pub(super) fn waits_on_server_in(state: &super::State, entry: &review::Entry) -> bool {
-    land::queued_holder(state, entry)
+        .is_some_and(|r| land::waits_to_merge(&state, r))
 }
 
 /// A merge the server was set to do: done once it says merged, dropped

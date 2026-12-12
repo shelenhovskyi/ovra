@@ -367,10 +367,11 @@ async fn a_queued_pull_request_closed_without_merging_frees_the_task() {
     refresh(&f).await;
     let line = "Pull request #1 closed without merging.";
     assert!(board(&f.core).contains(&line.to_owned()));
-    let id = item(&f.core).await.id;
-    assert!(!crate::orchestration::merge_pr::waits_on_server(
-        &f.core, &id
-    ));
+    // No longer set to merge: the next Merge is the server's to refuse.
+    let head = lock(&f.forge.pushed)[0].1.clone();
+    let again = call(&f.core, merge_json(&head)).await;
+    let refused = again.err().map(|e| e.message).unwrap_or_default();
+    assert!(refused.contains("is not open"), "{refused}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -592,4 +593,83 @@ async fn a_pull_request_merged_on_the_server_closes_the_work_too() {
     // Nothing more lands on it.
     f.wt.put(dir(), "b.rs", "three\n");
     assert_eq!(code(keep(&f.core).await), Some(ErrorCode::Conflict));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ready_pull_request_merged_on_the_server_is_seen_without_a_refresh() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    refresh(&f).await;
+    // Under "ask", the person merges on the server; Ovra keeps looking.
+    tokio::time::sleep(std::time::Duration::from_secs(15 * 60)).await;
+    server(&f, |p| p.state = PrState::Merged);
+    tokio::time::sleep(std::time::Duration::from_secs(6 * 60)).await;
+    assert_eq!(item(&f.core).await.state, ReviewState::Approved);
+    assert!(board(&f.core).contains(&"Pull request #1 merged on the server.".to_owned()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ready_pull_request_is_followed_again_after_a_restart() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    refresh(&f).await;
+    f.core.orchestration_state().lock().polls.clear();
+    let p1 = crate::protocol::projects::ProjectId("p1".into());
+    super::super::publish::resume_polls(&f.core, &p1);
+    server(&f, |p| p.state = PrState::Merged);
+    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    assert_eq!(item(&f.core).await.state, ReviewState::Approved);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_that_names_an_earlier_ovra_head_changes_nothing() {
+    let f = fx("pull_request").await;
+    assert!(keep(&f.core).await.is_ok());
+    let first = lock(&f.forge.pushed)[0].1.clone();
+    f.wt.put(dir(), "b.rs", "three\n");
+    assert!(keep(&f.core).await.is_ok());
+    let task = crate::protocol::orchestration::TaskId("t1".into());
+    super::super::ready(&f.core, &task).await;
+    runs_then_passes(&f).await;
+    let head = lock(&f.forge.pushed)[1].1.clone();
+    server(&f, |p| p.checks = vec![ran(CheckState::Pending)]);
+    ok(&f.core, merge_json(&head)).await;
+    // The server still answers with the head before Ovra's last push.
+    server(&f, |p| p.head = first.clone());
+    refresh(&f).await;
+    assert!(lock(&f.forge.cancelled).is_empty());
+    let lines = board(&f.core);
+    assert!(
+        lines
+            .iter()
+            .all(|l| !l.contains("someone pushed") && !l.contains("did not push")),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_merge_cut_off_from_its_caller_and_refused_lets_the_next_push_go() {
+    let f = fx("pull_request").await;
+    let head = ready_and_green(&f).await;
+    let hold = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    *lock(&f.forge.hold_merges) = Some(hold.clone());
+    let core = f.core.clone();
+    let asked = tokio::spawn(async move { call(&core, merge_json(&head)).await });
+    crate::fakes::wait::a_turn().await;
+    crate::fakes::wait::a_turn().await;
+    asked.abort();
+    // The server refuses it: someone moved the branch meanwhile.
+    server(&f, |p| p.head = "moved".into());
+    hold.add_permits(64);
+    for _ in 0..8 {
+        crate::fakes::wait::a_turn().await;
+    }
+    server(&f, |p| p.head = head_of(&f));
+    f.wt.put(dir(), "b.rs", "three\n");
+    let kept = keep(&f.core).await;
+    assert!(kept.is_ok(), "the merge claim was let go: {kept:?}");
+}
+
+fn head_of(f: &Fx) -> String {
+    lock(&f.forge.pushed)[0].1.clone()
 }
