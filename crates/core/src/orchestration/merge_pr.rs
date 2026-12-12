@@ -238,6 +238,7 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId, quiet: bool) {
     {
         return;
     }
+    land::fixes::on_status(core, &task, &holder, &pr, &status).await;
     if let Some(queued) = &landing.queued {
         finish(core, &task.id, &holder, &pr, &status, queued).await;
         return;

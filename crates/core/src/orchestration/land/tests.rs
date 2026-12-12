@@ -542,5 +542,6 @@ async fn a_line_that_looks_like_a_key_lands_only_once_called_fine() {
     assert_eq!(lock(&f.forge.pushed).len(), 1);
 }
 
+mod fixes;
 mod merge;
 mod offline;

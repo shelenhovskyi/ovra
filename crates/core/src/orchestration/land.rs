@@ -4,6 +4,7 @@
 //! the forge, and stays on the task; each Keep after it lands on the same
 //! branch and pull request instead of writing the folder.
 
+pub(super) mod fixes;
 pub(super) mod offline;
 
 use serde::{Deserialize, Serialize};
@@ -91,6 +92,14 @@ pub(super) struct Landing {
     /// ([`offline`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) offline: Vec<offline::Waiting>,
+    /// The head whose failed check went to the agent, or was said on the
+    /// board, last ([`fixes`]).
+    #[serde(default)]
+    pub(super) failed_on: Option<String>,
+    /// Failed checks sent to the agent since a head last passed, one more
+    /// once the board said they still fail.
+    #[serde(default)]
+    pub(super) fixes: u8,
 }
 
 /// A merge the server finishes once checks and rules pass.
@@ -399,6 +408,8 @@ impl Landing {
             waits_said: None,
             asked: None,
             offline: Vec::new(),
+            failed_on: None,
+            fixes: 0,
         }
     }
 }
