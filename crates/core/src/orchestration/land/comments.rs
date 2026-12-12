@@ -120,31 +120,18 @@ pub(in super::super) async fn on_status(
 }
 
 /// The person's press: comments `ids` that wait for them go to task
-/// `task`'s agent, as one message, framed as untrusted as all comments
-/// are. They are the agent's then, to answer too.
+/// `task`'s agent, in as many messages as they take, framed as untrusted
+/// as all comments are. They are the agent's then, to answer too. Taken
+/// off the held list before they go, so two presses send them once; put
+/// back if a message cannot reach the agent.
 pub(in super::super) async fn send_held(
     core: &Core,
     task: &crate::protocol::orchestration::TaskId,
     ids: &[String],
 ) -> super::super::Result<()> {
-    let Some((landing, _)) = super::of_task(core, task) else {
-        return Err(super::super::conflict("this task has no pull request"));
-    };
     let Some(pr) = super::of_task(core, task).and_then(|(_, h)| h.pull_request) else {
         return Err(super::super::conflict("this task has no pull request"));
     };
-    let chosen: Vec<PrComment> = landing
-        .held_comments
-        .iter()
-        .filter(|c| ids.contains(&c.id))
-        .cloned()
-        .collect();
-    if chosen.is_empty() {
-        return Err(crate::protocol::ProtocolError::new(
-            crate::protocol::ErrorCode::NotFound,
-            "none of these comments waits on the task",
-        ));
-    }
     let lead = core
         .orchestration_state()
         .lock()
@@ -153,14 +140,37 @@ pub(in super::super) async fn send_held(
         .find(|t| &t.id == task)
         .map(|t| t.coordinator.clone())
         .ok_or_else(|| super::super::conflict("no such task"))?;
-    let (text, fitted) = batch(pr.number, &chosen, From::Person);
-    let sent = &chosen[..fitted];
-    review::continue_session(core, &lead, vec![(text, MessageFrom::Ovra)]).await?;
-    with(core, task, |l| {
-        l.held_comments
-            .retain(|c| !sent.iter().any(|s| s.id == c.id));
-        l.comments_handed.extend(sent.iter().map(|c| c.id.clone()));
-    });
+    let chosen: Vec<PrComment> = with(core, task, |l| {
+        let (chosen, rest): (Vec<_>, Vec<_>) =
+            l.held_comments.drain(..).partition(|c| ids.contains(&c.id));
+        l.held_comments = rest;
+        chosen
+    })
+    .unwrap_or_default();
+    if chosen.is_empty() {
+        return Err(crate::protocol::ProtocolError::new(
+            crate::protocol::ErrorCode::NotFound,
+            "none of these comments waits on the task",
+        ));
+    }
+    let mut left = chosen.as_slice();
+    while !left.is_empty() {
+        let (text, fitted) = batch(pr.number, left, From::Person);
+        let sent = &left[..fitted];
+        let gone = review::continue_session(core, &lead, vec![(text, MessageFrom::Ovra)]).await;
+        if let Err(e) = gone {
+            with(core, task, |l| hold_for_person(l, left.to_vec()));
+            return Err(e);
+        }
+        with(core, task, |l| {
+            for c in sent {
+                if !l.comments_handed.contains(&c.id) {
+                    l.comments_handed.push(c.id.clone());
+                }
+            }
+        });
+        left = &left[fitted..];
+    }
     Ok(())
 }
 

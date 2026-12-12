@@ -132,11 +132,13 @@ impl Core {
 }
 
 /// The person's Post: the reply to comment `comment` that waits on task
-/// `task` goes on the server as the person, with a line in the audit log.
+/// `task` goes on the server as the person, only while it says `body`,
+/// the words they saw; with a line in the audit log.
 pub(in super::super) async fn post(
     core: &Core,
     task: &crate::protocol::orchestration::TaskId,
     comment: &str,
+    body: &str,
 ) -> Result<()> {
     let Some((landing, holder)) = super::of_task(core, task) else {
         return Err(conflict("this task has no pull request"));
@@ -144,35 +146,35 @@ pub(in super::super) async fn post(
     let Some(pr) = holder.pull_request.clone() else {
         return Err(conflict("this task has no pull request"));
     };
-    let Some(draft) = landing
-        .reply_drafts
-        .iter()
-        .find(|d| d.comment == comment)
-        .cloned()
-    else {
+    let Some(draft) = landing.reply_drafts.iter().find(|d| d.comment == comment) else {
         return Err(ProtocolError::new(
             ErrorCode::NotFound,
             "no reply to this comment waits on the task",
         ));
     };
+    if draft.body != body {
+        return Err(conflict("the reply changed since you read it; look again"));
+    }
     let root = core.root(&holder.project)?;
     core.forge()
         .reply(
             root,
             publish::repo(&pr),
             pr.number,
-            draft.comment.clone(),
-            draft.body,
+            comment.to_owned(),
+            body.to_owned(),
         )
         .await?;
+    // A newer reply the agent wrote meanwhile stays for the person.
     with(core, task, |l| {
-        l.reply_drafts.retain(|d| d.comment != comment)
+        l.reply_drafts
+            .retain(|d| !(d.comment == comment && d.body == body));
     });
     let event = AuditEvent::PullRequestReplyPosted {
         review: holder.id.clone(),
         number: pr.number,
         url: pr.url.clone(),
-        comment: draft.comment,
+        comment: comment.to_owned(),
     };
     crate::audit::record(core, &holder.project, None, event);
     Ok(())

@@ -133,8 +133,8 @@ export type PrRequest =
   | { method: "pr.task"; params: { task: TaskId } }
   /** Sends comments that wait for the person to the task's agent. Answers `ok`. */
   | { method: "pr.send_comments"; params: { task: TaskId; ids: string[] } }
-  /** Posts an agent's reply that waits on the task, as the person. Answers `ok`. */
-  | { method: "pr.post_reply"; params: { task: TaskId; comment: string } }
+  /** Posts an agent's reply that waits on the task, as the person, only while it still says `body`. Answers `ok`. */
+  | { method: "pr.post_reply"; params: { task: TaskId; comment: string; body: string } }
   | { method: "pr.refresh"; params: { id: ReviewId } }
   /** Sends a failed check's log to the worker as a comment. Answers `ok`. */
   | { method: "pr.send_log"; params: { id: ReviewId; run: number } }

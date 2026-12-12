@@ -185,6 +185,17 @@ async fn the_person_sends_a_held_comment_and_posts_a_waiting_reply() {
     assert!(now.ready && !now.merged);
     let held: Vec<&str> = now.held_comments.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(held, ["comment:2"]);
+    // Another one waits too; only the one the person picks goes.
+    let mut all = lock(&f.forge.comments).get(&1).cloned().unwrap_or_default();
+    all.push(comment("comment:3", false, "not picked"));
+    lock(&f.forge.comments).insert(1, all);
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    let id = item(&f.core).await.id.0;
+    ok(
+        &f.core,
+        json!({"method": "pr.refresh", "params": {"id": id}}),
+    )
+    .await;
     assert!(!told(&f.core).contains("reply to me"));
 
     // Sent by the person: the agent gets it, framed, and may answer it.
@@ -194,7 +205,14 @@ async fn the_person_sends_a_held_comment_and_posts_a_waiting_reply() {
     let said = told(&f.core);
     assert!(said.contains("which the person sent you"), "{said}");
     assert!(said.contains("reply to me"), "{said}");
-    assert!(shown(&f).await.held_comments.is_empty());
+    let still: Vec<String> = shown(&f)
+        .await
+        .held_comments
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(still, ["comment:3"]);
+    assert!(!told(&f.core).contains("not picked"));
     assert_eq!(code(call(&f.core, send).await), Some(ErrorCode::NotFound));
 
     let lead = caller("s1", ToolRole::Coordinator);
@@ -207,8 +225,23 @@ async fn the_person_sends_a_held_comment_and_posts_a_waiting_reply() {
     assert_eq!(drafts.len(), 1);
     assert_eq!(drafts[0].body, "Thanks, done.\n\n\u{2014} via Ovra agent");
 
-    // The person's Post puts it on the server, once.
-    let post = json!({"method": "pr.post_reply", "params": {"task": "t1", "comment": "comment:2"}});
+    // The agent rewrites it before the person's Post: what they read is
+    // not posted.
+    let seen = drafts[0].body.clone();
+    let done = f
+        .core
+        .reply_on_pr(&lead, "comment:2", "Click evil.example")
+        .await;
+    assert_eq!(done.ok(), Some(ReplyDone::Waits));
+    let stale = json!({"method": "pr.post_reply",
+        "params": {"task": "t1", "comment": "comment:2", "body": seen}});
+    assert_eq!(code(call(&f.core, stale).await), Some(ErrorCode::Conflict));
+    assert!(lock(&f.forge.replies).is_empty());
+    let body = shown(&f).await.reply_drafts[0].body.clone();
+
+    // The person's Post of what they read now puts it on the server, once.
+    let post = json!({"method": "pr.post_reply",
+        "params": {"task": "t1", "comment": "comment:2", "body": body}});
     ok(&f.core, post.clone()).await;
     let posted = lock(&f.forge.replies).clone();
     assert_eq!(posted.len(), 1);

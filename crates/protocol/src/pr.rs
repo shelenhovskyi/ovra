@@ -353,9 +353,15 @@ pub enum PrRequest {
     #[serde(rename = "pr.send_comments")]
     SendComments { task: TaskId, ids: Vec<String> },
     /// The person posts an agent's reply that waits on the task, as
-    /// themselves. Never from the phone. Answers `ok`.
+    /// themselves: only while it still says `body`, the words they saw
+    /// (`conflict` once the agent changed it). Never from the phone.
+    /// Answers `ok`.
     #[serde(rename = "pr.post_reply")]
-    PostReply { task: TaskId, comment: String },
+    PostReply {
+        task: TaskId,
+        comment: String,
+        body: String,
+    },
     /// Asks `gh` about the item's pull request now.
     #[serde(rename = "pr.refresh")]
     Refresh { id: ReviewId },
@@ -496,6 +502,7 @@ mod tests {
                 Request::Pr(PrRequest::PostReply {
                     task: TaskId("t1".into()),
                     comment: "line:1".into(),
+                    body: "Done.".into(),
                 }),
             ],
             "responses": [

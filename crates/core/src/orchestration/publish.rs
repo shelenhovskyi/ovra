@@ -122,8 +122,12 @@ pub(super) async fn handle(core: &Core, request: PrRequest) -> Result<Response> 
             super::land::comments::send_held(core, &task, &ids).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
-        PrRequest::PostReply { task, comment } => {
-            super::land::replies::post(core, &task, &comment).await?;
+        PrRequest::PostReply {
+            task,
+            comment,
+            body,
+        } => {
+            super::land::replies::post(core, &task, &comment, &body).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
         PrRequest::Refresh { id } => pull_request(refresh(core, &id).await?),
