@@ -215,6 +215,74 @@ async fn a_task_whose_changes_were_kept_says_kept_when_it_settles_again() {
     assert_eq!(items[0].kept, ["a.rs"]);
 }
 
+/// A task whose work landed on its pull request (ADR 0045) settles as
+/// published, and Ovra turns the draft ready for review, once.
+#[tokio::test(start_paused = true)]
+async fn a_task_settled_on_its_pull_request_turns_the_draft_ready() {
+    let agent = Arc::new(ScriptedAgent::new(vec![
+        vec![Step::Say("Changed it.")],
+        vec![Step::Say("Nothing more to change.")],
+    ]));
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let forge = Arc::new(crate::fakes::MemoryForge::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent)
+        .worktrees(wt.clone())
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .forge(forge.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    ok(
+        &core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"lands": "pull_request"}}}),
+    )
+    .await;
+    let main = crate::services::Worktrees::snapshot(&*wt, ROOT.into())
+        .await
+        .unwrap_or_default();
+    let base = ("origin".to_owned(), "main".to_owned());
+    forge.branches.lock().map(|mut b| b.insert(base, main)).ok();
+    let mut rx = core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "Change a", "solo": true, "from_coordinator": true}});
+    let (lead, copy) = match ok(&core, start).await {
+        Response::Orchestration(OrchestrationResponse::Task(task)) => (
+            task.workers[0].session.clone(),
+            task.workers[0].worktree.clone(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    };
+    wt.put(&copy, "a.rs", "one\ntwo\n");
+    let (items, _) = next_report(&mut rx).await;
+    assert_eq!(items[0].outcome, Outcome::Review);
+    let keep = approval(&core, "r1", serde_json::Value::Null).await;
+    ok(&core, keep).await;
+    let readied = || forge.readied.lock().map(|r| r.clone()).unwrap_or_default();
+    assert!(readied().is_empty(), "a draft while the task works");
+    let say =
+        json!({"method": "agents.send", "params": {"session": lead.0, "text": "Anything else?"}});
+    ok(&core, say).await;
+    let (items, _) = next_report(&mut rx).await;
+    assert_eq!(
+        items[0].outcome,
+        Outcome::Done {
+            decided: Some(ReviewState::Published)
+        }
+    );
+    assert_eq!(readied(), [1]);
+    // A second look does not ask the forge again.
+    let task = crate::protocol::orchestration::TaskId("t1".into());
+    crate::orchestration::land::ready(&core, &task).await;
+    assert_eq!(readied(), [1]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_settled_task_is_reported_at_once_while_others_work() {
     let (core, _) = core_with(vec![(

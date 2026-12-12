@@ -137,7 +137,9 @@ today (`include_protected`).
 When the task asks for review (the lead's report, or a solo worker's
 `request_review`) and the project's checks passed in the copy, Ovra marks
 the PR ready (`gh pr ready`, GitLab: drop `Draft:`). That starts server
-CI in the recommended CI mode.
+CI in the recommended CI mode. Ovra does it once, when the task settles as done
+with its work on the PR (no part open), and says so on the task's
+board; a failure is a board line too.
 
 ## Follow-through by agents
 

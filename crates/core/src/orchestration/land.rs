@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::{Result, conflict, publish, review};
 use crate::Core;
 use crate::protocol::agents::SessionMode;
+use crate::protocol::orchestration::TaskId;
 use crate::protocol::pr::PullRequest;
 use crate::protocol::review::{ReviewId, ReviewState, ReviewWarningKind};
 use crate::protocol::team::Lands;
@@ -40,6 +41,9 @@ pub(super) struct Landing {
     /// The item whose work landed last, once any did.
     #[serde(default)]
     holder: Option<ReviewId>,
+    /// Ovra marked its pull request ready for review.
+    #[serde(default)]
+    ready: bool,
 }
 
 /// The landing a Keep of `entry` goes to, or `None` for the folder.
@@ -139,6 +143,7 @@ async fn decide(core: &Core, entry: &review::Entry, task: &super::tasks::Entry) 
             base: pr.base.clone(),
             branch: pr.branch.clone(),
             holder: Some(entry.id.clone()),
+            ready: false,
         }));
     }
     match landing(core, entry).await? {
@@ -190,6 +195,7 @@ async fn landing(
         base: publish::default_base(core, root, REMOTE).await,
         branch: crate::pr::ref_name(&worker.branch)?,
         holder: None,
+        ready: false,
     }))
 }
 
@@ -261,6 +267,60 @@ pub(super) async fn take(
     }
     state.save(&guard);
     Ok(pr)
+}
+
+/// Task `task` settled with its work on its pull request: Ovra marks the
+/// draft ready for review, once (spec: "Ready for review"), which starts
+/// server CI in the recommended CI mode. The outcome is a board line.
+pub(super) async fn ready(core: &Core, task: &TaskId) {
+    let landing = core
+        .orchestration_state()
+        .lock()
+        .tasks
+        .iter()
+        .find(|t| &t.id == task)
+        .and_then(|t| t.lands.clone());
+    let Some(Decided::PullRequest(landing)) = landing else {
+        return;
+    };
+    if landing.ready {
+        return;
+    }
+    let Some(holder) = landing.holder.and_then(|h| review::find(core, &h).ok()) else {
+        return;
+    };
+    let Some(pr) = holder.pull_request.clone() else {
+        return;
+    };
+    let said = match readied(core, &holder, &pr).await {
+        Ok(()) => {
+            let state = core.orchestration_state();
+            let mut guard = state.lock();
+            if let Some(Decided::PullRequest(l)) = guard
+                .tasks
+                .iter_mut()
+                .find(|t| &t.id == task)
+                .and_then(|t| t.lands.as_mut())
+            {
+                l.ready = true;
+            }
+            state.save(&guard);
+            format!("Pull request #{} is ready for review.", pr.number)
+        }
+        Err(e) => format!(
+            "Could not mark pull request #{} ready for review: {}",
+            pr.number, e.message
+        ),
+    };
+    super::board::record(core, task, said);
+}
+
+async fn readied(core: &Core, holder: &review::Entry, pr: &PullRequest) -> Result<()> {
+    let root = core.root(&holder.project)?;
+    let Some(repo) = pr.repo.clone() else {
+        return Err(conflict("the pull request names no repository"));
+    };
+    core.forge().ready(root, repo, pr.number).await
 }
 
 /// Item `id` landed on its task's pull request: the line the task's

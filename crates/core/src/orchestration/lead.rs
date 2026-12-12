@@ -266,6 +266,15 @@ async fn look(core: &Core, task: &Followed) {
     let Some((outcome, text)) = outcome(core, task).await else {
         return;
     };
+    // Its work waits on its pull request: the draft turns ready.
+    if matches!(
+        outcome,
+        Outcome::Done {
+            decided: Some(ReviewState::Published)
+        }
+    ) {
+        super::land::ready(core, &task.id).await;
+    }
     // The report of the settled task carries the lead's reply.
     lead.with(|i| {
         i.owe_reply.remove(&task.lead);
