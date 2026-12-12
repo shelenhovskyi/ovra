@@ -248,8 +248,9 @@ async fn run_with(
     let output = tokio::time::timeout(limit, work)
         .await
         .map_err(|_| {
+            // A call that hangs waits on the network or a remote server.
             ProtocolError::new(
-                ErrorCode::Unavailable,
+                ErrorCode::Offline,
                 format!("{what} did not finish within {} s", limit.as_secs()),
             )
         })?
@@ -275,10 +276,42 @@ pub(crate) fn failed(what: &str, output: &Output) -> ProtocolError {
     while !text.is_char_boundary(start) {
         start += 1;
     }
-    ProtocolError::new(
-        ErrorCode::Internal,
-        format!("{what} failed: {}", &text[start..]),
-    )
+    let code = if unreachable(text) {
+        ErrorCode::Offline
+    } else {
+        ErrorCode::Internal
+    };
+    ProtocolError::new(code, format!("{what} failed: {}", &text[start..]))
+}
+
+/// What `git`, `ssh`, `curl` (under git), `gh` and `glab` write when the
+/// network or the remote server could not be reached, or the server said
+/// it is down for now: the same call may work later. The one place that
+/// tells it, for every call that reaches a remote.
+const UNREACHABLE: [&str; 17] = [
+    "Could not resolve host",
+    "Could not resolve hostname",
+    "Temporary failure in name resolution",
+    "no such host",
+    "Network is unreachable",
+    "network is unreachable",
+    "Connection timed out",
+    "Operation timed out",
+    "Connection refused",
+    "connection refused",
+    "Connection reset",
+    "Failed to connect to",
+    "error connecting to",
+    "i/o timeout",
+    "TLS handshake timeout",
+    "The requested URL returned error: 50",
+    "Service Unavailable",
+];
+
+/// Whether stderr `text` says the network or the remote could not be
+/// reached ([`UNREACHABLE`]).
+pub(crate) fn unreachable(text: &str) -> bool {
+    UNREACHABLE.iter().any(|said| text.contains(said))
 }
 
 #[cfg(test)]

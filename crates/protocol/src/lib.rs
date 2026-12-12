@@ -243,6 +243,9 @@ pub enum ErrorCode {
     Forbidden,
     /// The feature is not wired into this front end (yet).
     Unavailable,
+    /// The network, or the remote server, could not be reached: the same
+    /// call may work later.
+    Offline,
     /// Anything else; the message has details.
     Internal,
 }

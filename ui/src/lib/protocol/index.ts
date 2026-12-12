@@ -242,7 +242,7 @@ export type CoreEvent =
   | DebugEvent
   | ComputerEvent;
 
-export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "internal";
+export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "offline" | "internal";
 
 export type ProtocolError = { code: ErrorCode; message: string };
 

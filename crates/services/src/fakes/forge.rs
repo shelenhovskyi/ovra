@@ -71,6 +71,8 @@ pub struct MemoryForge {
     pub hold_views: Mutex<Option<std::sync::Arc<tokio::sync::Semaphore>>>,
     /// The same for each `merge`, before the server acts.
     pub hold_merges: Mutex<Option<std::sync::Arc<tokio::sync::Semaphore>>>,
+    /// While set, `fetch` and `push` fail (`Offline`), as with no network.
+    pub offline: Mutex<bool>,
 }
 
 impl Default for MemoryForge {
@@ -114,11 +116,20 @@ impl Default for MemoryForge {
             cancelled: Mutex::default(),
             hold_views: Mutex::default(),
             hold_merges: Mutex::default(),
+            offline: Mutex::default(),
         }
     }
 }
 
 impl MemoryForge {
+    /// What a call that cannot reach `remote` fails with.
+    fn no_network(&self, remote: &str) -> ProtocolError {
+        ProtocolError::new(
+            ErrorCode::Offline,
+            format!("git push failed: fatal: unable to access {remote}: Could not resolve host"),
+        )
+    }
+
     pub const REPO: &str = "github.com/o/r";
 
     /// The open pull request from `remote`'s `branch`.
@@ -222,6 +233,9 @@ impl Forge for MemoryForge {
     }
 
     fn fetch(&self, _: PathBuf, remote: String, branch: String) -> BoxFuture<'_, Result<String>> {
+        if *lock(&self.offline) {
+            return Box::pin(async move { Err(self.no_network(&remote)) });
+        }
         let found = lock(&self.branches)
             .get(&(remote.clone(), branch.clone()))
             .cloned();
@@ -317,6 +331,9 @@ impl Forge for MemoryForge {
         branch: String,
         expect: String,
     ) -> BoxFuture<'_, Result<()>> {
+        if *lock(&self.offline) {
+            return Box::pin(async move { Err(self.no_network(&remote)) });
+        }
         let mut branches = lock(&self.branches);
         let key = (remote.clone(), branch.clone());
         let result = if !branch.starts_with("ovra/") {

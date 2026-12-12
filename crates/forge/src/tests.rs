@@ -286,6 +286,48 @@ async fn push(repo: &Repo, commit: &str, expect: Option<&str>) -> Option<ErrorCo
 }
 
 #[tokio::test]
+async fn a_push_the_remote_cannot_be_reached_for_says_offline() {
+    let repo = Repo::new();
+    let two = repo.commit("two");
+    // Nothing listens there: refused at once, on this computer.
+    git(
+        &repo.work,
+        &["remote", "set-url", "origin", "https://127.0.0.1:1/r.git"],
+    );
+    assert_eq!(push(&repo, &two, None).await, Some(ErrorCode::Offline));
+}
+
+#[tokio::test]
+async fn gh_that_cannot_reach_its_server_says_offline_and_other_failures_do_not() {
+    let dir = ok(tempfile::tempdir());
+    let cases = [
+        (
+            "error connecting to api.github.com\ncheck your internet connection",
+            ErrorCode::Offline,
+        ),
+        (
+            "HTTP 502: Bad Gateway (https://api.github.com/graphql)",
+            ErrorCode::Internal,
+        ),
+        (
+            "GraphQL: Could not resolve to a PullRequest with the number of 7.",
+            ErrorCode::Internal,
+        ),
+    ];
+    for (said, code) in cases {
+        let fake = FakeGh::new("");
+        fake.write("code", "1");
+        fake.write("err.1", said);
+        fake.write("err.2", said);
+        let view = fake
+            .forge(false)
+            .view(dir.path().into(), "github.com/o/r".into(), 7)
+            .await;
+        assert_eq!(view.err().map(|e| e.code), Some(code), "{said}");
+    }
+}
+
+#[tokio::test]
 async fn a_push_creates_a_branch_and_then_only_moves_it_forward() {
     let repo = Repo::new();
     let one = repo.remote_branch("main");
@@ -670,7 +712,7 @@ async fn a_gh_that_hangs_is_stopped_after_its_timeout() {
         .view(dir.path().into(), "github.com/o/r".into(), 1)
         .await;
     let err = hung.err().unwrap_or_else(|| panic!("no timeout"));
-    assert_eq!(err.code, ErrorCode::Unavailable);
+    assert_eq!(err.code, ErrorCode::Offline);
     assert_eq!(err.message, "gh pr view did not finish within 30 s");
     assert_eq!(started.elapsed(), crate::run::GH_TIMEOUT);
 }

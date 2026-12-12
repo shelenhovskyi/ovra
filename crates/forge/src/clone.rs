@@ -253,9 +253,9 @@ pub(crate) fn explain(host: &str, said: &str) -> ProtocolError {
                 "git could not sign in to {host}. Sign in once with git in a terminal (for GitHub: gh auth login), then try again."
             ),
         )
-    } else if has("Could not resolve host") || has("Could not resolve hostname") {
+    } else if crate::run::unreachable(&said) {
         (
-            ErrorCode::Unavailable,
+            ErrorCode::Offline,
             format!("Could not reach {host}. Check the address and the connection."),
         )
     } else if has("not allowed") && has("transport") {
@@ -510,7 +510,7 @@ mod tests {
             ),
             (
                 "fatal: unable to access 'https://nope.example/r/': Could not resolve host: nope.example",
-                ErrorCode::Unavailable,
+                ErrorCode::Offline,
             ),
             ("fatal: transport 'file' not allowed", ErrorCode::BadRequest),
             (
