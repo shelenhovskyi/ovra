@@ -1,6 +1,5 @@
 ---
 source: crates/mcp-server/src/tests.rs
-assertion_line: 51
 expression: tools
 ---
 [
@@ -1259,6 +1258,32 @@ expression: tools
       "type": "object"
     },
     "name": "read_board"
+  },
+  {
+    "description": "Reply to a review comment Ovra sent you from the task's pull request, by its id: what you changed, or why not. Ovra posts it as the person, signed as an agent's, when the project allows; otherwise the person posts it.",
+    "group": "git",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "description": "As Ovra's message gave it.",
+          "pattern": "^[a-z]+:[A-Za-z0-9:]{1,120}$",
+          "type": "string"
+        },
+        "text": {
+          "description": "The reply, in Markdown.",
+          "maxLength": 8000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "comment",
+        "text"
+      ],
+      "type": "object"
+    },
+    "name": "reply_on_pr"
   },
   {
     "description": "List the dev servers defined in .ovra/servers.json of your work dir and the ones started there, with id, status, port and url.",

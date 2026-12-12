@@ -81,6 +81,13 @@ struct Push {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Reply {
+    comment: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Merge {
     from: String,
     into: String,
@@ -471,6 +478,19 @@ pub(crate) async fn call(
             Ok(escaped(&text(
                 &json!({"review_id": item.id, "state": item.state, "files": files}),
             )))
+        }
+        "reply_on_pr" => {
+            let Reply { comment, text } = parse(arguments)?;
+            let done = core
+                .reply_on_pr(caller, &comment, &text)
+                .await
+                .map_err(failed)?;
+            Ok(match done {
+                ovra_core::ReplyDone::Posted => "Posted on the pull request.".to_owned(),
+                ovra_core::ReplyDone::Waits => {
+                    "Kept on the task: the person posts it when they choose.".to_owned()
+                }
+            })
         }
         "merge" => {
             let Merge {

@@ -936,6 +936,29 @@
     }
   },
   {
+    "name": "reply_on_pr",
+    "group": "git",
+    "description": "Reply to a review comment Ovra sent you from the task's pull request, by its id: what you changed, or why not. Ovra posts it as the person, signed as an agent's, when the project allows; otherwise the person posts it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "comment": {
+          "type": "string",
+          "pattern": "^[a-z]+:[A-Za-z0-9:]{1,120}$",
+          "description": "As Ovra's message gave it."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000,
+          "description": "The reply, in Markdown."
+        }
+      },
+      "required": ["comment", "text"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "server_list",
     "group": "servers",
     "description": "List the dev servers defined in .ovra/servers.json of your work dir and the ones started there, with id, status, port and url.",
