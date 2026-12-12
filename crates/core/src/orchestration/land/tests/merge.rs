@@ -673,3 +673,25 @@ async fn a_merge_cut_off_from_its_caller_and_refused_lets_the_next_push_go() {
 fn head_of(f: &Fx) -> String {
     lock(&f.forge.pushed)[0].1.clone()
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_branch_really_moved_back_to_an_earlier_ovra_head_turns_a_queued_merge_off() {
+    let f = fx("pull_request").await;
+    assert!(keep(&f.core).await.is_ok());
+    let first = lock(&f.forge.pushed)[0].1.clone();
+    f.wt.put(dir(), "b.rs", "three\n");
+    assert!(keep(&f.core).await.is_ok());
+    let task = crate::protocol::orchestration::TaskId("t1".into());
+    super::super::ready(&f.core, &task).await;
+    runs_then_passes(&f).await;
+    let head = lock(&f.forge.pushed)[1].1.clone();
+    server(&f, |p| p.checks = vec![ran(CheckState::Pending)]);
+    ok(&f.core, merge_json(&head)).await;
+    // Someone force-pushed the branch back to the first head.
+    lock(&f.forge.branches).insert(("origin".into(), BRANCH.into()), first.clone());
+    server(&f, |p| p.head = first.clone());
+    refresh(&f).await;
+    assert_eq!(lock(&f.forge.cancelled).clone(), [1]);
+    let line = "Pull request #1 no longer merges by itself: someone pushed to it.";
+    assert!(board(&f.core).contains(&line.to_owned()));
+}

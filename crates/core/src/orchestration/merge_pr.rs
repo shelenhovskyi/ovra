@@ -226,8 +226,12 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId, quiet: bool) {
         land::with(core, &task.id, |l| l.ran = true);
     }
     // A read from before Ovra's last push, or a server not caught up with
-    // it: nothing to act on, the next read says more.
-    if status.state == PrState::Open && landing.earlier(&status.head, &pr.pushed) {
+    // it: nothing to act on, the next read says more. The branch itself
+    // decides, so a real move back to an older head is acted on.
+    if status.state == PrState::Open
+        && landing.earlier(&status.head, &pr.pushed)
+        && branch_at(core, &holder, &pr).await.as_deref() == Some(pr.pushed.as_str())
+    {
         return;
     }
     if let Some(queued) = &landing.queued {
@@ -406,6 +410,16 @@ async fn merged_on_server(
         let server_does = facts.map_or(true, |f| f.deletes_branch);
         drop_branch(core, root, pr, server_does).await;
     }
+}
+
+/// Where pull request `pr`'s branch is on its remote now; `None` when it
+/// cannot be read.
+async fn branch_at(core: &Core, holder: &review::Entry, pr: &PullRequest) -> Option<String> {
+    let root = core.root(&holder.project).ok()?;
+    let fetched = core
+        .forge()
+        .fetch(root, pr.remote.clone(), pr.branch.clone());
+    fetched.await.ok()
 }
 
 /// Says `said` on the task's board unless it was the last thing said

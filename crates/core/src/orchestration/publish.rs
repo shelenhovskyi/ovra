@@ -723,8 +723,11 @@ async fn push_more(
         commit: commit.clone(),
     };
     audit(core, entry, pushed);
-    if let Some(claim) = &claim {
-        claim.landed(&commit)?;
+    // The push went out: the item records it below either way.
+    if let Some(claim) = &claim
+        && let Err(e) = claim.landed(&commit)
+    {
+        tracing::warn!("the task's pull request head was not saved on its holder: {e}");
     }
     let pr = PullRequest {
         pushed: commit,
