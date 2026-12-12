@@ -442,3 +442,31 @@ async fn after_the_merge_neither_held_comments_nor_waiting_replies_go_out() {
     assert!(lock(&f.forge.replies).is_empty());
     assert!(!told(&f.core).contains("late"));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_that_comes_to_wait_tells_the_bar_to_look_again() {
+    let f = handed().await;
+    ok(
+        &f.core,
+        json!({"method": "pr.send_comments", "params": {"task": "t1", "ids": ["comment:2"]}}),
+    )
+    .await;
+    let holder = item(&f.core).await.id;
+    let mut rx = f.core.subscribe();
+    let lead = caller("s1", ToolRole::Coordinator);
+    let done = f.core.reply_on_pr(&lead, "comment:2", "Done.").await;
+    assert_eq!(done.ok(), Some(ReplyDone::Waits));
+    let changed = loop {
+        match rx.try_recv() {
+            Ok(crate::protocol::Event::Pr(crate::protocol::pr::PrEvent::Changed {
+                project,
+                id,
+            })) => {
+                break Some((project.0, id));
+            }
+            Ok(_) => {}
+            Err(_) => break None,
+        }
+    };
+    assert_eq!(changed, Some(("p1".to_owned(), holder)));
+}

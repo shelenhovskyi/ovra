@@ -179,8 +179,16 @@ pub(super) fn with<R>(core: &Core, task: &TaskId, f: impl FnOnce(&mut Landing) -
     };
     let before = landing.clone();
     let out = f(landing);
+    let changed = (*landing != before)
+        .then(|| landing.holder.clone())
+        .flatten();
     if *landing != before {
         state.save(&guard);
+    }
+    drop(guard);
+    // What the task's bar shows (`pr.task`) may have changed with it.
+    if let Some(entry) = changed.and_then(|id| review::find(core, &id).ok()) {
+        publish::emit(core, &entry);
     }
     Some(out)
 }
