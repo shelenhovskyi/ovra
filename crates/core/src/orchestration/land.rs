@@ -10,7 +10,7 @@ use super::{Result, conflict, publish, review};
 use crate::Core;
 use crate::protocol::agents::SessionMode;
 use crate::protocol::pr::PullRequest;
-use crate::protocol::review::{ReviewId, ReviewState};
+use crate::protocol::review::{ReviewId, ReviewState, ReviewWarningKind};
 use crate::protocol::team::Lands;
 use crate::protocol::{ErrorCode, ProtocolError};
 
@@ -205,6 +205,18 @@ pub(super) async fn take(
 ) -> Result<PullRequest> {
     let id = &entry.id;
     let snapshot = publish::landed_snapshot(core, entry, fingerprint, include_protected).await?;
+    // A line that looks like a key never reaches the remote unless the
+    // person called it fine, whoever's Keep this is (spec: before every
+    // push, Ovra's leak check runs on the diff).
+    let warnings = super::warnings::of(core, entry).await?;
+    if let Some(key) = warnings.iter().find(|w| w.kind == ReviewWarningKind::Key) {
+        let at = key.line.map_or_else(String::new, |l| format!(":{l}"));
+        return Err(conflict(format!(
+            "{}{at} looks like {}; Ovra pushes it only once the person calls it fine in Review",
+            key.path,
+            key.text.as_deref().unwrap_or("a key"),
+        )));
+    }
     let held = landing
         .holder
         .as_ref()

@@ -501,3 +501,28 @@ async fn ovras_own_keep_of_work_kept_here_still_waits_on_a_clash() {
     );
     assert!(lock(&f.forge.pushed).is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_line_that_looks_like_a_key_lands_only_once_called_fine() {
+    let f = fx("pull_request").await;
+    // An AWS key id, built at run time so the repository holds none.
+    let line = format!("const id = \"{}{}A7KQ2ZR9XW4LM8PT\";", "AK", "IA");
+    f.wt.put(dir(), "config.ts", &format!("{line}\n"));
+    let refused = keep(&f.core).await.err();
+    let refused = refused.unwrap_or_else(|| panic!("a key was pushed"));
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert!(
+        refused.message.starts_with("config.ts:1 looks like "),
+        "{}",
+        refused.message
+    );
+    assert!(lock(&f.forge.pushed).is_empty());
+
+    let id = item(&f.core).await.id.0;
+    let fine = json!({"method": "review.key_fine",
+        "params": {"id": id, "path": "config.ts", "line": 1}});
+    ok(&f.core, fine).await;
+    let kept = keep(&f.core).await;
+    assert!(kept.is_ok(), "{kept:?}");
+    assert_eq!(lock(&f.forge.pushed).len(), 1);
+}
