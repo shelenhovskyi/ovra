@@ -121,7 +121,6 @@ pub(super) fn session_ended(core: &Core, session: &SessionId) {
     let mut state = state.lock();
     state.turn_trees.remove(session);
     state.finishing.remove(session);
-    state.reads.remove(session);
 }
 
 /// Whether `worker`'s turn end is still being read: what Ovra and the lead
@@ -217,7 +216,9 @@ pub(super) fn ended_without_report(core: &Core, worker: &SessionId, dispatch: bo
             if let Some(n) = state.ending.get_mut(&worker) {
                 *n = n.saturating_sub(1);
                 if *n == 0 {
+                    // No read holds or waits for the lock: it can go.
                     state.ending.remove(&worker);
+                    state.reads.remove(&worker);
                 }
             }
         }

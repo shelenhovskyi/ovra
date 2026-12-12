@@ -468,9 +468,10 @@ the scheduler, and carries over to nodes.
   a later dispatched turn changes the copy and ends with no request of its
   own, the earlier request is void (a turn that leaves the copy as it
   found it voids nothing, whatever changed the copy meanwhile; a request
-  made while an end is read is the part's report and stands): the item waits for the part's next
-  `request_review`, and neither the lead's `settle_review` nor Ovra's Keep
-  takes the half-done copy, nor anything while that end is being read. In
+  made while an end is read is the part's report and stands): the item
+  waits for the part's next `request_review`, and neither the lead's
+  `settle_review` nor Ovra's Keep takes the half-done copy, nor anything
+  while that end is being read (a part's ends are read one at a time). In
   the graph, a node's `result` carries its dispatch number, and only the
   current dispatch's result moves the node to `finished`.
 - **One report contract** (A3). A part with changes ends each dispatch
