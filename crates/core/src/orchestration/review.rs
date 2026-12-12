@@ -2259,15 +2259,12 @@ pub(super) async fn servers_stopped(core: &Core, session: &SessionId) -> Result<
 }
 
 pub(super) fn busy(core: &Core, session: &SessionId) -> bool {
-    // Its turn's end is still being read: it may lose its request.
-    super::parts::ending(core, session)
-        || core
-            .sessions()
-            .find(session, |s| {
-                // A long run outlives the process, and may still write.
-                (!s.status().is_ended() && s.busy()) || s.has_long_runs()
-            })
-            .unwrap_or(false)
+    core.sessions()
+        .find(session, |s| {
+            // A long run outlives the process, and may still write.
+            (!s.status().is_ended() && s.busy()) || s.has_long_runs()
+        })
+        .unwrap_or(false)
 }
 
 /// `review.take`: the worker's version over the person's, for what a partly

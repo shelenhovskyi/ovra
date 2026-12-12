@@ -655,6 +655,44 @@ async fn a_turn_started_while_an_end_is_read_answers_for_it() {
     assert_eq!(first(&f.core).await.state, ReviewState::Open, "not kept");
 }
 
+/// A2: while a part's turn end is read, the person's own Keep goes ahead:
+/// it never relied on the part's request (Ovra's Keep and the lead's wait,
+/// `rework_that_ends_without_a_request_voids_the_earlier_one`).
+#[tokio::test(start_paused = true)]
+async fn only_the_persons_keep_goes_ahead_while_an_end_is_read() {
+    let turn = vec![Step::Say("on it"), Step::Wait(5_000), Step::Say("so far")];
+    let f = fx(vec![vec![Step::Say("x")], turn]).await;
+    let dir = worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    let s2 = SessionId("s2".into());
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.send_message(&boss, &s2, "also c.rs").await.is_ok());
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    wait::settle().await;
+    f.wt.put(&dir, "c.rs", "half\n");
+    // What the person reads before they press Keep.
+    let shown = first(&f.core).await;
+    let (id, seen) = (shown.id.0, shown.fingerprint);
+    // The two looks at its end wait, the end's read among them.
+    f.wt.hold_looks(2);
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    wait::until("the end's read waits", || {
+        crate::orchestration::parts::ending(&f.core, &s2)
+            && f.wt.looks_held.load(std::sync::atomic::Ordering::SeqCst) >= 2
+    })
+    .await;
+    let keep = json!({"method": "review.approve", "params": {"id": id, "commit": null, "fingerprint": seen}});
+    let kept = call(&f.core, keep).await;
+    assert!(
+        crate::orchestration::parts::ending(&f.core, &s2),
+        "still read"
+    );
+    f.wt.release_looks();
+    assert!(kept.is_ok(), "{kept:?}");
+    assert_eq!(first(&f.core).await.state, ReviewState::Approved);
+}
+
 /// A4: only a failure that is the part's own counts: not one Ovra tries
 /// again by itself, nor one only the person can fix, nor any of a lead.
 /// The rule is read directly: a failed session ends, and the fake plays

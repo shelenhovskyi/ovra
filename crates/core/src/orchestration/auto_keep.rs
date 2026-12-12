@@ -138,7 +138,9 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
         let guard = state.lock();
         waits_for_nobody(&guard, entry)
     };
-    if !ready || review::busy(core, &entry.session) {
+    // A part's turn end still read may yet lose its request (ADR 0042
+    // decision 8): Ovra keeps only on a request that stands.
+    if !ready || review::busy(core, &entry.session) || super::parts::ending(core, &entry.session) {
         return Ok(None);
     }
     // Read once: the fingerprint Keep checks names these very files.

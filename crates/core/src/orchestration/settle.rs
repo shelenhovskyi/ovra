@@ -183,7 +183,9 @@ impl Core {
                     "its work was ready only after the person's latest words; ask them about it",
                 ));
             }
-            if review::busy(self, agent) {
+            // The lead settles on the part's request: not while its turn
+            // end is read, as it may yet lose it (ADR 0042 decision 8).
+            if review::busy(self, agent) || super::parts::ending(self, agent) {
                 return Err(conflict(format!(
                     "{}: it is still working; settle it once it finishes",
                     worker.name
