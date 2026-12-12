@@ -926,9 +926,17 @@ async fn next_said(
     use crate::protocol::Event;
     use crate::protocol::coordinator::{CoordinatorEvent, Said};
     loop {
-        if let Ok(Event::Coordinator(CoordinatorEvent::Message {
-            entry: Some(entry), ..
-        })) = events.recv().await
+        let event = match events.recv().await {
+            Ok(event) => event,
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+            Err(e) => panic!("{e}"),
+        };
+        if let Event::Coordinator(CoordinatorEvent::Message {
+            project,
+            entry: Some(entry),
+            ..
+        }) = event
+            && project.0 == "p1"
             && !matches!(entry.said, Said::You { .. } | Said::Handed { .. })
         {
             return entry.said;
@@ -955,10 +963,7 @@ async fn only_the_persons_own_line_on_the_computer_answers_how_to_merge_in_the_c
             .find(&id, |s| s.status().is_ended())
             .unwrap_or(true)
     };
-    while !(ended("s1") && ended("s2")) {
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    crate::fakes::wait::until("the task's agents ended", || ended("s1") && ended("s2")).await;
     refresh(&f).await;
     let asked = ovras_questions(&f.core);
     assert!(asked.len() == 1 && !asked[0].answered, "{asked:?}");
@@ -994,7 +999,8 @@ async fn only_the_persons_own_line_on_the_computer_answers_how_to_merge_in_the_c
     phone.handle(send).await.unwrap_or_else(|e| panic!("{e}"));
     let said = next_said(&mut events).await;
     assert!(
-        matches!(&said, Said::Answered { answers, .. } if answers.is_empty()),
+        matches!(&said, Said::Answered { answers, left, .. }
+            if answers.is_empty() && left[0].answer.contains("on its card, on the computer")),
         "{said:?}"
     );
     assert_eq!(merge_rule(&f), None);
