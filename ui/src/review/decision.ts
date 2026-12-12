@@ -80,6 +80,7 @@ const HELD: Record<Exclude<Held["kind"], "clash">, string> = {
   check: "the check has not passed on these changes",
   tests: "it deletes, skips or weakens a test or a check",
   checker: "the check before Keep did not pass",
+  push: "Keep pushes it to a new pull request",
 };
 
 /** What a warning that held Ovra's keep did, after its file. */

@@ -66,8 +66,8 @@ the line "Kept here: <reason>": the forge check failed under `auto`, and
 the reason has one press ("Sign in to GitHub" opens a terminal with
 `gh auth login`, the way `pr-flow.md` does today).
 
-Until step P6 puts the task's PR bar and the Push card below Auto in
-the window, Ovra's default is `keep`; P6 makes it `auto`. Until step P4
+Until step P6 puts the task's PR bar in the window and holds the
+first push below Auto for the person's Keep, Ovra's default is `keep`; P6 makes it `auto`. Until step P4
 opens a public repository's PR when the task is ready, `auto` keeps the
 work here of a repository the forge does not call private, and
 `pull_request` refuses its Keep with that reason. A task that another
@@ -126,9 +126,14 @@ Settings hides it.
   any.
 
 Pushing the task branch is a push to the task's own branch under
-`agent-push.md`. It needs no card from Auto up. Below Auto it asks once
-per task on the Push card, whose Always allow offers `Push(origin ovra/*)`.
-The PR opening rides on the same answer. Protected files keep their tick:
+`agent-push.md`. It needs no card from Auto up. Below Auto (and on a
+remote machine) it waits once per task for the person's own Keep, the
+press that opens the PR: Ovra's own Keep holds the item with "Keep
+pushes it to a new pull request" until then, unless a project rule lets
+agents push to the branch (`Push(origin ovra/*)` in Settings > Rules).
+After that first push, later Keeps of the task go on its PR. (Built
+this way instead of a separate Push card: the Keep bar already waits in
+the task, so the person presses once where they look.) Protected files keep their tick:
 a kept change with protected files waits for it, as `pr.create` does
 today (`include_protected`).
 
@@ -330,8 +335,8 @@ marked R need an independent reviewer's verdict.
 ## Walk as the person
 
 1. Start a task in a GitHub project. Nothing to press: the first kept
-   change opens a draft PR (one Push card per task below Auto; none
-   from Auto up).
+   change opens a draft PR (below Auto the task's first Keep is the
+   person's press; none from Auto up).
 2. The task finishes. Its checks passed locally, the PR turns ready and
    server CI runs. A failure goes to the agent, which fixes it.
 3. The first time: one question card, "How should I merge pull requests

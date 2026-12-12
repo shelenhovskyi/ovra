@@ -189,6 +189,9 @@ describe("the decision bar's words", () => {
     expect(heldLine([review("a", { held: { kind: "clash", files: ["a", "b", "c"] } })])).toBe(
       "Not kept automatically: 3 files changed in your project too.",
     );
+    expect(heldLine([review("a", { held: { kind: "push" } })])).toBe(
+      "Not kept automatically: Keep pushes it to a new pull request.",
+    );
     expect(heldLine([review("a", { held: { kind: "tests" } })])).toBe(
       "Not kept automatically: it deletes, skips or weakens a test or a check.",
     );

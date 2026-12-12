@@ -116,7 +116,9 @@ export type Held =
   /** The first warning that held it; absent in an item looked at before Ovra said which. */
   | { kind: "tests"; warning?: ReviewWarning }
   | { kind: "clash"; files: string[] }
-  | { kind: "checker" };
+  | { kind: "checker" }
+  /** The task's first push to its pull request below Auto: it waits for the person's Keep. */
+  | { kind: "push" };
 
 /** How far the project moved on since a worker's base. */
 export type Behind = {

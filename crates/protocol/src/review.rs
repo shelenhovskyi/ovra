@@ -203,6 +203,9 @@ pub enum Held {
     Clash { files: Vec<String> },
     /// The check before Keep found problems or could not finish (ADR 0033).
     Checker,
+    /// It would make the task's first push to its pull request below
+    /// Auto, which waits for the person's Keep (`docs/specs/pr-first.md`).
+    Push,
 }
 
 /// How far the project moved on since a worker's base.

@@ -193,8 +193,14 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
     }
     // Where the work lands decides whether the folder matters to it: a
     // task that lands on a pull request is never behind the folder.
-    if super::land::wanted(core, entry).await.is_err() {
+    let Ok(landing) = super::land::wanted(core, entry).await else {
         return Ok(None);
+    };
+    // Below Auto, or on a remote machine whose git pushes with that
+    // machine's login, the task's first push waits for the person's Keep.
+    let on_own = as_person && !core.on_remote_machine();
+    if landing.is_some_and(|l| !on_own && !super::land::ovra_may_push(core, entry, &l)) {
+        return Ok(Some(Held::Push));
     }
     if let Ok(main) = core.worktrees().look(root.clone()).await {
         behind::fill(core, entry, &mut item, &root, &main).await;

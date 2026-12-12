@@ -392,6 +392,99 @@ async fn a_forge_call_that_fails_decides_nothing() {
     assert_eq!(item(&f.core).await.state, ReviewState::Published);
 }
 
+/// Ovra's own Keep of s2's finished work, below Auto.
+async fn ovras_keep_below_auto(f: &Fx) -> crate::protocol::review::ReviewItem {
+    use crate::protocol::projects::ProjectId;
+    use crate::services::{ToolCaller, ToolRole};
+    ok(
+        &f.core,
+        json!({"method": "review.set_auto_keep", "params": {"on": true}}),
+    )
+    .await;
+    let me = ToolCaller {
+        session: SessionId("s2".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Worker,
+    };
+    let summary = "Done: add b\nChecked: cargo test passed\nLeft: Nothing";
+    assert!(f.core.request_review(&me, None, summary).await.is_ok());
+    super::super::auto_keep::run(&f.core, &SessionId("s2".into())).await;
+    item(&f.core).await
+}
+
+#[tokio::test]
+async fn below_auto_ovra_goes_on_with_a_pull_request_the_persons_keep_opened() {
+    use crate::protocol::agents::{AgentStatus, AgentsEvent};
+    use crate::protocol::projects::ProjectId;
+    use crate::services::{ToolCaller, ToolRole};
+    let f = fx_in(vec![vec![Step::Say("done")], vec![Step::Say("done")]], None).await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"lands": "pull_request"}}}),
+    )
+    .await;
+    ok(
+        &f.core,
+        json!({"method": "review.set_auto_keep", "params": {"on": true}}),
+    )
+    .await;
+    // The person's Keep opened it: the one press the task asks for.
+    assert!(keep(&f.core).await.is_ok());
+    let boss = ToolCaller {
+        session: SessionId("s1".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    let mut rx = f.core.subscribe();
+    assert!(f.core.spawn_agent(&boss, "v", "add c", false).await.is_ok());
+    loop {
+        match Core::next_event(&mut rx).await {
+            Some(crate::protocol::Event::Agents(AgentsEvent::Status {
+                session, status, ..
+            })) if session.0 == "s3" && status == AgentStatus::Idle => break,
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    }
+    f.wt.put(dir().with_file_name("v"), "c.rs", "five\n");
+    let part = ToolCaller {
+        session: SessionId("s3".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Worker,
+    };
+    let summary = "Done: add c\nChecked: cargo test passed\nLeft: Nothing";
+    assert!(f.core.request_review(&part, None, summary).await.is_ok());
+    super::super::auto_keep::run(&f.core, &SessionId("s3".into())).await;
+    let pushed = lock(&f.forge.pushed).clone();
+    assert_eq!(
+        pushed.len(),
+        2,
+        "Ovra's own Keep of the second part went out"
+    );
+    assert_eq!(pushed[1].2, BRANCH);
+}
+
+#[tokio::test]
+async fn below_auto_a_push_rule_for_the_task_branch_lets_ovra_open_the_pull_request() {
+    // A rule for another branch lets nothing.
+    let f = fx("pull_request").await;
+    let main = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [{"tool": "Push", "match": "origin main", "action": "auto"}]}}});
+    ok(&f.core, main).await;
+    let now = ovras_keep_below_auto(&f).await;
+    assert_eq!(now.held, Some(crate::protocol::review::Held::Push));
+    assert!(lock(&f.forge.pushed).is_empty());
+
+    let f = fx("pull_request").await;
+    let ours = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [{"tool": "Push", "match": "origin ovra/*", "action": "auto"}]}}});
+    ok(&f.core, ours).await;
+    let now = ovras_keep_below_auto(&f).await;
+    assert_eq!(now.state, ReviewState::Published, "{:?}", now.held);
+    assert_eq!(lock(&f.forge.pushed).len(), 1);
+}
+
 #[tokio::test(start_paused = true)]
 async fn ovras_own_keep_lands_the_part_without_the_persons_folder() {
     use crate::protocol::projects::ProjectId;
@@ -412,6 +505,18 @@ async fn ovras_own_keep_lands_the_part_without_the_persons_folder() {
     let summary = "Done: add b\nChecked: cargo test passed\nLeft: Nothing";
     let asked = f.core.request_review(&me, None, summary).await;
     assert!(asked.is_ok(), "{asked:?}");
+    super::super::auto_keep::run(&f.core, &SessionId("s2".into())).await;
+    // Below Auto the task's first push waits for the person's Keep.
+    let now = item(&f.core).await;
+    assert_eq!(now.state, ReviewState::Open);
+    assert_eq!(now.held, Some(crate::protocol::review::Held::Push));
+    assert!(lock(&f.forge.pushed).is_empty());
+    // At Auto the task has the person's reach: Ovra pushes it.
+    ok(
+        &f.core,
+        json!({"method": "agents.set_access", "params": {"session": "s2", "level": "auto"}}),
+    )
+    .await;
     super::super::auto_keep::run(&f.core, &SessionId("s2".into())).await;
 
     let now = item(&f.core).await;

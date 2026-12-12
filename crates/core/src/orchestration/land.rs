@@ -486,6 +486,32 @@ pub(super) async fn wanted(core: &Core, entry: &review::Entry) -> Result<Option<
     })
 }
 
+/// Whether Ovra's own Keep of `entry` may push to `landing` without the
+/// person's press below Auto: the task pushed once already (the person
+/// pressed then; it asks once per task), or a project rule lets agents
+/// push to its branch (`docs/specs/pr-first.md`). An unreadable policy
+/// lets nothing.
+pub(super) fn ovra_may_push(core: &Core, entry: &review::Entry, landing: &Landing) -> bool {
+    let pushed = landing
+        .holder
+        .as_ref()
+        .and_then(|h| review::find(core, h).ok())
+        .is_some_and(|h| h.pull_request.is_some());
+    if pushed {
+        return true;
+    }
+    let target = crate::policy::PushTarget {
+        remote: &landing.remote,
+        branch: &landing.branch,
+        protected: false,
+    };
+    core.project_store()
+        .policy(&entry.project)
+        .ok()
+        .and_then(|p| crate::policy::decide_push(&p, &target))
+        .is_some_and(|(action, _)| action == crate::protocol::policy::PolicyAction::Auto)
+}
+
 /// Whether a Keep of `entry` may land on a pull request: its task
 /// decided so, or has not decided and its project does not keep. Its copy
 /// then never takes in the person's folder (`behind`), which would reach
