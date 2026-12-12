@@ -131,7 +131,8 @@ reviewDecision,mergeStateStatus`, per open PR.
 - Polled while the project is open: every 20 s while checks run, for 10
   minutes, then every minute, then every 5; stops when all checks are done,
   and for good when the PR is merged or closed. At most 5 PRs per project
-  are polled at once, the most recently active first. A Refresh button
+  are polled at that pace, the most recently active first; each other one
+  still looks every 5 minutes, so none goes unwatched. A Refresh button
   asks at once. All of this uses the person's own GitHub rate limit, so
   Ovra keeps it low.
 - Each check links to its page (opened through `Opener`). A failed one

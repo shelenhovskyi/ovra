@@ -36,7 +36,9 @@ const FAST: (Duration, Duration) = (Duration::from_secs(20), Duration::from_secs
 const SLOW: (Duration, Duration) = (Duration::from_secs(60), Duration::from_secs(30 * 60));
 const SLOWEST: Duration = Duration::from_secs(5 * 60);
 
-/// Pull requests of one project polled at once, the most recently active.
+/// Pull requests of one project polled at once, the most recently active;
+/// each other one still looks once every [`SLOWEST`], so none goes
+/// unwatched (a ready pull request waiting to merge is followed for days).
 const MAX_POLLED: usize = 5;
 
 /// A failed check's log as sent to the worker: its end, at most this much.
@@ -73,6 +75,8 @@ pub(super) struct Poll {
     project: ProjectId,
     /// Its last create, update or refresh.
     active: Instant,
+    /// When it last asked the forge.
+    looked: Instant,
     /// Bumped by each new poll of the same item, which ends the old one.
     generation: u64,
 }
@@ -817,6 +821,7 @@ fn poll(core: &Core, entry: &review::Entry) {
         let poll = Poll {
             project: entry.project.clone(),
             active: Instant::now(),
+            looked: Instant::now(),
             generation,
         };
         guard.polls.insert(entry.id.clone(), poll);
@@ -878,9 +883,7 @@ async fn polling(weak: WeakCore, id: ReviewId, generation: u64, begun: Instant) 
                 .get(&id)
                 .is_some_and(|p| p.generation == generation);
             let project = state.polls.get(&id).map(|p| p.project.clone());
-            let turn = project
-                .as_ref()
-                .is_some_and(|p| among_polled(&state.polls, p, &id));
+            let turn = takes_turn(&state.polls, &id, due);
             (mine, project, turn)
         };
         let Some(project) = project.filter(|_| mine) else {
@@ -888,6 +891,9 @@ async fn polling(weak: WeakCore, id: ReviewId, generation: u64, begun: Instant) 
         };
         if !turn || !core.is_open(&project) {
             continue;
+        }
+        if let Some(p) = core.orchestration_state().lock().polls.get_mut(&id) {
+            p.looked = due;
         }
         let Ok(entry) = review::find(&core, &id) else {
             stop_poll(&core, &id, generation);
@@ -946,16 +952,23 @@ fn stop_poll(core: &Core, id: &ReviewId, generation: u64) {
     }
 }
 
-/// Whether `id` is among the [`MAX_POLLED`] most recently active polls of
-/// `project`.
-fn among_polled(
+/// Whether poll `id` asks the forge at `now`: when it is among the
+/// [`MAX_POLLED`] most recently active polls of its project, or it last
+/// asked at least [`SLOWEST`] ago.
+fn takes_turn(
     polls: &std::collections::BTreeMap<ReviewId, Poll>,
-    project: &ProjectId,
     id: &ReviewId,
+    now: Instant,
 ) -> bool {
+    let Some(poll) = polls.get(id) else {
+        return false;
+    };
+    if now.saturating_duration_since(poll.looked) >= SLOWEST {
+        return true;
+    }
     let mut mine: Vec<(&ReviewId, Instant)> = polls
         .iter()
-        .filter(|(_, p)| &p.project == project)
+        .filter(|(_, p)| p.project == poll.project)
         .map(|(id, p)| (id, p.active))
         .collect();
     mine.sort_by_key(|p| std::cmp::Reverse(p.1));

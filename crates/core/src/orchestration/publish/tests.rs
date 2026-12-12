@@ -704,26 +704,32 @@ async fn checks_are_polled_with_a_backoff_until_they_are_done() {
 }
 
 #[test]
-fn at_most_five_pull_requests_of_a_project_are_polled() {
+fn five_pull_requests_of_a_project_are_polled_often_and_the_others_every_five_minutes() {
     let start = tokio::time::Instant::now();
     let mut polls = std::collections::BTreeMap::new();
     for n in 0..7u64 {
         let poll = super::Poll {
             project: ProjectId(if n == 6 { "p2" } else { "p1" }.into()),
             active: start + Duration::from_secs(n),
+            looked: start + Duration::from_secs(n),
             generation: n,
         };
         polls.insert(crate::protocol::review::ReviewId(format!("r{n}")), poll);
     }
-    let polled = |p: &str, r: &str| {
-        super::among_polled(
+    let polled = |r: &str, at: u64| {
+        super::takes_turn(
             &polls,
-            &ProjectId(p.into()),
             &crate::protocol::review::ReviewId(r.into()),
+            start + Duration::from_secs(at),
         )
     };
-    assert!(!polled("p1", "r0"));
-    assert!(polled("p1", "r1") && polled("p1", "r5") && polled("p2", "r6"));
+    // At first only the five most recently active of p1 (and p2's one).
+    assert!(!polled("r0", 20));
+    assert!(polled("r1", 20) && polled("r5", 20) && polled("r6", 20));
+    // The sixth is not forgotten: it looks once five minutes have passed.
+    assert!(!polled("r0", 5 * 60 - 1));
+    assert!(polled("r0", 5 * 60));
+    assert!(!polled("nothing", 5 * 60));
 }
 
 #[test]
