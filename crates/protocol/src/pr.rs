@@ -194,6 +194,11 @@ pub struct PullRequest {
     /// The last commit Ovra pushed to `branch`: an update is refused when
     /// the remote branch moved away from it.
     pub pushed: String,
+    /// The commit of `base` its first commit was built on: while every
+    /// commit on `branch` is Ovra's (the head is `pushed`), the pull
+    /// request changes `start..pushed`. `None` in what was saved before.
+    #[serde(default)]
+    pub start: Option<String>,
     /// What it said when last asked; `None` until then.
     pub status: Option<PrStatus>,
 }
@@ -445,6 +450,7 @@ mod tests {
                 Request::Pr(PrRequest::Issue { project: ProjectId("p1".into()), number: 12 }),
                 Request::Pr(PrRequest::BranchChecks { project: ProjectId("p1".into()) }),
                 Request::Pr(PrRequest::CheckLog { project: ProjectId("p1".into()), run: 9 }),
+                Request::Pr(PrRequest::Merge { task: TaskId("t1".into()), head: "abc".into() }),
             ],
             "responses": [
                 Response::Pr(PrResponse::Status(GhStatus {
@@ -464,6 +470,7 @@ mod tests {
                     base: "main".into(),
                     branch: "ovra/t1/fix".into(),
                     pushed: "abc".into(),
+                    start: Some("b0".into()),
                     status: Some(status.clone()),
                 })),
                 Response::Pr(PrResponse::Issues(vec![IssueSummary {

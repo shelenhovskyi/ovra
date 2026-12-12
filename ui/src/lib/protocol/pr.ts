@@ -73,6 +73,8 @@ export type PullRequest = {
   branch: string;
   /** The last commit Ovra pushed: an update is refused when the remote branch moved from it. */
   pushed: string;
+  /** The commit of `base` its first commit was built on; absent or null in older state. */
+  start?: string | null;
   /** Null until asked. */
   status: PrStatus | null;
 };

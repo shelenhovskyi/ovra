@@ -82,7 +82,15 @@ export type AuditEvent =
   | { kind: "branch_merged"; review: ReviewId; from: string; branch: string; old: string; commit: string }
   /** The person opened a pull request of a worker's item. */
   | { kind: "pull_request_opened"; review: ReviewId; remote: string; number: number; url: string }
-  | { kind: "pull_request_merged"; review: ReviewId; number: number; url: string; head: string; agreed: boolean }
+  | {
+      kind: "pull_request_merged";
+      review: ReviewId;
+      number: number;
+      url: string;
+      head: string;
+      agreed: boolean;
+      queued: boolean;
+    }
   /** An entry on a task's board; `text` without header values or token-like words, cut to 4 KiB. */
   | {
       kind: "board_entry";

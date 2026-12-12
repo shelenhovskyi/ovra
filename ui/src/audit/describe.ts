@@ -319,7 +319,9 @@ export function describe(entry: AuditEntry): Described {
       };
     case "pull_request_merged":
       return {
-        title: `Pull request #${event.number} merged`,
+        title: event.queued
+          ? `Pull request #${event.number} set to merge when checks pass`
+          : `Pull request #${event.number} merged`,
         detail: event.agreed
           ? `At ${event.head.slice(0, 12)}, as the project's merge agreement lets Ovra.`
           : `At ${event.head.slice(0, 12)}, on the person's Merge.`,

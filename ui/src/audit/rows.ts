@@ -292,7 +292,7 @@ export function rowOf(entry: AuditEntry): Row {
     case "pull_request_opened":
       return row("branch", `Opened pull request #${event.number}`);
     case "pull_request_merged":
-      return row("branch", `Merged pull request #${event.number}`);
+      return row("branch", `${event.queued ? "Set to merge" : "Merged"} pull request #${event.number}`);
     case "coordinator_started_task":
       return row("agent", "Started a task from your message");
     case "language_server_started":
