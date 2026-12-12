@@ -131,3 +131,36 @@ async fn only_a_comment_ovra_handed_the_task_gets_a_reply() {
     assert_eq!(done.err().map(|e| e.code), Some(ErrorCode::Forbidden));
     assert!(lock(&f.forge.replies).is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_comment_held_for_the_person_never_gets_a_reply_however_many_wait() {
+    let f = handed().await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"lands": "pull_request", "replies": true}}}),
+    )
+    .await;
+    // More comments from people without write access than are held: the
+    // first falls out of the held list, and is still not the agent's.
+    let mut all = lock(&f.forge.comments).get(&1).cloned().unwrap_or_default();
+    all.extend((10..70).map(|n| comment(&format!("comment:{n}"), false, "hi")));
+    lock(&f.forge.comments).insert(1, all);
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    let id = item(&f.core).await.id.0;
+    ok(
+        &f.core,
+        json!({"method": "pr.refresh", "params": {"id": id}}),
+    )
+    .await;
+    let lead = caller("s1", ToolRole::Coordinator);
+    for comment in ["comment:2", "comment:10"] {
+        let done = f.core.reply_on_pr(&lead, comment, "ok").await;
+        assert_eq!(
+            done.err().map(|e| e.code),
+            Some(ErrorCode::NotFound),
+            "{comment}"
+        );
+    }
+    assert!(lock(&f.forge.replies).is_empty());
+}

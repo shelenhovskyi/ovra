@@ -72,6 +72,8 @@ pub(in super::super) async fn on_status(
     // Claimed under the lock, so two reads never hand one comment twice.
     let new = with(core, &task.id, |l| {
         l.comments_seen.retain(|id| all.iter().any(|c| &c.id == id));
+        l.comments_handed
+            .retain(|id| all.iter().any(|c| &c.id == id));
         let new: Vec<PrComment> = all
             .into_iter()
             .filter(|c| !c.resolved && !(c.can_write && c.body.trim_end().ends_with(SIGNED)))
@@ -103,6 +105,9 @@ pub(in super::super) async fn on_status(
             .retain(|id| !later.iter().any(|c| &c.id == id));
         if failed {
             hold_for_person(l, send[..fitted].to_vec());
+        } else {
+            l.comments_handed
+                .extend(send[..fitted].iter().map(|c| c.id.clone()));
         }
     });
     if let Err(e) = sent {

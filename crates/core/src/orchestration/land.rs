@@ -106,6 +106,10 @@ pub(super) struct Landing {
     /// ([`comments`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) comments_seen: Vec<String>,
+    /// The comments that reached the task's agent, by id, while the
+    /// server lists them: the only ones it may reply to ([`replies`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) comments_handed: Vec<String>,
     /// Comments from people without write access, waiting for the person.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) held_comments: Vec<crate::protocol::pr::PrComment>,
@@ -427,6 +431,7 @@ impl Landing {
             fixes: 0,
             comments_seen: Vec::new(),
             held_comments: Vec::new(),
+            comments_handed: Vec::new(),
             reply_drafts: Vec::new(),
             comments_read: None,
         }

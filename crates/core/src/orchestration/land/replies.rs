@@ -74,10 +74,8 @@ impl Core {
         if landing.merged {
             return Err(conflict("the task's pull request merged"));
         }
-        // Only a comment Ovra handed this task's agent.
-        let handed = landing.comments_seen.iter().any(|c| c == comment)
-            && !landing.held_comments.iter().any(|c| c.id == comment);
-        if !handed {
+        // Only a comment that reached this task's agent.
+        if !landing.comments_handed.iter().any(|c| c == comment) {
             return Err(ProtocolError::new(
                 ErrorCode::NotFound,
                 "no such comment: reply only to one Ovra sent you from the pull request",
