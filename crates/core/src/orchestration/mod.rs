@@ -230,8 +230,8 @@ struct State {
     /// Messages each session sent to each other task (`message_task`,
     /// [`other_tasks`]); not saved.
     task_messages: BTreeMap<(SessionId, SessionId), u32>,
-    /// Each part's turn now running, by its number in `turns_started`,
-    /// with its copy's tree once read ([`parts`]); not saved.
+    /// Each part's latest turn, by its number in `turns_started`, with its
+    /// copy's tree as it started once read ([`parts`]); not saved.
     turn_trees: BTreeMap<SessionId, (u64, Option<String>)>,
     /// Parts' turns started since Ovra started ([`parts`]).
     turns_started: u64,
@@ -607,10 +607,8 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         }
         _ => {}
     }
-    if status.is_ended() && !relaunching(core, session) {
-        // A turn that ends with its session is read by no turn end; one cut
-        // off by a relaunch is judged with the next (`parts::turn_started`).
-        core.orchestration_state().lock().turn_trees.remove(session);
+    if status.is_ended() {
+        parts::session_ended(core, session);
     }
     if !(status.is_ended() || *status == AgentStatus::Idle) {
         return;

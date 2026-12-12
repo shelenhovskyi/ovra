@@ -49,6 +49,10 @@ pub(super) struct Entry {
     /// (`super::parts`); `None` until read, and for older items.
     #[serde(default)]
     pub(super) requested_tree: Option<String>,
+    /// How many requests for review this item got: names the request a
+    /// part's turn end read (`super::parts`).
+    #[serde(default)]
+    pub(super) requests: u64,
     /// The diff of the last reject, sent with the next comment.
     rejected: Option<String>,
     /// The files as they were when the person decided, kept as the record
@@ -376,6 +380,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         summary: None,
         requested: false,
         requested_tree: None,
+        requests: 0,
         rejected: None,
         not_copied: Vec::new(),
         taken: None,
@@ -3057,6 +3062,7 @@ pub(super) fn request(
         e.summary = Some(summary.clone());
         e.requested = true;
         e.requested_tree = None;
+        e.requests += 1;
         e.state = state;
         e.wants = wants.clone();
         ready_now(e);
@@ -3124,6 +3130,7 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         summary: None,
         requested: false,
         requested_tree: None,
+        requests: 0,
         rejected: None,
         not_copied: Vec::new(),
         taken: None,

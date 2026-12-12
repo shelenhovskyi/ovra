@@ -1001,9 +1001,6 @@ pub(super) fn tell_coordinator(core: &Core, worker: &SessionId, what: &str) {
 /// asked for review in that turn goes with it.
 pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
     let asked = super::lead::take_asked(core, worker);
-    if asked {
-        super::parts::ended_asking(core, worker);
-    }
     // A part Ovra went on with after a restart reports as if its lead had
     // asked it to.
     let answered =

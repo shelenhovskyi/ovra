@@ -535,9 +535,9 @@ async fn only_the_person_goes_on_with_a_stopped_part() {
     assert!(resumed.is_ok(), "{resumed:?}");
 }
 
-/// A2: a turn end that is still being read when the part's next turn
-/// starts and asks for review leaves that new request alone, and sends no
-/// finish note: the new turn's end decides.
+/// A2: a request the part makes while its last turn's end is still read
+/// (asking while idle, with no turn of its own) is its report: the read
+/// leaves it standing and sends no finish note.
 #[tokio::test(start_paused = true)]
 async fn a_request_made_while_an_end_is_read_stands() {
     // Each later turn takes a while of paused time, so the test acts
@@ -553,7 +553,7 @@ async fn a_request_made_while_an_end_is_read_stands() {
     assert!(f.core.send_message(&boss, &s2, "also c.rs").await.is_ok());
     until(&mut rx, "s2", AgentStatus::Working).await;
     // The turn start's own look is done; then the turn edits the copy, and
-    // its end's read waits.
+    // every look from now on waits, its end's read among them.
     wait::settle().await;
     f.wt.put(&dir, "c.rs", "half\n");
     f.wt.hold_looks
@@ -564,21 +564,23 @@ async fn a_request_made_while_an_end_is_read_stands() {
             && f.wt.looks_held.load(std::sync::atomic::Ordering::SeqCst) >= 2
     })
     .await;
-    // The person writes, and the part's new turn asks for review.
-    ok(
-        &f.core,
-        json!({"method": "agents.send", "params": {"session": "s2", "text": "finish it"}}),
-    )
+    // The request is recorded at once; its own look of the copy waits too
+    // (as does any read of the review list meanwhile).
+    wait::settle().await;
+    let held = f.wt.looks_held.load(std::sync::atomic::Ordering::SeqCst);
+    let core = f.core.clone();
+    let asked = tokio::spawn(async move {
+        let me = caller("s2", ToolRole::Worker);
+        core.request_review(&me, None, "done with c.rs").await
+    });
+    wait::until("the request's look", || {
+        f.wt.looks_held.load(std::sync::atomic::Ordering::SeqCst) > held
+    })
     .await;
-    until(&mut rx, "s2", AgentStatus::Working).await;
-    // The end's read goes on only once the request is made: nothing in
-    // `request_review` waits before it records the request.
     f.wt.release_looks();
-    let me = caller("s2", ToolRole::Worker);
-    let asked = f.core.request_review(&me, None, "done with c.rs").await;
+    let asked = asked.await.unwrap_or_else(|e| panic!("{e}"));
     assert!(asked.is_ok(), "{asked:?}");
-    until(&mut rx, "s2", AgentStatus::Idle).await;
-    wait::until("both ends read", || {
+    wait::until("the end read", || {
         !crate::orchestration::parts::ending(&f.core, &s2)
     })
     .await;
@@ -593,10 +595,9 @@ async fn a_request_made_while_an_end_is_read_stands() {
     assert_eq!(first(&f.core).await.state, ReviewState::Approved);
 }
 
-/// A2: a turn that starts while an earlier end is read answers for both:
-/// it leaves the copy as it found it, but the earlier turn's rework is
-/// still unreported, so the old request is void and the part is told to
-/// finish.
+/// A2: a turn that starts while an earlier end is read and changes
+/// nothing does not save the request the earlier turn's rework voided: each
+/// turn is judged from its own start, and the part is told to finish.
 #[tokio::test(start_paused = true)]
 async fn a_turn_started_while_an_end_is_read_answers_for_it() {
     let turn = vec![Step::Say("on it"), Step::Wait(5_000), Step::Say("so far")];
@@ -627,13 +628,20 @@ async fn a_turn_started_while_an_end_is_read_answers_for_it() {
     until(&mut rx, "s2", AgentStatus::Working).await;
     f.wt.release_looks();
     until(&mut rx, "s2", AgentStatus::Idle).await;
-    wait::until_async("Ovra's finish note", async || {
-        transcript(&f.core, "s2")
+    // Notes sent while a turn runs reach it together.
+    wait::until_async("the stop", async || {
+        turn_notes(&f.core, "s1")
             .await
             .iter()
-            .any(|m| matches!(m, AgentMessage::UserText { text, .. } if text == crate::orchestration::parts::FINISH))
+            .any(|n| n.contains("failed 3 times in a row"))
     })
     .await;
+    let finish = transcript(&f.core, "s2")
+        .await
+        .iter()
+        .filter(|m| matches!(m, AgentMessage::UserText { text, .. } if text == crate::orchestration::parts::FINISH))
+        .count();
+    assert_eq!(finish, 2);
     set_auto_keep(&f.core, true).await;
     auto_keep::run(&f.core, &s2).await;
     assert_eq!(first(&f.core).await.state, ReviewState::Open, "not kept");
