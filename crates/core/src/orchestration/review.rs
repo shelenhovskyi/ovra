@@ -2703,6 +2703,10 @@ pub(super) async fn discard(
         super::check::forget(core, &entry.session);
     }
     let outcome = reject(core, id).await?;
+    // Its Keep no longer waits to be pushed.
+    if let Some(task) = super::tasks::of_worker(core, &entry.session) {
+        super::land::offline::done(core, &task.id, id);
+    }
     let what = match &words {
         Some(words) if words == LEAD_ALONE => {
             audit(core, &outcome.0, ReviewAction::CoordinatorDiscarded);

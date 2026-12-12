@@ -258,6 +258,21 @@ impl GhForge {
                 "the remote branch changed since Ovra last pushed to it",
             ));
         }
+        // The server answered and turned the push down (a hook, a rule):
+        // a reason of its own, never a try again.
+        if let Some(line) = pushed
+            .stdout
+            .lines()
+            .find(|line| line.starts_with('!') && line.contains("[remote rejected]"))
+        {
+            return Err(ProtocolError::new(
+                ErrorCode::Internal,
+                format!(
+                    "the remote turned the push down: {}",
+                    parse::scrub(line.trim())
+                ),
+            ));
+        }
         Err(failed("git push", &pushed))
     }
 

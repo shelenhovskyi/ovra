@@ -60,7 +60,7 @@ describe("GitModel", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(fetches()).toBe(2);
       // A failed fetch says nothing, and the next waits longer (a sign-in it could not ask for).
-      core.failNext.set("git.fetch", new CoreError({ code: "unavailable", message: "no network" }));
+      core.failNext.set("git.fetch", new CoreError({ code: "offline", message: "no network" }));
       await vi.advanceTimersByTimeAsync(FETCH_EVERY_MS);
       expect(fetches()).toBe(3);
       expect(model.error).toBeNull();
@@ -147,7 +147,7 @@ describe("GitModel", () => {
       await vi.advanceTimersByTimeAsync(FETCH_EVERY_MS);
       expect(fetched()).toBe(2);
 
-      core.failNext.set("git.fetch", new CoreError({ code: "unavailable", message: "no network" }));
+      core.failNext.set("git.fetch", new CoreError({ code: "offline", message: "no network" }));
       await vi.advanceTimersByTimeAsync(FETCH_EVERY_MS);
       expect(fetched()).toBe(3);
       model.dispose();

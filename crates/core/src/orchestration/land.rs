@@ -87,9 +87,10 @@ pub(super) struct Landing {
     /// (`merge_pr::ask`), once it did.
     #[serde(default)]
     pub(super) asked: Option<EntryId>,
-    /// A Keep whose push waits for the network ([`offline`]).
-    #[serde(default)]
-    pub(super) offline: Option<offline::Waiting>,
+    /// The Keeps whose pushes wait for the network, one per item
+    /// ([`offline`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) offline: Vec<offline::Waiting>,
 }
 
 /// A merge the server finishes once checks and rules pass.
@@ -397,7 +398,7 @@ impl Landing {
             heads: Vec::new(),
             waits_said: None,
             asked: None,
-            offline: None,
+            offline: Vec::new(),
         }
     }
 }

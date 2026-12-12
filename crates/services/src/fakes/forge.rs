@@ -73,6 +73,8 @@ pub struct MemoryForge {
     pub hold_merges: Mutex<Option<std::sync::Arc<tokio::sync::Semaphore>>>,
     /// While set, `fetch` and `push` fail (`Offline`), as with no network.
     pub offline: Mutex<bool>,
+    /// While set, each `push` waits for a permit of it first.
+    pub hold_pushes: Mutex<Option<std::sync::Arc<tokio::sync::Semaphore>>>,
 }
 
 impl Default for MemoryForge {
@@ -117,6 +119,7 @@ impl Default for MemoryForge {
             hold_views: Mutex::default(),
             hold_merges: Mutex::default(),
             offline: Mutex::default(),
+            hold_pushes: Mutex::default(),
         }
     }
 }
@@ -331,9 +334,6 @@ impl Forge for MemoryForge {
         branch: String,
         expect: String,
     ) -> BoxFuture<'_, Result<()>> {
-        if *lock(&self.offline) {
-            return Box::pin(async move { Err(self.no_network(&remote)) });
-        }
         let mut branches = lock(&self.branches);
         let key = (remote.clone(), branch.clone());
         let result = if !branch.starts_with("ovra/") {
@@ -361,9 +361,22 @@ impl Forge for MemoryForge {
         branch: String,
         expect: Option<String>,
     ) -> BoxFuture<'_, Result<()>> {
-        let mut branches = lock(&self.branches);
-        let key = (remote.clone(), branch.clone());
-        let result = if branches.get(&key) == expect.as_ref() {
+        let hold = lock(&self.hold_pushes).clone();
+        Box::pin(async move {
+            if let Some(hold) = hold {
+                let _ = hold.acquire().await;
+            }
+            if *lock(&self.offline) {
+                return Err(self.no_network(&remote));
+            }
+            let mut branches = lock(&self.branches);
+            let key = (remote.clone(), branch.clone());
+            if branches.get(&key) != expect.as_ref() {
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!("{remote}/{branch} moved"),
+                ));
+            }
             branches.insert(key, commit.clone());
             drop(branches);
             // An open pull request from the branch moves with it.
@@ -372,13 +385,7 @@ impl Forge for MemoryForge {
             }
             lock(&self.pushed).push((remote, commit, branch));
             Ok(())
-        } else {
-            Err(ProtocolError::new(
-                ErrorCode::Conflict,
-                format!("{remote}/{branch} moved"),
-            ))
-        };
-        Box::pin(async move { result })
+        })
     }
 
     fn create(&self, _: PathBuf, draft: PrDraft) -> BoxFuture<'_, Result<PrInfo>> {

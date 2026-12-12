@@ -288,7 +288,7 @@ pub(crate) fn failed(what: &str, output: &Output) -> ProtocolError {
 /// network or the remote server could not be reached, or the server said
 /// it is down for now: the same call may work later. The one place that
 /// tells it, for every call that reaches a remote.
-const UNREACHABLE: [&str; 17] = [
+const UNREACHABLE: [&str; 20] = [
     "Could not resolve host",
     "Could not resolve hostname",
     "Temporary failure in name resolution",
@@ -306,12 +306,19 @@ const UNREACHABLE: [&str; 17] = [
     "TLS handshake timeout",
     "The requested URL returned error: 50",
     "Service Unavailable",
+    "HTTP 502",
+    "HTTP 503",
+    "HTTP 504",
 ];
 
 /// Whether stderr `text` says the network or the remote could not be
-/// reached ([`UNREACHABLE`]).
+/// reached ([`UNREACHABLE`]). Lines the server wrote (`remote: `, a hook's
+/// words) never count: a server that answered was reached, and its words
+/// must not turn a refusal into a try again.
 pub(crate) fn unreachable(text: &str) -> bool {
-    UNREACHABLE.iter().any(|said| text.contains(said))
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with("remote:"))
+        .any(|line| UNREACHABLE.iter().any(|said| line.contains(said)))
 }
 
 #[cfg(test)]
@@ -319,6 +326,47 @@ mod tests {
     use super::*;
     #[cfg(target_os = "linux")]
     use ovra_services::fakes::wait;
+
+    #[test]
+    fn only_what_this_computer_says_about_reaching_the_remote_reads_as_offline() {
+        let code = |stderr: &str| {
+            let output = Output {
+                success: false,
+                code: Some(1),
+                stdout: String::new(),
+                stderr: stderr.to_owned(),
+            };
+            failed("git push", &output).code
+        };
+        let cases = [
+            (
+                "fatal: unable to access 'https://h.example/r/': Could not resolve host: h.example",
+                ErrorCode::Offline,
+            ),
+            (
+                "ssh: connect to host h.example port 22: Connection timed out",
+                ErrorCode::Offline,
+            ),
+            // A server hook's words: the server answered.
+            (
+                "remote: CI could not be reached: Connection refused\n\
+                 To h.example:o/r.git\n ! [remote rejected] ovra/t1 -> ovra/t1 (pre-receive hook declined)",
+                ErrorCode::Internal,
+            ),
+            (
+                "git@h.example: Permission denied (publickey).\n\
+                 fatal: Could not read from remote repository.",
+                ErrorCode::Internal,
+            ),
+            (
+                "fatal: Authentication failed for 'https://h.example/r/'",
+                ErrorCode::Internal,
+            ),
+        ];
+        for (stderr, want) in cases {
+            assert_eq!(code(stderr), want, "{stderr}");
+        }
+    }
 
     #[test]
     fn programs_are_found_only_in_absolute_directories() {

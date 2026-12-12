@@ -140,7 +140,7 @@ const fetches = new Map<ProjectId, FetchState>();
 
 /** A fetch that failed this way will likely fail again soon: git could not reach or sign in to the remote. */
 function remoteFailure(err: unknown): boolean {
-  return err instanceof CoreError && (err.code === "unavailable" || err.code === "internal");
+  return err instanceof CoreError && (err.code === "offline" || err.code === "unavailable" || err.code === "internal");
 }
 
 /** The panel's model of `project`, while the panel is mounted. */

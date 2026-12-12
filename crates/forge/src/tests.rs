@@ -298,6 +298,37 @@ async fn a_push_the_remote_cannot_be_reached_for_says_offline() {
 }
 
 #[tokio::test]
+async fn a_push_a_server_hook_turns_down_says_why_and_is_not_offline() {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = Repo::new();
+    let two = repo.commit("two");
+    let hook = repo.remote.join("hooks").join("pre-receive");
+    ok(std::fs::create_dir_all(repo.remote.join("hooks")));
+    ok(std::fs::write(
+        &hook,
+        "#!/bin/sh\necho 'CI: Failed to connect to ci.example: Connection refused' >&2\nexit 1\n",
+    ));
+    ok(std::fs::set_permissions(
+        &hook,
+        std::fs::Permissions::from_mode(0o755),
+    ));
+    let forge = repo.forge();
+    let pushed = forge.push(
+        repo.work.clone(),
+        "origin".into(),
+        two,
+        "ovra/t1/fix".into(),
+        None,
+    );
+    let e = pushed
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("pushed past the hook"));
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(e.message.contains("remote rejected"), "{}", e.message);
+}
+
+#[tokio::test]
 async fn gh_that_cannot_reach_its_server_says_offline_and_other_failures_do_not() {
     let dir = ok(tempfile::tempdir());
     let cases = [
@@ -307,7 +338,7 @@ async fn gh_that_cannot_reach_its_server_says_offline_and_other_failures_do_not(
         ),
         (
             "HTTP 502: Bad Gateway (https://api.github.com/graphql)",
-            ErrorCode::Internal,
+            ErrorCode::Offline,
         ),
         (
             "GraphQL: Could not resolve to a PullRequest with the number of 7.",
