@@ -45,6 +45,8 @@ import type {
   SessionInfo,
   SetupReport,
   Task,
+  TaskId,
+  TaskPullRequest,
   Setup as TeamSetup,
   TerminalConversation,
 } from "../lib/protocol";
@@ -102,6 +104,8 @@ export class FakeAgentCore implements Transport {
   readonly readAt = new Map<ProjectId, number>();
   /** What `review.list` answers, newest first. */
   reviews: ReviewItem[] = [];
+  /** Each task's pull request as `pr.task` shows it. */
+  readonly taskPrs = new Map<TaskId, TaskPullRequest>();
   /** What `review.last_step` answers, by item. */
   lastSteps = new Map<string, FileChange[]>();
   /** What `projects.list` answers. */
@@ -284,6 +288,17 @@ export class FakeAgentCore implements Transport {
     run.lines = [...run.lines, ...lines];
     run.state = { state: "ended", end, ms };
     this.emit({ type: "shell.changed", data: { ...run } });
+  }
+
+  private taskPr(task: TaskId): TaskPullRequest {
+    const pr = this.taskPrs.get(task);
+    if (!pr) throw new CoreError({ code: "conflict", message: "this task has no pull request" });
+    return pr;
+  }
+
+  /** A task's pull request changed, as the core says it. */
+  prChanged(): void {
+    this.emit({ type: "pr.changed", data: { project: "p1", id: "r1" } });
   }
 
   emit(event: CoreEvent): void {
@@ -949,6 +964,36 @@ export class FakeAgentCore implements Transport {
         const issue = this.issues.find((i) => i.number === request.params.number);
         if (!issue) throw new CoreError({ code: "not_found", message: `issue ${request.params.number}` });
         return { type: "pr.issue", data: issue };
+      }
+      case "pr.task":
+        return { type: "pr.task", data: this.taskPrs.get(request.params.task) ?? null };
+      case "pr.merge": {
+        const pr = this.taskPr(request.params.task);
+        if (pr.pull_request.pushed !== request.params.head)
+          throw new CoreError({ code: "conflict", message: "the pull request moved" });
+        pr.merged = true;
+        this.prChanged();
+        return { type: "ok" };
+      }
+      case "pr.send_comments": {
+        const pr = this.taskPr(request.params.task);
+        const ids = request.params.ids;
+        if (!pr.held_comments.some((c) => ids.includes(c.id)))
+          throw new CoreError({ code: "not_found", message: "none of these comments waits on the task" });
+        pr.held_comments = pr.held_comments.filter((c) => !ids.includes(c.id));
+        this.prChanged();
+        return { type: "ok" };
+      }
+      case "pr.post_reply": {
+        const pr = this.taskPr(request.params.task);
+        const { comment, body } = request.params;
+        const draft = pr.reply_drafts.find((d) => d.comment === comment);
+        if (!draft) throw new CoreError({ code: "not_found", message: "no reply to this comment waits on the task" });
+        if (draft.body !== body)
+          throw new CoreError({ code: "conflict", message: "the reply changed since you read it" });
+        pr.reply_drafts = pr.reply_drafts.filter((d) => d !== draft);
+        this.prChanged();
+        return { type: "ok" };
       }
       case "pr.branch_checks":
         return { type: "pr.branch_checks", data: this.branchPr };

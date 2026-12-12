@@ -19,6 +19,7 @@ import Footer from "./Footer.svelte";
 import LiveLine from "./LiveLine.svelte";
 import { openTask } from "./open-task.svelte";
 import PreviewLine from "./PreviewLine.svelte";
+import PrLine from "./PrLine.svelte";
 import { SheetFooter } from "./sheet-footer.svelte";
 
 let {
@@ -63,5 +64,6 @@ const info = $derived(sessions.byId.get(session));
   <BackgroundLine session={info} />
   <PreviewLine session={info} {servers} />
   <AfterLine session={info} />
+  <PrLine {task} />
   <Footer bind:this={footer} {task} footer={box} session={info} agent="Claude" />
 {/if}

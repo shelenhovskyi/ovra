@@ -44,6 +44,7 @@ import { headerState } from "../task/header";
 import LiveLine from "../task/LiveLine.svelte";
 import { openTask } from "../task/open-task.svelte";
 import PreviewLine from "../task/PreviewLine.svelte";
+import PrLine from "../task/PrLine.svelte";
 import { taskPages } from "../task/pages";
 import Steps from "../task/Steps.svelte";
 import { SheetFooter } from "../task/sheet-footer.svelte";
@@ -451,6 +452,7 @@ function show(tab: SideTab): void {
         <PreviewLine session={info} servers={null} pages={sitePages} />
       {/if}
       {#key info.id}<AfterLine session={info} />{/key}
+      <PrLine {task} />
       <Footer bind:this={footerBox} bind:composed {task} footer={waits} session={info} {agent} {review} {onlink} />
     {/snippet}
   </Centre>
