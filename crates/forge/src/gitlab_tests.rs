@@ -194,6 +194,16 @@ async fn merged(fake: &FakeCli, method: MergeMethod, auto: bool) -> Result<Merge
 }
 
 #[tokio::test]
+async fn a_queued_merge_is_cancelled_on_its_merge_request() {
+    let dir = ok(tempfile::tempdir());
+    let fake = FakeCli::glab("{}");
+    let forge = fake.forge(false);
+    ok(forge.cancel_merge(dir.path().into(), REPO.into(), 4).await);
+    let cancel = format!("{MR}/cancel_merge_when_pipeline_succeeds");
+    assert_eq!(fake.calls(), [api("POST", &cancel, &[])]);
+}
+
+#[tokio::test]
 async fn a_merge_names_the_head_it_looked_at() {
     let fake = FakeCli::glab("");
     fake.answer(1, &open_at(&head()), 0);

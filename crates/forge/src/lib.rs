@@ -629,6 +629,15 @@ impl Forge for GhForge {
         })
     }
 
+    fn cancel_merge(&self, root: PathBuf, repo: String, number: u64) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            match self.repo_kind(&root, &repo).await? {
+                ForgeKind::Gitlab => self.glab_cancel_merge(&root, &repo, number).await,
+                ForgeKind::Github => self.gh_cancel_merge(&root, &repo, number).await,
+            }
+        })
+    }
+
     fn comments(
         &self,
         root: PathBuf,

@@ -85,6 +85,13 @@ pub trait Forge: Send + Sync + Debug {
         let _ = (root, repo, number, merge);
         no_call("merges nothing")
     }
+    /// Turns off a merge of pull request `number` of `repo` that waits for
+    /// its checks (GitHub auto-merge, GitLab merge when the pipeline
+    /// succeeds), so nothing merges by itself. Only takes back.
+    fn cancel_merge(&self, root: PathBuf, repo: String, number: u64) -> BoxFuture<'_, Result<()>> {
+        let _ = (root, repo, number);
+        no_call("cancels no merges")
+    }
     /// The comments on pull request `number` of `repo`, oldest first: on
     /// lines, reviews' bodies and comments on the whole. Only reads.
     fn comments(

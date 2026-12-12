@@ -317,6 +317,19 @@ impl GhForge {
         })
     }
 
+    /// The merge set to happen when the pipeline succeeds goes off.
+    pub(crate) async fn glab_cancel_merge(
+        &self,
+        root: &Path,
+        repo: &str,
+        number: u64,
+    ) -> Result<()> {
+        let (host, path) = project(repo)?;
+        let cancel = format!("{path}/merge_requests/{number}/cancel_merge_when_pipeline_succeeds");
+        self.glab_api(root, host, "POST", &cancel, &[]).await?;
+        Ok(())
+    }
+
     pub(crate) async fn glab_comments(
         &self,
         root: &Path,

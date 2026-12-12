@@ -262,3 +262,27 @@ async fn a_reply_goes_only_to_a_comment_of_this_pull_request() {
         assert!(fake.calls().is_empty());
     }
 }
+
+#[tokio::test]
+async fn a_queued_merge_is_turned_off_by_number_and_nothing_else() {
+    let dir = ok(tempfile::tempdir());
+    let fake = FakeGh::new("");
+    let forge = fake.forge(false);
+    ok(forge.cancel_merge(dir.path().into(), REPO.into(), 7).await);
+    assert_eq!(
+        fake.calls(),
+        [strings(&[
+            "pr",
+            "merge",
+            "7",
+            "--repo",
+            REPO,
+            "--disable-auto"
+        ])]
+    );
+    let bad = forge
+        .cancel_merge(dir.path().into(), "--repo=x/o/r".into(), 7)
+        .await;
+    assert_eq!(bad.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+    assert_eq!(fake.calls().len(), 1);
+}

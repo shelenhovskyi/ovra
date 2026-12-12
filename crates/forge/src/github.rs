@@ -117,6 +117,19 @@ impl GhForge {
         Ok(())
     }
 
+    /// `gh pr merge --disable-auto`: the auto-merge Ovra set goes off.
+    pub(crate) async fn gh_cancel_merge(&self, root: &Path, repo: &str, number: u64) -> Result<()> {
+        parse::repo_name(repo)?;
+        let gh = self.gh()?;
+        let number = number.to_string();
+        let args = ["pr", "merge", &number, "--repo", repo, "--disable-auto"];
+        let off = run(&gh, root, "gh pr merge", &args, None, GH_TIMEOUT).await?;
+        if !off.success {
+            return Err(failed("gh pr merge --disable-auto", &off));
+        }
+        Ok(())
+    }
+
     /// The PR's state and head, as `gh pr view` says.
     async fn gh_head(&self, root: &Path, repo: &str, number: &str) -> Result<(String, String)> {
         let gh = self.gh()?;
