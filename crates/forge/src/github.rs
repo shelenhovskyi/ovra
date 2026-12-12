@@ -28,6 +28,14 @@ databaseId author{login} authorAssociation path line originalLine body url creat
 reviews(first:100){nodes{databaseId author{login} authorAssociation body url createdAt}}\
 comments(first:100){nodes{databaseId author{login} authorAssociation body url createdAt}}}}}";
 
+/// Whether a pull request waits in the merge queue or to merge by itself.
+const QUEUED_QUERY: &str = "query($owner:String!,$name:String!,$number:Int!){\
+repository(owner:$owner,name:$name){pullRequest(number:$number){\
+id isInMergeQueue autoMergeRequest{enabledAt}}}}";
+
+/// Takes a pull request out of the merge queue.
+const DEQUEUE: &str = "mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}";
+
 /// What a comment's id names: the kind of comment and GitHub's number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CommentId {
@@ -117,10 +125,60 @@ impl GhForge {
         Ok(())
     }
 
-    /// `gh pr merge --disable-auto`: the auto-merge Ovra set goes off.
+    /// The merge Ovra set going stops: a pull request already in the
+    /// merge queue leaves it (`--disable-auto` does not take it out), and
+    /// auto-merge goes off where it is on; one waiting on neither is left
+    /// as it is.
     pub(crate) async fn gh_cancel_merge(&self, root: &Path, repo: &str, number: u64) -> Result<()> {
-        parse::repo_name(repo)?;
+        let (host, owner, name) = parts(repo)?;
         let gh = self.gh()?;
+        let query = format!("query={QUEUED_QUERY}");
+        let (owner, name) = (format!("owner={owner}"), format!("name={name}"));
+        let numbered = format!("number={number}");
+        let args = [
+            "api",
+            "graphql",
+            "--hostname",
+            host,
+            "-f",
+            &query,
+            "-f",
+            &owner,
+            "-f",
+            &name,
+            "-F",
+            &numbered,
+        ];
+        let read = run(&gh, root, "gh api graphql", &args, None, GH_TIMEOUT).await?;
+        if !read.success {
+            return Err(api_failed("gh api graphql", &read));
+        }
+        match queued(&read.stdout)? {
+            Queued::Not => return Ok(()),
+            Queued::Auto => {}
+            Queued::InQueue { id, auto } => {
+                let query = format!("query={DEQUEUE}");
+                let id = format!("id={id}");
+                let args = [
+                    "api",
+                    "graphql",
+                    "--hostname",
+                    host,
+                    "-f",
+                    &query,
+                    "-f",
+                    &id,
+                ];
+                let out = run(&gh, root, "gh api graphql", &args, None, GH_TIMEOUT).await?;
+                if !out.success {
+                    return Err(api_failed("gh api graphql dequeuePullRequest", &out));
+                }
+                // Left on, auto-merge would queue it again once checks pass.
+                if !auto {
+                    return Ok(());
+                }
+            }
+        }
         let number = number.to_string();
         let args = ["pr", "merge", &number, "--repo", repo, "--disable-auto"];
         let off = run(&gh, root, "gh pr merge", &args, None, GH_TIMEOUT).await?;
@@ -363,6 +421,45 @@ fn comment_body(body: &str) -> String {
     }
     body.truncate(end);
     body
+}
+
+/// Where a pull request waits to merge, as [`QUEUED_QUERY`] says.
+#[derive(Debug, PartialEq, Eq)]
+enum Queued {
+    /// In the merge queue, by its node id; `auto` when auto-merge is on too.
+    InQueue {
+        id: String,
+        auto: bool,
+    },
+    /// Set to merge by itself once its checks pass.
+    Auto,
+    Not,
+}
+
+fn queued(stdout: &str) -> Result<Queued> {
+    let json: Value = serde_json::from_str(stdout).map_err(|_| garbled("gh api graphql"))?;
+    let pr = &json["data"]["repository"]["pullRequest"];
+    if !pr.is_object() {
+        return Err(ProtocolError::new(
+            ErrorCode::NotFound,
+            "no such pull request",
+        ));
+    }
+    let auto = pr["autoMergeRequest"].is_object();
+    if pr["isInMergeQueue"].as_bool() == Some(true) {
+        // A node id is letters, digits, `_`, `-` and `=`; anything else is
+        // not GitHub's answer.
+        let id = pr["id"].as_str().unwrap_or_default();
+        let fine = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '=');
+        if id.is_empty() || id.len() > 200 || !id.chars().all(fine) {
+            return Err(garbled("gh api graphql"));
+        }
+        return Ok(Queued::InQueue {
+            id: id.to_owned(),
+            auto,
+        });
+    }
+    Ok(if auto { Queued::Auto } else { Queued::Not })
 }
 
 /// The comments of `comments`' query, oldest first. Reviews without a

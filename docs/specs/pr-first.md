@@ -224,7 +224,10 @@ branch. Merging:
   reviews and required checks always decide; Ovra waits on them.
 - If the repository allows auto-merge (GitHub) or "merge when pipeline
   succeeds" (GitLab), Ovra turns that on instead of polling to the end.
-  A repository with a merge queue gets the PR queued.
+  A repository with a merge queue gets the PR queued. When a check fails
+  or someone else pushes, Ovra stops that merge: auto-merge goes off,
+  and a PR already in the merge queue is taken out of it
+  (`dequeuePullRequest`; `--disable-auto` alone leaves it queued).
 - The person's Merge press works at any level. The phone has no Merge
   (as it has no Keep), and can't change `More.merge`.
 - An agent never merges. Only Ovra does, on the person's press or by

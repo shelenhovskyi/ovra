@@ -263,26 +263,116 @@ async fn a_reply_goes_only_to_a_comment_of_this_pull_request() {
     }
 }
 
+/// GitHub's answer on where pull request 7 waits to merge.
+fn waits(in_queue: bool, auto: bool) -> String {
+    let auto = if auto { r#"{"enabledAt":"t"}"# } else { "null" };
+    format!(
+        r#"{{"data":{{"repository":{{"pullRequest":{{"id":"PR_kw7","isInMergeQueue":{in_queue},"autoMergeRequest":{auto}}}}}}}}}"#
+    )
+}
+
+fn asked_where_it_waits(call: &[String]) {
+    assert_eq!(
+        call[..4],
+        strings(&["api", "graphql", "--hostname", "github.com"])
+    );
+    assert!(call[5].starts_with("query=query("), "{call:?}");
+    assert_eq!(
+        call[6..],
+        strings(&["-f", "owner=o", "-f", "name=r", "-F", "number=7"])
+    );
+}
+
 #[tokio::test]
 async fn a_queued_merge_is_turned_off_by_number_and_nothing_else() {
     let dir = ok(tempfile::tempdir());
     let fake = FakeGh::new("");
+    fake.answer(1, &waits(false, true), 0);
     let forge = fake.forge(false);
     ok(forge.cancel_merge(dir.path().into(), REPO.into(), 7).await);
+    let calls = fake.calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    asked_where_it_waits(&calls[0]);
     assert_eq!(
-        fake.calls(),
-        [strings(&[
-            "pr",
-            "merge",
-            "7",
-            "--repo",
-            REPO,
-            "--disable-auto"
-        ])]
+        calls[1],
+        strings(&["pr", "merge", "7", "--repo", REPO, "--disable-auto"])
     );
     let bad = forge
         .cancel_merge(dir.path().into(), "--repo=x/o/r".into(), 7)
         .await;
     assert_eq!(bad.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+    assert_eq!(fake.calls().len(), 2, "a bad name calls nothing");
+}
+
+#[tokio::test]
+async fn a_pull_request_in_the_merge_queue_is_taken_out_of_it_and_auto_merge_goes_off() {
+    let dir = ok(tempfile::tempdir());
+    let fake = FakeGh::new("{}");
+    fake.answer(1, &waits(true, true), 0);
+    let forge = fake.forge(false);
+    ok(forge.cancel_merge(dir.path().into(), REPO.into(), 7).await);
+    let calls = fake.calls();
+    assert_eq!(calls.len(), 3, "{calls:?}");
+    dequeued(&calls[1]);
+    assert_eq!(
+        calls[2],
+        strings(&["pr", "merge", "7", "--repo", REPO, "--disable-auto"])
+    );
+    // Queued without auto-merge: taken out, nothing more.
+    let fake = FakeGh::new("{}");
+    fake.answer(1, &waits(true, false), 0);
+    let forge = fake.forge(false);
+    ok(forge.cancel_merge(dir.path().into(), REPO.into(), 7).await);
+    let calls = fake.calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    asked_where_it_waits(&calls[0]);
+    dequeued(&calls[1]);
+}
+
+fn dequeued(call: &[String]) {
+    assert_eq!(
+        call[..4],
+        strings(&["api", "graphql", "--hostname", "github.com"])
+    );
+    assert!(
+        call[5].starts_with("query=mutation($id:ID!){dequeuePullRequest("),
+        "{call:?}"
+    );
+    assert_eq!(call[6..], strings(&["-f", "id=PR_kw7"]));
+}
+
+#[tokio::test]
+async fn a_pull_request_that_waits_for_nothing_is_left_alone_and_odd_answers_change_nothing() {
+    let dir = ok(tempfile::tempdir());
+    let fake = FakeGh::new("");
+    fake.answer(1, &waits(false, false), 0);
+    let forge = fake.forge(false);
+    ok(forge.cancel_merge(dir.path().into(), REPO.into(), 7).await);
     assert_eq!(fake.calls().len(), 1);
+    // An id that is not GitHub's shape is never passed on.
+    let fake = FakeGh::new("");
+    let odd = waits(true, false).replace("PR_kw7", "x\\nid=other");
+    fake.answer(1, &odd, 0);
+    let forge = fake.forge(false);
+    let refused = forge.cancel_merge(dir.path().into(), REPO.into(), 7).await;
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Internal));
+    assert_eq!(fake.calls().len(), 1);
+    // A pull request GitHub does not know.
+    let fake = FakeGh::new(r#"{"data":{"repository":{"pullRequest":null}}}"#);
+    let forge = fake.forge(false);
+    let missing = forge.cancel_merge(dir.path().into(), REPO.into(), 7).await;
+    assert_eq!(missing.err().map(|e| e.code), Some(ErrorCode::NotFound));
+}
+
+#[tokio::test]
+async fn a_dequeue_github_refuses_is_said_and_nothing_follows() {
+    let dir = ok(tempfile::tempdir());
+    let fake = FakeGh::new("{}");
+    fake.answer(1, &waits(true, true), 0);
+    fake.fail(2, "GraphQL: Pull request is not in the merge queue");
+    let forge = fake.forge(false);
+    let off = forge.cancel_merge(dir.path().into(), REPO.into(), 7).await;
+    let e = off.err().unwrap_or_else(|| panic!("the stop worked"));
+    assert!(e.message.contains("dequeuePullRequest"), "{}", e.message);
+    assert_eq!(fake.calls().len(), 2);
 }
