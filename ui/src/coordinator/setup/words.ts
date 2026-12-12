@@ -9,6 +9,7 @@ import type {
   Decides,
   Does,
   Lands,
+  MergeRule,
   More,
   Pace,
   Reports,
@@ -92,6 +93,13 @@ const LANDS: readonly Choice<Lands>[] = [
   ["keep", "Keep here", "Changes land in your project folder, as Keep does."],
 ];
 
+/** "Merges pull requests" (More settings): the merge agreement (ADR 0045). */
+const MERGE: readonly Choice<MergeRule>[] = [
+  ["ask", "Ask me", "Merge waits for your press."],
+  ["unless_risky", "When checks pass, unless risky", "Big or risky ones wait for your press."],
+  ["when_green", "When checks pass", "Every pull request that is ready and passes."],
+];
+
 /**
  * "When Claude hits its limit" (More settings): wait for the reset, or start
  * a lead's new parts on one of `templates` (those that build on another agent).
@@ -164,6 +172,8 @@ export function settingWords(change: Setting): string {
       return `After Keep: ${labelOf(AFTER_KEEP, change.after_keep)}`;
     case "lands":
       return `Tasks end as: ${change.lands ? labelOf(LANDS, change.lands) : "Default"}`;
+    case "merge":
+      return `Merges pull requests: ${labelOf(MERGE, change.merge)}`;
     case "at_limit":
       return `When Claude hits its limit: ${change.template ?? "Wait"}`;
   }

@@ -87,6 +87,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequ
           ],
           "lands": "pull_request",
           "leave_for_me": 20,
+          "merge": "unless_risky",
           "quiet": {
             "from": "22:00",
             "to": "08:00"
@@ -119,6 +120,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequ
           ],
           "lands": "pull_request",
           "leave_for_me": 20,
+          "merge": "unless_risky",
           "quiet": {
             "from": "22:00",
             "to": "08:00"

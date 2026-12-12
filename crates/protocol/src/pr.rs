@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::orchestration::TaskId;
 use super::projects::ProjectId;
 use super::review::{FileChange, ReviewId};
 
@@ -331,6 +332,12 @@ pub enum PrRequest {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         include_protected: bool,
     },
+    /// The person's Merge of task `task`'s pull request (ADR 0045), only
+    /// while its branch is at `head`, the commit they looked at. Never
+    /// from the phone. Answers `ok`; a merge the server queues behind its
+    /// checks or merge queue is done when they pass.
+    #[serde(rename = "pr.merge")]
+    Merge { task: TaskId, head: String },
     /// Asks `gh` about the item's pull request now.
     #[serde(rename = "pr.refresh")]
     Refresh { id: ReviewId },

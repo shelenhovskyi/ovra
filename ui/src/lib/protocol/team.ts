@@ -75,6 +75,9 @@ export type AfterKeep = "nothing" | "commit" | "push" | "pull_request";
 /** Where a task's work lands (ADR 0045): a pull request where the forge can open one, always one, or Keep. */
 export type Lands = "auto" | "pull_request" | "keep";
 
+/** When Ovra merges a task's pull request by itself (ADR 0045); unset asks. */
+export type MergeRule = "ask" | "unless_risky" | "when_green";
+
 /** The Coordinator's More settings for one project (spec section 6); each left out is the default. */
 /** One change the Coordinator proposes in words (`SET` lines); applied only by the person's Apply. */
 export type Setting =
@@ -89,6 +92,7 @@ export type Setting =
   | { key: "leave_for_me"; percent?: number }
   | { key: "after_keep"; after_keep: AfterKeep }
   | { key: "lands"; lands?: Lands }
+  | { key: "merge"; merge: MergeRule }
   | { key: "at_limit"; template?: string };
 
 /** When the Coordinator says how its tasks go: also each step, when a task settles (default), or finished work once a day. */
@@ -109,6 +113,7 @@ export type More = {
   after_keep?: AfterKeep;
   /** Left out: Ovra's default. */
   lands?: Lands;
+  merge?: MergeRule;
   reports?: Reports;
   /** Quiet hours in `time_zone`: news that can wait counts as read and reaches no phone. */
   quiet?: QuietHours;

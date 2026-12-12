@@ -169,6 +169,11 @@ group("describe", () => {
     const url = "https://github.com/o/r/pull/7";
     const opened = { kind: "pull_request_opened", review: "r1", remote: "origin", number: 7, url } as const;
     expect([line(opened).title, line(opened).input]).toEqual(["Pull request #7 opened", url]);
+    const merged = { kind: "pull_request_merged", review: "r1", number: 7, url, head: "c9", agreed: true } as const;
+    expect([line(merged).title, line(merged).detail]).toEqual([
+      "Pull request #7 merged",
+      "At c9, as the project's merge agreement lets Ovra.",
+    ]);
     expect(line({ kind: "network_refused", host: "evil.test", reason: "not allowed" })).toMatchObject({
       title: "Network refused: evil.test",
       tone: "refused",

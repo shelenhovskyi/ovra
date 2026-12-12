@@ -73,6 +73,7 @@ fn kind(event: &AuditEvent) -> &'static str {
         AuditEvent::BranchPushed { .. } => "branch_pushed",
         AuditEvent::BranchMerged { .. } => "branch_merged",
         AuditEvent::PullRequestOpened { .. } => "pull_request_opened",
+        AuditEvent::PullRequestMerged { .. } => "pull_request_merged",
         AuditEvent::BoardEntry { .. } => "board_entry",
         AuditEvent::CoordinatorStartedTask { .. } => "coordinator_started_task",
         AuditEvent::PersonCommand { .. } => "person_command",

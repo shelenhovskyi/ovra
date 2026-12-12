@@ -317,6 +317,16 @@ export function describe(entry: AuditEntry): Described {
         raw: event.commit,
         tone: "plain",
       };
+    case "pull_request_merged":
+      return {
+        title: `Pull request #${event.number} merged`,
+        detail: event.agreed
+          ? `At ${event.head.slice(0, 12)}, as the project's merge agreement lets Ovra.`
+          : `At ${event.head.slice(0, 12)}, on the person's Merge.`,
+        input: event.url,
+        raw: null,
+        tone: "plain",
+      };
     case "pull_request_opened":
       return {
         title: `Pull request #${event.number} opened`,

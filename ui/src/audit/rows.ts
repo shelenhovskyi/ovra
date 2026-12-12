@@ -291,6 +291,8 @@ export function rowOf(entry: AuditEntry): Row {
       return row("branch", `Merged ${event.from} into`, { code: event.branch });
     case "pull_request_opened":
       return row("branch", `Opened pull request #${event.number}`);
+    case "pull_request_merged":
+      return row("branch", `Merged pull request #${event.number}`);
     case "coordinator_started_task":
       return row("agent", "Started a task from your message");
     case "language_server_started":
@@ -439,7 +441,7 @@ function kept(row: Shown): boolean {
 
 /** A push or a pull request: the project's code left the computer. */
 function left(event: AuditEvent): boolean {
-  if (event.kind === "branch_pushed" || event.kind === "pull_request_opened") return true;
+  if (["branch_pushed", "pull_request_opened", "pull_request_merged"].includes(event.kind)) return true;
   return event.kind === "tool_decided" && event.allowed && event.tool === "mcp__ovra__push";
 }
 

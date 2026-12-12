@@ -207,6 +207,15 @@ pub enum AuditEvent {
         number: u64,
         url: String,
     },
+    /// Ovra merged a task's pull request (ADR 0045): on the person's
+    /// press, or as the project's merge agreement lets it (`agreed`).
+    PullRequestMerged {
+        review: ReviewId,
+        number: u64,
+        url: String,
+        head: String,
+        agreed: bool,
+    },
     /// An entry on a task's board (`docs/specs/task-board.md`). `text`
     /// is what it says (a claim's paths, a question, a note) without
     /// header values or token-like words and cut to 4 KiB; the entry's

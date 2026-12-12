@@ -186,6 +186,19 @@ pub enum Lands {
     Keep,
 }
 
+/// When Ovra merges a task's pull request by itself (ADR 0045, the merge
+/// agreement of `docs/specs/pr-first.md`); unset is `Ask`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeRule {
+    /// Never: Merge waits for the person's press.
+    Ask,
+    /// Ready, green, mergeable and not risky.
+    UnlessRisky,
+    /// Ready, green and mergeable.
+    WhenGreen,
+}
+
 /// The Coordinator's More settings for one project
 /// (`docs/specs/coordinator-setup.md` section 6); the default is today's
 /// behaviour.
@@ -214,6 +227,10 @@ pub struct More {
     /// Where tasks land; `None` is Ovra's default for every project.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lands: Option<Lands>,
+    /// When Ovra merges a task's pull request; `None` is not agreed yet,
+    /// which asks the person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merge: Option<MergeRule>,
     #[serde(skip_serializing_if = "is_default")]
     pub reports: Reports,
     /// Hours when what can wait waits: news of tasks and questions that
@@ -275,6 +292,9 @@ pub enum Setting {
     Lands {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         lands: Option<Lands>,
+    },
+    Merge {
+        merge: MergeRule,
     },
     /// `None` waits for the reset.
     AtLimit {
@@ -429,6 +449,7 @@ mod tests {
             }),
             time_zone: Some("Europe/Kyiv".into()),
             lands: Some(Lands::PullRequest),
+            merge: Some(MergeRule::UnlessRisky),
         };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [

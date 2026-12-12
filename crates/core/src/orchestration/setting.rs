@@ -8,7 +8,7 @@ use crate::Core;
 use crate::protocol::coordinator::{CoordinatorRequest, Decides, Said};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::team::{
-    AfterKeep, Computer, Lands, Pace, QuietHours, Reports, Setting, Setup, TeamRequest,
+    AfterKeep, Computer, Lands, MergeRule, Pace, QuietHours, Reports, Setting, Setup, TeamRequest,
 };
 use crate::protocol::{Request, Response};
 
@@ -151,6 +151,14 @@ fn parse(line: &str) -> Option<Setting> {
                 _ => return None,
             },
         },
+        "merge" => Setting::Merge {
+            merge: match value {
+                "ask" => MergeRule::Ask,
+                "unless_risky" => MergeRule::UnlessRisky,
+                "when_green" => MergeRule::WhenGreen,
+                _ => return None,
+            },
+        },
         "at_limit" => Setting::AtLimit {
             template: if value == "wait" {
                 None
@@ -239,6 +247,7 @@ pub(super) async fn apply(
             Setting::LeaveForMe { percent } => more.leave_for_me = percent,
             Setting::AfterKeep { after_keep } => more.after_keep = after_keep,
             Setting::Lands { lands } => more.lands = lands,
+            Setting::Merge { merge } => more.merge = Some(merge),
             Setting::AtLimit { template } => more.at_limit = template,
             other => rest.push(other),
         }
@@ -355,5 +364,21 @@ mod tests {
             ]
         );
         assert!(proposed("SET lands github").1.is_empty());
+    }
+
+    #[test]
+    fn the_merge_agreement_is_said_in_one_set_line() {
+        assert_eq!(
+            proposed("SET merge unless_risky\nSET merge ask").1,
+            [
+                Setting::Merge {
+                    merge: MergeRule::UnlessRisky
+                },
+                Setting::Merge {
+                    merge: MergeRule::Ask
+                },
+            ]
+        );
+        assert!(proposed("SET merge always").1.is_empty());
     }
 }
