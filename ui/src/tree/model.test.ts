@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type Dirs, dirsFromPaths, FakeCore, flatDir } from "./fake-core";
 import { sortEntries, TreeModel, typeaheadMatch, visibleRange } from "./model";
 
@@ -402,5 +402,90 @@ describe("visibleRange", () => {
     expect(visibleRange(2200, 220, 22, 1000, 5)).toEqual({ start: 95, end: 115 });
     expect(visibleRange(21_900, 220, 22, 1000, 5)).toEqual({ start: 990, end: 1000 });
     expect(visibleRange(0, 220, 22, 0, 5)).toEqual({ start: 0, end: 0 });
+  });
+});
+
+/**
+ * A core whose listings are read when asked for and answered when the test
+ * lets them go, so a change can land between the read and the answer (the
+ * order that loses a file when the change's event is dropped).
+ */
+function slowCore(paths: string[]) {
+  let disk = dirsFromPaths(paths);
+  let holding: string | null = null;
+  const waiting: (() => void)[] = [];
+  const model = new TreeModel(
+    (path) => {
+      const read = disk.get(path) ?? [];
+      if (holding !== path) return Promise.resolve(read);
+      return new Promise((answer) => waiting.push(() => answer(read)));
+    },
+    () => {},
+  );
+  const names = () => model.rows.map((r) => `${"  ".repeat(r.depth)}${r.name}${r.expanded ? "/" : ""}`);
+  return {
+    model,
+    names,
+    hold: (path: string) => {
+      holding = path;
+    },
+    write: (next: string[]) => {
+      disk = dirsFromPaths(next);
+    },
+    waiting: () => waiting.length,
+    /** Lets every held listing answer, oldest first or newest first. */
+    answer: async (order: "oldest first" | "newest first") => {
+      holding = null;
+      const all = waiting.splice(0);
+      for (const go of order === "oldest first" ? all : all.reverse()) {
+        go();
+        await Promise.resolve();
+      }
+    },
+  };
+}
+
+describe("TreeModel with a change while a listing is on its way", () => {
+  // Every way a folder gets listed; a change reported meanwhile must reach the rows.
+  const ways: { way: string; before: string[]; list: (model: TreeModel) => Promise<void>; dir: string }[] = [
+    { way: "the root's first listing", before: [], list: (model) => model.start(), dir: "" },
+    { way: "a folder opened", before: [""], list: (model) => model.expand("src"), dir: "src" },
+    { way: "a folder restored from the last session", before: [], list: (model) => model.start(["src"]), dir: "src" },
+    {
+      way: "a reload after the person changed it",
+      before: ["", "src"],
+      list: (model) => model.reload("src"),
+      dir: "src",
+    },
+  ];
+  for (const { way, before, list, dir } of ways) {
+    for (const order of ["oldest first", "newest first"] as const) {
+      it(`${way} shows a file written after the core read the folder (answers ${order})`, async () => {
+        const core = slowCore(["src/a.ts", "README.md"]);
+        if (before.includes("")) await core.model.start();
+        if (before.includes("src")) await core.model.expand("src");
+        core.hold(dir);
+        const listed = list(core.model);
+        await vi.waitFor(() => expect(core.waiting()).toBe(1));
+        const notes = dir === "" ? "notes.txt" : `${dir}/notes.txt`;
+        core.write(["src/a.ts", "README.md", notes]);
+        const changed = core.model.invalidatePaths([notes]);
+        await core.answer(order);
+        await Promise.all([listed, changed]);
+        expect(core.names()).toContain(`${"  ".repeat(dir === "" ? 0 : 1)}notes.txt`);
+      });
+    }
+  }
+
+  it("takes the git status that changed while the root's first listing was on its way", async () => {
+    const core = slowCore(["a.ts"]);
+    core.hold("");
+    const started = core.model.start();
+    await vi.waitFor(() => expect(core.waiting()).toBe(1));
+    core.write(["a.ts", "b.ts"]);
+    const changed = core.model.invalidateAll();
+    await core.answer("oldest first");
+    await Promise.all([started, changed]);
+    expect(core.names()).toEqual(["a.ts", "b.ts"]);
   });
 });

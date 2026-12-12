@@ -225,3 +225,10 @@ gets a line in `areas.json` (a unit test checks every folder is mapped).
   this tab" reached the tabs before the click's open did and was lost.
   An ask that may come early is remembered and taken by what it waits for
   (`tabs.keep`), never dropped.
+- **A change reported while a listing is on its way.** The file tree
+  dropped `fs.changed` (and `fs.git_changed`) for a folder whose first
+  listing had not answered yet, though the core may have read the folder
+  before the change; under load the new file never showed. A cache that
+  loads by request counts a change for a key it is loading as for a key it
+  holds, and takes only the newest answer (`TreeModel.fetch`); the tree's
+  tests run each way a folder is listed against a change in between.

@@ -91,8 +91,15 @@ export class TreeModel {
   private readonly failed = new Set<string>();
   /** Restored folders not loaded yet; dropped if their parent's listing no longer has them. */
   private readonly restoring = new Set<string>();
-  /** Loaded directories whose listing may be out of date; reloaded when shown. */
+  /** Loaded or loading directories whose listing may be out of date; reloaded when shown. */
   private readonly stale = new Set<string>();
+  /**
+   * Per folder, the number of the newest listing asked for and how many are
+   * on their way. A change reported while a listing is on its way may have
+   * come after the core read the folder, so it counts as for a loaded
+   * folder; and an older listing that answers last never replaces a newer one.
+   */
+  private readonly asked = new Map<string, { newest: number; open: number }>();
   private readonly ignoredDirs = new Set<string>();
   /** Paths of the rows on screen, and the folders those rows sit in; null means everything. */
   private view: { rows: Set<string>; dirs: Set<string> } | null = null;
@@ -287,10 +294,11 @@ export class TreeModel {
    * big batches as their top-level folders), are out of date.
    */
   invalidatePaths(paths: string[]): Promise<void> {
+    const known = this.known();
     for (const path of paths) {
       for (const dir of [...this.failed]) if (isInside(dir, path) || dir === parentOf(path)) this.failed.delete(dir);
-      if (this.dirs.has(parentOf(path))) this.stale.add(parentOf(path));
-      for (const dir of this.dirs.keys()) if (isInside(dir, path)) this.stale.add(dir);
+      if (known.has(parentOf(path))) this.stale.add(parentOf(path));
+      for (const dir of known) if (isInside(dir, path)) this.stale.add(dir);
     }
     return this.pump();
   }
@@ -298,7 +306,7 @@ export class TreeModel {
   /** An `fs.git_changed` event: every loaded listing carries git status, so all may be out of date. */
   invalidateAll(): Promise<void> {
     this.failed.clear();
-    for (const dir of this.dirs.keys()) this.stale.add(dir);
+    for (const dir of this.known()) this.stale.add(dir);
     return this.pump();
   }
 
@@ -306,6 +314,13 @@ export class TreeModel {
   invalidateIgnored(): Promise<void> {
     for (const dir of this.ignoredDirs) if (this.dirs.has(dir)) this.stale.add(dir);
     return this.pump();
+  }
+
+  /** Folders listed or with a listing on its way: the ones a change can make out of date. */
+  private known(): Set<string> {
+    const known = new Set(this.dirs.keys());
+    for (const [dir, { open }] of this.asked) if (open > 0) known.add(dir);
+    return known;
   }
 
   private isShown(dir: string): boolean {
@@ -378,9 +393,27 @@ export class TreeModel {
   }
 
   private async fetch(dir: string): Promise<void> {
+    const asked = this.asked.get(dir) ?? { newest: 0, open: 0 };
+    this.asked.set(dir, asked);
+    const mine = ++asked.newest;
+    asked.open++;
     const wasListed = this.dirs.has(dir);
+    let listing: { entries: DirEntry[] } | { err: unknown };
     try {
-      const entries = sortEntries(await this.load(dir));
+      listing = { entries: await this.load(dir) };
+    } catch (err) {
+      listing = { err };
+    }
+    if (--asked.open === 0 && this.asked.get(dir) === asked) this.asked.delete(dir);
+    if (mine !== asked.newest) return;
+    this.take(dir, listing, wasListed);
+  }
+
+  /** Applies the newest listing of `dir`; `wasListed`: it was listed when this one was asked for. */
+  private take(dir: string, listing: { entries: DirEntry[] } | { err: unknown }, wasListed: boolean): void {
+    try {
+      if ("err" in listing) throw listing.err;
+      const entries = sortEntries(listing.entries);
       this.forgetMissingChildren(dir, entries);
       this.dirs.set(dir, entries);
       this.failed.delete(dir);
