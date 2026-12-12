@@ -37,6 +37,7 @@ mod leaks;
 pub(crate) mod lists;
 pub(crate) mod looks;
 mod merge;
+mod merge_pr;
 mod needs;
 mod numbers;
 mod other_tasks;

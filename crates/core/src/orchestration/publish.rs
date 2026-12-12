@@ -104,6 +104,10 @@ pub(super) async fn handle(core: &Core, request: PrRequest) -> Result<Response> 
             };
             pull_request(update(core, &id, seen).await?)
         }
+        PrRequest::Merge { task, head } => {
+            super::merge_pr::merge(core, &task, &head, super::merge_pr::By::Person).await?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
         PrRequest::Refresh { id } => pull_request(refresh(core, &id).await?),
         PrRequest::SendLog { id, run } => {
             send_log(core, &id, run).await?;
@@ -718,7 +722,7 @@ async fn push_more(
 }
 
 /// Asks `gh` about the item's pull request now and keeps what it says.
-async fn refresh(core: &Core, id: &ReviewId) -> Result<PullRequest> {
+pub(super) async fn refresh(core: &Core, id: &ReviewId) -> Result<PullRequest> {
     let (entry, root) = item_root(core, id)?;
     let Some(pr) = entry.pull_request.clone() else {
         return Err(conflict("this item has no pull request"));
@@ -730,6 +734,7 @@ async fn refresh(core: &Core, id: &ReviewId) -> Result<PullRequest> {
     };
     let entry = review::update(core, id, |e| e.pull_request = Some(pr.clone()))?;
     emit(core, &entry);
+    super::merge_pr::on_status(core, id).await;
     if polled(&pr) {
         poll(core, &entry);
     }
@@ -870,6 +875,10 @@ async fn polling(weak: WeakCore, id: ReviewId, generation: u64, begun: Instant) 
             && let Ok(entry) = review::update(&core, &id, |e| e.pull_request = Some(pr.clone()))
         {
             emit(&core, &entry);
+        }
+        // A green pull request may merge under the project's agreement.
+        if changed {
+            super::merge_pr::on_status(&core, &id).await;
         }
         if done {
             stop_poll(&core, &id, generation);

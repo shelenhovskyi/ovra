@@ -526,3 +526,146 @@ async fn a_line_that_looks_like_a_key_lands_only_once_called_fine() {
     assert!(kept.is_ok(), "{kept:?}");
     assert_eq!(lock(&f.forge.pushed).len(), 1);
 }
+
+/// The task's pull request landed and turned ready, its server status
+/// green and mergeable; answers the head Ovra pushed.
+async fn ready_and_green(f: &Fx) -> String {
+    assert!(keep(&f.core).await.is_ok());
+    let task = crate::protocol::orchestration::TaskId("t1".into());
+    super::ready(&f.core, &task).await;
+    if let Some(pull) = lock(&f.forge.pulls).get_mut(&1) {
+        pull.merge_state = Some("CLEAN".into());
+    }
+    lock(&f.forge.pushed)[0].1.clone()
+}
+
+fn merge_json(head: &str) -> serde_json::Value {
+    json!({"method": "pr.merge", "params": {"task": "t1", "head": head}})
+}
+
+fn merged_events(f: &Fx) -> Vec<crate::protocol::audit::AuditEvent> {
+    use crate::services::AuditLog;
+    let p1 = crate::protocol::projects::ProjectId("p1".into());
+    let all = f
+        .audit
+        .list(&p1, Default::default(), 100)
+        .unwrap_or_default();
+    all.into_iter()
+        .map(|e| e.event)
+        .filter(|e| {
+            matches!(
+                e,
+                crate::protocol::audit::AuditEvent::PullRequestMerged { .. }
+            )
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_persons_merge_takes_only_the_head_they_looked_at() {
+    let f = fx("pull_request").await;
+    let head = ready_and_green(&f).await;
+    assert_eq!(lock(&f.forge.readied).clone(), [1]);
+    assert_eq!(
+        code(call(&f.core, merge_json("older")).await),
+        Some(ErrorCode::Conflict)
+    );
+    assert!(lock(&f.forge.merges).is_empty());
+
+    ok(&f.core, merge_json(&head)).await;
+    let merges = lock(&f.forge.merges).clone();
+    assert_eq!(merges.len(), 1);
+    let (number, asked) = &merges[0];
+    assert_eq!(
+        (*number, asked.head.as_str(), asked.auto),
+        (1, head.as_str(), true)
+    );
+    assert_eq!(asked.method, crate::protocol::pr::MergeMethod::Squash);
+    // Its work is in the base branch now: the item closes as kept, the
+    // branch Ovra made goes, and the log says who merged.
+    assert_eq!(item(&f.core).await.state, ReviewState::Approved);
+    let branch = ("origin".to_owned(), BRANCH.to_owned());
+    assert!(!lock(&f.forge.branches).contains_key(&branch));
+    let events = merged_events(&f);
+    assert!(
+        matches!(
+            &events[..],
+            [crate::protocol::audit::AuditEvent::PullRequestMerged {
+                agreed: false,
+                number: 1,
+                ..
+            }]
+        ),
+        "{events:?}"
+    );
+    assert!(board(&f.core).contains(&"Merged pull request #1, on your Merge.".to_owned()));
+    // Twice is refused.
+    assert_eq!(
+        code(call(&f.core, merge_json(&head)).await),
+        Some(ErrorCode::Conflict)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_agreement_merges_a_green_pull_request_by_itself() {
+    let f = fx("pull_request").await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"lands": "pull_request", "merge": "when_green"}}}),
+    )
+    .await;
+    ready_and_green(&f).await;
+    let id = item(&f.core).await.id.0;
+    ok(
+        &f.core,
+        json!({"method": "pr.refresh", "params": {"id": id}}),
+    )
+    .await;
+    assert_eq!(lock(&f.forge.merges).len(), 1);
+    assert!(matches!(
+        &merged_events(&f)[..],
+        [crate::protocol::audit::AuditEvent::PullRequestMerged { agreed: true, .. }]
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn unless_risky_leaves_a_risky_pull_request_to_the_person_and_says_why() {
+    let f = fx("pull_request").await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"lands": "pull_request", "merge": "unless_risky"}}}),
+    )
+    .await;
+    f.wt.put(dir(), "Cargo.toml", "[package]\n");
+    ready_and_green(&f).await;
+    let id = item(&f.core).await.id.0;
+    let refresh = json!({"method": "pr.refresh", "params": {"id": id}});
+    ok(&f.core, refresh.clone()).await;
+    ok(&f.core, refresh).await;
+    assert!(lock(&f.forge.merges).is_empty());
+    let waits: Vec<String> = board(&f.core)
+        .into_iter()
+        .filter(|l| l.contains("waits for your Merge"))
+        .collect();
+    assert_eq!(
+        waits,
+        ["Pull request #1 is green and waits for your Merge: changes dependencies: Cargo.toml."],
+        "said once"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_an_agreement_nothing_merges_by_itself() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    let id = item(&f.core).await.id.0;
+    ok(
+        &f.core,
+        json!({"method": "pr.refresh", "params": {"id": id}}),
+    )
+    .await;
+    assert!(lock(&f.forge.merges).is_empty());
+    assert_eq!(item(&f.core).await.state, ReviewState::Published);
+}

@@ -108,34 +108,40 @@ fn shapes_setup(path: &str, named: &[String]) -> bool {
         || path.starts_with(".cargo/")
         || path == ".worktreeinclude"
         || named.iter().any(|n| n == path)
-        || matches!(
-            name,
-            ".gitignore"
-                | "package.json"
-                | "pnpm-workspace.yaml"
-                | ".yarnrc.yml"
-                | ".npmrc"
-                | ".nvmrc"
-                | ".node-version"
-                | "bun.lockb"
-                | "deno.json"
-                | "Cargo.toml"
-                | "go.mod"
-                | "go.sum"
-                | "go.work"
-                | "pyproject.toml"
-                | "setup.py"
-                | "setup.cfg"
-                | "Pipfile"
-                | ".python-version"
-                | "Gemfile"
-                | "composer.json"
-                | "pom.xml"
-                | ".tool-versions"
-                | "mise.toml"
-                | ".mise.toml"
-        )
-        || name.ends_with(".lock")
+        || name == ".gitignore"
+        || dependency_file(name)
+}
+
+/// Whether the file `name` says what a project depends on or builds
+/// with: a package manifest, a lock or a toolchain file. One rule for the
+/// setup's inputs and a pull request's risk (`docs/specs/pr-first.md`).
+pub(super) fn dependency_file(name: &str) -> bool {
+    matches!(
+        name,
+        "package.json"
+            | "pnpm-workspace.yaml"
+            | ".yarnrc.yml"
+            | ".npmrc"
+            | ".nvmrc"
+            | ".node-version"
+            | "bun.lockb"
+            | "deno.json"
+            | "Cargo.toml"
+            | "go.mod"
+            | "go.sum"
+            | "go.work"
+            | "pyproject.toml"
+            | "setup.py"
+            | "setup.cfg"
+            | "Pipfile"
+            | ".python-version"
+            | "Gemfile"
+            | "composer.json"
+            | "pom.xml"
+            | ".tool-versions"
+            | "mise.toml"
+            | ".mise.toml"
+    ) || name.ends_with(".lock")
         || name.contains("-lock.")
         || name.starts_with("build.gradle")
         || name.starts_with("rust-toolchain")

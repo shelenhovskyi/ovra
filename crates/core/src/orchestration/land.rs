@@ -11,7 +11,7 @@ use crate::Core;
 use crate::protocol::agents::SessionMode;
 use crate::protocol::orchestration::TaskId;
 use crate::protocol::pr::PullRequest;
-use crate::protocol::review::{ReviewId, ReviewState, ReviewWarningKind};
+use crate::protocol::review::{FileChange, ReviewId, ReviewState, ReviewWarningKind};
 use crate::protocol::team::Lands;
 use crate::protocol::{ErrorCode, ProtocolError};
 
@@ -35,15 +35,91 @@ pub(super) enum Decided {
 /// item only (`pr.update` and the agent's approved push move them there).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Landing {
-    remote: String,
-    base: String,
-    branch: String,
+    pub(super) remote: String,
+    pub(super) base: String,
+    pub(super) branch: String,
     /// The item whose work landed last, once any did.
     #[serde(default)]
-    holder: Option<ReviewId>,
+    pub(super) holder: Option<ReviewId>,
     /// Ovra marked its pull request ready for review.
     #[serde(default)]
-    ready: bool,
+    pub(super) ready: bool,
+    /// Every file the task's landings changed, lines summed, for the
+    /// merge agreement's risk rule (`merge_pr`).
+    #[serde(default)]
+    pub(super) files: Vec<FileChange>,
+    /// Review warnings its landed work had.
+    #[serde(default)]
+    pub(super) warnings: usize,
+    /// It merged (`merge_pr`).
+    #[serde(default)]
+    pub(super) merged: bool,
+    /// The board said once why it waits for the person's Merge.
+    #[serde(default)]
+    pub(super) waits_said: bool,
+}
+
+/// The task's landing and the item that holds its pull request, once one
+/// landed.
+pub(super) fn of_task(core: &Core, task: &TaskId) -> Option<(Landing, review::Entry)> {
+    let lands = core
+        .orchestration_state()
+        .lock()
+        .tasks
+        .iter()
+        .find(|t| &t.id == task)
+        .and_then(|t| t.lands.clone());
+    let Some(Decided::PullRequest(landing)) = lands else {
+        return None;
+    };
+    let holder = review::find(core, landing.holder.as_ref()?).ok()?;
+    Some((landing, holder))
+}
+
+/// Changes task `task`'s landing, saved.
+pub(super) fn change(core: &Core, task: &TaskId, f: impl FnOnce(&mut Landing)) {
+    let state = core.orchestration_state();
+    let mut guard = state.lock();
+    if let Some(Decided::PullRequest(landing)) = guard
+        .tasks
+        .iter_mut()
+        .find(|t| &t.id == task)
+        .and_then(|t| t.lands.as_mut())
+    {
+        f(landing);
+    }
+    state.save(&guard);
+}
+
+impl Landing {
+    fn new(remote: String, base: String, branch: String) -> Self {
+        Self {
+            remote,
+            base,
+            branch,
+            holder: None,
+            ready: false,
+            files: Vec::new(),
+            warnings: 0,
+            merged: false,
+            waits_said: false,
+        }
+    }
+
+    /// Adds what one landing changed.
+    fn add(&mut self, files: Vec<FileChange>, warnings: usize) {
+        for file in files {
+            match self.files.iter_mut().find(|f| f.path == file.path) {
+                Some(had) => {
+                    had.additions += file.additions;
+                    had.deletions += file.deletions;
+                    had.protected |= file.protected;
+                }
+                None => self.files.push(file),
+            }
+        }
+        self.warnings += warnings;
+    }
 }
 
 /// The landing a Keep of `entry` goes to, or `None` for the folder.
@@ -139,11 +215,8 @@ async fn decide(core: &Core, entry: &review::Entry, task: &super::tasks::Entry) 
     // task's: its work goes on there.
     if let Some(pr) = entry.pull_request.as_ref().filter(|p| p.remote == REMOTE) {
         return Ok(Decided::PullRequest(Landing {
-            remote: pr.remote.clone(),
-            base: pr.base.clone(),
-            branch: pr.branch.clone(),
             holder: Some(entry.id.clone()),
-            ready: false,
+            ..Landing::new(pr.remote.clone(), pr.base.clone(), pr.branch.clone())
         }));
     }
     match landing(core, entry).await? {
@@ -190,13 +263,9 @@ async fn landing(
                 .to_owned(),
         ));
     }
-    Ok(Ok(Landing {
-        remote: REMOTE.to_owned(),
-        base: publish::default_base(core, root, REMOTE).await,
-        branch: crate::pr::ref_name(&worker.branch)?,
-        holder: None,
-        ready: false,
-    }))
+    let base = publish::default_base(core, root, REMOTE).await;
+    let branch = crate::pr::ref_name(&worker.branch)?;
+    Ok(Ok(Landing::new(REMOTE.to_owned(), base, branch)))
 }
 
 /// Lands item `entry`'s work on the task's pull request instead of the
@@ -223,6 +292,8 @@ pub(super) async fn take(
             key.text.as_deref().unwrap_or("a key"),
         )));
     }
+    // What this landing changes, for the merge agreement's risk rule.
+    let (files, _, _) = review::listed(core, entry, Some(&snapshot)).await?;
     let held = landing
         .holder
         .as_ref()
@@ -264,6 +335,7 @@ pub(super) async fn take(
         .and_then(|t| t.lands.as_mut())
     {
         landing.holder = Some(id.clone());
+        landing.add(files, warnings.len());
     }
     state.save(&guard);
     Ok(pr)
@@ -273,38 +345,18 @@ pub(super) async fn take(
 /// draft ready for review, once (spec: "Ready for review"), which starts
 /// server CI in the recommended CI mode. The outcome is a board line.
 pub(super) async fn ready(core: &Core, task: &TaskId) {
-    let landing = core
-        .orchestration_state()
-        .lock()
-        .tasks
-        .iter()
-        .find(|t| &t.id == task)
-        .and_then(|t| t.lands.clone());
-    let Some(Decided::PullRequest(landing)) = landing else {
+    let Some((landing, holder)) = of_task(core, task) else {
         return;
     };
-    if landing.ready {
-        return;
-    }
-    let Some(holder) = landing.holder.and_then(|h| review::find(core, &h).ok()) else {
-        return;
-    };
-    let Some(pr) = holder.pull_request.clone() else {
+    let Some(pr) = holder.pull_request.clone().filter(|_| !landing.ready) else {
         return;
     };
     let said = match readied(core, &holder, &pr).await {
         Ok(()) => {
-            let state = core.orchestration_state();
-            let mut guard = state.lock();
-            if let Some(Decided::PullRequest(l)) = guard
-                .tasks
-                .iter_mut()
-                .find(|t| &t.id == task)
-                .and_then(|t| t.lands.as_mut())
-            {
-                l.ready = true;
-            }
-            state.save(&guard);
+            change(core, task, |l| l.ready = true);
+            // Its checks now run on the server: follow them, for the
+            // merge agreement.
+            let _ = publish::refresh(core, &holder.id).await;
             format!("Pull request #{} is ready for review.", pr.number)
         }
         Err(e) => format!(
