@@ -486,30 +486,37 @@ pub(super) async fn wanted(core: &Core, entry: &review::Entry) -> Result<Option<
     })
 }
 
-/// Whether Ovra's own Keep of `entry` may push to `landing` without the
-/// person's press below Auto: the task pushed once already (the person
-/// pressed then; it asks once per task), or a project rule lets agents
-/// push to its branch (`docs/specs/pr-first.md`). An unreadable policy
-/// lets nothing.
+/// Whether Ovra's own Keep of `entry` (auto-keep, the lead settling
+/// alone, a Keep that waited for the network) may push to `landing`, as
+/// an agent's push to the task's branch would go out without asking
+/// (`push.rs`, `docs/specs/pr-first.md`): a project rule for the branch
+/// decides first (Auto lets it; Deny or Ask holds it, for the person's
+/// Keep); without one, it goes on the person's own machine from Auto up,
+/// or once the person's Keep opened the task's pull request. An
+/// unreadable policy lets nothing.
 pub(super) fn ovra_may_push(core: &Core, entry: &review::Entry, landing: &Landing) -> bool {
-    let pushed = landing
-        .holder
-        .as_ref()
-        .and_then(|h| review::find(core, h).ok())
-        .is_some_and(|h| h.pull_request.is_some());
-    if pushed {
-        return true;
-    }
+    let Ok(policy) = core.project_store().policy(&entry.project) else {
+        return false;
+    };
     let target = crate::policy::PushTarget {
         remote: &landing.remote,
         branch: &landing.branch,
         protected: false,
     };
-    core.project_store()
-        .policy(&entry.project)
-        .ok()
-        .and_then(|p| crate::policy::decide_push(&p, &target))
-        .is_some_and(|(action, _)| action == crate::protocol::policy::PolicyAction::Auto)
+    match crate::policy::decide_push(&policy, &target) {
+        Some((action, _)) => action == crate::protocol::policy::PolicyAction::Auto,
+        None if core.on_remote_machine() => false,
+        None => {
+            let as_person = crate::agents::decides_at(core, &entry.session)
+                >= Some(crate::protocol::policy::AccessLevel::Auto);
+            as_person
+                || landing
+                    .holder
+                    .as_ref()
+                    .and_then(|h| review::find(core, h).ok())
+                    .is_some_and(|h| h.pull_request.is_some())
+        }
+    }
 }
 
 /// Whether a Keep of `entry` may land on a pull request: its task

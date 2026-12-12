@@ -67,8 +67,8 @@ the reason has one press ("Sign in to GitHub" opens a terminal with
 `gh auth login`, the way `pr-flow.md` does today).
 
 Until step P6 puts the task's PR bar in the window and holds the
-first push below Auto for the person's Keep, Ovra's default is `keep`; P6 makes it `auto`. Until step P4
-opens a public repository's PR when the task is ready, `auto` keeps the
+first push below Auto for the person's Keep, Ovra's default is `keep`;
+P6 makes it `auto`. Until step P4 opens a public repository's PR when the task is ready, `auto` keeps the
 work here of a repository the forge does not call private, and
 `pull_request` refuses its Keep with that reason. A task that another
 task starts after (`task-after-task.md`) keeps in the folder until P4
@@ -126,16 +126,24 @@ Settings hides it.
   any.
 
 Pushing the task branch is a push to the task's own branch under
-`agent-push.md`. It needs no card from Auto up. Below Auto (and on a
-remote machine) it waits once per task for the person's own Keep, the
-press that opens the PR: Ovra's own Keep holds the item with "Keep
-pushes it to a new pull request" until then, unless a project rule lets
-agents push to the branch (`Push(origin ovra/*)` in Settings > Rules).
-After that first push, later Keeps of the task go on its PR. (Built
-this way instead of a separate Push card: the Keep bar already waits in
-the task, so the person presses once where they look.) Protected files keep their tick:
-a kept change with protected files waits for it, as `pr.create` does
-today (`include_protected`).
+`agent-push.md`, by the same rule an agent's push to it goes by:
+
+- A project `Push` rule for the branch decides first: Auto lets Ovra
+  push; Deny or Ask holds it for the person's Keep. An unreadable policy
+  holds it too.
+- Without a rule, Ovra's own Keep (auto-keep, the lead settling alone, a
+  Keep that waited for the network) pushes on the person's own machine
+  from Auto up, or once the person's Keep opened the task's PR; on a
+  remote machine, whose git pushes with that machine's login, never.
+  Below Auto the first push waits for the person's own Keep: the item
+  says "Keep pushes it to a new pull request", and
+  once that Keep opens the PR, the task's other parts held for it go on
+  by themselves. (Built this way instead of a separate Push card: the
+  Keep bar already waits in the task, so the person presses once where
+  they look.)
+
+Protected files keep their tick: a kept change with protected files
+waits for it, as `pr.create` does today (`include_protected`).
 
 ## Ready for review
 

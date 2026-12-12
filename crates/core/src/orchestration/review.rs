@@ -1831,6 +1831,15 @@ async fn land(
     landing: super::land::Landing,
     keep: Landed,
 ) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
+    // The same rule auto-keep holds by, for every Keep that is Ovra's
+    // own: one that waited for the network, the lead settling alone.
+    let ovras = keep.auto || keep.words.as_deref() == Some(LEAD_ALONE);
+    if ovras && !super::land::ovra_may_push(core, entry, &landing) {
+        return Err(conflict(
+            "Ovra does not push this task's pull request by itself here; the person decides in \
+             Review",
+        ));
+    }
     let task = super::tasks::of_worker(core, &entry.session).map(|t| t.id);
     let taken = super::land::take(
         core,
@@ -1882,7 +1891,29 @@ async fn land(
     let what = format!("had its work {by}. {}", super::land::said(&pr));
     super::tasks::tell_coordinator(core, &item.session, &what);
     super::after::decided(core, &item.session);
+    // Parts held only for this first push go on by themselves now.
+    for session in held_for_push(core, &item.session) {
+        super::auto_keep::consider(core, &session);
+    }
     Ok((item, Vec::new(), Vec::new()))
+}
+
+/// Sessions of the other open items of `session`'s task that Ovra held
+/// only for the task's first push (`Held::Push`).
+fn held_for_push(core: &Core, session: &SessionId) -> Vec<SessionId> {
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    let Some(task) = guard.tasks.iter().find(|t| t.has_session(session)) else {
+        return Vec::new();
+    };
+    guard
+        .reviews
+        .iter()
+        .filter(|r| &r.session != session && task.has_session(&r.session))
+        .filter(|r| r.state == ReviewState::Open)
+        .filter(|r| r.held == Some(crate::protocol::review::Held::Push))
+        .map(|r| r.session.clone())
+        .collect()
 }
 
 /// A project whose folder a Keep, a Replace or their Undo writes now:

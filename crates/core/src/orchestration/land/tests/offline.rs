@@ -248,3 +248,29 @@ async fn a_try_that_waited_behind_the_persons_keep_says_nothing_false() {
         "{said:?}"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn ovras_own_keep_that_waited_is_held_again_by_a_rule_made_meanwhile() {
+    let f = fx("pull_request").await;
+    let auto = json!({"method": "agents.set_access",
+        "params": {"session": "s2", "level": "auto"}});
+    ok(&f.core, auto).await;
+    offline(&f, true);
+    let waited = ovras_keep(&f).await;
+    assert_eq!(waited.state, ReviewState::Open);
+    assert_eq!(board(&f.core), [WAITS.to_owned()]);
+    // The person stops agents' pushes to the branch while it waits.
+    let deny = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [{"tool": "Push", "match": "origin ovra/*", "action": "deny"}]}}});
+    ok(&f.core, deny).await;
+    offline(&f, false);
+    after(61).await;
+    assert!(lock(&f.forge.pushed).is_empty());
+    assert_eq!(item(&f.core).await.state, ReviewState::Open);
+    let said = board(&f.core);
+    assert!(
+        said.iter()
+            .any(|l| l.starts_with("The kept work was not pushed: Ovra does not push")),
+        "{said:?}"
+    );
+}
