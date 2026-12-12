@@ -62,6 +62,11 @@ pub(super) struct Landing {
     /// meanwhile ([`begin_push`]).
     #[serde(skip)]
     pub(super) pushing: bool,
+    /// Since it last turned ready or took a push, a status showed a check
+    /// still running on the head Ovra pushed: the checks that pass now
+    /// are that run, not ones from before (a draft-time lint).
+    #[serde(default)]
+    pub(super) ran: bool,
     /// The head and the line the board said last about why it waits for
     /// the person's Merge, so each is said once.
     #[serde(default)]
@@ -156,6 +161,7 @@ fn still_open(l: &Landing) -> Result<()> {
 pub(super) struct PushClaim {
     core: Core,
     task: TaskId,
+    holder: Option<ReviewId>,
     /// The head Ovra last pushed to the branch: the push must build on it.
     pub(super) expect: Option<String>,
 }
@@ -164,6 +170,60 @@ impl PushClaim {
     pub(super) fn task(&self) -> &TaskId {
         &self.task
     }
+
+    /// The push left the branch at `commit`: the pull request's one home
+    /// (the holder item) says so, whichever item of the task pushed.
+    pub(super) fn landed(&self, commit: &str) -> Result<()> {
+        let Some(holder) = &self.holder else {
+            return Ok(());
+        };
+        review::update(&self.core, holder, |e| {
+            if let Some(pr) = e.pull_request.as_mut() {
+                pr.pushed = commit.to_owned();
+            }
+        })?;
+        Ok(())
+    }
+}
+
+/// A merge of a task's pull request under way; released when dropped,
+/// however the merge ends.
+pub(super) struct MergeClaim {
+    core: Core,
+    task: TaskId,
+}
+
+impl Drop for MergeClaim {
+    fn drop(&mut self) {
+        with(&self.core, &self.task, |l| l.merging = false);
+    }
+}
+
+/// Claims the merge of task `task`'s pull request when `free` lets it
+/// (under the state lock), and no push or other merge holds it.
+pub(super) fn claim_merge(
+    core: &Core,
+    task: &TaskId,
+    free: impl FnOnce(&Landing) -> Result<()>,
+) -> Result<MergeClaim> {
+    let claimed = with(core, task, |l| {
+        free(l)?;
+        if l.merging {
+            return Err(conflict("the task's pull request is merging now"));
+        }
+        if l.pushing {
+            return Err(conflict(
+                "a push to the task's pull request is going out; look at it again",
+            ));
+        }
+        l.merging = true;
+        Ok(())
+    });
+    claimed.unwrap_or_else(|| Err(conflict("this task has no pull request")))?;
+    Ok(MergeClaim {
+        core: core.clone(),
+        task: task.clone(),
+    })
 }
 
 impl Drop for PushClaim {
@@ -201,6 +261,8 @@ pub(super) fn begin_push(
         ));
     }
     landing.pushing = true;
+    landing.ran = false;
+    let holder = landing.holder.clone();
     let expect = landing.holder.as_ref().and_then(|h| {
         let holder = guard.reviews.iter().find(|r| &r.id == h)?;
         let pr = holder.pull_request.as_ref()?;
@@ -209,6 +271,7 @@ pub(super) fn begin_push(
     Ok(Some(PushClaim {
         core: core.clone(),
         task: task.id.clone(),
+        holder,
         expect,
     }))
 }
@@ -231,7 +294,10 @@ pub(super) fn queued_holder(state: &super::State, entry: &review::Entry) -> bool
 /// Task `task` works again: its pull request no longer merges by the
 /// agreement until it settles done again.
 pub(super) fn works_again(core: &Core, task: &TaskId) {
-    with(core, task, |l| l.settled = false);
+    with(core, task, |l| {
+        l.settled = false;
+        l.ran = false;
+    });
 }
 
 impl Landing {
@@ -247,6 +313,7 @@ impl Landing {
             queued: None,
             merging: false,
             pushing: false,
+            ran: false,
             waits_said: None,
         }
     }
@@ -496,6 +563,7 @@ pub(super) async fn ready(core: &Core, task: &TaskId) {
             with(core, task, |l| {
                 l.ready = true;
                 l.settled = true;
+                l.ran = false;
             });
             publish::follow(core, &holder.id);
             format!("Pull request #{} is ready for review.", pr.number)

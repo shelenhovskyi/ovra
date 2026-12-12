@@ -38,11 +38,19 @@ async fn ready_and_green(f: &Fx) -> String {
     assert!(keep(&f.core).await.is_ok());
     let task = crate::protocol::orchestration::TaskId("t1".into());
     super::super::ready(&f.core, &task).await;
+    runs_then_passes(f).await;
+    lock(&f.forge.pushed)[0].1.clone()
+}
+
+/// The server runs the checks of the head (Ovra sees them running), then
+/// they pass and it is mergeable.
+async fn runs_then_passes(f: &Fx) {
+    server(f, |p| p.checks = vec![ran(CheckState::Pending)]);
+    refresh(f).await;
     server(f, |p| {
         p.merge_state = Some("CLEAN".into());
         p.checks = vec![ran(CheckState::Passed)];
     });
-    lock(&f.forge.pushed)[0].1.clone()
 }
 
 /// The person's Refresh of the item's pull request.
@@ -213,6 +221,7 @@ async fn a_task_that_works_again_is_not_merged_by_the_agreement_meanwhile() {
     assert!(lock(&f.forge.merges).is_empty());
     // Settled done again: it merges.
     super::super::ready(&f.core, &task).await;
+    runs_then_passes(&f).await;
     refresh(&f).await;
     assert_eq!(lock(&f.forge.merges).len(), 1);
     assert_eq!(lock(&f.forge.readied).clone(), [1], "ready is asked once");
@@ -280,10 +289,7 @@ async fn unless_risky_reads_the_risk_from_the_whole_pull_request() {
     ok(&f.core, update).await;
     let task = crate::protocol::orchestration::TaskId("t1".into());
     super::super::ready(&f.core, &task).await;
-    server(&f, |p| {
-        p.merge_state = Some("CLEAN".into());
-        p.checks = vec![ran(CheckState::Passed)];
-    });
+    runs_then_passes(&f).await;
     refresh(&f).await;
     refresh(&f).await;
     assert!(lock(&f.forge.merges).is_empty());
@@ -494,10 +500,7 @@ async fn unless_risky_counts_what_the_agents_own_push_added() {
     assert!(pushed.is_ok(), "{pushed:?}");
     let task = crate::protocol::orchestration::TaskId("t1".into());
     super::super::ready(&f.core, &task).await;
-    server(&f, |p| {
-        p.merge_state = Some("CLEAN".into());
-        p.checks = vec![ran(CheckState::Passed)];
-    });
+    runs_then_passes(&f).await;
     refresh(&f).await;
     assert!(lock(&f.forge.merges).is_empty());
     let line =
@@ -529,4 +532,64 @@ async fn a_status_read_while_a_push_lands_keeps_the_new_head() {
     assert!(read.is_ok(), "{read:?}");
     let pr = item(&f.core).await.pull_request;
     assert_eq!(pr.map(|p| p.pushed), Some(newest));
+}
+
+#[tokio::test(start_paused = true)]
+async fn checks_that_passed_before_a_run_of_the_head_was_seen_do_not_merge() {
+    let f = fx("pull_request").await;
+    agree(&f, "when_green").await;
+    assert!(keep(&f.core).await.is_ok());
+    let task = crate::protocol::orchestration::TaskId("t1".into());
+    super::super::ready(&f.core, &task).await;
+    // A draft-time lint passed; the run ready starts has not registered.
+    server(&f, |p| {
+        p.merge_state = Some("CLEAN".into());
+        p.checks = vec![ran(CheckState::Passed)];
+    });
+    refresh(&f).await;
+    assert!(lock(&f.forge.merges).is_empty());
+    runs_then_passes(&f).await;
+    refresh(&f).await;
+    assert_eq!(lock(&f.forge.merges).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_merge_whose_caller_went_away_still_ends_and_lets_go() {
+    let f = fx("pull_request").await;
+    let head = ready_and_green(&f).await;
+    let hold = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    *lock(&f.forge.hold_merges) = Some(hold.clone());
+    let core = f.core.clone();
+    let asked = tokio::spawn(async move { call(&core, merge_json(&head)).await });
+    crate::fakes::wait::a_turn().await;
+    crate::fakes::wait::a_turn().await;
+    // The window that asked goes away mid-merge.
+    asked.abort();
+    hold.add_permits(64);
+    let landed = crate::protocol::review::ReviewId("r1".into());
+    crate::fakes::wait::until("the merge ended", || {
+        let e = super::super::review::find(&f.core, &landed);
+        e.is_ok_and(|e| e.state == ReviewState::Approved)
+    })
+    .await;
+    assert_eq!(lock(&f.forge.merges).len(), 1);
+    assert_eq!(
+        merged_events(&f).len(),
+        1,
+        "what the server did is in the log"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pull_request_merged_on_the_server_closes_the_work_too() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    server(&f, |p| p.state = PrState::Merged);
+    refresh(&f).await;
+    assert_eq!(item(&f.core).await.state, ReviewState::Approved);
+    assert!(board(&f.core).contains(&"Pull request #1 merged on the server.".to_owned()));
+    assert!(lock(&f.forge.merges).is_empty());
+    // Nothing more lands on it.
+    f.wt.put(dir(), "b.rs", "three\n");
+    assert_eq!(code(keep(&f.core).await), Some(ErrorCode::Conflict));
 }

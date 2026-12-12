@@ -69,6 +69,8 @@ pub struct MemoryForge {
     /// While set, each `view` waits for a permit of it first: a test
     /// lets work happen while a status read is out.
     pub hold_views: Mutex<Option<std::sync::Arc<tokio::sync::Semaphore>>>,
+    /// The same for each `merge`, before the server acts.
+    pub hold_merges: Mutex<Option<std::sync::Arc<tokio::sync::Semaphore>>>,
 }
 
 impl Default for MemoryForge {
@@ -111,6 +113,7 @@ impl Default for MemoryForge {
             replies: Mutex::default(),
             cancelled: Mutex::default(),
             hold_views: Mutex::default(),
+            hold_merges: Mutex::default(),
         }
     }
 }
@@ -132,6 +135,41 @@ impl MemoryForge {
                 repo: Self::REPO.to_owned(),
             })
         })
+    }
+}
+
+impl MemoryForge {
+    /// What the server does with `merge` of pull request `number`.
+    fn merged(&self, repo: &str, number: u64, merge: PrMerge) -> Result<Merged> {
+        let mut outcome = Err(not_found(format!("pull request {number}")));
+        let _ = self.with_pull(repo, number, |pull| {
+            outcome = if pull.head != merge.head {
+                Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!("pull request {number} moved to {}", pull.head),
+                ))
+            } else if pull.state != PrState::Open {
+                Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!("pull request {number} is not open"),
+                ))
+            } else if merge.auto && any_failed(&pull.checks) {
+                // GitHub refuses auto-merge while a check fails.
+                Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    "checks are not passing",
+                ))
+            } else if merge.auto && !all_passed(&pull.checks) {
+                Ok(Merged::Queued)
+            } else {
+                pull.state = PrState::Merged;
+                Ok(Merged::Now)
+            };
+        });
+        if outcome.is_ok() {
+            lock(&self.merges).push((number, merge));
+        }
+        outcome
     }
 }
 
@@ -229,35 +267,13 @@ impl Forge for MemoryForge {
         number: u64,
         merge: PrMerge,
     ) -> BoxFuture<'_, Result<Merged>> {
-        let mut outcome = Err(not_found(format!("pull request {number}")));
-        let _ = self.with_pull(&repo, number, |pull| {
-            outcome = if pull.head != merge.head {
-                Err(ProtocolError::new(
-                    ErrorCode::Conflict,
-                    format!("pull request {number} moved to {}", pull.head),
-                ))
-            } else if pull.state != PrState::Open {
-                Err(ProtocolError::new(
-                    ErrorCode::Conflict,
-                    format!("pull request {number} is not open"),
-                ))
-            } else if merge.auto && any_failed(&pull.checks) {
-                // GitHub refuses auto-merge while a check fails.
-                Err(ProtocolError::new(
-                    ErrorCode::Conflict,
-                    "checks are not passing",
-                ))
-            } else if merge.auto && !all_passed(&pull.checks) {
-                Ok(Merged::Queued)
-            } else {
-                pull.state = PrState::Merged;
-                Ok(Merged::Now)
-            };
-        });
-        if outcome.is_ok() {
-            lock(&self.merges).push((number, merge));
-        }
-        Box::pin(async move { outcome })
+        let hold = lock(&self.hold_merges).clone();
+        Box::pin(async move {
+            if let Some(hold) = hold {
+                let _ = hold.acquire().await;
+            }
+            self.merged(&repo, number, merge)
+        })
     }
 
     fn comments(

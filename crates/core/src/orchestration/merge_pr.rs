@@ -13,6 +13,7 @@ use crate::protocol::orchestration::TaskId;
 use crate::protocol::pr::{CheckState, Merged, PrMerge, PrState, PrStatus, PullRequest};
 use crate::protocol::review::{FileChange, ReviewId, ReviewState};
 use crate::protocol::team::MergeRule;
+use crate::protocol::{ErrorCode, ProtocolError};
 
 /// Who merges.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +22,9 @@ pub(super) enum By {
     Person,
     /// The project's merge agreement (`More.merge`).
     Agreement,
+    /// Someone on the server, without Ovra asking (or Ovra's ask whose
+    /// answer never came back).
+    Server,
 }
 
 /// Merges task `task`'s pull request while its branch is at `head`, by
@@ -39,7 +43,7 @@ pub(super) async fn merge(core: &Core, task: &TaskId, head: &str, by: By) -> Res
             "the pull request moved since it was looked at; look at it again",
         ));
     }
-    let claimed = land::with(core, task, |l| {
+    let claim = land::claim_merge(core, task, |l| {
         if l.merged {
             Err(conflict(format!(
                 "pull request #{} is merged already",
@@ -50,25 +54,21 @@ pub(super) async fn merge(core: &Core, task: &TaskId, head: &str, by: By) -> Res
                 "pull request #{} is set to merge once its checks pass",
                 pr.number
             )))
-        } else if l.merging {
-            Err(conflict(format!(
-                "pull request #{} is merging now",
-                pr.number
-            )))
-        } else if l.pushing {
-            Err(conflict(format!(
-                "a push to pull request #{} is going out; look at it again",
-                pr.number
-            )))
         } else {
-            l.merging = true;
             Ok(())
         }
+    })?;
+    // Asked of the server, it ends here whatever becomes of the caller
+    // (a window that goes away): the claim is let go, and what the
+    // server did is recorded.
+    let (core, task) = (core.clone(), task.clone());
+    let merged = tokio::spawn(async move {
+        let _claim = claim;
+        claimed_merge(&core, &task, &holder, &pr, by).await
     });
-    claimed.unwrap_or_else(|| Err(conflict("this task has no pull request")))?;
-    let merged = claimed_merge(core, task, &holder, &pr, by).await;
-    land::with(core, task, |l| l.merging = false);
     merged
+        .await
+        .map_err(|e| ProtocolError::new(ErrorCode::Internal, format!("merge: {e}")))?
 }
 
 async fn claimed_merge(
@@ -187,15 +187,15 @@ async fn after(core: &Core, task: &TaskId, pr: &PullRequest, head: &str, by: By)
             }
         });
     }
-    let how = match by {
-        By::Person => "on your Merge",
-        By::Agreement => "as the project's merge agreement lets Ovra",
+    let said = match by {
+        By::Person => format!("Merged pull request #{}, on your Merge.", pr.number),
+        By::Agreement => format!(
+            "Merged pull request #{}, as the project's merge agreement lets Ovra.",
+            pr.number
+        ),
+        By::Server => format!("Pull request #{} merged on the server.", pr.number),
     };
-    super::board::record(
-        core,
-        task,
-        format!("Merged pull request #{}, {how}.", pr.number),
-    );
+    super::board::record(core, task, said);
 }
 
 /// The pull request of item `id` changed on the server. A merge it was
@@ -220,11 +220,25 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId, quiet: bool) {
     let Some(status) = pr.status.clone() else {
         return;
     };
+    let running = status.checks.iter().any(|c| c.state == CheckState::Pending);
+    let ran = landing.ran || (landing.ready && running && status.head == pr.pushed);
+    if ran && !landing.ran {
+        land::with(core, &task.id, |l| l.ran = true);
+    }
     if let Some(queued) = &landing.queued {
         finish(core, &task.id, &holder, &pr, &status, queued).await;
         return;
     }
-    if !landing.ready || !landing.settled || landing.merged || landing.merging || landing.pushing {
+    if landing.merged || landing.merging || landing.pushing {
+        return;
+    }
+    // Merged on the server without Ovra, or Ovra's ask whose answer was
+    // lost: the work is in the base branch all the same.
+    if status.state == PrState::Merged {
+        merged_on_server(core, &task.id, &holder, &pr, &status, By::Server).await;
+        return;
+    }
+    if !landing.ready || !landing.settled {
         return;
     }
     if status.state == PrState::Open && status.head != pr.pushed {
@@ -236,7 +250,10 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId, quiet: bool) {
         say_once(core, &task.id, &status.head, said);
         return;
     }
-    if !green(&pr, quiet) {
+    // Checks that passed before a run of this head was seen may be older
+    // ones (a draft-time lint) while the run ready starts has not
+    // registered: they count only once quiet.
+    if !green(&pr, quiet) || !(ran || quiet) {
         return;
     }
     let rule = core
@@ -344,19 +361,6 @@ async fn finish(
             super::board::record(core, task, said);
         }
         PrState::Merged => {
-            let claimed = land::with(core, task, |l| {
-                let free = !l.merged && !l.merging && !l.pushing;
-                l.merging |= free;
-                free
-            });
-            if claimed != Some(true) {
-                return;
-            }
-            let by = if queued.agreed {
-                By::Agreement
-            } else {
-                By::Person
-            };
             if status.head != queued.head {
                 let said = format!(
                     "Pull request #{} merged at {}, not at the head that was set to merge.",
@@ -365,15 +369,42 @@ async fn finish(
                 );
                 super::board::record(core, task, said);
             }
-            after(core, task, pr, &status.head, by).await;
-            if let (Ok(root), Some(repo)) = (core.root(&holder.project), pr.repo.clone()) {
-                let facts = core.forge().repo(root.clone(), repo).await;
-                // Unknown: the branch stays rather than go unasked.
-                let server_does = facts.map_or(true, |f| f.deletes_branch);
-                drop_branch(core, root, pr, server_does).await;
-            }
-            land::with(core, task, |l| l.merging = false);
+            let by = if queued.agreed {
+                By::Agreement
+            } else {
+                By::Person
+            };
+            merged_on_server(core, task, holder, pr, status, by).await;
         }
+    }
+}
+
+/// The server says task `task`'s pull request merged: its work closes as
+/// kept and Ovra's branch goes where the server does not delete it. Once,
+/// under the merge claim.
+async fn merged_on_server(
+    core: &Core,
+    task: &TaskId,
+    holder: &review::Entry,
+    pr: &PullRequest,
+    status: &PrStatus,
+    by: By,
+) {
+    let Ok(_claim) = land::claim_merge(core, task, |l| {
+        if l.merged {
+            Err(conflict("merged already"))
+        } else {
+            Ok(())
+        }
+    }) else {
+        return;
+    };
+    after(core, task, pr, &status.head, by).await;
+    if let (Ok(root), Some(repo)) = (core.root(&holder.project), pr.repo.clone()) {
+        let facts = core.forge().repo(root.clone(), repo).await;
+        // Unknown: the branch stays rather than go unasked.
+        let server_does = facts.map_or(true, |f| f.deletes_branch);
+        drop_branch(core, root, pr, server_does).await;
     }
 }
 

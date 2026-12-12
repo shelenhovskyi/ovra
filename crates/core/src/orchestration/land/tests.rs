@@ -328,6 +328,21 @@ async fn a_second_part_lands_its_own_changes_on_the_same_pull_request() {
     );
     assert_eq!(lock(&f.forge.created).len(), 1);
     assert_eq!(folder(&f), [("a.rs".into(), "one\n".into())]);
+    // The pull request's head now lives on the second part's item: the
+    // first part's agent cannot push under it.
+    let first = ToolCaller {
+        session: SessionId("s2".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Worker,
+    };
+    let args = crate::PushArgs {
+        message: "More".into(),
+        branch: Some(BRANCH.into()),
+        remote: None,
+        base: None,
+    };
+    let refused = f.core.push_work(&first, args).await;
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
 }
 
 /// Ovra's own lines on the task's board.

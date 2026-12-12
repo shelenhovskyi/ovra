@@ -397,6 +397,9 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
     // The agent's commit is new work on the task's pull request: the
     // merge agreement waits until the task settles done again.
     if let Some(claim) = claim {
+        if let Err(e) = claim.landed(&commit) {
+            tracing::warn!("the task's pull request head was not saved: {e}");
+        }
         super::land::works_again(core, claim.task());
     }
     // The push went out either way: an item removed meanwhile has nothing
