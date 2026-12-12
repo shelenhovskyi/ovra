@@ -87,6 +87,29 @@ press Start for a new task.
   does. In a text field, the editor and the terminal it undoes typing as
   usual.
 
+## Pull requests
+
+In a private GitHub or GitLab repository with `gh` or `glab` signed in
+for its `origin`, a task's work lands on a pull request of its own
+rather than in your folder (More > **Tasks end as** changes it; a
+project without such an origin keeps as before):
+
+- The first Keep pushes the task's branch `ovra/…` and opens a draft.
+  Below Auto that first Keep is yours, and Ovra's own Keeps of the task
+  wait for it ("Keep pushes it to a new pull request"); a `Push` rule
+  for `origin ovra/*` in Settings > Rules lets them go first. Later
+  Keeps add commits.
+- When the task is done the draft turns ready and server CI runs. A
+  failed check and reviewers' comments go to the task's agent; comments
+  from people who may not push wait for you on the line above the reply
+  box with **Send to the agent**, and the agent's replies wait for
+  **Post** unless More > **Replies to comments** posts them.
+- **Merge** on that line merges the head Ovra pushed. The first time,
+  Ovra asks how pull requests merge in this project: by your press,
+  when checks pass unless risky, or when checks pass (More > **Merges
+  pull requests**). Without a network a push waits and goes out by
+  itself.
+
 ## After a keep
 
 Ovra suggests what comes next, such as **Write tests** for the files you

@@ -56,6 +56,14 @@ think.
   next task, the ones Ovra kept included. A split task keeps all its agents'
   work at once. An optional check (your tests, or a second agent) runs
   before Keep.
+- **Pull requests.** In a private repository on GitHub or GitLab with
+  `gh` or `glab` signed in, a task's kept work goes on its own pull
+  request instead of your folder: a draft from the first Keep, ready
+  once the task is done, with server CI and review comments sent back to
+  its agent. The line above the task's reply box has **Merge**, the
+  comments that wait for you and the agent's replies to **Post**. Below
+  Auto the first push is your Keep. More in the Coordinator's setup says
+  where tasks end and whether Ovra merges green pull requests by itself.
 - **A conversation like a chat.** Edit a message you sent, and the agent
   answers what changed, or go back to before it, files and conversation,
   with Undo. React with an emoji; a 👍 on its latest answer is
@@ -146,6 +154,8 @@ your own plan.
   files go back, In my folder.
 - Tool server screens show only for stdio servers in `.mcp.json`, in the
   window: HTTP servers and the phone show the text result.
+- A task across several repositories, and a public repository's first
+  Keep, still land in your folder rather than on a pull request.
 - Import brings in projects and settings, not yet the tasks and
   conversations an export holds.
 - Scheduled tasks run only while Ovra runs; turn on Open at login in
