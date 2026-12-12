@@ -130,3 +130,50 @@ impl Core {
         Ok(ReplyDone::Posted)
     }
 }
+
+/// The person's Post: the reply to comment `comment` that waits on task
+/// `task` goes on the server as the person, with a line in the audit log.
+pub(in super::super) async fn post(
+    core: &Core,
+    task: &crate::protocol::orchestration::TaskId,
+    comment: &str,
+) -> Result<()> {
+    let Some((landing, holder)) = super::of_task(core, task) else {
+        return Err(conflict("this task has no pull request"));
+    };
+    let Some(pr) = holder.pull_request.clone() else {
+        return Err(conflict("this task has no pull request"));
+    };
+    let Some(draft) = landing
+        .reply_drafts
+        .iter()
+        .find(|d| d.comment == comment)
+        .cloned()
+    else {
+        return Err(ProtocolError::new(
+            ErrorCode::NotFound,
+            "no reply to this comment waits on the task",
+        ));
+    };
+    let root = core.root(&holder.project)?;
+    core.forge()
+        .reply(
+            root,
+            publish::repo(&pr),
+            pr.number,
+            draft.comment.clone(),
+            draft.body,
+        )
+        .await?;
+    with(core, task, |l| {
+        l.reply_drafts.retain(|d| d.comment != comment)
+    });
+    let event = AuditEvent::PullRequestReplyPosted {
+        review: holder.id.clone(),
+        number: pr.number,
+        url: pr.url.clone(),
+        comment: draft.comment,
+    };
+    crate::audit::record(core, &holder.project, None, event);
+    Ok(())
+}

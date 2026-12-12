@@ -707,6 +707,27 @@ async fn readied(core: &Core, holder: &review::Entry, pr: &PullRequest) -> Resul
     core.forge().ready(root, repo, pr.number).await
 }
 
+/// Task `task`'s pull request as its bar shows it (`pr.task`).
+pub(super) fn shown(core: &Core, task: &TaskId) -> Option<crate::protocol::pr::TaskPullRequest> {
+    let (landing, holder) = of_task(core, task)?;
+    let pull_request = holder.pull_request?;
+    Some(crate::protocol::pr::TaskPullRequest {
+        pull_request,
+        ready: landing.ready,
+        merged: landing.merged,
+        queued: landing.queued.map(|q| q.head),
+        held_comments: landing.held_comments,
+        reply_drafts: landing
+            .reply_drafts
+            .into_iter()
+            .map(|d| crate::protocol::pr::PrReplyDraft {
+                comment: d.comment,
+                body: d.body,
+            })
+            .collect(),
+    })
+}
+
 /// Item `id` landed on its task's pull request: the line the task's
 /// coordinator reads.
 pub(super) fn said(pr: &PullRequest) -> String {

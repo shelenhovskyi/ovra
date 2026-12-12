@@ -115,6 +115,17 @@ pub(super) async fn handle(core: &Core, request: PrRequest) -> Result<Response> 
             super::merge_pr::merge(core, &task, &head, super::merge_pr::By::Person).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
+        PrRequest::Task { task } => Ok(Response::Pr(PrResponse::Task(super::land::shown(
+            core, &task,
+        )))),
+        PrRequest::SendComments { task, ids } => {
+            super::land::comments::send_held(core, &task, &ids).await?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
+        PrRequest::PostReply { task, comment } => {
+            super::land::replies::post(core, &task, &comment).await?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
         PrRequest::Refresh { id } => pull_request(refresh(core, &id).await?),
         PrRequest::SendLog { id, run } => {
             send_log(core, &id, run).await?;

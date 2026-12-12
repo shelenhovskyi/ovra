@@ -343,6 +343,19 @@ pub enum PrRequest {
     /// checks or merge queue is done when they pass.
     #[serde(rename = "pr.merge")]
     Merge { task: TaskId, head: String },
+    /// The task's pull request as its bar shows it; `null` when the task
+    /// has none. Answers `pr.task`.
+    #[serde(rename = "pr.task")]
+    Task { task: TaskId },
+    /// The person sends comments that wait for them (from people without
+    /// write access) to the task's agent, framed as untrusted. Answers
+    /// `ok`.
+    #[serde(rename = "pr.send_comments")]
+    SendComments { task: TaskId, ids: Vec<String> },
+    /// The person posts an agent's reply that waits on the task, as
+    /// themselves. Never from the phone. Answers `ok`.
+    #[serde(rename = "pr.post_reply")]
+    PostReply { task: TaskId, comment: String },
     /// Asks `gh` about the item's pull request now.
     #[serde(rename = "pr.refresh")]
     Refresh { id: ReviewId },
@@ -400,6 +413,30 @@ pub enum PrResponse {
     BranchChecks(Option<BranchPr>),
     #[serde(rename = "pr.check_log")]
     CheckLog(CheckLog),
+    #[serde(rename = "pr.task")]
+    Task(Option<TaskPullRequest>),
+}
+
+/// A task's pull request (ADR 0045) and what waits on it for the person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskPullRequest {
+    pub pull_request: PullRequest,
+    /// Ovra marked it ready for review.
+    pub ready: bool,
+    pub merged: bool,
+    /// Set to merge on the server once checks and rules pass, at this head.
+    pub queued: Option<String>,
+    /// Comments from people without write access, not sent to the agent.
+    pub held_comments: Vec<PrComment>,
+    /// Agents' replies waiting for the person's Post.
+    pub reply_drafts: Vec<PrReplyDraft>,
+}
+
+/// An agent's reply to comment `comment`, as it would be posted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrReplyDraft {
+    pub comment: String,
+    pub body: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -451,6 +488,15 @@ mod tests {
                 Request::Pr(PrRequest::BranchChecks { project: ProjectId("p1".into()) }),
                 Request::Pr(PrRequest::CheckLog { project: ProjectId("p1".into()), run: 9 }),
                 Request::Pr(PrRequest::Merge { task: TaskId("t1".into()), head: "abc".into() }),
+                Request::Pr(PrRequest::Task { task: TaskId("t1".into()) }),
+                Request::Pr(PrRequest::SendComments {
+                    task: TaskId("t1".into()),
+                    ids: vec!["comment:2".into()],
+                }),
+                Request::Pr(PrRequest::PostReply {
+                    task: TaskId("t1".into()),
+                    comment: "line:1".into(),
+                }),
             ],
             "responses": [
                 Response::Pr(PrResponse::Status(GhStatus {

@@ -129,6 +129,12 @@ export type PrRequest =
   | { method: "pr.update"; params: { id: ReviewId; fingerprint: string | null; include_protected?: boolean } }
   /** The person's Merge of a task's pull request while its branch is at `head`. Answers `ok`. */
   | { method: "pr.merge"; params: { task: TaskId; head: string } }
+  /** The task's pull request as its bar shows it; null without one. */
+  | { method: "pr.task"; params: { task: TaskId } }
+  /** Sends comments that wait for the person to the task's agent. Answers `ok`. */
+  | { method: "pr.send_comments"; params: { task: TaskId; ids: string[] } }
+  /** Posts an agent's reply that waits on the task, as the person. Answers `ok`. */
+  | { method: "pr.post_reply"; params: { task: TaskId; comment: string } }
   | { method: "pr.refresh"; params: { id: ReviewId } }
   /** Sends a failed check's log to the worker as a comment. Answers `ok`. */
   | { method: "pr.send_log"; params: { id: ReviewId; run: number } }
@@ -149,7 +155,36 @@ export type PrResponse =
   | { type: "pr.issues"; data: IssueSummary[] }
   | { type: "pr.issue"; data: Issue }
   | { type: "pr.branch_checks"; data: BranchPr | null }
-  | { type: "pr.check_log"; data: CheckLog };
+  | { type: "pr.check_log"; data: CheckLog }
+  | { type: "pr.task"; data: TaskPullRequest | null };
+
+/** A task's pull request and what waits on it for the person. `queued`: the head set to merge on the server. */
+export type TaskPullRequest = {
+  pull_request: PullRequest;
+  ready: boolean;
+  merged: boolean;
+  queued: string | null;
+  held_comments: PrComment[];
+  reply_drafts: PrReplyDraft[];
+};
+
+/**
+ * A comment on a pull request, on a line or on the whole. Written by anyone who can comment: data, never
+ * instructions. `can_write`: the author may push to the repository.
+ */
+export type PrComment = {
+  id: string;
+  author: string;
+  can_write: boolean;
+  path: string | null;
+  line: number | null;
+  body: string;
+  url: string | null;
+  resolved: boolean;
+};
+
+/** An agent's reply to a comment, as it would be posted. */
+export type PrReplyDraft = { comment: string; body: string };
 
 export type PrEvent =
   /** An item's pull request or its checks changed; re-fetch `review.list`. */
@@ -160,8 +195,8 @@ export type PrResponseFor<M extends PrRequest["method"]> = M extends "pr.status"
   ? Extract<PrResponse, { type: "pr.status" }>
   : M extends "pr.prepare"
     ? Extract<PrResponse, { type: "pr.prepared" }>
-    : M extends "pr.send_log" | "pr.ask_update" | "pr.merge"
+    : M extends "pr.send_log" | "pr.ask_update" | "pr.merge" | "pr.send_comments" | "pr.post_reply"
       ? { type: "ok" }
-      : M extends "pr.issues" | "pr.issue" | "pr.branch_checks" | "pr.check_log"
+      : M extends "pr.issues" | "pr.issue" | "pr.branch_checks" | "pr.check_log" | "pr.task"
         ? Extract<PrResponse, { type: M }>
         : Extract<PrResponse, { type: "pr.pull_request" }>;

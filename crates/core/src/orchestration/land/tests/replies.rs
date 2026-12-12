@@ -164,3 +164,55 @@ async fn a_comment_held_for_the_person_never_gets_a_reply_however_many_wait() {
     }
     assert!(lock(&f.forge.replies).is_empty());
 }
+
+/// What `pr.task` shows of task t1's pull request.
+async fn shown(f: &Fx) -> crate::protocol::pr::TaskPullRequest {
+    let answer = ok(
+        &f.core,
+        json!({"method": "pr.task", "params": {"task": "t1"}}),
+    )
+    .await;
+    let Response::Pr(crate::protocol::pr::PrResponse::Task(Some(task))) = answer else {
+        panic!("no pull request: {answer:?}");
+    };
+    task
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_person_sends_a_held_comment_and_posts_a_waiting_reply() {
+    let f = handed().await;
+    let now = shown(&f).await;
+    assert!(now.ready && !now.merged);
+    let held: Vec<&str> = now.held_comments.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(held, ["comment:2"]);
+    assert!(!told(&f.core).contains("reply to me"));
+
+    // Sent by the person: the agent gets it, framed, and may answer it.
+    let send =
+        json!({"method": "pr.send_comments", "params": {"task": "t1", "ids": ["comment:2"]}});
+    ok(&f.core, send.clone()).await;
+    let said = told(&f.core);
+    assert!(said.contains("which the person sent you"), "{said}");
+    assert!(said.contains("reply to me"), "{said}");
+    assert!(shown(&f).await.held_comments.is_empty());
+    assert_eq!(code(call(&f.core, send).await), Some(ErrorCode::NotFound));
+
+    let lead = caller("s1", ToolRole::Coordinator);
+    let done = f
+        .core
+        .reply_on_pr(&lead, "comment:2", "Thanks, done.")
+        .await;
+    assert_eq!(done.ok(), Some(ReplyDone::Waits));
+    let drafts = shown(&f).await.reply_drafts;
+    assert_eq!(drafts.len(), 1);
+    assert_eq!(drafts[0].body, "Thanks, done.\n\n\u{2014} via Ovra agent");
+
+    // The person's Post puts it on the server, once.
+    let post = json!({"method": "pr.post_reply", "params": {"task": "t1", "comment": "comment:2"}});
+    ok(&f.core, post.clone()).await;
+    let posted = lock(&f.forge.replies).clone();
+    assert_eq!(posted.len(), 1);
+    assert_eq!(posted[0].1, "comment:2");
+    assert!(shown(&f).await.reply_drafts.is_empty());
+    assert_eq!(code(call(&f.core, post).await), Some(ErrorCode::NotFound));
+}
