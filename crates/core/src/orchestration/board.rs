@@ -395,8 +395,12 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
         } => {
             let seat = person(core, &task, by)?;
             let source = match by {
+                DecidedBy::Person => Source::Computer,
                 DecidedBy::Phone { .. } => Source::Phone,
-                _ => Source::Computer,
+                // No press of the person's: never the computer's answer.
+                DecidedBy::Policy { .. } | DecidedBy::Role | DecidedBy::SessionEnded => {
+                    Source::Handed
+                }
             };
             let entry = from_person(core, &seat, &question, &text, source, || {
                 match once_action(core, &task, &question) {

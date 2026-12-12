@@ -70,8 +70,11 @@ pub(super) fn ask(core: &Core, task: &TaskId, project: &ProjectId) {
 }
 
 /// Whether `question` on task `task`'s board is Ovra's merge question.
+/// Read from the landing alone, so it holds also once the item that held
+/// the pull request is gone.
 pub(in super::super) fn asks_how(core: &Core, task: &TaskId, question: &EntryId) -> bool {
-    land::of_task(core, task).is_some_and(|(l, _)| l.asked.as_ref() == Some(question))
+    let mut state = core.orchestration_state().lock();
+    land::landing_in(&mut state, task).is_some_and(|l| l.asked.as_ref() == Some(question))
 }
 
 /// The person answered task `task`'s merge question `question` with
@@ -81,18 +84,18 @@ pub(in super::super) fn asks_how(core: &Core, task: &TaskId, question: &EntryId)
 /// other merge questions are settled, and its pull requests that wait to
 /// merge are looked at again now.
 pub(in super::super) fn answered_how(core: &Core, task: &TaskId, question: &EntryId, text: &str) {
-    let Some((_, holder)) = land::of_task(core, task) else {
+    let Ok(task) = super::super::tasks::find(core, task) else {
         return;
     };
     let rule = OPTIONS
         .iter()
         .find(|o| o.0 == text.trim())
         .map_or(MergeRule::Ask, |o| o.2);
-    if let Err(e) = crate::team::set_merge(core, &holder.project, rule) {
+    if let Err(e) = crate::team::set_merge(core, &task.project, rule) {
         tracing::warn!(error = %e.message, "could not set how the project merges");
         return;
     }
-    settled(core, &holder.project, Some(question));
+    settled(core, &task.project, Some(question));
 }
 
 /// Project `project`'s merge setting is chosen: its open merge questions

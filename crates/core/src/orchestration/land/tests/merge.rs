@@ -917,3 +917,97 @@ async fn a_branch_really_moved_back_to_an_earlier_ovra_head_turns_a_queued_merge
     let line = "Pull request #1 no longer merges by itself: someone pushed to it.";
     assert!(board(&f.core).contains(&line.to_owned()));
 }
+
+/// The next line Ovra or the Coordinator says in p1's conversation, other
+/// than the person's and a handed one.
+async fn next_said(
+    events: &mut tokio::sync::broadcast::Receiver<crate::protocol::Event>,
+) -> crate::protocol::coordinator::Said {
+    use crate::protocol::Event;
+    use crate::protocol::coordinator::{CoordinatorEvent, Said};
+    loop {
+        if let Ok(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = events.recv().await
+            && !matches!(entry.said, Said::You { .. } | Said::Handed { .. })
+        {
+            return entry.said;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_the_persons_own_line_on_the_computer_answers_how_to_merge_in_the_conversation() {
+    use crate::protocol::coordinator::Said;
+    use crate::protocol::projects::ProjectId;
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    // No agent of the task runs: the Coordinator may answer its questions.
+    for session in ["s1", "s2"] {
+        let stop = json!({"method": "agents.stop", "params": {"session": session}});
+        let _ = call(&f.core, stop).await;
+    }
+    // Their ends are taken in, so what they withdraw is gone before Ovra asks.
+    let ended = |s: &str| {
+        let id = SessionId(s.into());
+        f.core
+            .sessions()
+            .find(&id, |s| s.status().is_ended())
+            .unwrap_or(true)
+    };
+    while !(ended("s1") && ended("s2")) {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    refresh(&f).await;
+    let asked = ovras_questions(&f.core);
+    assert!(asked.len() == 1 && !asked[0].answered, "{asked:?}");
+    let line = "[SAY Q1] Merge everything that passes";
+    let p1 = ProjectId("p1".into());
+    let mut events = f.core.subscribe();
+    // Home's Coordinator hands the same line over: a model wrote it.
+    super::super::super::coordinator::handed(
+        &f.core,
+        &p1,
+        &ProjectId("home".into()),
+        "Home",
+        line.to_owned(),
+        "",
+        None,
+        false,
+    );
+    let said = next_said(&mut events).await;
+    let Said::Answered { answers, left, .. } = &said else {
+        panic!("{said:?}")
+    };
+    assert!(answers.is_empty(), "{said:?}");
+    assert!(
+        left[0].answer.contains("on its card, on the computer"),
+        "{said:?}"
+    );
+    assert_eq!(merge_rule(&f), None);
+    // From the phone, the person's own line is refused too.
+    let phone = f.core.connect_phone("Pixel");
+    let send = json!({"method": "coordinator.send", "params": {"project": "p1", "text": line}});
+    let send: crate::protocol::Request =
+        serde_json::from_value(send).unwrap_or_else(|e| panic!("{e}"));
+    phone.handle(send).await.unwrap_or_else(|e| panic!("{e}"));
+    let said = next_said(&mut events).await;
+    assert!(
+        matches!(&said, Said::Answered { answers, .. } if answers.is_empty()),
+        "{said:?}"
+    );
+    assert_eq!(merge_rule(&f), None);
+    // The person's own line on the computer answers it: words that are not
+    // an option as such (the fake Coordinator needs the label in them)
+    // leave merging to the person's press.
+    let send = json!({"method": "coordinator.send", "params": {"project": "p1", "text": line}});
+    ok(&f.core, send).await;
+    let said = next_said(&mut events).await;
+    assert!(
+        matches!(&said, Said::Answered { answers, .. } if answers.len() == 1),
+        "{said:?}"
+    );
+    assert_eq!(merge_rule(&f), Some(crate::protocol::team::MergeRule::Ask));
+    assert!(ovras_questions(&f.core)[0].answered);
+}
