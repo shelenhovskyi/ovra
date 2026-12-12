@@ -92,6 +92,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequ
             "from": "22:00",
             "to": "08:00"
           },
+          "replies": true,
           "reports": "daily",
           "time_zone": "Europe/Kyiv"
         },
@@ -125,6 +126,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequ
             "from": "22:00",
             "to": "08:00"
           },
+          "replies": true,
           "reports": "daily",
           "time_zone": "Europe/Kyiv"
         },

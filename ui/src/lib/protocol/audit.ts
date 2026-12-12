@@ -91,6 +91,8 @@ export type AuditEvent =
       agreed: boolean;
       queued: boolean;
     }
+  /** An agent's reply to a pull request comment, posted on the server as the person. */
+  | { kind: "pull_request_reply_posted"; review: ReviewId; number: number; url: string; comment: string }
   /** An entry on a task's board; `text` without header values or token-like words, cut to 4 KiB. */
   | {
       kind: "board_entry";

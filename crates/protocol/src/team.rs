@@ -231,6 +231,11 @@ pub struct More {
     /// which asks the person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub merge: Option<MergeRule>,
+    /// Agents' replies to comments on a task's pull request are posted on
+    /// the server by themselves; off, each waits on the task for the
+    /// person's Post.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub replies: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub reports: Reports,
     /// Hours when what can wait waits: news of tasks and questions that
@@ -450,6 +455,7 @@ mod tests {
             time_zone: Some("Europe/Kyiv".into()),
             lands: Some(Lands::PullRequest),
             merge: Some(MergeRule::UnlessRisky),
+            replies: true,
         };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [

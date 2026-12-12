@@ -317,6 +317,14 @@ export function describe(entry: AuditEntry): Described {
         raw: event.commit,
         tone: "plain",
       };
+    case "pull_request_reply_posted":
+      return {
+        title: `Replied on pull request #${event.number}`,
+        detail: "An agent's reply to a comment, posted as you.",
+        input: event.url,
+        raw: event.comment,
+        tone: "plain",
+      };
     case "pull_request_merged":
       return {
         title: event.queued

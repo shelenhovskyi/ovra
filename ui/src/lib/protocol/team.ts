@@ -114,6 +114,8 @@ export type More = {
   /** Left out: Ovra's default. */
   lands?: Lands;
   merge?: MergeRule;
+  /** Agents' replies to pull request comments go on the server by themselves; off or left out, each waits for Post. */
+  replies?: boolean;
   reports?: Reports;
   /** Quiet hours in `time_zone`: news that can wait counts as read and reaches no phone. */
   quiet?: QuietHours;

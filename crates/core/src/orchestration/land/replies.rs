@@ -1,0 +1,134 @@
+//! `reply_on_pr`: an agent of a task replies to a comment Ovra handed it
+//! from the task's pull request (`docs/specs/pr-first.md`, "Replies on the
+//! server"). Under the project's `More.replies` Ovra posts it on the server
+//! as the person, signed as an agent's, with a line in the audit log;
+//! otherwise it waits on the task for the person's Post.
+
+use serde::{Deserialize, Serialize};
+
+use super::super::{Result, conflict, forbidden, publish};
+use super::comments::SIGNED;
+use super::with;
+use crate::Core;
+use crate::protocol::audit::AuditEvent;
+use crate::protocol::{ErrorCode, ProtocolError};
+use crate::services::ToolCaller;
+
+/// The longest reply, in characters.
+const MAX_CHARS: usize = 8000;
+
+/// Replies waiting for the person, the newest.
+const DRAFTS: usize = 50;
+
+/// A reply that waits for the person's Post.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(in super::super) struct Draft {
+    /// The comment it answers, by the id Ovra handed the agent.
+    pub(in super::super) comment: String,
+    /// The reply as it would be posted, signed.
+    pub(in super::super) body: String,
+}
+
+/// What became of a reply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReplyDone {
+    /// Posted on the server.
+    Posted,
+    /// Waits on the task for the person's Post.
+    Waits,
+}
+
+impl Core {
+    /// `reply_on_pr`: replies `text` to comment `comment` of the caller's
+    /// task's pull request.
+    pub async fn reply_on_pr(
+        &self,
+        caller: &ToolCaller,
+        comment: &str,
+        text: &str,
+    ) -> Result<ReplyDone> {
+        let text = text.trim();
+        if text.is_empty() || text.chars().count() > MAX_CHARS {
+            return Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                format!("a reply is 1 to {MAX_CHARS} characters"),
+            ));
+        }
+        let task = self
+            .orchestration_state()
+            .lock()
+            .tasks
+            .iter()
+            .find(|t| {
+                t.coordinator == caller.session
+                    || t.workers.iter().any(|w| w.session == caller.session)
+            })
+            .map(|t| t.id.clone())
+            .ok_or_else(|| forbidden("only an agent of a task replies on its pull request"))?;
+        let Some((landing, holder)) = super::of_task(self, &task) else {
+            return Err(conflict("this task has no pull request"));
+        };
+        let Some(pr) = holder.pull_request.clone() else {
+            return Err(conflict("this task has no pull request"));
+        };
+        if landing.merged {
+            return Err(conflict("the task's pull request merged"));
+        }
+        // Only a comment Ovra handed this task's agent.
+        let handed = landing.comments_seen.iter().any(|c| c == comment)
+            && !landing.held_comments.iter().any(|c| c.id == comment);
+        if !handed {
+            return Err(ProtocolError::new(
+                ErrorCode::NotFound,
+                "no such comment: reply only to one Ovra sent you from the pull request",
+            ));
+        }
+        let body = format!("{text}\n\n{SIGNED}");
+        let posts = self
+            .project_store()
+            .agent_settings()
+            .ok()
+            .and_then(|s| s.more.get(&holder.project).map(|m| m.replies))
+            .unwrap_or(false);
+        if !posts {
+            let first = with(self, &task, |l| {
+                let first = l.reply_drafts.is_empty();
+                l.reply_drafts.retain(|d| d.comment != comment);
+                l.reply_drafts.push(Draft {
+                    comment: comment.to_owned(),
+                    body,
+                });
+                let over = l.reply_drafts.len().saturating_sub(DRAFTS);
+                l.reply_drafts.drain(..over);
+                first
+            })
+            .unwrap_or(false);
+            if first {
+                let said = format!(
+                    "A reply to a comment on #{} waits for your Post.",
+                    pr.number
+                );
+                super::super::board::record(self, &task, said);
+            }
+            return Ok(ReplyDone::Waits);
+        }
+        let root = self.root(&holder.project)?;
+        self.forge()
+            .reply(
+                root,
+                publish::repo(&pr),
+                pr.number,
+                comment.to_owned(),
+                body,
+            )
+            .await?;
+        let event = AuditEvent::PullRequestReplyPosted {
+            review: holder.id.clone(),
+            number: pr.number,
+            url: pr.url.clone(),
+            comment: comment.to_owned(),
+        };
+        crate::audit::record(self, &holder.project, Some(&caller.session), event);
+        Ok(ReplyDone::Posted)
+    }
+}

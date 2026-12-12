@@ -7,6 +7,7 @@
 pub(super) mod comments;
 pub(super) mod fixes;
 pub(super) mod offline;
+pub(super) mod replies;
 
 use serde::{Deserialize, Serialize};
 
@@ -108,6 +109,9 @@ pub(super) struct Landing {
     /// Comments from people without write access, waiting for the person.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) held_comments: Vec<crate::protocol::pr::PrComment>,
+    /// Agents' replies waiting for the person's Post ([`replies`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) reply_drafts: Vec<replies::Draft>,
     /// When its comments were last read (not saved).
     #[serde(skip)]
     pub(super) comments_read: Option<tokio::time::Instant>,
@@ -423,6 +427,7 @@ impl Landing {
             fixes: 0,
             comments_seen: Vec::new(),
             held_comments: Vec::new(),
+            reply_drafts: Vec::new(),
             comments_read: None,
         }
     }

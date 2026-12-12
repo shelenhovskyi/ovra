@@ -221,6 +221,14 @@ pub enum AuditEvent {
         #[serde(default)]
         queued: bool,
     },
+    /// An agent's reply to comment `comment` of pull request `number`,
+    /// posted on the server as the person (`docs/specs/pr-first.md`).
+    PullRequestReplyPosted {
+        review: ReviewId,
+        number: u64,
+        url: String,
+        comment: String,
+    },
     /// An entry on a task's board (`docs/specs/task-board.md`). `text`
     /// is what it says (a claim's paths, a question, a note) without
     /// header values or token-like words and cut to 4 KiB; the entry's
