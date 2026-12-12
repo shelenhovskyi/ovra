@@ -59,13 +59,13 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   // The person's line says whose it is to a screen reader; the log holds a real list.
   expect(lines[0]).toBe("You: Add a health check endpoint");
   expect(target.querySelector('[role="log"] > ol > li[data-entry]')).not.toBeNull();
-  // The task is one line: its title opens it, its state is a glyph at the end. No sentence of Ovra's own
-  // leads it; a screen reader hears "Started".
-  expect(lines[1]).not.toContain("Started a task");
-  expect(target.querySelector("[data-entry] [data-testid=coordinator-task] .visually-hidden")?.textContent).toContain(
-    "Started",
-  );
-  const line = target.querySelector('[data-entry] [data-testid="coordinator-task"] button');
+  // The task hangs under the person's bubble as a hook, not as a line of its own (docs/specs/chat-style-a.md, 1):
+  // its title opens it, its state is a glyph at the end, no sentence of Ovra's own leads it; a screen reader
+  // hears "Started".
+  expect(lines).toHaveLength(1);
+  const hooks = target.querySelector("li[data-entry] + li[data-testid=coordinator-hooks]");
+  expect(hooks?.querySelector("[data-testid=coordinator-task] .visually-hidden")?.textContent).toContain("Started");
+  const line = hooks?.querySelector('[data-testid="coordinator-task"] button');
   expect(line?.textContent?.trim()).toBe("Add a health check endpoint");
   expect(line?.querySelector("[data-status]")).not.toBeNull();
   // The task started for the person's own line is its receipt, no news: nothing waits to be read.

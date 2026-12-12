@@ -83,6 +83,35 @@ export function apartRuns(entries: readonly CoordinatorEntry[]): Set<number> {
   return out;
 }
 
+/** A task hung under the person's bubble it answers: started for it, passed its words, or continued. */
+export type Hook = { session: SessionId; verb: "Started" | "Passed on to" | "Continued" };
+
+/**
+ * The tasks each of the person's lines went to, by the line's id, from the Started, Passed on and
+ * Continued lines that answer it, and those lines (`hooked`): the tasks hang under the person's bubble
+ * as hooks, so a hand-off reads as one line, not three (docs/specs/chat-style-a.md, 1). Only lines
+ * drawn count; a task named twice hangs once; a Continued line with a task that could not go on stays
+ * a line of its own, as its reason needs words.
+ */
+export function hooksUnder(entries: readonly CoordinatorEntry[]): { hooks: Map<number, Hook[]>; hooked: Set<number> } {
+  const hooks = new Map<number, Hook[]>();
+  const hooked = new Set<number>();
+  const yours = new Set(entries.flatMap((e) => (e.kind === "you" ? [e.id] : [])));
+  const hang = (entry: number, reply_to: number, verb: Hook["verb"], sessions: readonly SessionId[]) => {
+    if (!yours.has(reply_to)) return;
+    const under = hooks.get(reply_to) ?? [];
+    for (const session of sessions) if (!under.some((h) => h.session === session)) under.push({ session, verb });
+    hooks.set(reply_to, under);
+    hooked.add(entry);
+  };
+  for (const e of entries) {
+    if (e.kind === "started") hang(e.id, e.reply_to, "Started", [e.session]);
+    else if (e.kind === "forwarded") hang(e.id, e.reply_to, "Passed on to", [e.session]);
+    else if (e.kind === "resumed" && !e.not_resumed?.length) hang(e.id, e.reply_to, "Continued", e.sessions ?? []);
+  }
+  return { hooks, hooked };
+}
+
 export class PageModel {
   readonly #in: () => PageInput;
 
@@ -213,6 +242,8 @@ export class PageModel {
     const entries = this.#entries;
     return namedFeet(entries, new Map([...named].map(([title, task]) => [title, task.id])), titles, (reply) => {
       const shown = new Set<string>();
+      const said = entries.find((e) => e.id === reply);
+      if (said?.kind === "reply") for (const hook of this.hooks.get(said.reply_to) ?? []) shown.add(hook.session);
       for (const id of this.feet.get(reply) ?? []) {
         for (const item of this.reportRows.get(id) ?? []) shown.add(item.session);
         const under = entries.find((e) => e.id === id);
@@ -272,6 +303,11 @@ export class PageModel {
   });
 
   readonly drawnEntries = $derived(this.fromAt > 0 ? this.#entries.slice(this.fromAt) : this.#entries);
+
+  /** The tasks hung under each drawn line of the person's, and the lines they replace in the stream. */
+  readonly #hung = $derived(hooksUnder(this.drawnEntries));
+  readonly hooks = $derived(this.#hung.hooks);
+  readonly hooked = $derived(this.#hung.hooked);
 
   /** What waits after a line not drawn: first among the drawn lines, as it is above them all. */
   readonly waitsAbove = $derived.by(() => {

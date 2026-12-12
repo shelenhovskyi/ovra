@@ -253,6 +253,8 @@ function wordNow(session: string, said: Word | null = null): Word | null {
   return word(wordStatus(info), sessions.reviews.get(session)?.state ?? null, null);
 }
 const apart = $derived(model.apart);
+const hooks = $derived(model.hooks);
+const hooked = $derived(model.hooked);
 /** What Ovra decided for the person after 30 minutes (opt-in), until put away; kept for this window. */
 const seen = new SvelteSet<string>();
 const decidedRows = $derived.by(() => {
@@ -1009,7 +1011,9 @@ export function focus(): void {
           {#each drawnEntries as entry (entry.id)}
             {#if entry.id === newAt}<NewLine />{/if}
             {#if away && entry.id === awayBefore}{@render awayBlock()}{/if}
-            {#if entry.kind === "fresh"}
+            {#if hooked.has(entry.id)}
+              <!-- Hung under the person's bubble it answers (docs/specs/chat-style-a.md, 1). -->
+            {:else if entry.kind === "fresh"}
               <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider" data-forgets>
                 <p>New conversation</p>
               </li>
@@ -1121,6 +1125,24 @@ export function focus(): void {
               {#if entry.reactions?.length}<li class="reacted">
                   <Reactions reactions={entry.reactions} agent="Coordinator" mine />
                 </li>{/if}
+              {@const hung = hooks.get(entry.id) ?? []}
+              {#if hung.length > 0}
+                <!-- The tasks the person's words went to, hung under them: one line per task, no line of their own. -->
+                <li class="line hooks" tabindex="-1" data-testid="coordinator-hooks">
+                  <ul class="lines">
+                    {#each hung as hook (hook.session)}
+                      <li>
+                        <TaskLine
+                          title={titleOf(hook.session)}
+                          word={wordNow(hook.session)}
+                          before={hook.verb}
+                          onclick={() => workspace.openTask(hook.session)}
+                        />
+                      </li>
+                    {/each}
+                  </ul>
+                </li>
+              {/if}
             {:else if entry.kind === "reply"}
               <li class="said" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" data-testid="coordinator-reply" in:rise>
                 <p class="who" data-copy-skip>Coordinator</p>
@@ -1670,6 +1692,11 @@ export function focus(): void {
   }
   .you.editing {
     width: 85%;
+  }
+  /* The tasks the person's line went to hang under its bubble, on its side. */
+  .hooks {
+    align-self: flex-end;
+    max-width: 85%;
   }
   /* The Coordinator's reactions to the person's line, right under it. */
   .reacted {

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { CoordinatorEntry, SessionId, TaskId } from "../lib/protocol";
 import type { Need } from "../needs/queue";
-import { apartRuns, lineAt, type PageInput, PageModel } from "./page-view.svelte";
+import { apartRuns, hooksUnder, lineAt, type PageInput, PageModel } from "./page-view.svelte";
 import type { Answered, Decided } from "./questions";
 
 /** A model over the page's inputs the test changes, as the page's stores change. */
@@ -56,6 +56,48 @@ it("finds the line that was last at a time, 0 before them all", () => {
 it("stands a run of Started lines apart only when no words of the Coordinator's own come before it", () => {
   const entries = [you(1), started(2, "a"), started(3, "b"), reply(4), started(5, "c"), you(6), started(7, "d")];
   expect([...apartRuns(entries)]).toEqual([2, 7]);
+});
+
+it("hangs the tasks a line of the person's went to under it, and keeps a task that could not go on a line of its own", () => {
+  const passed: CoordinatorEntry = {
+    id: 3,
+    at_ms: 30,
+    kind: "forwarded",
+    reply_to: 1,
+    task: "t-b" as TaskId,
+    session: "b" as SessionId,
+  };
+  const went: CoordinatorEntry = { id: 5, at_ms: 50, kind: "resumed", reply_to: 4, sessions: ["c" as SessionId] };
+  const failed: CoordinatorEntry = {
+    id: 7,
+    at_ms: 70,
+    kind: "resumed",
+    reply_to: 6,
+    sessions: ["d" as SessionId],
+    not_resumed: [{ session: "e" as SessionId, reason: "Its copy is gone" }],
+  };
+  // Line 9 answers a line not drawn (earlier lines hidden): it stays a line of its own.
+  const unseen: CoordinatorEntry = {
+    id: 9,
+    at_ms: 90,
+    kind: "started",
+    reply_to: 0,
+    task: "t-f" as TaskId,
+    session: "f" as SessionId,
+  };
+  const entries = [you(1), started(2, "a"), passed, you(4), went, you(6), failed, started(8, "a"), unseen];
+  const { hooks, hooked } = hooksUnder(entries);
+  expect(Object.fromEntries(hooks)).toEqual({
+    1: [
+      { session: "a", verb: "Started" },
+      { session: "b", verb: "Passed on to" },
+    ],
+    4: [{ session: "c", verb: "Continued" }],
+  });
+  // Line 8 names task a for line 1 again: one hook, and no line of its own either.
+  expect([...hooked].sort()).toEqual([2, 3, 5, 8]);
+  const { view } = model({ entries });
+  expect([...view.hooked].sort()).toEqual([2, 3, 5, 8]);
 });
 
 it("puts each task's ask after the line that was last when it began to wait, and keeps it there", () => {
