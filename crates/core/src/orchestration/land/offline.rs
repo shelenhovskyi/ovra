@@ -1,0 +1,155 @@
+//! A Keep whose push could not reach the remote (`docs/specs/pr-first.md`,
+//! "Offline"): kept with the task and tried again by itself after 1, 4 and
+//! 15 minutes, then each time the project's reviews are read (the project
+//! opens), at most once a minute. Nothing is lost: the item stays open
+//! until its work is on the pull request.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use tokio::time::Instant;
+
+use serde::{Deserialize, Serialize};
+
+use super::super::review::{self, Landed};
+use super::with;
+use crate::Core;
+use crate::protocol::ErrorCode;
+use crate::protocol::orchestration::TaskId;
+use crate::protocol::projects::ProjectId;
+use crate::protocol::review::ReviewId;
+
+/// When it is tried again by itself, after each failure in turn.
+const AFTER: [Duration; 3] = [
+    Duration::from_secs(60),
+    Duration::from_secs(4 * 60),
+    Duration::from_secs(15 * 60),
+];
+
+/// The least time between two tries when the project opens.
+const AT_MOST_EVERY: Duration = Duration::from_secs(60);
+
+/// What the task's board says while a push waits.
+const WAITS: &str = "Waiting for the network to push.";
+
+/// A Keep that waits for the network.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(in super::super) struct Waiting {
+    item: ReviewId,
+    keep: Landed,
+    /// Tries that failed for the network so far.
+    tries: u8,
+    /// Which wait this is, so an older timer does not try a newer one.
+    #[serde(skip)]
+    generation: u64,
+    /// A try is on its way (a timer, or one going out now).
+    #[serde(skip)]
+    due: bool,
+    #[serde(skip)]
+    tried: Option<Instant>,
+}
+
+static GENERATIONS: AtomicU64 = AtomicU64::new(1);
+
+/// Item `item`'s Keep `keep` could not reach the remote: it waits with
+/// task `task` and is tried again by itself.
+pub(in super::super) fn wait(core: &Core, task: &TaskId, item: &ReviewId, keep: Landed) {
+    let generation = GENERATIONS.fetch_add(1, Ordering::Relaxed);
+    let started = with(core, task, |l| {
+        let tries = l
+            .offline
+            .as_ref()
+            .filter(|w| &w.item == item)
+            .map_or(0, |w| w.tries);
+        let delay = AFTER.get(usize::from(tries)).copied();
+        l.offline = Some(Waiting {
+            item: item.clone(),
+            keep,
+            tries: tries.saturating_add(1),
+            generation,
+            due: delay.is_some(),
+            tried: Some(Instant::now()),
+        });
+        (tries == 0, delay)
+    });
+    let Some((first, delay)) = started else {
+        return;
+    };
+    if first {
+        super::super::board::record(core, task, WAITS.to_owned());
+    }
+    if let Some(delay) = delay {
+        let (core, task) = (core.downgrade(), task.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            if let Some(core) = core.upgrade() {
+                again(&core, &task, generation).await;
+            }
+        });
+    }
+}
+
+/// Item `item`'s work reached the pull request: nothing of it waits.
+pub(in super::super) fn done(core: &Core, task: &TaskId, item: &ReviewId) {
+    with(core, task, |l| {
+        if l.offline.as_ref().is_some_and(|w| &w.item == item) {
+            l.offline = None;
+        }
+    });
+}
+
+/// The project opened: each of its waiting pushes without a timer is tried
+/// once more, unless it was tried less than [`AT_MOST_EVERY`] ago.
+pub(in super::super) fn resume(core: &Core, project: &ProjectId) {
+    let tasks: Vec<TaskId> = core
+        .orchestration_state()
+        .lock()
+        .tasks
+        .iter()
+        .filter(|t| &t.project == project)
+        .map(|t| t.id.clone())
+        .collect();
+    for task in tasks {
+        let due = with(core, &task, |l| {
+            let w = l.offline.as_mut()?;
+            let recent = w.tried.is_some_and(|t| t.elapsed() < AT_MOST_EVERY);
+            if w.due || recent {
+                return None;
+            }
+            w.due = true;
+            Some(w.generation)
+        })
+        .flatten();
+        if let Some(generation) = due {
+            let (core, task) = (core.clone(), task.clone());
+            tokio::spawn(async move { again(&core, &task, generation).await });
+        }
+    }
+}
+
+/// Tries wait `generation` of task `task` again, as the same Keep; a
+/// failure for the network waits once more ([`wait`]), any other ends the
+/// wait and says why.
+async fn again(core: &Core, task: &TaskId, generation: u64) {
+    let waiting = with(core, task, |l| {
+        let w = l.offline.as_mut().filter(|w| w.generation == generation)?;
+        w.due = false;
+        w.tried = Some(Instant::now());
+        Some(w.clone())
+    })
+    .flatten();
+    let Some(waiting) = waiting else {
+        return;
+    };
+    let kept = review::keep(core, &waiting.item, waiting.keep.again()).await;
+    match kept {
+        // Kept by another way meanwhile too: nothing waits.
+        Ok(_) => done(core, task, &waiting.item),
+        Err(e) if e.code == ErrorCode::Offline => {}
+        Err(e) => {
+            done(core, task, &waiting.item);
+            let said = format!("The kept work was not pushed: {}", e.message);
+            super::super::board::record(core, task, said);
+        }
+    }
+}

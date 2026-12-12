@@ -526,6 +526,7 @@ async fn list(core: &Core, project: &ProjectId) -> Result<Vec<ReviewItem>> {
         follow_up(core, other).await;
     }
     super::publish::resume_polls(core, project);
+    super::land::offline::resume(core, project);
     let entries: Vec<Entry> = core
         .orchestration_state()
         .lock()
@@ -1800,11 +1801,26 @@ pub(super) async fn keep(
 }
 
 /// A Keep that lands on the task's pull request: what of [`Keep`] it uses.
-struct Landed {
-    fingerprint: Option<String>,
-    include_protected: bool,
-    auto: bool,
-    words: Option<String>,
+/// Kept with the task while its push waits for the network.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) struct Landed {
+    pub(super) fingerprint: Option<String>,
+    pub(super) include_protected: bool,
+    pub(super) auto: bool,
+    pub(super) words: Option<String>,
+}
+
+impl Landed {
+    /// The Keep it is, to try again.
+    pub(super) fn again(self) -> Keep {
+        Keep {
+            commit: None,
+            fingerprint: self.fingerprint,
+            include_protected: self.include_protected,
+            auto: self.auto,
+            words: self.words,
+        }
+    }
 }
 
 /// Lands item `entry`'s work on its task's pull request, records the Keep
@@ -1815,13 +1831,34 @@ async fn land(
     landing: super::land::Landing,
     keep: Landed,
 ) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
-    let Landed {
-        fingerprint,
-        include_protected,
-        auto,
-        words,
-    } = keep;
-    let pr = super::land::take(core, entry, landing, fingerprint, include_protected).await?;
+    let task = super::tasks::of_worker(core, &entry.session).map(|t| t.id);
+    let taken = super::land::take(
+        core,
+        entry,
+        landing,
+        keep.fingerprint.clone(),
+        keep.include_protected,
+    )
+    .await;
+    // No network: the Keep waits with the task and goes out by itself.
+    let pr = match (taken, task) {
+        (Ok(pr), task) => {
+            if let Some(task) = &task {
+                super::land::offline::done(core, task, &entry.id);
+            }
+            pr
+        }
+        (Err(e), Some(task)) if e.code == ErrorCode::Offline => {
+            super::land::offline::wait(core, &task, &entry.id, keep);
+            return Err(ProtocolError::new(
+                ErrorCode::Offline,
+                "Could not reach the remote to push this Keep: Ovra pushes it by itself once \
+                 the network is back",
+            ));
+        }
+        (Err(e), _) => return Err(e),
+    };
+    let Landed { auto, words, .. } = keep;
     let entry = update(core, &entry.id, |e| e.auto_kept = auto)?;
     let item = self::item(core, &entry).await?;
     let by = match &words {

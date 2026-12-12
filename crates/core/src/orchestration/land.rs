@@ -4,6 +4,8 @@
 //! the forge, and stays on the task; each Keep after it lands on the same
 //! branch and pull request instead of writing the folder.
 
+pub(super) mod offline;
+
 use serde::{Deserialize, Serialize};
 
 use super::{Result, conflict, publish, review};
@@ -85,6 +87,9 @@ pub(super) struct Landing {
     /// (`merge_pr::ask`), once it did.
     #[serde(default)]
     pub(super) asked: Option<EntryId>,
+    /// A Keep whose push waits for the network ([`offline`]).
+    #[serde(default)]
+    pub(super) offline: Option<offline::Waiting>,
 }
 
 /// A merge the server finishes once checks and rules pass.
@@ -392,6 +397,7 @@ impl Landing {
             heads: Vec::new(),
             waits_said: None,
             asked: None,
+            offline: None,
         }
     }
 }

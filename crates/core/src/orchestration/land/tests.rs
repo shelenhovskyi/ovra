@@ -543,3 +543,4 @@ async fn a_line_that_looks_like_a_key_lands_only_once_called_fine() {
 }
 
 mod merge;
+mod offline;
