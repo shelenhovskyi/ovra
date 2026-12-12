@@ -399,7 +399,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         }
         Ok(Answer::Say(asked)) => {
             let asked = *asked;
-            let sent = board::answer_in_words(core, &asked.task, &asked.id, &words);
+            let sent = board::answer_in_words(core, &asked.task, &asked.id, &words, phone);
             let answer = QuestionAnswer {
                 task: asked.task,
                 session: asked.session,

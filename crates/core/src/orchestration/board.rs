@@ -394,33 +394,26 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
             text,
         } => {
             let seat = person(core, &task, by)?;
-            let merge = super::merge_pr::asks_how(core, &task, &question);
-            // The phone can't change how a project merges (ADR 0045).
-            if merge && matches!(by, DecidedBy::Phone { .. }) {
-                return Err(forbidden(
-                    "how this project merges pull requests is answered on the computer",
-                ));
-            }
-            let entry = match once_action(core, &task, &question) {
-                Some(action) => {
-                    // Only the card on the computer applies settings,
-                    // and runs a stopped call once (ADR 0014, 0032).
-                    if matches!(by, DecidedBy::Phone { .. }) && text.starts_with("Applied:") {
-                        return Err(forbidden(
-                            "a call Claude's check stopped is answered on the computer",
-                        ));
+            let phone = matches!(by, DecidedBy::Phone { .. });
+            let entry = from_person(core, &seat, &question, &text, phone, || {
+                match once_action(core, &task, &question) {
+                    Some(action) => {
+                        // Only the card on the computer applies settings,
+                        // and runs a stopped call once (ADR 0014, 0032).
+                        if matches!(by, DecidedBy::Phone { .. }) && text.starts_with("Applied:") {
+                            return Err(forbidden(
+                                "a call Claude's check stopped is answered on the computer",
+                            ));
+                        }
+                        answer_once(core, &seat, &question, &text, &action)
                     }
-                    answer_once(core, &seat, &question, &text, &action)?
+                    None => answer_said(core, &seat, &question, &text, None),
                 }
-                None => answer_said(core, &seat, &question, &text, None)?,
-            };
+            })?;
             // Parts that asked for the very same settings get the same
             // answer: the person applied them once, for all of them.
             for twin in settings_twins(core, &seat.task.id, &question) {
                 answer_said(core, &seat, &twin, &text, None).ok();
-            }
-            if merge {
-                super::merge_pr::answered_how(core, &task, &question, &text);
             }
             Ok(Response::Board(BoardResponse::Entry(Box::new(entry))))
         }
@@ -581,11 +574,13 @@ pub(super) fn answer_from_words(
 /// `text`, unchanged: the message they wrote in the Coordinator
 /// conversation, which the Coordinator only routed here (ADR 0025). Their
 /// own words answer a `must_answer` question too.
+/// `phone`: the person wrote from their phone.
 pub(super) fn answer_in_words(
     core: &Core,
     task: &TaskId,
     question: &EntryId,
     text: &str,
+    phone: bool,
 ) -> Result<()> {
     let seat = person(core, task, &DecidedBy::Person)?;
     // The Coordinator picks which question the person's words answer: a
@@ -595,7 +590,36 @@ pub(super) fn answer_in_words(
             "a call Claude's check stopped is answered on its card",
         ));
     }
-    answer_said(core, &seat, question, text, None).map(|_| ())
+    from_person(core, &seat, question, text, phone, || {
+        answer_said(core, &seat, question, text, None)
+    })
+    .map(|_| ())
+}
+
+/// Every answer of the person's own to a question passes here, whichever
+/// way it came (a press on its card, their words in the Coordinator
+/// conversation): Ovra's merge question is answered only on the computer,
+/// as the phone can't change how a project merges (ADR 0045), and its
+/// answer sets that once `answer` wrote it.
+fn from_person(
+    core: &Core,
+    seat: &Seat,
+    question: &EntryId,
+    text: &str,
+    phone: bool,
+    answer: impl FnOnce() -> Result<BoardEntry>,
+) -> Result<BoardEntry> {
+    let merge = super::merge_pr::asks_how(core, &seat.task.id, question);
+    if merge && phone {
+        return Err(forbidden(
+            "how this project merges pull requests is answered on the computer",
+        ));
+    }
+    let entry = answer()?;
+    if merge {
+        super::merge_pr::answered_how(core, &seat.task.id, question, text);
+    }
+    Ok(entry)
 }
 
 /// The action of `question` on `task`'s board, when it asks the person to

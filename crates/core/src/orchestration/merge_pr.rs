@@ -7,7 +7,7 @@
 
 mod ask;
 
-pub(super) use ask::{answered_how, asks_how};
+pub(super) use ask::{answered_how, asks_how, chosen_elsewhere};
 
 use super::land::{self, Queued};
 use super::{Result, conflict, review};

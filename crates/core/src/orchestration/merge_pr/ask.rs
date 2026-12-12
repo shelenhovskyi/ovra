@@ -40,6 +40,12 @@ const SETTLED: &str = "Answered: the project's merge setting was chosen elsewher
 /// Asks the person on task `task`'s board how project `project` merges,
 /// unless a merge question of the project waits for its answer already.
 pub(super) fn ask(core: &Core, task: &TaskId, project: &ProjectId) {
+    // Looked, asked and recorded as one step: two pull requests turning
+    // green at once ask once.
+    static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _asking = ASKING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if waits(core, project) {
         return;
     }
@@ -52,7 +58,9 @@ pub(super) fn ask(core: &Core, task: &TaskId, project: &ProjectId) {
     };
     match board::ovra_asks_person(core, task, QUESTION, choices) {
         Ok(id) => {
-            land::with(core, task, |l| l.asked = Some(id));
+            if land::with(core, task, |l| l.asked = Some(id)).is_none() {
+                tracing::warn!("the merge question was asked of a task without a pull request");
+            }
         }
         Err(e) => tracing::warn!(error = %e.message, "could not ask how to merge"),
     }
@@ -98,6 +106,15 @@ pub(super) fn settled(core: &Core, project: &ProjectId, but: Option<&EntryId>) {
         if let Some(id) = waits {
             super::super::publish::follow(core, &id);
         }
+    }
+}
+
+/// Project `project`'s merge setting was chosen in More or by an applied
+/// SET line: a merge question that waits is settled at once, so no stale
+/// card overrides that choice.
+pub(in super::super) fn chosen_elsewhere(core: &Core, project: &ProjectId) {
+    if waits(core, project) {
+        settled(core, project, None);
     }
 }
 

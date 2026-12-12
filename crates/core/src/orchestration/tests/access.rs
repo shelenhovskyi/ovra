@@ -542,8 +542,14 @@ async fn a_call_claudes_check_stopped_is_put_to_the_person_once() {
     // Words the person typed to the Coordinator never answer it.
     let task = crate::protocol::orchestration::TaskId("t1".into());
     assert!(
-        crate::orchestration::board::answer_in_words(&f.core, &task, &asked[0], "Applied: yes")
-            .is_err()
+        crate::orchestration::board::answer_in_words(
+            &f.core,
+            &task,
+            &asked[0],
+            "Applied: yes",
+            false
+        )
+        .is_err()
     );
     // Nor does the phone run it: that is the computer's card.
     let phone = f.core.connect_phone("Pixel");

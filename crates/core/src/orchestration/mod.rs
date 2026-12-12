@@ -422,6 +422,12 @@ pub(crate) fn board_delivered(core: &Core, session: &SessionId, waiting: BoardWa
     board::delivered(core, session, waiting);
 }
 
+/// Project `project`'s merge setting was chosen in its setup
+/// (`team.set_more`): Ovra's waiting merge question is settled.
+pub(crate) fn merge_setting_chosen(core: &Core, project: &ProjectId) {
+    merge_pr::chosen_elsewhere(core, project);
+}
+
 pub(crate) fn board(
     core: &Core,
     request: crate::protocol::board::BoardRequest,

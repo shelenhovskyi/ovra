@@ -187,10 +187,11 @@ mergeable while `More.merge` is unset, the Coordinator asks one
 options are "Merge when checks pass, ask me only for big or risky ones
 (recommended)", "Always ask me before merging", "Merge everything that
 passes", and the person's own words. The answer sets `More.merge`;
-own words, which Ovra does not read as a rule, set `ask`, so nothing
-merges unasked and the question does not come again. Ovra asks it on
+own words (in its card or in the Coordinator conversation) and Skip,
+which Ovra does not read as a rule, set `ask`, so nothing merges
+unasked and the question does not come again. Ovra asks it on
 the task's board, at most one waiting per project; a setting chosen
-elsewhere meanwhile (More, a SET line) answers it, and either way the
+elsewhere meanwhile (More, a SET line) answers it at once, and either way the
 project's green pull requests are looked at again at once. Only the
 computer answers it. Later words ("merge these yourself", "stop
 merging") come back as a SET line, as other More settings do today.

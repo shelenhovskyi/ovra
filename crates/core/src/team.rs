@@ -140,6 +140,7 @@ pub(crate) async fn handle(core: &Core, request: TeamRequest) -> Result<Response
         }
         TeamRequest::SetMore { project, more } => {
             let more = checked_more(more)?;
+            let merge_chosen = more.merge.is_some();
             core.project_store().get(&project)?;
             crate::agents::change_settings(core.project_store(), |s| {
                 if more.is_default() {
@@ -149,6 +150,9 @@ pub(crate) async fn handle(core: &Core, request: TeamRequest) -> Result<Response
                 }
                 Ok(())
             })?;
+            if merge_chosen {
+                crate::orchestration::merge_setting_chosen(core, &project);
+            }
             changed(core, Some(project));
             Ok(ok())
         }

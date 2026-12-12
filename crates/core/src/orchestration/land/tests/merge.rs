@@ -470,10 +470,70 @@ async fn a_merge_setting_chosen_elsewhere_settles_the_waiting_question() {
     ready_and_green(&f).await;
     refresh(&f).await;
     agree(&f, "ask").await;
-    refresh(&f).await;
     let asked = ovras_questions(&f.core);
     assert_eq!(asked.len(), 1);
     assert!(asked[0].answered, "{asked:?}");
+    let said = "Answered: the project's merge setting was chosen elsewhere.";
+    assert!(answers_by_ovra(&f.core).contains(&said.to_owned()));
+    assert_eq!(merge_rule(&f), Some(crate::protocol::team::MergeRule::Ask));
+}
+
+/// Ovra's answers on the task's board.
+fn answers_by_ovra(core: &Core) -> Vec<String> {
+    use crate::protocol::board::{Author, EntryBody};
+    use crate::protocol::projects::ProjectId;
+    use crate::services::{ToolCaller, ToolRole};
+    let boss = ToolCaller {
+        session: SessionId("s1".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    let (entries, _) = core.board_read(&boss, 0).unwrap_or_else(|e| panic!("{e}"));
+    entries
+        .into_iter()
+        .filter(|e| e.author == Author::Ovra)
+        .filter_map(|e| match e.body {
+            EntryBody::Answer { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The person's words in the Coordinator conversation, routed to the
+/// merge question.
+fn words_to_how(f: &Fx, question: &str, words: &str, phone: bool) -> Result<(), ProtocolError> {
+    let task = crate::protocol::orchestration::TaskId("t1".into());
+    let question = crate::protocol::board::EntryId(question.into());
+    super::super::super::board::answer_in_words(&f.core, &task, &question, words, phone)
+}
+
+#[tokio::test(start_paused = true)]
+async fn words_in_the_coordinator_conversation_answer_how_to_merge_too() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    refresh(&f).await;
+    let question = ovras_questions(&f.core)[0].id.clone();
+    assert!(words_to_how(&f, &question, "Merge everything that passes", false).is_ok());
+    assert_eq!(
+        merge_rule(&f),
+        Some(crate::protocol::team::MergeRule::WhenGreen)
+    );
+    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    refresh(&f).await;
+    assert_eq!(ovras_questions(&f.core).len(), 1);
+    assert_eq!(lock(&f.forge.merges).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn words_from_the_phone_do_not_answer_how_to_merge() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    refresh(&f).await;
+    let question = ovras_questions(&f.core)[0].id.clone();
+    let refused = words_to_how(&f, &question, "Merge everything that passes", true);
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    assert_eq!(merge_rule(&f), None);
+    assert!(!ovras_questions(&f.core)[0].answered);
 }
 
 /// The task's pull request is set to merge on the person's press while a
