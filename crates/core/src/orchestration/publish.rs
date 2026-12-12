@@ -671,7 +671,9 @@ async fn push_more(
     snapshot: String,
 ) -> Result<PullRequest> {
     let id = &entry.id;
-    super::land::open_for_more(core, &entry.session, &pr.remote, &pr.branch)?;
+    // Held until the new head is saved: no merge of the pull request
+    // starts meanwhile, and none is under way.
+    let _claim = super::land::begin_push(core, &entry.session, &pr.remote, &pr.branch)?;
     let forge = core.forge();
     let head = forge
         .fetch(root.clone(), pr.remote.clone(), pr.branch.clone())
@@ -742,17 +744,24 @@ pub(super) async fn refresh(core: &Core, id: &ReviewId) -> Result<PullRequest> {
         return Err(conflict("this item has no pull request"));
     };
     let status = core.forge().view(root, repo(&pr), pr.number).await?;
-    let pr = PullRequest {
-        status: Some(status),
-        ..pr
+    let entry = review::update(core, id, |e| with_status(e, pr.number, status))?;
+    let Some(pr) = entry.pull_request.clone() else {
+        return Err(conflict("this item has no pull request"));
     };
-    let entry = review::update(core, id, |e| e.pull_request = Some(pr.clone()))?;
     emit(core, &entry);
     super::merge_pr::on_status(core, id, false).await;
     if polled(&pr) {
         poll(core, &entry);
     }
     Ok(pr)
+}
+
+/// Keeps what the server said about pull request `number` of item `e`,
+/// and only that: a push saved while the read was out stays.
+fn with_status(e: &mut review::Entry, number: u64, status: crate::protocol::pr::PrStatus) {
+    if let Some(pr) = e.pull_request.as_mut().filter(|p| p.number == number) {
+        pr.status = Some(status);
+    }
 }
 
 /// The repository a pull request is in; for one saved before Ovra kept
@@ -824,7 +833,10 @@ pub(super) fn resume_polls(core: &Core, project: &ProjectId) {
             .reviews
             .iter()
             .filter(|r| &r.project == project && !state.polls.contains_key(&r.id))
-            .filter(|r| r.pull_request.as_ref().is_some_and(polled))
+            .filter(|r| {
+                r.pull_request.as_ref().is_some_and(polled)
+                    || super::merge_pr::waits_on_server_in(&state, r)
+            })
             .cloned()
             .collect()
     };
@@ -887,17 +899,17 @@ async fn polling(weak: WeakCore, id: ReviewId, generation: u64, begun: Instant) 
         let Ok(status) = core.forge().view(root, repo(&pr), pr.number).await else {
             continue;
         };
+        let number = pr.number;
         let pr = PullRequest {
-            status: Some(status),
+            status: Some(status.clone()),
             ..pr
         };
         // No check for this long: the repository runs none.
         let quiet = elapsed >= FAST.1;
         let checked =
             !polled(&pr) || (pr.status.as_ref().is_some_and(|s| s.checks.is_empty()) && quiet);
-        let changed = entry.pull_request.as_ref() != Some(&pr);
-        if changed
-            && let Ok(entry) = review::update(&core, &id, |e| e.pull_request = Some(pr.clone()))
+        let changed = entry.pull_request.as_ref().map(|p| &p.status) != Some(&pr.status);
+        if changed && let Ok(entry) = review::update(&core, &id, |e| with_status(e, number, status))
         {
             emit(&core, &entry);
         }

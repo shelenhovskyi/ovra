@@ -58,6 +58,10 @@ pub(super) struct Landing {
     /// A merge of it is being asked now (not saved).
     #[serde(skip)]
     pub(super) merging: bool,
+    /// A push onto its branch is going out now (not saved): no merge
+    /// meanwhile ([`begin_push`]).
+    #[serde(skip)]
+    pub(super) pushing: bool,
     /// The head and the line the board said last about why it waits for
     /// the person's Merge, so each is said once.
     #[serde(default)]
@@ -129,16 +133,99 @@ pub(super) fn open_for_more(
             Some(Decided::PullRequest(l)) if l.remote == remote && l.branch == branch => Some(l),
             _ => None,
         });
-    match landing {
-        Some(l) if l.merged => Err(conflict(
+    landing.map_or(Ok(()), still_open)
+}
+
+/// Refuses work onto a landing that merged, is set to merge or merging.
+fn still_open(l: &Landing) -> Result<()> {
+    if l.merged {
+        Err(conflict(
             "the task's pull request merged; Ovra adds nothing more to it",
-        )),
-        Some(l) if l.queued.is_some() => Err(conflict(
-            "the task's pull request is set to merge once its checks pass; Ovra adds nothing \
-             to it until it merges",
-        )),
-        _ => Ok(()),
+        ))
+    } else if l.queued.is_some() || l.merging {
+        Err(conflict(
+            "the task's pull request is set to merge; Ovra adds nothing to it until it merges",
+        ))
+    } else {
+        Ok(())
     }
+}
+
+/// A push onto a task's pull request branch, claimed from just before it
+/// goes out until the head it leaves is saved; released when dropped.
+pub(super) struct PushClaim {
+    core: Core,
+    task: TaskId,
+    /// The head Ovra last pushed to the branch: the push must build on it.
+    pub(super) expect: Option<String>,
+}
+
+impl PushClaim {
+    pub(super) fn task(&self) -> &TaskId {
+        &self.task
+    }
+}
+
+impl Drop for PushClaim {
+    fn drop(&mut self) {
+        with(&self.core, &self.task, |l| l.pushing = false);
+    }
+}
+
+/// Claims a push to `remote`/`branch` when it is the pull request branch
+/// of the task of `session`: refused while that pull request merged, is
+/// set to merge, merging or taking another push, and no merge starts
+/// until the claim is dropped. `None`: not a task's pull request branch.
+pub(super) fn begin_push(
+    core: &Core,
+    session: &crate::protocol::agents::SessionId,
+    remote: &str,
+    branch: &str,
+) -> Result<Option<PushClaim>> {
+    let state = core.orchestration_state();
+    let mut guard = state.lock();
+    let guard = &mut *guard;
+    let Some(task) = guard.tasks.iter_mut().find(|t| t.has_session(session)) else {
+        return Ok(None);
+    };
+    let Some(Decided::PullRequest(landing)) = task.lands.as_mut() else {
+        return Ok(None);
+    };
+    if landing.remote != remote || landing.branch != branch {
+        return Ok(None);
+    }
+    still_open(landing)?;
+    if landing.pushing {
+        return Err(conflict(
+            "another push to the task's pull request is going out; try again",
+        ));
+    }
+    landing.pushing = true;
+    let expect = landing.holder.as_ref().and_then(|h| {
+        let holder = guard.reviews.iter().find(|r| &r.id == h)?;
+        let pr = holder.pull_request.as_ref()?;
+        (pr.remote == remote && pr.branch == branch).then(|| pr.pushed.clone())
+    });
+    Ok(Some(PushClaim {
+        core: core.clone(),
+        task: task.id.clone(),
+        expect,
+    }))
+}
+
+/// Whether `entry` holds its task's pull request and the server was set
+/// to merge it and has not yet.
+pub(super) fn queued_holder(state: &super::State, entry: &review::Entry) -> bool {
+    state
+        .tasks
+        .iter()
+        .find(|t| t.has_session(&entry.session))
+        .is_some_and(|t| match &t.lands {
+            Some(Decided::PullRequest(l)) => {
+                l.queued.is_some() && l.holder.as_ref() == Some(&entry.id)
+            }
+            _ => false,
+        })
 }
 
 /// Task `task` works again: its pull request no longer merges by the
@@ -159,6 +246,7 @@ impl Landing {
             merged: false,
             queued: None,
             merging: false,
+            pushing: false,
             waits_said: None,
         }
     }

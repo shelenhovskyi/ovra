@@ -250,18 +250,16 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
     // there: every commit on it stays one Ovra pushed, which is what the
     // merge agreement's risk rule reads, and nothing goes on a merge the
     // server is set to finish.
+    super::land::open_for_more(core, &entry.session, &remote, &branch)?;
     let own_pr = entry
         .pull_request
         .as_ref()
         .filter(|pr| pr.remote == remote && pr.branch == branch);
-    if let Some(pr) = own_pr {
-        super::land::open_for_more(core, &entry.session, &remote, &branch)?;
-        if pr.pushed != onto {
-            return Err(conflict(format!(
-                "someone pushed to {remote}/{branch} since Ovra did; Ovra does not build on \
-                 their work: ask the person"
-            )));
-        }
+    if own_pr.is_some_and(|pr| pr.pushed != onto) {
+        return Err(conflict(format!(
+            "someone pushed to {remote}/{branch} since Ovra did; Ovra does not build on \
+             their work: ask the person"
+        )));
     }
     // On top of its own last push, only what changed since goes in: the
     // head already holds the rest, and picking it again would conflict.
@@ -346,6 +344,18 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
             "the person decided on this work while the push waited; nothing was pushed",
         ));
     }
+    // The task's pull request may have been set to merge, or moved, while
+    // the card waited: claimed until the new head is saved, so no merge
+    // starts meanwhile.
+    let claim = super::land::begin_push(core, &caller.session, &remote, &branch)?;
+    if let Some(expect) = claim.as_ref().and_then(|c| c.expect.as_ref())
+        && expect != &plan.onto
+    {
+        return Err(conflict(format!(
+            "someone pushed to {remote}/{branch} since Ovra did; Ovra does not build on their \
+             work: ask the person"
+        )));
+    }
 
     forge
         .push(root, remote.clone(), commit.clone(), branch.clone(), expect)
@@ -384,6 +394,11 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
             pr.pushed = commit.clone();
         }
     });
+    // The agent's commit is new work on the task's pull request: the
+    // merge agreement waits until the task settles done again.
+    if let Some(claim) = claim {
+        super::land::works_again(core, claim.task());
+    }
     // The push went out either way: an item removed meanwhile has nothing
     // left to record it on.
     if let (true, Ok(entry)) = (pr_branch, &updated) {

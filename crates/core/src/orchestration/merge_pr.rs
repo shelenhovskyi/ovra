@@ -55,6 +55,11 @@ pub(super) async fn merge(core: &Core, task: &TaskId, head: &str, by: By) -> Res
                 "pull request #{} is merging now",
                 pr.number
             )))
+        } else if l.pushing {
+            Err(conflict(format!(
+                "a push to pull request #{} is going out; look at it again",
+                pr.number
+            )))
         } else {
             l.merging = true;
             Ok(())
@@ -216,10 +221,10 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId, quiet: bool) {
         return;
     };
     if let Some(queued) = &landing.queued {
-        finish(core, &task.id, &holder, &pr, &status, queued.agreed).await;
+        finish(core, &task.id, &holder, &pr, &status, queued).await;
         return;
     }
-    if !landing.ready || !landing.settled || landing.merged || landing.merging {
+    if !landing.ready || !landing.settled || landing.merged || landing.merging || landing.pushing {
         return;
     }
     if status.state == PrState::Open && status.head != pr.pushed {
@@ -274,27 +279,65 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId, quiet: bool) {
 /// Whether item `id` holds a pull request whose merge the server was set
 /// to finish and has not yet.
 pub(super) fn waits_on_server(core: &Core, id: &ReviewId) -> bool {
-    let Some(task) = review::find(core, id)
-        .ok()
-        .and_then(|e| super::tasks::of_worker(core, &e.session))
-    else {
-        return false;
-    };
-    land::of_task(core, &task.id).is_some_and(|(l, holder)| &holder.id == id && l.queued.is_some())
+    let state = core.orchestration_state().lock();
+    state
+        .reviews
+        .iter()
+        .find(|r| &r.id == id)
+        .is_some_and(|r| land::queued_holder(&state, r))
+}
+
+/// [`waits_on_server`] for `entry`, under a lock already held.
+pub(super) fn waits_on_server_in(state: &super::State, entry: &review::Entry) -> bool {
+    land::queued_holder(state, entry)
 }
 
 /// A merge the server was set to do: done once it says merged, dropped
-/// when the pull request closed without merging.
+/// when the pull request closed without merging, turned off when what
+/// would merge is no longer what was set to merge.
 async fn finish(
     core: &Core,
     task: &TaskId,
     holder: &review::Entry,
     pr: &PullRequest,
     status: &PrStatus,
-    agreed: bool,
+    queued: &Queued,
 ) {
     match status.state {
-        PrState::Open => {}
+        PrState::Open => {
+            // A failed check would hold it forever, and nothing could land
+            // the fix; someone else's push would merge unseen.
+            let failed = status.checks.iter().any(|c| c.state == CheckState::Failed);
+            let moved = status.head != queued.head;
+            if !(failed || moved) {
+                return;
+            }
+            let why = if moved {
+                "someone pushed to it"
+            } else {
+                "a check failed"
+            };
+            let off = match (core.root(&holder.project), pr.repo.clone()) {
+                (Ok(root), Some(repo)) => core.forge().cancel_merge(root, repo, pr.number).await,
+                (Err(e), _) => Err(e),
+                (_, None) => Err(conflict("the pull request names no repository")),
+            };
+            let said = match off {
+                Ok(()) => {
+                    land::with(core, task, |l| l.queued = None);
+                    format!(
+                        "Pull request #{} no longer merges by itself: {why}.",
+                        pr.number
+                    )
+                }
+                Err(e) => format!(
+                    "Pull request #{} is set to merge, but {why}, and Ovra could not turn \
+                     the merge off: {}",
+                    pr.number, e.message
+                ),
+            };
+            say_once(core, task, &status.head, said);
+        }
         PrState::Closed => {
             land::with(core, task, |l| l.queued = None);
             let said = format!("Pull request #{} closed without merging.", pr.number);
@@ -302,14 +345,26 @@ async fn finish(
         }
         PrState::Merged => {
             let claimed = land::with(core, task, |l| {
-                let free = !l.merged && !l.merging;
+                let free = !l.merged && !l.merging && !l.pushing;
                 l.merging |= free;
                 free
             });
             if claimed != Some(true) {
                 return;
             }
-            let by = if agreed { By::Agreement } else { By::Person };
+            let by = if queued.agreed {
+                By::Agreement
+            } else {
+                By::Person
+            };
+            if status.head != queued.head {
+                let said = format!(
+                    "Pull request #{} merged at {}, not at the head that was set to merge.",
+                    pr.number,
+                    status.head.get(..12).unwrap_or(&status.head)
+                );
+                super::board::record(core, task, said);
+            }
             after(core, task, pr, &status.head, by).await;
             if let (Ok(root), Some(repo)) = (core.root(&holder.project), pr.repo.clone()) {
                 let facts = core.forge().repo(root.clone(), repo).await;
@@ -338,16 +393,15 @@ fn say_once(core: &Core, task: &TaskId, head: &str, said: String) {
 
 /// Open, ready, the status about the head Ovra pushed, mergeable as the
 /// server says (GitHub `CLEAN`/`HAS_HOOKS`, GitLab `mergeable`; unknown
-/// is not), no check pending or failed, and at least one check that ran
-/// and passed; no checks at all only once `quiet`. All skipped is not
-/// green: those are the draft-time runs, not the ones ready starts.
+/// is not), and every check passed. A skipped check, or none, counts
+/// only once `quiet`: right after ready it may be a draft-time run that
+/// `if: draft == false` skipped while the run ready starts has not
+/// registered yet (GitHub calls a skipped required check passing).
 fn green(pr: &PullRequest, quiet: bool) -> bool {
     pr.status.as_ref().is_some_and(|s| {
-        let done = s
-            .checks
-            .iter()
-            .all(|c| matches!(c.state, CheckState::Passed | CheckState::Skipped));
-        let ran = s.checks.iter().any(|c| c.state == CheckState::Passed);
+        let all = |ok: fn(CheckState) -> bool| s.checks.iter().all(|c| ok(c.state));
+        let passed = !s.checks.is_empty() && all(|c| c == CheckState::Passed);
+        let none_left = all(|c| matches!(c, CheckState::Passed | CheckState::Skipped));
         s.state == PrState::Open
             && !s.draft
             && s.head == pr.pushed
@@ -355,8 +409,7 @@ fn green(pr: &PullRequest, quiet: bool) -> bool {
                 s.merge_state.as_deref(),
                 Some("CLEAN" | "HAS_HOOKS" | "mergeable")
             )
-            && done
-            && (ran || (s.checks.is_empty() && quiet))
+            && (passed || (none_left && quiet))
     })
 }
 

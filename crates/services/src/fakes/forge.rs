@@ -64,6 +64,11 @@ pub struct MemoryForge {
     pub comments: Mutex<BTreeMap<u64, Vec<PrComment>>>,
     /// `(number, comment, body)` of every reply posted.
     pub replies: Mutex<Vec<(u64, String, String)>>,
+    /// Numbers of the pull requests whose queued merge was turned off.
+    pub cancelled: Mutex<Vec<u64>>,
+    /// While set, each `view` waits for a permit of it first: a test
+    /// lets work happen while a status read is out.
+    pub hold_views: Mutex<Option<std::sync::Arc<tokio::sync::Semaphore>>>,
 }
 
 impl Default for MemoryForge {
@@ -104,6 +109,8 @@ impl Default for MemoryForge {
             merges: Mutex::default(),
             comments: Mutex::default(),
             replies: Mutex::default(),
+            cancelled: Mutex::default(),
+            hold_views: Mutex::default(),
         }
     }
 }
@@ -403,7 +410,21 @@ impl Forge for MemoryForge {
             .get(&number)
             .filter(|_| repo == Self::REPO)
             .cloned();
-        Box::pin(async move { found.ok_or_else(|| not_found(format!("pull request {number}"))) })
+        let hold = lock(&self.hold_views).clone();
+        Box::pin(async move {
+            if let Some(hold) = hold {
+                let _ = hold.acquire().await;
+            }
+            found.ok_or_else(|| not_found(format!("pull request {number}")))
+        })
+    }
+
+    fn cancel_merge(&self, _: PathBuf, repo: String, number: u64) -> BoxFuture<'_, Result<()>> {
+        let result = self.with_pull(&repo, number, |_| ());
+        if result.is_ok() {
+            lock(&self.cancelled).push(number);
+        }
+        Box::pin(async move { result })
     }
 
     fn failed_log(&self, _: PathBuf, repo: String, run: u64) -> BoxFuture<'_, Result<String>> {
