@@ -492,7 +492,7 @@ pub(super) async fn wanted(core: &Core, entry: &review::Entry) -> Result<Option<
 /// (`push.rs`, `docs/specs/pr-first.md`): a project rule for the branch
 /// decides first (Auto lets it; Deny or Ask holds it, for the person's
 /// Keep); without one, it goes on the person's own machine from Auto up,
-/// or once the person's Keep opened the task's pull request. An
+/// or once the task's pull request is open. An
 /// unreadable policy lets nothing.
 pub(super) fn ovra_may_push(core: &Core, entry: &review::Entry, landing: &Landing) -> bool {
     let Ok(policy) = core.project_store().policy(&entry.project) else {

@@ -1835,9 +1835,15 @@ async fn land(
     // own: one that waited for the network, the lead settling alone.
     let ovras = keep.auto || keep.words.as_deref() == Some(LEAD_ALONE);
     if ovras && !super::land::ovra_may_push(core, entry, &landing) {
+        // The bar says why, as when auto-keep holds it.
+        if keep.auto {
+            let _ = update(core, &entry.id, |e| {
+                e.held = Some(crate::protocol::review::Held::Push);
+            });
+        }
         return Err(conflict(
-            "Ovra does not push this task's pull request by itself here; the person decides in \
-             Review",
+            "Ovra does not push this task's pull request by itself here; the person's Keep \
+             pushes it",
         ));
     }
     let task = super::tasks::of_worker(core, &entry.session).map(|t| t.id);

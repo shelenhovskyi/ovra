@@ -409,9 +409,10 @@ async fn ovras_keep(f: &Fx) -> crate::protocol::review::ReviewItem {
     let summary = "Done: add b\nChecked: cargo test passed\nLeft: Nothing";
     assert!(f.core.request_review(&me, None, summary).await.is_ok());
     // Ovra keeps only once the turn's end was read.
-    while super::super::parts::ending(&f.core, &me.session) {
-        tokio::task::yield_now().await;
-    }
+    crate::fakes::wait::until("the turn end read", || {
+        !super::super::parts::ending(&f.core, &me.session)
+    })
+    .await;
     super::super::auto_keep::run(&f.core, &SessionId("s2".into())).await;
     item(&f.core).await
 }
@@ -528,6 +529,14 @@ async fn parts_held_for_the_first_push_go_on_once_the_persons_keep_opens_it() {
         assert_eq!(held, Some(crate::protocol::review::Held::Push), "{session}");
     }
     assert!(lock(&f.forge.pushed).is_empty());
+    // Looks that request_review and the turn ends started are done before
+    // the press (they all hold for the push), so only the press's own look
+    // can take s3 on.
+    crate::fakes::wait::settle().await;
+    for session in ["s2", "s3"] {
+        let held = item_of(&f.core, session).await.held;
+        assert_eq!(held, Some(crate::protocol::review::Held::Push), "{session}");
+    }
     // One press, on either part: the other goes on by itself.
     let mut rx = f.core.subscribe();
     let shown = item_of(&f.core, "s2").await;
@@ -763,3 +772,41 @@ mod fixes;
 mod merge;
 mod offline;
 mod replies;
+
+#[tokio::test]
+async fn the_lead_settling_alone_at_auto_does_not_push_past_a_rule_that_asks() {
+    use crate::protocol::projects::ProjectId;
+    use crate::services::{ToolCaller, ToolRole};
+    let f = fx("pull_request").await;
+    let ask = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [{"tool": "Push", "match": "origin ovra/*", "action": "ask"}]}}});
+    ok(&f.core, ask).await;
+    for session in ["s1", "s2"] {
+        let auto = json!({"method": "agents.set_access",
+            "params": {"session": session, "level": "auto"}});
+        ok(&f.core, auto).await;
+    }
+    let part = ToolCaller {
+        session: SessionId("s2".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Worker,
+    };
+    assert!(f.core.request_review(&part, None, "done").await.is_ok());
+    crate::fakes::wait::until("the turn end read", || {
+        !super::super::parts::ending(&f.core, &part.session)
+    })
+    .await;
+    let lead = ToolCaller {
+        session: SessionId("s1".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    let settled = f
+        .core
+        .settle_review(&lead, &[SessionId("s2".into())], crate::Settle::Keep)
+        .await;
+    let e = settled.err().unwrap_or_else(|| panic!("the lead pushed"));
+    assert!(e.message.contains("Ovra does not push"), "{}", e.message);
+    assert!(lock(&f.forge.pushed).is_empty());
+    assert_eq!(item(&f.core).await.state, ReviewState::Open);
+}

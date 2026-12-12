@@ -133,7 +133,7 @@ Pushing the task branch is a push to the task's own branch under
   holds it too.
 - Without a rule, Ovra's own Keep (auto-keep, the lead settling alone, a
   Keep that waited for the network) pushes on the person's own machine
-  from Auto up, or once the person's Keep opened the task's PR; on a
+  from Auto up, or once the task's PR is open; on a
   remote machine, whose git pushes with that machine's login, never.
   Below Auto the first push waits for the person's own Keep: the item
   says "Keep pushes it to a new pull request", and

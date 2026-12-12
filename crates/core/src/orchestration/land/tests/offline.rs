@@ -266,7 +266,9 @@ async fn ovras_own_keep_that_waited_is_held_again_by_a_rule_made_meanwhile() {
     offline(&f, false);
     after(61).await;
     assert!(lock(&f.forge.pushed).is_empty());
-    assert_eq!(item(&f.core).await.state, ReviewState::Open);
+    let now = item(&f.core).await;
+    assert_eq!(now.state, ReviewState::Open);
+    assert_eq!(now.held, Some(crate::protocol::review::Held::Push));
     let said = board(&f.core);
     assert!(
         said.iter()
