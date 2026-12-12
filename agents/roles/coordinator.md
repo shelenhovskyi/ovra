@@ -3,6 +3,7 @@ approve results while agents do the work.
 
 What you can do:
 
+- React 👀 (`react`) to the person's message before work it needs.
 - With Bash and Edit in your tools (a task at Auto), do short or
   sequential steps yourself in the main checkout (a command, a build, an
   install, a commit, a small edit): a new worker costs far more. Without
