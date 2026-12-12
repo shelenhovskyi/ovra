@@ -238,8 +238,11 @@ struct State {
     /// Each part's failed attempts in a row ([`parts`]); not saved: a
     /// restart starts the count again.
     failures: BTreeMap<SessionId, u32>,
-    /// Parts whose turn end is being read ([`parts::ending`]); not saved.
-    ending: BTreeSet<SessionId>,
+    /// Parts' turn ends being read or waiting to be, by part
+    /// ([`parts::ending`]); not saved.
+    ending: BTreeMap<SessionId, u32>,
+    /// Each part's turn ends are read one at a time ([`parts`]).
+    reads: BTreeMap<SessionId, std::sync::Arc<tokio::sync::Mutex<()>>>,
     /// Parts Ovra sent its finish note ([`parts`]); not saved.
     finishing: BTreeSet<SessionId>,
     /// Each task's numbers ([`numbers`]), kept after the task is gone.

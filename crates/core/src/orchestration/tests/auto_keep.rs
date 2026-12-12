@@ -556,8 +556,7 @@ async fn a_request_made_while_an_end_is_read_stands() {
     // every look from now on waits, its end's read among them.
     wait::settle().await;
     f.wt.put(&dir, "c.rs", "half\n");
-    f.wt.hold_looks
-        .store(true, std::sync::atomic::Ordering::SeqCst);
+    f.wt.hold_looks(usize::MAX);
     until(&mut rx, "s2", AgentStatus::Idle).await;
     wait::until("the end's read waits", || {
         crate::orchestration::parts::ending(&f.core, &s2)
@@ -611,23 +610,25 @@ async fn a_turn_started_while_an_end_is_read_answers_for_it() {
     until(&mut rx, "s2", AgentStatus::Working).await;
     wait::settle().await;
     f.wt.put(&dir, "c.rs", "half\n");
-    f.wt.hold_looks
-        .store(true, std::sync::atomic::Ordering::SeqCst);
+    // The two looks at its end wait, the end's read among them.
+    f.wt.hold_looks(2);
     until(&mut rx, "s2", AgentStatus::Idle).await;
     wait::until("the end's read waits", || {
         crate::orchestration::parts::ending(&f.core, &s2)
             && f.wt.looks_held.load(std::sync::atomic::Ordering::SeqCst) >= 2
     })
     .await;
-    // The person writes; the new turn changes nothing and asks for nothing.
+    // The person writes; the new turn changes nothing, asks for nothing and
+    // ends while the first end is still read: its own end waits its turn.
     ok(
         &f.core,
         json!({"method": "agents.send", "params": {"session": "s2", "text": "how is it going?"}}),
     )
     .await;
     until(&mut rx, "s2", AgentStatus::Working).await;
-    f.wt.release_looks();
     until(&mut rx, "s2", AgentStatus::Idle).await;
+    wait::settle().await;
+    f.wt.release_looks();
     // Notes sent while a turn runs reach it together.
     wait::until_async("the stop", async || {
         turn_notes(&f.core, "s1")
@@ -642,6 +643,13 @@ async fn a_turn_started_while_an_end_is_read_answers_for_it() {
         .filter(|m| matches!(m, AgentMessage::UserText { text, .. } if text == crate::orchestration::parts::FINISH))
         .count();
     assert_eq!(finish, 2);
+    let notes = turn_notes(&f.core, "s1").await;
+    assert!(
+        !notes
+            .iter()
+            .any(|n| n.contains("request for review stands")),
+        "{notes:?}"
+    );
     set_auto_keep(&f.core, true).await;
     auto_keep::run(&f.core, &s2).await;
     assert_eq!(first(&f.core).await.state, ReviewState::Open, "not kept");

@@ -23,7 +23,7 @@ use super::review::{self, live};
 use super::tasks;
 use crate::Core;
 use crate::protocol::agents::{MessageFrom, SessionId, SessionMode};
-use crate::protocol::review::ReviewState;
+use crate::protocol::review::{ReviewId, ReviewState};
 use crate::services::ToolRole;
 
 /// Failed attempts that stop a part.
@@ -59,12 +59,7 @@ pub(super) fn turn_started(core: &Core, session: &SessionId) {
     if !bound(core, session) {
         return;
     }
-    let Some((_, dir)) = copy_of(core, session) else {
-        return;
-    };
-    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-        return;
-    };
+    // Numbered first, so no earlier turn's start is left for this one.
     let turn = {
         let state = core.orchestration_state();
         let mut state = state.lock();
@@ -72,6 +67,12 @@ pub(super) fn turn_started(core: &Core, session: &SessionId) {
         let turn = state.turns_started;
         state.turn_trees.insert(session.clone(), (turn, None));
         turn
+    };
+    let Some((_, dir)) = copy_of(core, session) else {
+        return;
+    };
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
     };
     let core = core.clone();
     let session = session.clone();
@@ -103,7 +104,12 @@ pub(super) async fn requested(core: &Core, caller: ToolRole, worker: &SessionId)
         return;
     };
     if let Ok(tree) = core.worktrees().look(dir).await {
-        let _ = review::update_unseen(core, &entry.id, |e| e.requested_tree = Some(tree));
+        // Only onto the request it was read for, if it still stands.
+        let _ = review::update_unseen(core, &entry.id, |e| {
+            if e.requested && e.requests == entry.requests {
+                e.requested_tree = Some(tree);
+            }
+        });
     }
 }
 
@@ -111,13 +117,21 @@ pub(super) async fn requested(core: &Core, caller: ToolRole, worker: &SessionId)
 /// level waits for its turn to end, `agents::relaunch`, so it cuts no
 /// turn off.)
 pub(super) fn session_ended(core: &Core, session: &SessionId) {
-    core.orchestration_state().lock().turn_trees.remove(session);
+    let state = core.orchestration_state();
+    let mut state = state.lock();
+    state.turn_trees.remove(session);
+    state.finishing.remove(session);
+    state.reads.remove(session);
 }
 
 /// Whether `worker`'s turn end is still being read: what Ovra and the lead
 /// would keep may yet lose its request ([`ended_without_report`]).
 pub(super) fn ending(core: &Core, worker: &SessionId) -> bool {
-    core.orchestration_state().lock().ending.contains(worker)
+    core.orchestration_state()
+        .lock()
+        .ending
+        .get(worker)
+        .is_some_and(|n| *n > 0)
 }
 
 /// Whether `worker` failed [`MAX_FAILURES`] times in a row.
@@ -160,31 +174,53 @@ pub(super) fn stop_line() -> String {
     )
 }
 
+/// The item request `(item, count)` of a part at one moment.
+type Asked = Option<(ReviewId, u64)>;
+
+fn asked_now(core: &Core, worker: &SessionId) -> Asked {
+    review::of_session(core, worker).map(|e| (e.id, e.requests))
+}
+
 /// The part `worker` of a led task ended a turn with no request for review
 /// in it and no open question of its own. `dispatch`: the turn was started
 /// by its lead's or the person's message, or by Ovra's finish note. Marks
 /// the end as being read at once, so neither Ovra's Keep nor the lead's
-/// settles it meanwhile, then reads it in the background.
+/// settles it meanwhile, notes where the turn found the copy and which
+/// request stood as it ended, then reads it in the background, after any
+/// earlier end of the same part.
 pub(super) fn ended_without_report(core: &Core, worker: &SessionId, dispatch: bool) {
     let Ok(runtime) = tokio::runtime::Handle::try_current() else {
         return;
     };
-    // Where the turn that just ended found the copy, before a next turn
-    // starts.
-    let started = {
+    let asked = asked_now(core, worker);
+    let (started, reads) = {
         let state = core.orchestration_state();
         let mut state = state.lock();
-        state.ending.insert(worker.clone());
-        state
+        *state.ending.entry(worker.clone()).or_default() += 1;
+        let started = state
             .turn_trees
             .get(worker)
-            .and_then(|(_, tree)| tree.clone())
+            .and_then(|(_, tree)| tree.clone());
+        let reads = state.reads.entry(worker.clone()).or_default().clone();
+        (started, reads)
     };
     let core = core.clone();
     let worker = worker.clone();
     runtime.spawn(async move {
-        let what = read_end(&core, &worker, dispatch, started).await;
-        core.orchestration_state().lock().ending.remove(&worker);
+        let what = {
+            let _one_at_a_time = reads.lock().await;
+            read_end(&core, &worker, dispatch, started, asked).await
+        };
+        {
+            let state = core.orchestration_state();
+            let mut state = state.lock();
+            if let Some(n) = state.ending.get_mut(&worker) {
+                *n = n.saturating_sub(1);
+                if *n == 0 {
+                    state.ending.remove(&worker);
+                }
+            }
+        }
         if let Some(what) = what {
             tasks::tell_coordinator(&core, &worker, &what);
         }
@@ -194,16 +230,25 @@ pub(super) fn ended_without_report(core: &Core, worker: &SessionId, dispatch: bo
 }
 
 /// [`ended_without_report`]'s reading of a turn that found the copy at
-/// `started`: what the lead hears, if anything.
+/// `started` and ended with `asked` standing: what the lead hears, if
+/// anything.
 async fn read_end(
     core: &Core,
     worker: &SessionId,
     dispatch: bool,
     started: Option<String>,
+    asked: Asked,
 ) -> Option<String> {
     let Some((entry, dir)) = copy_of(core, worker) else {
         return Some(READ_ONLY.to_owned());
     };
+    // A request made since the turn ended (the part's while idle, or its
+    // lead's for it) is the part's report.
+    if asked_now(core, worker) != asked {
+        return None;
+    }
+    // Its own copy: Ovra cannot tell who wrote a file there, so every
+    // change counts (`review::item` marks them all the agent's).
     let changed = review::item(core, &entry)
         .await
         .is_ok_and(|i| !i.files.is_empty() || !i.git_changes.is_empty());
@@ -226,20 +271,16 @@ async fn read_end(
     if stands {
         return Some("ended its turn; its request for review stands".to_owned());
     }
+    // Voids only the request that stood as the turn ended; one made since
+    // is the part's report.
     let mut asked_since = false;
-    if entry.requested {
-        let _ = review::update(core, &entry.id, |e| {
-            // A request made since (the part's, or its lead's for it) is
-            // the part's report: it stands.
-            asked_since = e.requests != entry.requests;
-            if e.requested && !asked_since {
-                e.requested = false;
-                e.requested_tree = None;
-            }
-        });
-    } else {
-        asked_since = review::of_session(core, worker).is_some_and(|e| e.requested);
-    }
+    let _ = review::update(core, &entry.id, |e| {
+        asked_since = Some((e.id.clone(), e.requests)) != asked;
+        if e.requested && !asked_since {
+            e.requested = false;
+            e.requested_tree = None;
+        }
+    });
     if asked_since {
         return None;
     }

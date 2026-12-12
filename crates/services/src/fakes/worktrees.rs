@@ -60,9 +60,12 @@ pub struct MemoryWorktrees {
     pub slow_snapshot: AtomicBool,
     /// When set, the next `create` waits until its sender sends or drops.
     pub create_gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
-    /// While set, every `look` waits until [`Self::release_looks`], then
-    /// reads the tree as it is by then; `looks_held` counts those waiting.
-    pub hold_looks: AtomicBool,
+    /// How many of the next `look`s wait until [`Self::release_looks`]
+    /// ([`Self::hold_looks`]), then read the tree as it is by then.
+    hold_next: Mutex<usize>,
+    /// Whether held looks still wait.
+    holding: AtomicBool,
+    /// How many looks wait now.
     pub looks_held: AtomicUsize,
     looks_released: tokio::sync::Notify,
     /// `(dir, branch, base)` of every `reuse` call; the tree becomes
@@ -90,9 +93,17 @@ pub struct MemoryWorktrees {
 }
 
 impl MemoryWorktrees {
-    /// Lets every `look` held by `hold_looks` go on.
+    /// Holds the next `n` looks (`usize::MAX`: every one) until
+    /// [`Self::release_looks`].
+    pub fn hold_looks(&self, n: usize) {
+        *lock(&self.hold_next) = n;
+        self.holding.store(true, Ordering::SeqCst);
+    }
+
+    /// Lets every held `look` go on, and holds no more.
     pub fn release_looks(&self) {
-        self.hold_looks.store(false, Ordering::SeqCst);
+        self.holding.store(false, Ordering::SeqCst);
+        *lock(&self.hold_next) = 0;
         self.looks_released.notify_waiters();
     }
 
@@ -378,13 +389,21 @@ impl Worktrees for MemoryWorktrees {
             if self.slow_snapshot.load(Ordering::Relaxed) {
                 super::wait::a_turn().await;
             }
-            if self.hold_looks.load(Ordering::SeqCst) {
+            let held = self.holding.load(Ordering::SeqCst) && {
+                let mut next = lock(&self.hold_next);
+                let take = *next > 0;
+                if take && *next != usize::MAX {
+                    *next -= 1;
+                }
+                take
+            };
+            if held {
                 self.looks_held.fetch_add(1, Ordering::SeqCst);
                 loop {
                     let released = self.looks_released.notified();
                     tokio::pin!(released);
                     released.as_mut().enable();
-                    if !self.hold_looks.load(Ordering::SeqCst) {
+                    if !self.holding.load(Ordering::SeqCst) {
                         break;
                     }
                     released.await;
