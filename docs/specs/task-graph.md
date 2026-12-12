@@ -467,7 +467,9 @@ the scheduler, and carries over to nodes.
   to it. A `request_review` records the copy (its tree) it describes. When
   a later dispatched turn changes the copy and ends with no request of its
   own, the earlier request is void (a turn that leaves the copy as it
-  found it voids nothing, whatever changed the copy meanwhile): the item waits for the part's next
+  found it voids nothing, whatever changed the copy meanwhile; a turn is
+  judged from the start of the earliest turn whose end was not read, such
+  as one cut off by a relaunch): the item waits for the part's next
   `request_review`, and neither the lead's `settle_review` nor Ovra's Keep
   takes the half-done copy, nor anything while that end is being read. In
   the graph, a node's `result` carries its dispatch number, and only the

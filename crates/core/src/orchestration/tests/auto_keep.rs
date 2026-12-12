@@ -593,8 +593,57 @@ async fn a_request_made_while_an_end_is_read_stands() {
     assert_eq!(first(&f.core).await.state, ReviewState::Approved);
 }
 
+/// A2: a turn that starts while an earlier end is read answers for both:
+/// it leaves the copy as it found it, but the earlier turn's rework is
+/// still unreported, so the old request is void and the part is told to
+/// finish.
+#[tokio::test(start_paused = true)]
+async fn a_turn_started_while_an_end_is_read_answers_for_it() {
+    let turn = vec![Step::Say("on it"), Step::Wait(5_000), Step::Say("so far")];
+    let f = fx(vec![vec![Step::Say("x")], turn.clone(), turn]).await;
+    let dir = worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    let s2 = SessionId("s2".into());
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.send_message(&boss, &s2, "also c.rs").await.is_ok());
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    wait::settle().await;
+    f.wt.put(&dir, "c.rs", "half\n");
+    f.wt.hold_looks
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    wait::until("the end's read waits", || {
+        crate::orchestration::parts::ending(&f.core, &s2)
+            && f.wt.looks_held.load(std::sync::atomic::Ordering::SeqCst) >= 2
+    })
+    .await;
+    // The person writes; the new turn changes nothing and asks for nothing.
+    ok(
+        &f.core,
+        json!({"method": "agents.send", "params": {"session": "s2", "text": "how is it going?"}}),
+    )
+    .await;
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    f.wt.release_looks();
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    wait::until_async("Ovra's finish note", async || {
+        transcript(&f.core, "s2")
+            .await
+            .iter()
+            .any(|m| matches!(m, AgentMessage::UserText { text, .. } if text == crate::orchestration::parts::FINISH))
+    })
+    .await;
+    set_auto_keep(&f.core, true).await;
+    auto_keep::run(&f.core, &s2).await;
+    assert_eq!(first(&f.core).await.state, ReviewState::Open, "not kept");
+}
+
 /// A4: only a failure that is the part's own counts: not one Ovra tries
 /// again by itself, nor one only the person can fix, nor any of a lead.
+/// The rule is read directly: a failed session ends, and the fake plays
+/// Ovra's notes as empty turns, so no scripted failure lands as a third
+/// attempt.
 #[tokio::test]
 async fn only_a_parts_own_failures_count() {
     let f = fx(say()).await;

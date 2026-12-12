@@ -71,7 +71,11 @@ pub(super) fn turn_started(core: &Core, session: &SessionId) {
         let mut state = state.lock();
         state.turns_started += 1;
         let turn = state.turns_started;
-        state.turn_trees.insert(session.clone(), (turn, None));
+        // A turn before it whose end was never read (cut off by a relaunch,
+        // or left to this one while it was read) keeps its baseline: what
+        // this turn is judged by starts where that one did.
+        let kept = state.turn_trees.remove(session).and_then(|(_, tree)| tree);
+        state.turn_trees.insert(session.clone(), (turn, kept));
         turn
     };
     let core = core.clone();
@@ -80,7 +84,8 @@ pub(super) fn turn_started(core: &Core, session: &SessionId) {
         let Ok(tree) = core.worktrees().look(dir).await else {
             return;
         };
-        // Only for the turn it was read for, if that is still running.
+        // Only for the turn it was read for, if that is still running,
+        // and never over an older turn's baseline.
         if let Some((now, found)) = core
             .orchestration_state()
             .lock()
@@ -88,7 +93,7 @@ pub(super) fn turn_started(core: &Core, session: &SessionId) {
             .get_mut(&session)
             && *now == turn
         {
-            *found = Some(tree);
+            found.get_or_insert(tree);
         }
     });
 }
@@ -107,6 +112,12 @@ pub(super) async fn requested(core: &Core, caller: ToolRole, worker: &SessionId)
     if let Ok(tree) = core.worktrees().look(dir).await {
         let _ = review::update_unseen(core, &entry.id, |e| e.requested_tree = Some(tree));
     }
+}
+
+/// `worker` ended a turn that asked for review: nothing reads that end,
+/// so the next turn is judged from its own start.
+pub(super) fn ended_asking(core: &Core, worker: &SessionId) {
+    core.orchestration_state().lock().turn_trees.remove(worker);
 }
 
 /// Whether `worker`'s turn end is still being read: what Ovra and the lead
@@ -218,20 +229,22 @@ async fn read_end(core: &Core, worker: &SessionId, dispatch: bool) -> Option<Str
         // Nothing awaits from here to the finish note's send: a new turn or
         // request seen now is one that came while the end was read.
         let state = core.orchestration_state();
-        let state = state.lock();
-        if state.turn_trees.contains_key(worker) {
-            // A new turn started meanwhile: its own end decides.
+        let mut state = state.lock();
+        if let Some((_, found)) = state.turn_trees.get_mut(worker) {
+            // A new turn started meanwhile: its own end decides, judged
+            // from where this turn started, so this turn's changes count.
+            if let Some(started) = started {
+                *found = Some(started);
+            }
             return None;
         }
     }
     if entry.requested {
-        // Void only the request this end read, not one made since.
+        // No turn started since the check above, so no request came: the
+        // one standing is the one this end read.
         let _ = review::update(core, &entry.id, |e| {
-            if e.requested && e.requested_tree == entry.requested_tree && e.summary == entry.summary
-            {
-                e.requested = false;
-                e.requested_tree = None;
-            }
+            e.requested = false;
+            e.requested_tree = None;
         });
     }
     if failed(core, worker) {
