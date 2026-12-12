@@ -4,6 +4,7 @@
 //! the forge, and stays on the task; each Keep after it lands on the same
 //! branch and pull request instead of writing the folder.
 
+pub(super) mod comments;
 pub(super) mod fixes;
 pub(super) mod offline;
 
@@ -100,6 +101,16 @@ pub(super) struct Landing {
     /// once the board said they still fail.
     #[serde(default)]
     pub(super) fixes: u8,
+    /// The pull request's comments handled already, by id, the newest
+    /// ([`comments`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) comments_seen: Vec<String>,
+    /// Comments from people without write access, waiting for the person.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) held_comments: Vec<crate::protocol::pr::PrComment>,
+    /// When its comments were last read (not saved).
+    #[serde(skip)]
+    pub(super) comments_read: Option<tokio::time::Instant>,
 }
 
 /// A merge the server finishes once checks and rules pass.
@@ -410,6 +421,9 @@ impl Landing {
             offline: Vec::new(),
             failed_on: None,
             fixes: 0,
+            comments_seen: Vec::new(),
+            held_comments: Vec::new(),
+            comments_read: None,
         }
     }
 }
