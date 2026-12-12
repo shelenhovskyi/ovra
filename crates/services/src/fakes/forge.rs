@@ -75,6 +75,8 @@ pub struct MemoryForge {
     pub offline: Mutex<bool>,
     /// While set, each `push` waits for a permit of it first.
     pub hold_pushes: Mutex<Option<std::sync::Arc<tokio::sync::Semaphore>>>,
+    /// The same for each `reply`, before it is posted.
+    pub hold_replies: Mutex<Option<std::sync::Arc<tokio::sync::Semaphore>>>,
 }
 
 impl Default for MemoryForge {
@@ -120,6 +122,7 @@ impl Default for MemoryForge {
             hold_merges: Mutex::default(),
             offline: Mutex::default(),
             hold_pushes: Mutex::default(),
+            hold_replies: Mutex::default(),
         }
     }
 }
@@ -314,17 +317,22 @@ impl Forge for MemoryForge {
         to: String,
         body: String,
     ) -> BoxFuture<'_, Result<()>> {
-        let known = repo == Self::REPO
-            && lock(&self.comments)
-                .get(&number)
-                .is_some_and(|c| c.iter().any(|c| c.id == to));
-        let result = if known {
-            lock(&self.replies).push((number, to, body));
-            Ok(())
-        } else {
-            Err(not_found(format!("comment {to}")))
-        };
-        Box::pin(async move { result })
+        let hold = lock(&self.hold_replies).clone();
+        Box::pin(async move {
+            if let Some(hold) = hold {
+                let _ = hold.acquire().await;
+            }
+            let known = repo == Self::REPO
+                && lock(&self.comments)
+                    .get(&number)
+                    .is_some_and(|c| c.iter().any(|c| c.id == to));
+            if known {
+                lock(&self.replies).push((number, to, body));
+                Ok(())
+            } else {
+                Err(not_found(format!("comment {to}")))
+            }
+        })
     }
 
     fn delete_branch(

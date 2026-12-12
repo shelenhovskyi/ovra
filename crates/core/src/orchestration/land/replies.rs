@@ -146,17 +146,31 @@ pub(in super::super) async fn post(
     let Some(pr) = holder.pull_request.clone() else {
         return Err(conflict("this task has no pull request"));
     };
-    let Some(draft) = landing.reply_drafts.iter().find(|d| d.comment == comment) else {
-        return Err(ProtocolError::new(
-            ErrorCode::NotFound,
-            "no reply to this comment waits on the task",
-        ));
-    };
-    if draft.body != body {
-        return Err(conflict("the reply changed since you read it; look again"));
+    if landing.merged {
+        return Err(conflict("the task's pull request merged"));
     }
     let root = core.root(&holder.project)?;
-    core.forge()
+    // Taken off the list before it goes, so two presses post it once.
+    let claimed = with(core, task, |l| {
+        let at = l.reply_drafts.iter().position(|d| d.comment == comment)?;
+        if l.reply_drafts[at].body != body {
+            return Some(Err(()));
+        }
+        Some(Ok(l.reply_drafts.remove(at)))
+    })
+    .flatten();
+    let draft = match claimed {
+        Some(Ok(draft)) => draft,
+        Some(Err(())) => return Err(conflict("the reply changed since you read it; look again")),
+        None => {
+            return Err(ProtocolError::new(
+                ErrorCode::NotFound,
+                "no reply to this comment waits on the task",
+            ));
+        }
+    };
+    let posted = core
+        .forge()
         .reply(
             root,
             publish::repo(&pr),
@@ -164,12 +178,16 @@ pub(in super::super) async fn post(
             comment.to_owned(),
             body.to_owned(),
         )
-        .await?;
-    // A newer reply the agent wrote meanwhile stays for the person.
-    with(core, task, |l| {
-        l.reply_drafts
-            .retain(|d| !(d.comment == comment && d.body == body));
-    });
+        .await;
+    if let Err(e) = posted {
+        // Back for the person, unless the agent wrote a newer one meanwhile.
+        with(core, task, |l| {
+            if !l.reply_drafts.iter().any(|d| d.comment == comment) {
+                l.reply_drafts.insert(0, draft);
+            }
+        });
+        return Err(e);
+    }
     let event = AuditEvent::PullRequestReplyPosted {
         review: holder.id.clone(),
         number: pr.number,

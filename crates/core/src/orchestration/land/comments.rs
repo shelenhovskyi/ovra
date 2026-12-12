@@ -129,9 +129,15 @@ pub(in super::super) async fn send_held(
     task: &crate::protocol::orchestration::TaskId,
     ids: &[String],
 ) -> super::super::Result<()> {
-    let Some(pr) = super::of_task(core, task).and_then(|(_, h)| h.pull_request) else {
+    let Some((landing, pr)) =
+        super::of_task(core, task).and_then(|(l, h)| Some((l, h.pull_request?)))
+    else {
         return Err(super::super::conflict("this task has no pull request"));
     };
+    // The agent could not answer them any more.
+    if landing.merged {
+        return Err(super::super::conflict("the task's pull request merged"));
+    }
     let lead = core
         .orchestration_state()
         .lock()
@@ -159,7 +165,15 @@ pub(in super::super) async fn send_held(
         let sent = &left[..fitted];
         let gone = review::continue_session(core, &lead, vec![(text, MessageFrom::Ovra)]).await;
         if let Err(e) = gone {
-            with(core, task, |l| hold_for_person(l, left.to_vec()));
+            // First again, where they stood: nothing they push out.
+            with(core, task, |l| {
+                let back: Vec<PrComment> = left
+                    .iter()
+                    .filter(|c| !l.held_comments.iter().any(|h| h.id == c.id))
+                    .cloned()
+                    .collect();
+                l.held_comments.splice(0..0, back);
+            });
             return Err(e);
         }
         with(core, task, |l| {

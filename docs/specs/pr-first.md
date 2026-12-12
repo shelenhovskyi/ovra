@@ -295,7 +295,9 @@ never was). This is a tightening and goes first.
   moves) and on `PullRequest`. `PullRequest` gains `ready`, `merged`,
   `merge_agreement_risks: Vec<Risk>`, `comments: Vec<PrComment>`.
   New requests: `pr.merge { task, head }`, `pr.send_comments { task, ids }`,
-  `pr.post_reply { task, comment }`, `pr.undo_merge { task }`. The
+  `pr.post_reply { task, comment, body }` (posts only while the waiting
+  draft still says `body`, the words the person saw; else a conflict),
+  `pr.task { task }`, `pr.undo_merge { task }`. The
   task, not a review item, owns the PR: `Task.pull_request`.
 - Team `More`: `lands`, `merge`, `replies`, `ci`, `backup_remote`.
 - Core: `orchestration/land.rs` (where a Keep goes, the branch, the

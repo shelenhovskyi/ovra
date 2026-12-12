@@ -249,3 +249,93 @@ async fn the_person_sends_a_held_comment_and_posts_a_waiting_reply() {
     assert!(shown(&f).await.reply_drafts.is_empty());
     assert_eq!(code(call(&f.core, post).await), Some(ErrorCode::NotFound));
 }
+
+/// Comments `comments` join what the server lists on #1 and Ovra reads
+/// them.
+async fn also_on_server(f: &Fx, comments: Vec<PrComment>) {
+    let mut all = lock(&f.forge.comments).get(&1).cloned().unwrap_or_default();
+    all.extend(comments);
+    lock(&f.forge.comments).insert(1, all);
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    let id = item(&f.core).await.id.0;
+    ok(
+        &f.core,
+        json!({"method": "pr.refresh", "params": {"id": id}}),
+    )
+    .await;
+}
+
+fn held_ids(task: &crate::protocol::pr::TaskPullRequest) -> Vec<String> {
+    task.held_comments.iter().map(|c| c.id.clone()).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_presses_of_post_put_one_reply_on_the_server() {
+    let f = handed().await;
+    ok(
+        &f.core,
+        json!({"method": "pr.send_comments", "params": {"task": "t1", "ids": ["comment:2"]}}),
+    )
+    .await;
+    let lead = caller("s1", ToolRole::Coordinator);
+    let done = f.core.reply_on_pr(&lead, "comment:2", "Done.").await;
+    assert_eq!(done.ok(), Some(ReplyDone::Waits));
+    let body = shown(&f).await.reply_drafts[0].body.clone();
+    let hold = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    *lock(&f.forge.hold_replies) = Some(hold.clone());
+    let post = json!({"method": "pr.post_reply",
+        "params": {"task": "t1", "comment": "comment:2", "body": body}});
+    // Both presses are in before the server answers the first.
+    let (one, two, ()) = tokio::join!(call(&f.core, post.clone()), call(&f.core, post), async {
+        hold.add_permits(2);
+    });
+    let mut codes = vec![code(one), code(two)];
+    codes.sort_by_key(|c| format!("{c:?}"));
+    assert_eq!(codes, [None, Some(ErrorCode::NotFound)]);
+    assert_eq!(lock(&f.forge.replies).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_comment_that_cannot_reach_the_agent_still_waits_for_the_person() {
+    let f = handed().await;
+    // Longer than an agent's message may be: the send is refused.
+    let huge = format!("huge {}", "z".repeat(70_000));
+    also_on_server(&f, vec![comment("comment:4", false, &huge)]).await;
+    assert_eq!(held_ids(&shown(&f).await), ["comment:2", "comment:4"]);
+    let send =
+        json!({"method": "pr.send_comments", "params": {"task": "t1", "ids": ["comment:4"]}});
+    assert!(call(&f.core, send).await.is_err());
+    // Where it stood, and still not the agent's to answer.
+    assert_eq!(held_ids(&shown(&f).await), ["comment:4", "comment:2"]);
+    assert!(!told(&f.core).contains("huge"));
+    let lead = caller("s1", ToolRole::Coordinator);
+    let done = f.core.reply_on_pr(&lead, "comment:4", "ok").await;
+    assert_eq!(done.err().map(|e| e.code), Some(ErrorCode::NotFound));
+}
+
+#[tokio::test(start_paused = true)]
+async fn held_comments_the_person_sends_go_in_as_many_messages_as_they_take() {
+    let f = handed().await;
+    let many: Vec<PrComment> = (0..12)
+        .map(|n| {
+            let body = format!("note{n:02} {}", "y".repeat(7000));
+            comment(&format!("comment:{}", n + 10), false, &body)
+        })
+        .collect();
+    let ids: Vec<String> = many.iter().map(|c| c.id.clone()).collect();
+    also_on_server(&f, many).await;
+    ok(
+        &f.core,
+        json!({"method": "pr.send_comments", "params": {"task": "t1", "ids": ids}}),
+    )
+    .await;
+    let said = told(&f.core);
+    for n in 0..12 {
+        assert_eq!(
+            said.matches(&format!("note{n:02}")).count(),
+            1,
+            "note{n:02}"
+        );
+    }
+    assert_eq!(held_ids(&shown(&f).await), ["comment:2"]);
+}
