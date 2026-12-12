@@ -133,22 +133,25 @@ impl GhForge {
     async fn gh_status(&self, root: &Path, remote: &str) -> Result<GhStatus> {
         parse::remote(remote)?;
         let programs = self.programs();
-        let mut host = None;
+        let mut url = None;
         if let Some(git) = &programs.git {
-            // The URL may hold a token: only its host is kept.
-            host = remote_url(git, root, remote)
-                .await?
-                .as_deref()
-                .and_then(parse::host);
+            url = remote_url(git, root, remote).await?;
         }
+        // The URL may hold a token: only its host and repository are kept.
+        let url = url.as_deref().unwrap_or_default();
+        let host = parse::host(url);
         if let Some(host) = &host
             && self.kind_of(root, host, true).await == Some(ForgeKind::Gitlab)
         {
-            return self.glab_status(root, Some(host.clone())).await;
+            let mut status = self.glab_status(root, Some(host.clone())).await?;
+            status.repo = parse::project(url);
+            return Ok(status);
         }
+        let repo = parse::repo(url);
         let Some(gh) = &programs.gh else {
             return Ok(GhStatus {
                 host,
+                repo,
                 ..GhStatus::default()
             });
         };
@@ -172,6 +175,7 @@ impl GhForge {
             (status.login, status.signed_in) = parse::gh_auth(&auth.stdout, host);
         }
         status.host = host;
+        status.repo = repo;
         Ok(status)
     }
 

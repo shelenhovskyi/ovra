@@ -435,7 +435,7 @@ async fn status_asks_gh_about_the_remotes_host_without_the_token_flag() {
       "installed": true,
       "version": "2.60.0",
       "host": "github.com",
-      "repo": null,
+      "repo": "github.com/o/r",
       "login": "octo",
       "signed_in": true
     }
@@ -471,8 +471,8 @@ async fn status_asks_gh_about_the_remotes_host_without_the_token_flag() {
         .status(repo.work.clone(), "origin".into())
         .await);
     assert_eq!(
-        (local.installed, local.host, local.signed_in),
-        (true, None, false)
+        (local.installed, local.host, local.repo, local.signed_in),
+        (true, None, None, false)
     );
     let missing = GhForge::with(Programs {
         git: Some("git".into()),
@@ -480,8 +480,12 @@ async fn status_asks_gh_about_the_remotes_host_without_the_token_flag() {
     });
     let missing = ok(missing.status(repo.work.clone(), "gh".into()).await);
     assert_eq!(
-        (missing.installed, missing.host.as_deref()),
-        (false, Some("github.com"))
+        (
+            missing.installed,
+            missing.host.as_deref(),
+            missing.repo.as_deref()
+        ),
+        (false, Some("github.com"), Some("github.com/o/r"))
     );
 }
 

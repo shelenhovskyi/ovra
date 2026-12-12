@@ -71,6 +71,8 @@ async fn status_asks_glab_for_a_gitlab_remote_and_reads_only_the_login() {
         (status.login.as_deref(), status.signed_in),
         (Some("octo"), true)
     );
+    // Nested groups kept, the token in the URL never.
+    assert_eq!(status.repo.as_deref(), Some(REPO));
     assert_eq!(
         fake.calls(),
         [
