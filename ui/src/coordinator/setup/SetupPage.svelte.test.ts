@@ -374,6 +374,54 @@ it("checks in on long tasks once More says so, naming it while folded", async ()
   expect(core.sent("team.set_more")[1]?.params).toEqual({ project: "p1", more: {} });
 });
 
+it("says where tasks end, and only then how pull requests merge and replies go, naming each while folded", async () => {
+  const { core } = await show();
+  target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
+  flushSync();
+  const items = contextMenu.open?.entries.filter((e): e is MenuItem => !!e && e !== "separator") ?? [];
+  closeContextMenu();
+  await items[0]?.run();
+  await settle();
+  const summary = () => target.querySelector("[data-testid=setup-more] summary")?.textContent ?? "";
+  const press = (id: string, label: string) =>
+    [...target.querySelectorAll<HTMLButtonElement>(`[data-testid=${id}] [role=radio]`)]
+      .find((b) => b.textContent === label)
+      ?.click();
+  // Tasks keep by default: nothing about merging or replies to set.
+  expect(chips("setup-lands")).toEqual(["Pull request when possible", "Pull request", "[Keep here]"]);
+  expect(chips("setup-merge")).toEqual([]);
+  expect(chips("setup-replies")).toEqual([]);
+
+  press("setup-lands", "Pull request");
+  await settle();
+  expect(core.sent("team.set_more").at(-1)?.params).toEqual({ project: "p1", more: { lands: "pull_request" } });
+  expect(summary()).toContain("Tasks end as: Pull request");
+  expect(chips("setup-merge")).toEqual(["[Ask me]", "When checks pass, unless risky", "When checks pass"]);
+  expect(chips("setup-replies")).toEqual(["[Wait for my Post]", "Post them"]);
+  // After Keep is for tasks that keep.
+  expect(chips("setup-after-keep")).toEqual([]);
+
+  press("setup-merge", "When checks pass, unless risky");
+  await settle();
+  press("setup-replies", "Post them");
+  await settle();
+  expect(core.sent("team.set_more").at(-1)?.params).toEqual({
+    project: "p1",
+    more: { lands: "pull_request", merge: "unless_risky", replies: true },
+  });
+  expect(summary()).toContain("Merges: When checks pass, unless risky");
+  expect(summary()).toContain("Posts agents' replies");
+
+  // Back to waiting for Post and to the default: nothing of either is kept.
+  press("setup-replies", "Wait for my Post");
+  await settle();
+  press("setup-lands", "Keep here");
+  await settle();
+  expect(core.sent("team.set_more").at(-1)?.params).toEqual({ project: "p1", more: { merge: "unless_risky" } });
+  expect(chips("setup-merge")).toEqual([]);
+  expect(chips("setup-after-keep")).toEqual(["[Nothing]", "Commit", "Push", "Pull request"]);
+});
+
 it("keeps what done means and commits after Keep, naming both while folded", async () => {
   const { core } = await show();
   target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();

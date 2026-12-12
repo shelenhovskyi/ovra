@@ -5,7 +5,7 @@
 // tooltips; the folded row above names what differs.
 import type { More, ProjectId, Template } from "../../lib/protocol";
 import Chips from "./Chips.svelte";
-import { AFTER_KEEP, atLimit, CHECK_IN, LEAVE, switchesTo } from "./words";
+import { AFTER_KEEP, atLimit, CHECK_IN, DEFAULT_LANDS, LANDS, LEAVE, MERGE, REPLIES, switchesTo } from "./words";
 
 const {
   project,
@@ -18,6 +18,9 @@ const {
   templates: readonly Template[];
   onchange: (project: ProjectId, patch: Partial<More>) => void;
 } = $props();
+
+/** Pull request rows matter only where tasks may end as one. */
+const lands = $derived(more.lands ?? DEFAULT_LANDS);
 
 /** Only these can take over parts; a row with only "Wait" is not shown. */
 const switches = $derived(switchesTo(templates));
@@ -55,17 +58,57 @@ function lines(text: string): string[] {
   />
 </div>
 
+
 <div class="xrow">
-  <span class="text">After Keep</span>
+  <span class="text">Tasks end as</span>
   <Chips
-    label="After Keep"
-    testid="setup-after-keep"
-    choices={AFTER_KEEP}
-    value={more.after_keep ?? "nothing"}
+    label="Tasks end as"
+    testid="setup-lands"
+    choices={LANDS}
+    value={lands}
     line={false}
-    onpick={(a) => onchange(project, { after_keep: a === "nothing" ? undefined : a })}
+    onpick={(l) => onchange(project, { lands: l === DEFAULT_LANDS ? undefined : l })}
   />
 </div>
+
+<!-- After Keep is for tasks that keep; a pull request says where the work went (docs/specs/pr-first.md). -->
+{#if lands === "keep"}
+  <div class="xrow">
+    <span class="text">After Keep</span>
+    <Chips
+      label="After Keep"
+      testid="setup-after-keep"
+      choices={AFTER_KEEP}
+      value={more.after_keep ?? "nothing"}
+      line={false}
+      onpick={(a) => onchange(project, { after_keep: a === "nothing" ? undefined : a })}
+    />
+  </div>
+{:else}
+  <div class="xrow">
+    <span class="text">Merges pull requests</span>
+    <Chips
+      label="Merges pull requests"
+      testid="setup-merge"
+      choices={MERGE}
+      value={more.merge ?? "ask"}
+      line={false}
+      onpick={(m) => onchange(project, { merge: m })}
+    />
+  </div>
+
+  <div class="xrow">
+    <span class="text">Replies to comments</span>
+    <Chips
+      label="Replies to comments"
+      testid="setup-replies"
+      choices={REPLIES}
+      value={more.replies ? "post" : "wait"}
+      line={false}
+      onpick={(r) => onchange(project, { replies: r === "post" ? true : undefined })}
+    />
+  </div>
+{/if}
 
 {#if switches.length > 0 || more.at_limit}
   <div class="xrow">

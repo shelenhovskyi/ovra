@@ -83,7 +83,7 @@ export const AFTER_KEEP: readonly Choice<AfterKeep>[] = [
 ];
 
 /** "Tasks end as" (More settings): where a task's work lands (ADR 0045). */
-const LANDS: readonly Choice<Lands>[] = [
+export const LANDS: readonly Choice<Lands>[] = [
   [
     "auto",
     "Pull request when possible",
@@ -94,10 +94,19 @@ const LANDS: readonly Choice<Lands>[] = [
 ];
 
 /** "Merges pull requests" (More settings): the merge agreement (ADR 0045). */
-const MERGE: readonly Choice<MergeRule>[] = [
+export const MERGE: readonly Choice<MergeRule>[] = [
   ["ask", "Ask me", "Merge waits for your press."],
   ["unless_risky", "When checks pass, unless risky", "Big or risky ones wait for your press."],
   ["when_green", "When checks pass", "Every pull request that is ready and passes."],
+];
+
+/** Where tasks land when the project left it out: the core's default (`land.rs` DEFAULT). */
+export const DEFAULT_LANDS: Lands = "keep";
+
+/** "Replies to comments" (More settings): an agent's reply goes on the server by itself, or waits for Post. */
+export const REPLIES: readonly Choice<"post" | "wait">[] = [
+  ["wait", "Wait for my Post", "Each reply waits on the task's pull request line until you press Post."],
+  ["post", "Post them", "Agents' replies to review comments go on the server as you, signed as from an Ovra agent."],
 ];
 
 /**
@@ -136,11 +145,16 @@ export const QUIET_LINE = "Only what must be answered reaches your phone; the re
 /** What the folded More (`team.set_more`) changes from the default, in its row's words. */
 export function moreDiffers(more: More): string[] {
   const done = more.done_means?.length ?? 0;
+  /** After Keep counts only where tasks keep. */
+  const keeps = (more.lands ?? DEFAULT_LANDS) === "keep";
   return [
     ...(more.leave_for_me ? [`Leaves ${more.leave_for_me}% of plan`] : []),
-    ...(more.after_keep === "commit" ? ["Commits after Keep"] : []),
-    ...(more.after_keep === "push" ? ["Pushes after Keep"] : []),
-    ...(more.after_keep === "pull_request" ? ["Opens a pull request after Keep"] : []),
+    ...(keeps && more.after_keep === "commit" ? ["Commits after Keep"] : []),
+    ...(keeps && more.after_keep === "push" ? ["Pushes after Keep"] : []),
+    ...(keeps && more.after_keep === "pull_request" ? ["Opens a pull request after Keep"] : []),
+    ...(more.lands && more.lands !== DEFAULT_LANDS ? [`Tasks end as: ${labelOf(LANDS, more.lands)}`] : []),
+    ...(more.merge && more.merge !== "ask" ? [`Merges: ${labelOf(MERGE, more.merge)}`] : []),
+    ...(more.replies ? ["Posts agents' replies"] : []),
     ...(more.at_limit ? [`Switches at Claude's limit`] : []),
     ...(more.check_in_after ? [`Checks in after ${more.check_in_after} h`] : []),
     ...(done > 0 ? [done === 1 ? "1 line of done" : `${done} lines of done`] : []),
