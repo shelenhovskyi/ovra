@@ -260,18 +260,8 @@ impl GhForge {
         }
         // The server answered and turned the push down (a hook, a rule):
         // a reason of its own, never a try again.
-        if let Some(line) = pushed
-            .stdout
-            .lines()
-            .find(|line| line.starts_with('!') && line.contains("[remote rejected]"))
-        {
-            return Err(ProtocolError::new(
-                ErrorCode::Internal,
-                format!(
-                    "the remote turned the push down: {}",
-                    parse::scrub(line.trim())
-                ),
-            ));
+        if let Some(why) = turned_down(&pushed.stdout) {
+            return Err(ProtocolError::new(ErrorCode::Internal, why));
         }
         Err(failed("git push", &pushed))
     }
@@ -796,4 +786,19 @@ impl Forge for GhForge {
             clone::clone_repo(&git, &url, &dest, progress, &cancel).await
         })
     }
+}
+
+/// Why the server turned a push down, from `git push --porcelain`'s
+/// `stdout`: its `[remote rejected]` line, scrubbed of credentials and cut
+/// to its first 300 bytes (the server writes the reason).
+fn turned_down(stdout: &str) -> Option<String> {
+    let line = stdout
+        .lines()
+        .find(|line| line.starts_with('!') && line.contains("[remote rejected]"))?;
+    let line = parse::scrub(line.trim());
+    let mut end = line.len().min(300);
+    while !line.is_char_boundary(end) {
+        end -= 1;
+    }
+    Some(format!("the remote turned the push down: {}", &line[..end]))
 }

@@ -26,6 +26,47 @@ pub(crate) struct Fx {
     pub(crate) wt: Arc<MemoryWorktrees>,
     pub(crate) forge: Arc<MemoryForge>,
     pub(crate) audit: Arc<MemoryAudit>,
+    /// What a restart reads back.
+    kept: Arc<crate::fakes::MemorySessions>,
+    projects: Arc<MemoryProjects>,
+    fs: Arc<MemoryFs>,
+}
+
+impl Fx {
+    /// Ovra quit and started again on the same computer: the old core is
+    /// gone with its timers and agents, the new one reads back what was
+    /// kept and runs no agent.
+    pub(crate) fn restart(self) -> Self {
+        let Self {
+            core,
+            wt,
+            forge,
+            audit,
+            kept,
+            projects,
+            fs,
+        } = self;
+        drop(core);
+        let core = Core::builder("test")
+            .projects(projects.clone())
+            .sessions(kept.clone())
+            .fs(fs.clone())
+            .agents(Arc::new(ScriptedAgent::new(vec![])))
+            .worktrees(wt.clone())
+            .worktrees_dir(PathBuf::from(WORKTREES))
+            .forge(forge.clone())
+            .audit(audit.clone())
+            .build();
+        Self {
+            core,
+            wt,
+            forge,
+            audit,
+            kept,
+            projects,
+            fs,
+        }
+    }
 }
 
 pub(crate) fn dir() -> PathBuf {
@@ -97,9 +138,12 @@ async fn fx_full(
     wt.put(ROOT, "a.rs", "one\n");
     let forge = Arc::new(MemoryForge::default());
     let audit = Arc::new(MemoryAudit::default());
+    let kept = Arc::new(crate::fakes::MemorySessions::default());
+    let fs = Arc::new(MemoryFs::default());
     let core = Core::builder(mode)
-        .projects(projects)
-        .fs(Arc::new(MemoryFs::default()))
+        .projects(projects.clone())
+        .sessions(kept.clone())
+        .fs(fs.clone())
         .agents(agent)
         .worktrees(wt.clone())
         .worktrees_dir(PathBuf::from(WORKTREES))
@@ -143,6 +187,9 @@ async fn fx_full(
         wt,
         forge,
         audit,
+        kept,
+        projects,
+        fs,
     }
 }
 

@@ -35,7 +35,7 @@ const AT_MOST_EVERY: Duration = Duration::from_secs(60);
 const WAITS: &str = "Waiting for the network to push.";
 
 /// A Keep that waits for the network.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(in super::super) struct Waiting {
     item: ReviewId,
     keep: Landed,
@@ -51,12 +51,28 @@ pub(in super::super) struct Waiting {
     tried: Option<Instant>,
 }
 
+/// Equal when what is kept on disk is: a try or a timer alone does not
+/// make the state worth saving again.
+impl PartialEq for Waiting {
+    fn eq(&self, other: &Self) -> bool {
+        self.item == other.item && self.keep == other.keep && self.tries == other.tries
+    }
+}
+
+impl Eq for Waiting {}
+
+/// Generations are numbered within one run: a wait read back after a
+/// restart has none (0) until [`resume`] gives it one.
 static GENERATIONS: AtomicU64 = AtomicU64::new(1);
+
+fn next_generation() -> u64 {
+    GENERATIONS.fetch_add(1, Ordering::Relaxed)
+}
 
 /// Item `item`'s Keep `keep` could not reach the remote: it waits with
 /// task `task` and is tried again by itself.
 pub(in super::super) fn wait(core: &Core, task: &TaskId, item: &ReviewId, keep: Landed) {
-    let generation = GENERATIONS.fetch_add(1, Ordering::Relaxed);
+    let generation = next_generation();
     let started = with(core, task, |l| {
         let first = l.offline.is_empty();
         let tries = l
@@ -83,11 +99,11 @@ pub(in super::super) fn wait(core: &Core, task: &TaskId, item: &ReviewId, keep: 
         super::super::board::record(core, task, WAITS.to_owned());
     }
     if let Some(delay) = delay {
-        let (core, task) = (core.downgrade(), task.clone());
+        let (core, task, item) = (core.downgrade(), task.clone(), item.clone());
         tokio::spawn(async move {
             tokio::time::sleep(delay).await;
             if let Some(core) = core.upgrade() {
-                again(&core, &task, generation).await;
+                again(&core, &task, &item, generation).await;
             }
         });
     }
@@ -101,6 +117,8 @@ pub(in super::super) fn done(core: &Core, task: &TaskId, item: &ReviewId) {
 
 /// The project opened: each of its waiting pushes with no try on its way
 /// is tried once more, unless it was tried less than [`AT_MOST_EVERY`] ago.
+/// Each try gets a new generation, so two waits read back after a restart
+/// (both without one) are never taken for each other.
 pub(in super::super) fn resume(core: &Core, project: &ProjectId) {
     let tasks: Vec<TaskId> = core
         .orchestration_state()
@@ -111,31 +129,32 @@ pub(in super::super) fn resume(core: &Core, project: &ProjectId) {
         .map(|t| t.id.clone())
         .collect();
     for task in tasks {
-        let due: Vec<u64> = with(core, &task, |l| {
+        let due: Vec<(ReviewId, u64)> = with(core, &task, |l| {
             l.offline
                 .iter_mut()
                 .filter(|w| !w.due && !w.tried.is_some_and(|t| t.elapsed() < AT_MOST_EVERY))
                 .map(|w| {
                     w.due = true;
-                    w.generation
+                    w.generation = next_generation();
+                    (w.item.clone(), w.generation)
                 })
                 .collect()
         })
         .unwrap_or_default();
-        for generation in due {
+        for (item, generation) in due {
             let (core, task) = (core.clone(), task.clone());
-            tokio::spawn(async move { again(&core, &task, generation).await });
+            tokio::spawn(async move { again(&core, &task, &item, generation).await });
         }
     }
 }
 
-/// Tries wait `generation` of task `task` again, as the same Keep; a
+/// Tries item `item`'s wait `generation` of task `task` again, as the same Keep; a
 /// failure for the network waits once more ([`wait`]), any other ends the
 /// wait and says why, unless the wait ended or was renewed meanwhile (the
 /// person's own Keep landed it, or failed again for the network).
-async fn again(core: &Core, task: &TaskId, generation: u64) {
+async fn again(core: &Core, task: &TaskId, item: &ReviewId, generation: u64) {
     let waiting = with(core, task, |l| {
-        let w = current(l, generation)?;
+        let w = current(l, item, generation)?;
         w.due = true;
         w.tried = Some(Instant::now());
         Some(w.clone())
@@ -147,7 +166,9 @@ async fn again(core: &Core, task: &TaskId, generation: u64) {
     let kept = review::keep(core, &waiting.item, waiting.keep.again()).await;
     // Still this wait: nothing else ended or renewed it while it went.
     let still = with(core, task, |l| {
-        current(l, generation).map(|w| w.due = false).is_some()
+        current(l, item, generation)
+            .map(|w| w.due = false)
+            .is_some()
     })
     .unwrap_or(false);
     match kept {
@@ -163,7 +184,13 @@ async fn again(core: &Core, task: &TaskId, generation: u64) {
     }
 }
 
-/// Wait `generation` of landing `l`, while it is the item's wait.
-fn current(l: &mut super::Landing, generation: u64) -> Option<&mut Waiting> {
-    l.offline.iter_mut().find(|w| w.generation == generation)
+/// Item `item`'s wait in landing `l`, while it is still wait `generation`.
+fn current<'l>(
+    l: &'l mut super::Landing,
+    item: &ReviewId,
+    generation: u64,
+) -> Option<&'l mut Waiting> {
+    l.offline
+        .iter_mut()
+        .find(|w| &w.item == item && w.generation == generation)
 }

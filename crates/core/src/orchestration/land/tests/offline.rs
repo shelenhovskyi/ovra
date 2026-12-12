@@ -116,8 +116,9 @@ async fn work_changed_while_its_push_waited_is_not_pushed_and_the_board_says_why
     );
 }
 
-#[tokio::test(start_paused = true)]
-async fn two_parts_kept_without_network_both_go_out_once_it_is_back() {
+/// A task whose two parts (`s2`, then `s3`) were each kept while the
+/// remote could not be reached; the network is still away.
+async fn two_parts_kept_without_network() -> Fx {
     use crate::protocol::agents::{AgentStatus, AgentsEvent};
     use crate::protocol::projects::ProjectId;
     use crate::services::{ToolCaller, ToolRole};
@@ -161,13 +162,57 @@ async fn two_parts_kept_without_network_both_go_out_once_it_is_back() {
     let keep = json!({"method": "review.approve", "params": {
         "id": shown.id.0, "commit": null, "fingerprint": shown.fingerprint}});
     assert_eq!(code(call(&f.core, keep).await), Some(ErrorCode::Offline));
+    f
+}
 
+/// Every review item of the project as the inbox shows it.
+async fn items(f: &Fx) -> Vec<crate::protocol::review::ReviewItem> {
+    let listed = ok(
+        &f.core,
+        json!({"method": "review.list", "params": {"project": "p1"}}),
+    )
+    .await;
+    let Response::Review(crate::protocol::review::ReviewResponse::List(items)) = listed else {
+        panic!("no list");
+    };
+    items
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_parts_kept_without_network_both_go_out_once_it_is_back() {
+    let f = two_parts_kept_without_network().await;
     offline(&f, false);
     after(61).await;
     // One pull request, with each part's work on it.
     assert_eq!(lock(&f.forge.created).len(), 1);
     assert_eq!(lock(&f.forge.pushed).len(), 2);
     assert_eq!(board(&f.core).iter().filter(|l| *l == WAITS).count(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_parts_that_waited_across_a_restart_each_go_out_once() {
+    let f = two_parts_kept_without_network().await;
+    let f = f.restart();
+    offline(&f, false);
+    // The project opens: each part is tried, once, as its own Keep. The
+    // first push hangs until both tries have started.
+    let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    *lock(&f.forge.hold_pushes) = Some(gate.clone());
+    list(&f).await;
+    after(5).await;
+    gate.add_permits(10);
+    after(16 * 60).await;
+    assert_eq!(lock(&f.forge.created).len(), 1);
+    assert_eq!(lock(&f.forge.pushed).len(), 2);
+    let said = board(&f.core);
+    assert!(
+        !said
+            .iter()
+            .any(|l| l.starts_with("The kept work was not pushed")),
+        "{said:?}"
+    );
+    let states: Vec<_> = items(&f).await.into_iter().map(|i| i.state).collect();
+    assert_eq!(states, [ReviewState::Published, ReviewState::Published]);
 }
 
 #[tokio::test(start_paused = true)]

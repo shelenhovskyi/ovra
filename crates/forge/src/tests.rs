@@ -962,3 +962,27 @@ async fn heads_lists_only_the_branches_under_the_prefix_and_message_reads_one() 
         Some(ErrorCode::BadRequest)
     );
 }
+
+#[test]
+fn a_servers_reason_for_turning_a_push_down_is_cut_short_and_scrubbed() {
+    let long = "\u{e9}".repeat(400);
+    let stdout = format!(
+        "To https://user:secret@example.com/r.git\n\
+         !\tHEAD:refs/heads/ovra/t\t[remote rejected] (https://user:secret@example.com x{long})\n\
+         Done\n"
+    );
+    let why = super::turned_down(&stdout).unwrap_or_else(|| panic!("no reason"));
+    assert!(
+        why.starts_with("the remote turned the push down: !"),
+        "{why}"
+    );
+    assert!(!why.contains("secret"), "{why}");
+    assert!(
+        why.len() <= "the remote turned the push down: ".len() + 300,
+        "{why}"
+    );
+    assert_eq!(
+        super::turned_down("=\tHEAD:refs/heads/ovra/t\t[up to date]\n"),
+        None
+    );
+}
