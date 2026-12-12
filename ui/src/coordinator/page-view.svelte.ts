@@ -8,6 +8,7 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { NamedTask } from "../agents/task-links";
 import type { CoordinatorEntry, SessionId } from "../lib/protocol";
 import type { Need } from "../needs/queue";
+import { forYouRuns } from "./for-you";
 import type { Answered, Decided } from "./questions";
 import { footnotes, namedFeet, shownReports, startedAbove, withoutAway } from "./report";
 import type { Said, Wait } from "./waits";
@@ -308,6 +309,8 @@ export class PageModel {
   readonly #hung = $derived(hooksUnder(this.drawnEntries));
   readonly hooks = $derived(this.#hung.hooks);
   readonly hooked = $derived(this.#hung.hooked);
+  /** Lines answered for the person that follow each other: one block for a run. */
+  readonly forYou = $derived(forYouRuns(this.drawnEntries));
 
   /** What waits after a line not drawn: first among the drawn lines, as it is above them all. */
   readonly waitsAbove = $derived.by(() => {

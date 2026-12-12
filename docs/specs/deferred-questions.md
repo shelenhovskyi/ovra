@@ -74,9 +74,9 @@ settings). When on, the schedules clock (every 30 s) answers, as Ovra, each
 question for the person that has a recommendation, is not `must_answer` and
 waited 30 minutes; the answer names the option and says the person may still
 change it. Never applies to approvals. The Coordinator page shows each for up
-to a day as one quiet line in the conversation, where it decided: a clock
-(tooltip "Decided for you after 30 minutes"), the question and the option,
-with **Change** (the other options;
+to a day as a row of the "Answered for you" block in the conversation, where
+it decided (amended 2026-12-12, docs/specs/chat-style-a.md, 2): the task, the
+question, the option and the quiet word "after 30 min", with **Change** (the other options;
 picking one posts the person's note "Changed my answer to b3 (…): …" on the
 task's board). No label and no Got it (owner, 2026-12-08). The line does not
 fade: gathered at the end and fading, such lines read as spam.

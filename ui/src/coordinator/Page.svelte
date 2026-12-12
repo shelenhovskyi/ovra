@@ -70,9 +70,10 @@ import Answered from "./Answered.svelte";
 import { actedOn, archivedSince, markActed } from "./archived";
 import { awayWatch } from "./away.svelte";
 import Box from "./Box.svelte";
-import Decided from "./Decided.svelte";
 import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
+import ForYou from "./ForYou.svelte";
+import { type ForYouRow, rowsOfRun } from "./for-you";
 import MemoryPage from "./memory/MemoryPage.svelte";
 import { coordinatorNotes, memoryPage } from "./memory/notes.svelte";
 import PlanButton from "./memory/PlanButton.svelte";
@@ -255,6 +256,7 @@ function wordNow(session: string, said: Word | null = null): Word | null {
 const apart = $derived(model.apart);
 const hooks = $derived(model.hooks);
 const hooked = $derived(model.hooked);
+const forYou = $derived(model.forYou);
 /** What Ovra decided for the person after 30 minutes (opt-in), until put away; kept for this window. */
 const seen = new SvelteSet<string>();
 const decidedRows = $derived.by(() => {
@@ -1224,29 +1226,19 @@ export function focus(): void {
                   <p>{@render mark(entry.archived ? "clock" : "stop", entry.archived ? "Archived" : "Stopped")}{@render name(session)}</p>
                 {/each}
               </li>
-            {:else if entry.kind === "answered"}
-              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-answered" in:rise>
-                <p class="who" data-copy-skip>Coordinator</p>
-                {#each entry.answers ?? [] as sent, i (i)}
-                  <p>{@render mark("reply", "Answered")}{@render name(sent.session)}: {sent.question} <b>{sent.answer}</b></p>
-                {/each}
-                {#each entry.left ?? [] as miss, i (i)}
-                  <p class="said-text">{@render mark("person", "Left for you:")}{miss.question} {miss.answer}</p>
-                {/each}
-              </li>
-            {:else if entry.kind === "decided"}
-              {@const session = entry.session}
-              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-decided" in:rise>
-                <p class="who" data-copy-skip>Coordinator</p>
-                <p>
-                  {@render mark("rules", "Answered by your rule")}{@render name(session)}: {entry.question}
-                  <b>{entry.answer}</b>
-                </p>
-                <p class="said-text">
-                  "{entry.rule}"
-                  <button type="button" class="name" onclick={() => workspace.openTask(session)}>Change</button>
-                </p>
-              </li>
+            {:else if entry.kind === "answered" || entry.kind === "decided"}
+              <!-- Answered for the person: one block for a run of such lines (docs/specs/chat-style-a.md, 2). -->
+              {@const run = forYou.runs.get(entry.id)}
+              {#if run}
+                {@const lines = run.flatMap((id) => entries.filter((e) => e.id === id))}
+                {@const left = lines.flatMap((e) => (e.kind === "answered" ? (e.left ?? []) : []))}
+                <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-answered" in:rise>
+                  <ForYou rows={rowsOfRun(lines, titleOf)} />
+                  {#each left as miss, i (i)}
+                    <p class="said-text">{@render mark("person", "Left for you:")}{miss.question} {miss.answer}</p>
+                  {/each}
+                </li>
+              {/if}
             {:else if entry.kind === "resumed"}
               {@const went = entry.sessions ?? []}
               {@const left = entry.not_resumed ?? []}
@@ -1457,7 +1449,19 @@ export function focus(): void {
       {#each here.settled as lead (lead)}
         <WaitRow {lead} wait={null} said={answered.get(lead) ?? null} title={titleOf(lead)} onsaid={() => {}} onopen={() => {}} />
       {/each}
-      {#if here.decided.length > 0}<Decided rows={here.decided} onseen={(keys) => keys.forEach((k) => seen.add(k))} />{/if}
+      {#if here.decided.length > 0}<ForYou
+          rows={here.decided.map((d): ForYouRow => ({
+            why: "waited",
+            key: d.key,
+            task: d.task,
+            title: titleOf(d.lead),
+            question: d.question,
+            text: d.text,
+            options: d.choices.options ?? [],
+            taken: d.taken,
+          }))}
+          onseen={(keys) => keys.forEach((k) => seen.add(k))}
+        />{/if}
       {#if here.answered.length > 0}
         <Answered rows={here.answered} project={project.id} onseen={(keys) => keys.forEach((k) => seen.add(k))} />
       {/if}

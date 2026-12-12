@@ -172,7 +172,9 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   });
   await settle();
   const answered = target.querySelector('[data-testid="coordinator-answered"]')?.textContent?.replace(/\s+/g, " ");
-  expect(answered).toContain("Answered Add a health check endpoint: Keep the old flag? Drop");
+  // One "Answered for you" block (docs/specs/chat-style-a.md, 2): task, question, answer, and why.
+  expect(answered).toContain("Answered for you");
+  expect(answered).toContain("Add a health check endpoint: Keep the old flag? Drop your words");
   expect(answered).toContain("Left for you: Delete the data? only you answer this one, in its task");
 
   // A question the project's rules settle: the answer, the rule, and Change opens the task.
@@ -185,10 +187,13 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
     rule: "Add permissive dependencies without asking.",
   });
   await settle();
-  const decided = target.querySelector('[data-testid="coordinator-decided"]');
+  // Right after the answered line: a row of the same block, not a line of its own.
+  expect(target.querySelectorAll('[data-testid="coordinator-for-you"]')).toHaveLength(1);
+  const decided = [...target.querySelectorAll('[data-testid="for-you-row"]')].at(-1);
   const words = decided?.textContent?.replace(/\s+/g, " ");
-  expect(words).toContain("Answered by your rule Add a health check endpoint: Add serde (MIT)? Yes");
-  expect(words).toContain('"Add permissive dependencies without asking."');
+  expect(words).toContain(
+    "Add a health check endpoint: Add serde (MIT)? Yes your rule: “Add permissive dependencies without asking.”",
+  );
   workspace.openCoordinator();
   [...(decided?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Change")?.click();
   await settle();
@@ -475,7 +480,7 @@ it("opens the task at the question from its footnote line", async () => {
   expect(workspace.openAt).toEqual({ session: lead.id, at_ms: 5_000 });
 });
 
-it("says what Ovra decided after 30 minutes in one quiet line where it decided; Change tells the agent", async () => {
+it("says what Ovra decided after 30 minutes in the Answered for you block where it decided; Change tells the agent", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Screenshots", { state: "working" });
   core.tasks.push({
@@ -513,13 +518,16 @@ it("says what Ovra decided after 30 minutes in one quiet line where it decided; 
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
-  const block = () => target.querySelector<HTMLElement>('[data-testid="coordinator-decided"]');
+  const block = () => target.querySelector<HTMLElement>('[data-testid="coordinator-for-you"]');
   const rows = () =>
     [...(block()?.querySelectorAll("li .row") ?? [])].map((r) => r.textContent?.replace(/\s+/g, " ").trim());
-  expect(rows()).toEqual(["Decided for you: Dark too? b1 Light Change", "Decided for you: Dark too? b3 Light Change"]);
+  expect(rows()).toEqual([
+    "Screenshots: Dark too? b1 Light after 30 min Change",
+    "Screenshots: Dark too? b3 Light after 30 min Change",
+  ]);
   // In the conversation's lines, not gathered on the box.
   expect(block()?.closest(".talk")).not.toBeNull();
-  expect(block()?.querySelector(".row .a")?.getAttribute("title")).toBe("Dark too? b1");
+  expect(block()?.querySelector(".row .a")?.getAttribute("title")).toBe("Screenshots: Dark too? b1");
   expect(block()?.textContent).not.toContain("Got it");
 
   block()?.querySelector<HTMLButtonElement>("li .row button")?.click();
@@ -531,7 +539,7 @@ it("says what Ovra decided after 30 minutes in one quiet line where it decided; 
   expect(core.sent("board.post").map((c) => c.params)).toEqual([
     { task: "t1", text: 'Changed my answer to b1 ("Dark too? b1"): Both' },
   ]);
-  expect(rows()).toEqual(["Decided for you: Dark too? b3 Light Change"]);
+  expect(rows()).toEqual(["Screenshots: Dark too? b3 Light after 30 min Change"]);
 });
 
 it("finds words in the Coordinator conversation with Mod+F and copies it as Markdown from More", async () => {
