@@ -324,6 +324,158 @@ async fn without_an_agreement_nothing_merges_by_itself() {
     assert!(board(&f.core).contains(&line.to_owned()));
 }
 
+/// One of Ovra's questions for the person on the task's board.
+#[derive(Debug)]
+struct Asked {
+    id: String,
+    text: String,
+    options: Vec<String>,
+    recommended: Option<usize>,
+    must_answer: bool,
+    answered: bool,
+}
+
+fn ovras_questions(core: &Core) -> Vec<Asked> {
+    use crate::protocol::board::{Author, EntryBody};
+    use crate::protocol::projects::ProjectId;
+    use crate::services::{ToolCaller, ToolRole};
+    let boss = ToolCaller {
+        session: SessionId("s1".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    let (entries, _) = core.board_read(&boss, 0).unwrap_or_else(|e| panic!("{e}"));
+    let answered = |id: &crate::protocol::board::EntryId| {
+        entries
+            .iter()
+            .any(|e| matches!(&e.body, EntryBody::Answer { question, .. } if question == id))
+    };
+    entries
+        .iter()
+        .filter(|e| e.author == Author::Ovra)
+        .filter_map(|e| match &e.body {
+            EntryBody::Question { text, choices, .. } => Some(Asked {
+                id: e.id.0.clone(),
+                text: text.clone(),
+                options: choices.options.clone(),
+                recommended: choices.recommended,
+                must_answer: choices.must_answer,
+                answered: answered(&e.id),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The person's answer to the merge question, from `by`.
+fn answer_how(
+    f: &Fx,
+    question: &str,
+    text: &str,
+    by: &crate::protocol::audit::DecidedBy,
+) -> Result<Response, ProtocolError> {
+    let request = serde_json::from_value(json!({
+        "method": "board.answer",
+        "params": {"task": "t1", "question": question, "text": text}
+    }))
+    .unwrap_or_else(|e| panic!("{e}"));
+    crate::orchestration::board(&f.core, request, by)
+}
+
+fn merge_rule(f: &Fx) -> Option<crate::protocol::team::MergeRule> {
+    let p1 = crate::protocol::projects::ProjectId("p1".into());
+    let settings = f.core.project_store().agent_settings();
+    settings
+        .ok()
+        .and_then(|s| s.more.get(&p1).and_then(|m| m.merge))
+}
+
+const HOW: &str = "How should I merge pull requests here?";
+const RECOMMENDED: &str = "Merge when checks pass, ask me only for big or risky ones";
+
+#[tokio::test(start_paused = true)]
+async fn without_an_agreement_the_person_is_asked_once_how_to_merge() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    refresh(&f).await;
+    refresh(&f).await;
+    let asked = ovras_questions(&f.core);
+    let options = vec![
+        RECOMMENDED.to_owned(),
+        "Always ask me before merging".to_owned(),
+        "Merge everything that passes".to_owned(),
+    ];
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    let asked = &asked[0];
+    assert_eq!(
+        (asked.text.as_str(), &asked.options, asked.recommended),
+        (HOW, &options, Some(0))
+    );
+    assert!(asked.must_answer && !asked.answered);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_persons_pick_sets_the_agreement_and_the_green_pull_request_merges_soon() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    refresh(&f).await;
+    // Long enough that the pull request is polled only every five minutes.
+    tokio::time::sleep(std::time::Duration::from_secs(31 * 60)).await;
+    let question = ovras_questions(&f.core)[0].id.clone();
+    let computer = crate::protocol::audit::DecidedBy::Person;
+    assert!(answer_how(&f, &question, RECOMMENDED, &computer).is_ok());
+    assert_eq!(
+        merge_rule(&f),
+        Some(crate::protocol::team::MergeRule::UnlessRisky)
+    );
+    // Followed again from now: no slow poll, no Refresh.
+    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    assert_eq!(lock(&f.forge.merges).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_persons_own_words_leave_merging_to_their_press_and_are_not_asked_again() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    refresh(&f).await;
+    let question = ovras_questions(&f.core)[0].id.clone();
+    let computer = crate::protocol::audit::DecidedBy::Person;
+    let words = "merge them yourself when it is only docs";
+    assert!(answer_how(&f, &question, words, &computer).is_ok());
+    assert_eq!(merge_rule(&f), Some(crate::protocol::team::MergeRule::Ask));
+    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    refresh(&f).await;
+    assert!(lock(&f.forge.merges).is_empty());
+    assert_eq!(ovras_questions(&f.core).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_phone_cannot_answer_how_to_merge() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    refresh(&f).await;
+    let question = ovras_questions(&f.core)[0].id.clone();
+    let phone = crate::protocol::audit::DecidedBy::Phone {
+        device: "Pixel".into(),
+    };
+    let refused = answer_how(&f, &question, RECOMMENDED, &phone);
+    assert_eq!(code(refused), Some(ErrorCode::Forbidden));
+    assert_eq!(merge_rule(&f), None);
+    assert!(!ovras_questions(&f.core)[0].answered);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_merge_setting_chosen_elsewhere_settles_the_waiting_question() {
+    let f = fx("pull_request").await;
+    ready_and_green(&f).await;
+    refresh(&f).await;
+    agree(&f, "ask").await;
+    refresh(&f).await;
+    let asked = ovras_questions(&f.core);
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].answered, "{asked:?}");
+}
+
 /// The task's pull request is set to merge on the person's press while a
 /// check runs. Answers the head.
 async fn queued(f: &Fx) -> String {

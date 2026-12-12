@@ -186,9 +186,14 @@ mergeable while `More.merge` is unset, the Coordinator asks one
 `must_answer` question: "How should I merge pull requests here?". The
 options are "Merge when checks pass, ask me only for big or risky ones
 (recommended)", "Always ask me before merging", "Merge everything that
-passes", and the person's own words. The answer sets `More.merge`.
-Later words ("merge these yourself", "stop merging") come back as a SET
-line, as other More settings do today.
+passes", and the person's own words. The answer sets `More.merge`;
+own words, which Ovra does not read as a rule, set `ask`, so nothing
+merges unasked and the question does not come again. Ovra asks it on
+the task's board, at most one waiting per project; a setting chosen
+elsewhere meanwhile (More, a SET line) answers it, and either way the
+project's green pull requests are looked at again at once. Only the
+computer answers it. Later words ("merge these yourself", "stop
+merging") come back as a SET line, as other More settings do today.
 
 **Risky** is one rule in the core, shown in the Merge card when it
 holds. It holds when any of these is true: a protected file; a

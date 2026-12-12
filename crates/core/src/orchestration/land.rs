@@ -9,8 +9,10 @@ use serde::{Deserialize, Serialize};
 use super::{Result, conflict, publish, review};
 use crate::Core;
 use crate::protocol::agents::SessionMode;
+use crate::protocol::board::EntryId;
 use crate::protocol::orchestration::TaskId;
 use crate::protocol::pr::PullRequest;
+use crate::protocol::projects::ProjectId;
 use crate::protocol::review::{ReviewId, ReviewState, ReviewWarningKind};
 use crate::protocol::team::Lands;
 use crate::protocol::{ErrorCode, ProtocolError};
@@ -30,7 +32,7 @@ const HEADS: usize = 32;
 #[serde(rename_all = "snake_case", tag = "to")]
 pub(super) enum Decided {
     Keep,
-    PullRequest(Landing),
+    PullRequest(Box<Landing>),
 }
 
 /// The task's branch and the review item that holds its pull request.
@@ -79,6 +81,10 @@ pub(super) struct Landing {
     /// the person's Merge, so each is said once.
     #[serde(default)]
     pub(super) waits_said: Option<String>,
+    /// The merge question Ovra put on this task's board for its project
+    /// (`merge_pr::ask`), once it did.
+    #[serde(default)]
+    pub(super) asked: Option<EntryId>,
 }
 
 /// A merge the server finishes once checks and rules pass.
@@ -104,7 +110,7 @@ pub(super) fn of_task(core: &Core, task: &TaskId) -> Option<(Landing, review::En
         return None;
     };
     let holder = review::find(core, landing.holder.as_ref()?).ok()?;
-    Some((landing, holder))
+    Some((*landing, holder))
 }
 
 /// Changes task `task`'s landing under the state lock, saved; `None`
@@ -146,7 +152,7 @@ pub(super) fn open_for_more(
             Some(Decided::PullRequest(l)) if l.remote == remote && l.branch == branch => Some(l),
             _ => None,
         });
-    landing.map_or(Ok(()), still_open)
+    landing.map_or(Ok(()), |l| still_open(l))
 }
 
 /// Refuses work onto a landing that merged, is set to merge or merging.
@@ -319,6 +325,30 @@ pub(super) fn waits_to_merge(state: &super::State, entry: &review::Entry) -> boo
         })
 }
 
+/// Project `project`'s tasks, each with the merge question it asked and
+/// the item holding its pull request that waits to merge, if one does.
+pub(super) fn of_project(
+    core: &Core,
+    project: &ProjectId,
+) -> Vec<(TaskId, Option<EntryId>, Option<ReviewId>)> {
+    let state = core.orchestration_state().lock();
+    state
+        .tasks
+        .iter()
+        .filter(|t| &t.project == project)
+        .filter_map(|t| match &t.lands {
+            Some(Decided::PullRequest(l)) => {
+                let waits = l
+                    .holder
+                    .as_ref()
+                    .filter(|_| !l.merged && (l.ready || l.queued.is_some()));
+                Some((t.id.clone(), l.asked.clone(), waits.cloned()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// Task `task` works again: its pull request no longer merges by the
 /// agreement until it settles done again.
 pub(super) fn works_again(core: &Core, task: &TaskId) {
@@ -344,6 +374,7 @@ impl Landing {
             ran: false,
             heads: Vec::new(),
             waits_said: None,
+            asked: None,
         }
     }
 }
@@ -370,7 +401,7 @@ pub(super) async fn wanted(core: &Core, entry: &review::Entry) -> Result<Option<
             Decided::PullRequest(landing) if landing.merged => Err(conflict(
                 "the task's pull request merged; start a new task for more work",
             )),
-            Decided::PullRequest(landing) => Ok(Some(landing)),
+            Decided::PullRequest(landing) => Ok(Some(*landing)),
         };
     }
     let decided = decide(core, entry, &task).await?;
@@ -384,7 +415,7 @@ pub(super) async fn wanted(core: &Core, entry: &review::Entry) -> Result<Option<
     state.save(&guard);
     Ok(match decided {
         Decided::Keep => None,
-        Decided::PullRequest(landing) => Some(landing),
+        Decided::PullRequest(landing) => Some(*landing),
     })
 }
 
@@ -445,13 +476,13 @@ async fn decide(core: &Core, entry: &review::Entry, task: &super::tasks::Entry) 
     // A pull request the person opened for this item already is the
     // task's: its work goes on there.
     if let Some(pr) = entry.pull_request.as_ref().filter(|p| p.remote == REMOTE) {
-        return Ok(Decided::PullRequest(Landing {
+        return Ok(Decided::PullRequest(Box::new(Landing {
             holder: Some(entry.id.clone()),
             ..Landing::new(pr.remote.clone(), pr.base.clone(), pr.branch.clone())
-        }));
+        })));
     }
     match landing(core, entry).await? {
-        Ok(landing) => Ok(Decided::PullRequest(landing)),
+        Ok(landing) => Ok(Decided::PullRequest(Box::new(landing))),
         Err(reason) if lands == Lands::Auto => {
             super::board::record(core, &task.id, format!("Kept here: {reason}"));
             Ok(Decided::Keep)

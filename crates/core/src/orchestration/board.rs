@@ -394,6 +394,13 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
             text,
         } => {
             let seat = person(core, &task, by)?;
+            let merge = super::merge_pr::asks_how(core, &task, &question);
+            // The phone can't change how a project merges (ADR 0045).
+            if merge && matches!(by, DecidedBy::Phone { .. }) {
+                return Err(forbidden(
+                    "how this project merges pull requests is answered on the computer",
+                ));
+            }
             let entry = match once_action(core, &task, &question) {
                 Some(action) => {
                     // Only the card on the computer applies settings,
@@ -411,6 +418,9 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
             // answer: the person applied them once, for all of them.
             for twin in settings_twins(core, &seat.task.id, &question) {
                 answer_said(core, &seat, &twin, &text, None).ok();
+            }
+            if merge {
+                super::merge_pr::answered_how(core, &task, &question, &text);
             }
             Ok(Response::Board(BoardResponse::Entry(Box::new(entry))))
         }
@@ -791,6 +801,62 @@ pub(super) fn record(core: &Core, task: &TaskId, text: String) {
         phone: None,
     };
     let _ = push(core, &seat, EntryBody::Ovra { text }, |_| Ok(()));
+}
+
+/// Ovra's own question for the person on `task`'s board: no agent asked
+/// it, so its answer reaches none; Ovra acts on it (`merge_pr::ask`).
+pub(super) fn ovra_asks_person(
+    core: &Core,
+    task: &TaskId,
+    text: &str,
+    choices: Choices,
+) -> Result<EntryId> {
+    let seat = Seat {
+        task: tasks::find(core, task)?,
+        author: Author::Ovra,
+        phone: None,
+    };
+    let body = EntryBody::Question {
+        to: Recipient::Person,
+        text: text.to_owned(),
+        choices: Box::new(choices),
+    };
+    let (entry, _) = push(core, &seat, body, |_| Ok(()))?;
+    Ok(entry.id)
+}
+
+/// Whether `question` is on `task`'s board without an answer.
+pub(super) fn waits_for_answer(core: &Core, task: &TaskId, question: &EntryId) -> bool {
+    let entries = entries_of(core, task);
+    entries.iter().any(|e| &e.id == question) && !answered(&entries, question)
+}
+
+/// Answers Ovra's own open `question` on `task` as Ovra, with `text`: the
+/// person settled it elsewhere.
+pub(super) fn settle_ovras(core: &Core, task: &TaskId, question: &EntryId, text: String) {
+    let Ok(task) = tasks::find(core, task) else {
+        return;
+    };
+    let seat = Seat {
+        task,
+        author: Author::Ovra,
+        phone: None,
+    };
+    let body = EntryBody::Answer {
+        question: question.clone(),
+        text,
+        taken: None,
+    };
+    let _ = push(core, &seat, body, |board| {
+        let ovras = board
+            .entries
+            .iter()
+            .any(|e| &e.id == question && e.author == Author::Ovra);
+        if !ovras || answered(&board.entries, question) {
+            return Err(conflict("not an open question of Ovra's"));
+        }
+        Ok(())
+    });
 }
 
 /// How an agent's answer to its own question for the person starts: it

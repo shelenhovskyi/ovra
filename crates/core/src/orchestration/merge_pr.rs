@@ -5,6 +5,10 @@
 //! the one rule that calls a pull request risky, so that under
 //! `unless_risky` Ovra leaves it to the person's press and says why.
 
+mod ask;
+
+pub(super) use ask::{answered_how, asks_how};
+
 use super::land::{self, Queued};
 use super::{Result, conflict, review};
 use crate::Core;
@@ -274,6 +278,15 @@ pub(super) async fn on_status(core: &Core, id: &ReviewId, quiet: bool) {
         Some(MergeRule::UnlessRisky) => risks_now(core, &holder, &pr).await,
         _ => Vec::new(),
     };
+    // Chosen while a merge question waited: it is settled; unset, the
+    // person is asked once per project.
+    match rule {
+        Some(_) if ask::waits(core, &holder.project) => {
+            ask::settled(core, &holder.project, None);
+        }
+        None => ask::ask(core, &task.id, &holder.project),
+        Some(_) => {}
+    }
     let goes = match rule {
         Some(MergeRule::WhenGreen) => true,
         Some(MergeRule::UnlessRisky) => risky.is_empty(),

@@ -174,6 +174,21 @@ pub(crate) async fn on_github(core: &Core, root: PathBuf) -> Result<()> {
     }
 }
 
+/// Sets how `project` merges its tasks' pull requests: the person's
+/// answer to Ovra's merge question (`docs/specs/pr-first.md`).
+pub(crate) fn set_merge(
+    core: &Core,
+    project: &ProjectId,
+    merge: crate::protocol::team::MergeRule,
+) -> Result<()> {
+    crate::agents::change_settings(core.project_store(), |s| {
+        s.more.entry(project.clone()).or_default().merge = Some(merge);
+        Ok(())
+    })?;
+    changed(core, Some(project.clone()));
+    Ok(())
+}
+
 fn ok() -> Response {
     Response::Ok(OkResponse::Ok)
 }
