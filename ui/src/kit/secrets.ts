@@ -80,7 +80,7 @@ const AWS_TAIL = 16;
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
 
 /** `?code=VALUE`: the value is group 1. */
-const PARAM = new RegExp(`[?&#;](?:${PARAMS.map(literal).join("|")})=([^\\s&#"'<>\`)\\]\${}]{6,})`, "gi");
+const PARAM = new RegExp(`[?&#;](?:${PARAMS.map(literal).join("|")})=([^\\s&#"'<>\`)\\]{}$]{6,})`, "gi");
 /** `Authorization: Bearer VALUE`, `Cookie: VALUE`, `X-Api-Key: VALUE`: the value is group 1. */
 const HEADER =
   /\b(?:proxy-)?authorization["']?\s*:\s*["']?(?:(?:bearer|basic|token)\s+)?((?=[^\s"'\\]{8})[^\s"'\\]*\d[^\s"'\\]*)|\b(?:set-)?cookie["']?\s*:\s*["']?([^=\s"';]+=[^"'\r\n]{6,})|\bx-api-key["']?\s*:\s*["']?([^\s"'\\]{8,})/gi;
