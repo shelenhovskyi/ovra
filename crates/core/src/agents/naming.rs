@@ -89,13 +89,17 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
     runtime.spawn(async move {
         let Some(asked) = core.upgrade() else { return };
         // The computer's own model first, where it has one: free and
-        // offline. A name that would be dropped below asks Claude instead.
+        // offline. A name that would be dropped below, or that swaps the
+        // person's words for others, asks Claude instead.
         let here = crate::ondevice::name(&asked, here)
             .await
             .map(|named| format!("{}\n{}", named.name, named.kind))
             .filter(|answer| {
                 let name = cleaned(answer);
-                !name.is_empty() && same_language(&words, &name) && short(&name)
+                !name.is_empty()
+                    && same_language(&words, &name)
+                    && short(&name)
+                    && keeps_words(&words, &name)
             });
         let answer = match here {
             Some(answer) => Ok(answer),
@@ -212,6 +216,27 @@ fn same_language(ask: &str, name: &str) -> bool {
             .any(|c| RUSSIAN_ONLY.contains(&c.to_lowercase().next().unwrap_or(c))))
 }
 
+/// Letters two words must share at their start to count as one word in
+/// another form ("fixes", "fixed"; Ukrainian endings change more).
+const STEM: usize = 5;
+
+/// Whether every long word of `name` is a word of the request `words`, in
+/// any form. The computer's small model rewrites words it does not know
+/// into ones it does: "sort out the edits yourself", in Ukrainian,
+/// became a misspelt "sort out the rules", a task
+/// about something else (owner, 2026-12-14). Claude's names may say the
+/// goal in their own words; this model's may not.
+fn keeps_words(words: &str, name: &str) -> bool {
+    let stems = |text: &str| -> Vec<String> {
+        text.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() >= STEM)
+            .map(|w| w.to_lowercase().chars().take(STEM).collect())
+            .collect()
+    };
+    let asked = stems(words);
+    stems(name).iter().all(|stem| asked.contains(stem))
+}
+
 /// Words a name may have: two to six asked, a little room for "and".
 const MAX_NAME_WORDS: usize = 8;
 
@@ -247,7 +272,26 @@ fn cleaned(answer: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{cleaned, english, kind_of, same_language, short};
+    use super::{cleaned, english, keeps_words, kind_of, same_language, short};
+
+    #[test]
+    fn a_name_from_the_computers_model_keeps_the_persons_words() {
+        // "sort out the edits yourself" -> "sort out the rules" (owner, 2026-12-14).
+        let ask = "\u{440}\u{43e}\u{437}\u{431}\u{435}\u{440}\u{438}\u{441}\u{44c} \u{441}\u{430}\u{43c} \u{456}\u{437} \u{43f}\u{440}\u{430}\u{432}\u{43a}\u{430}\u{43c}\u{438}";
+        let rules = "\u{440}\u{43e}\u{437}\u{431}\u{435}\u{440}\u{456}\u{441}\u{44f} \u{437} \u{43f}\u{440}\u{430}\u{432}\u{438}\u{43b}\u{430}\u{43c}\u{438}";
+        assert!(!keeps_words(ask, rules));
+        // The same words in another form stay the person's words.
+        let edits = "\u{440}\u{43e}\u{437}\u{431}\u{435}\u{440}\u{438}\u{441}\u{44c} \u{456}\u{437} \u{43f}\u{440}\u{430}\u{432}\u{43a}\u{438}";
+        assert!(keeps_words(ask, edits));
+        assert!(keeps_words(
+            "Fix the Safari export button, it does nothing",
+            "Fix Safari export button"
+        ));
+        assert!(!keeps_words(
+            "Fix the Safari export button",
+            "Repair Safari download"
+        ));
+    }
 
     #[test]
     fn a_name_keeps_the_language_of_the_request() {
