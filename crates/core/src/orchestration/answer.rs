@@ -1940,10 +1940,16 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
             };
             // Work done but not kept: a new task must not redo it.
             let at_work = super::state::at_work(core, &info.id);
-            let waiting = if !at_work && super::review::waits_for_review(core, &info.id).await {
-                "; its copy has changes that are not in the project yet"
-            } else {
-                ""
+            let waiting = match super::review::review_wait(core, &info.id).await {
+                _ if at_work => "",
+                Some(super::review::ReviewWait::Changes) => {
+                    "; its copy has changes that are not in the project yet"
+                }
+                // What the person sees as "Ready for review" with an error.
+                Some(super::review::ReviewWait::Unreadable) => {
+                    "; its changes wait in Reviews, but its copy cannot be read (gone), so Keep cannot take them: its task decides whether to redo or drop them"
+                }
+                None => "",
             };
             // A part that asked the person stands still until they answer.
             let asks = if busy(&info.status)

@@ -1072,9 +1072,29 @@ pub(super) fn kept_files(core: &Core, session: &SessionId) -> Vec<String> {
 }
 
 /// Whether `session`'s work waits for the person in Reviews: an item of it
-/// is partly kept, or its latest item is open with changes. A workspace
-/// that cannot be read (removed) holds nothing back.
+/// is partly kept, or its latest item is open with changes.
 pub(crate) async fn waits_for_review(core: &Core, session: &SessionId) -> bool {
+    review_wait(core, session).await.is_some()
+}
+
+/// What of `session`'s work waits for the person in Reviews.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReviewWait {
+    /// Changes to keep or discard.
+    Changes,
+    /// An open item whose copy cannot be read (removed outside Ovra):
+    /// Reviews still shows it, and it waits for a decision (redo or
+    /// discard) that Keep cannot give. Once it counted as nothing (owner,
+    /// 2026-12-14): the Coordinator and the task's state said done while
+    /// the person saw "Ready for review", so "deal with it yourself" became
+    /// a new task instead of going to the task that waits.
+    Unreadable,
+}
+
+/// Why `session`'s work waits for the person in Reviews, by the same item
+/// Reviews shows: one rule for the list, the task's state and the
+/// Coordinator's facts.
+pub(crate) async fn review_wait(core: &Core, session: &SessionId) -> Option<ReviewWait> {
     let (partial, latest) = {
         let state = core.orchestration_state();
         let state = state.lock();
@@ -1083,16 +1103,15 @@ pub(crate) async fn waits_for_review(core: &Core, session: &SessionId) -> bool {
         (partial, mine().next_back().cloned())
     };
     if partial {
-        return true;
+        return Some(ReviewWait::Changes);
     }
-    let Some(latest) = latest.filter(|r| r.state == ReviewState::Open) else {
-        return false;
-    };
+    let latest = latest.filter(|r| r.state == ReviewState::Open)?;
     let ws = latest.workspace;
-    core.worktrees()
-        .changes(ws.dir, ws.base)
-        .await
-        .is_ok_and(|c| !c.is_empty())
+    match core.worktrees().changes(ws.dir, ws.base).await {
+        Ok(changes) if changes.is_empty() => None,
+        Ok(_) => Some(ReviewWait::Changes),
+        Err(_) => Some(ReviewWait::Unreadable),
+    }
 }
 
 /// The folder an open review item of `project` compares, for a second

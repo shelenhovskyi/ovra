@@ -1185,6 +1185,68 @@ async fn the_coordinator_sees_a_task_whose_copy_holds_work_not_kept() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_coordinator_sees_a_review_that_waits_even_when_its_copy_is_gone() {
+    // Reviews still shows the item ("Ready for review", the folder is
+    // missing): the Coordinator and the task's state must say it waits by
+    // the same item, or "sort it out yourself" becomes a new task (owner,
+    // 2026-12-14).
+    use crate::services::Worktrees as _;
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("Changed it.")]]));
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt.clone())
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "Change a", "solo": true}});
+    let (session, copy) = match ok(&core, start).await {
+        Response::Orchestration(OrchestrationResponse::Task(task)) => (
+            task.workers[0].session.clone(),
+            task.workers[0].worktree.clone(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    };
+    wt.put(&copy, "a.rs", "one\ntwo\n");
+    until(&mut rx, &session.0, AgentStatus::Idle).await;
+    // Removed outside Ovra.
+    wt.remove(PathBuf::from(ROOT), PathBuf::from(&copy), Vec::new())
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(crate::orchestration::waits_for_review(&core, &session).await);
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Sort it out yourself"}}),
+    )
+    .await;
+    wait::until("the lead's turn", || {
+        agent
+            .answered_once
+            .lock()
+            .map(|a| !a.is_empty())
+            .unwrap_or(false)
+    })
+    .await;
+    let prompt = agent
+        .answered_once
+        .lock()
+        .map(|a| a[0].prompt.clone())
+        .unwrap_or_default();
+    assert!(
+        prompt.contains("its changes wait in Reviews, but its copy cannot be read (gone)"),
+        "{prompt}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_task_that_wants_one_approval_after_another_says_so_once() {
     let bash = |command: &str| Step::Use {
         tool: "Bash",
