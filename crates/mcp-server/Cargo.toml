@@ -8,7 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-base64 = "=0.22.1"
+base64 = "=0.23.1"
 png = "=0.18.1"
 ovra-core.workspace = true
 serde.workspace = true
