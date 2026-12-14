@@ -6,7 +6,7 @@
 import { plainLog } from "../inbox/describe";
 
 /** How many of the last lines show before "Show all". */
-export const TAIL = 20;
+const TAIL = 20;
 
 /** At most this many earlier lines that name a failure show above the end. */
 const MARKED = 12;
