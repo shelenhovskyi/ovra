@@ -123,6 +123,40 @@ fn a_role_prompt_leaves_a_situation_to_its_note() {
     }
 }
 
+/// The roles that write to the person in the Coordinator conversation
+/// speak as one colleague: a prompt that describes a line for the person as
+/// "what the task does" gets "The task will check..." back, Ovra's
+/// machinery as the one who acts (owner, 2026-12-14). Each says the rule,
+/// and none frames a line for the person by what a task, agent or part does.
+#[test]
+fn the_coordinator_speaks_as_itself_not_as_its_tasks() {
+    // From each "for the person" to the end of its sentence.
+    let frames_by_machinery = |text: &str| {
+        text.match_indices("for the person").any(|(at, _)| {
+            let rest = &text[at..];
+            let sentence = &rest[..rest.find(". ").unwrap_or(rest.len())];
+            ["task", "agent", "part"]
+                .iter()
+                .any(|who| sentence.contains(&format!(": what the {who}")))
+        })
+    };
+    for role in ["coordinator", "coordinator follow-up"] {
+        let (_, texts) = ROLES
+            .iter()
+            .find(|(name, _)| *name == role)
+            .unwrap_or_else(|| panic!("no role {role}"));
+        let text = texts.concat().replace('\n', " ");
+        assert!(
+            text.contains("as yourself"),
+            "the {role} prompt does not say to speak as itself"
+        );
+        assert!(
+            !frames_by_machinery(&text),
+            "the {role} prompt frames a line for the person by what a task does"
+        );
+    }
+}
+
 /// Claude's tokens for English prose, estimated at four characters a token.
 fn tokens(text: &str) -> u64 {
     (text.chars().count() as u64).div_ceil(4)

@@ -18,6 +18,8 @@ export interface Case {
   without?: string[];
   /** Facts of the sample world the reply must state, as regular expressions, any letter case. */
   reply_has?: string[];
+  /** How the reply's first sentence must start, as a regular expression, any letter case: the answer to a yes-or-no question comes first (owner 2026-12-14). */
+  opens?: string;
   /** Why the runner cannot play it yet; it is skipped. */
   pending?: string;
 }
@@ -63,8 +65,23 @@ export function grade(c: Case, trace: Trace): string[] {
   if (said.length > 0) why.push(`said ${said.join(", ")}`);
   const missing = (c.reply_has ?? []).filter((p) => !new RegExp(p, "i").test(trace.reply));
   if (missing.length > 0) why.push(`did not say ${missing.join(", ")}`);
+  if (c.opens && trace.reply && !new RegExp(`^\\s*(?:${c.opens})`, "i").test(trace.reply)) {
+    why.push(`did not open with ${c.opens}`);
+  }
+  const actor = trace.reply.match(MACHINERY);
+  if (actor) why.push(`spoke of "${actor[1]}" as the one who acts`);
   return why;
 }
+
+/**
+ * A sentence whose subject is Ovra's machinery ("The task will check...",
+ * "This agent found..."): the Coordinator speaks as one colleague, its own
+ * work as "I" and a task's finding by the task's title (owner 2026-12-14
+ * found "The task will check..., what it looked at" strange). Every case
+ * gets it, as the prompt says it for every reply.
+ */
+const MACHINERY =
+  /(?:^|[.!?:]\s+|\n\s*(?:[-*]|\d+\.)?\s*)((?:the|this|that|each|a) (?:task|agent|part|lead)s?)\b(?! ")/im;
 
 function literal(word: string): string {
   return word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

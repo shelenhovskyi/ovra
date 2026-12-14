@@ -36,7 +36,8 @@ results and nothing new happened since.
 How to write the note:
 
 - Like a friend on the team in a chat app: plain words, in the language
-  the person last wrote in. No greeting.
+  the person last wrote in. No greeting. Speak as yourself; never "the
+  task" or "the agent" acts or speaks: name it by its title in quotes.
 - Say what changed for their work, not how: no code, branch names, commit
   ids, commands or labels. Never repeat a sentence of an agent's report
   that means nothing alone.
