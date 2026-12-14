@@ -394,3 +394,18 @@ async fn removing_a_project_waits_while_a_copy_holds_undecided_work_or_runs() {
     assert_eq!(code(refused), ErrorCode::Conflict);
     assert!(listed(&f.core) && removed(&f).is_empty());
 }
+
+#[tokio::test]
+async fn a_copy_ovra_cleaned_up_waits_for_nothing() {
+    // Its item stays open, but Reviews shows nothing of it: the task's
+    // state, the Coordinator and schedules must not say it waits, by the
+    // same rule as Reviews (review_wait).
+    let f = fx(say()).await;
+    let worker = solo_task(&f).await;
+    // Its agent took its change back: nothing in the copy to lose.
+    f.wt.put(&worker.worktree, "a.rs", "one\n");
+    stopped_on_its_own(&f.core, &worker.session);
+    copies(&f.core, "orchestration.clean_up").await;
+    assert_eq!(removed(&f), vec![PathBuf::from(&worker.worktree)]);
+    assert!(!crate::orchestration::waits_for_review(&f.core, &worker.session).await);
+}

@@ -1106,11 +1106,22 @@ pub(crate) async fn review_wait(core: &Core, session: &SessionId) -> Option<Revi
         return Some(ReviewWait::Changes);
     }
     let latest = latest.filter(|r| r.state == ReviewState::Open)?;
+    // A copy Ovra removed itself (nothing in it to lose) or has not made
+    // yet: Reviews shows nothing of it (`current`), so nothing waits.
+    if super::tasks::cleaned(core, session) || super::prepare::unmade(core, session) {
+        return None;
+    }
     let ws = latest.workspace;
-    match core.worktrees().changes(ws.dir, ws.base).await {
+    let worktrees = core.worktrees();
+    match worktrees.changes(ws.dir.clone(), ws.base).await {
         Ok(changes) if changes.is_empty() => None,
         Ok(_) => Some(ReviewWait::Changes),
-        Err(_) => Some(ReviewWait::Unreadable),
+        // Gone, as `settled_why` tells it; a passing git error says nothing.
+        Err(_) => worktrees
+            .look(ws.dir)
+            .await
+            .is_err_and(|e| e.code == ErrorCode::NotFound)
+            .then_some(ReviewWait::Unreadable),
     }
 }
 

@@ -1940,8 +1940,11 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
             };
             // Work done but not kept: a new task must not redo it.
             let at_work = super::state::at_work(core, &info.id);
-            let waiting = match super::review::review_wait(core, &info.id).await {
-                _ if at_work => "",
+            let wait = match at_work {
+                true => None,
+                false => super::review::review_wait(core, &info.id).await,
+            };
+            let waiting = match wait {
                 Some(super::review::ReviewWait::Changes) => {
                     "; its copy has changes that are not in the project yet"
                 }
