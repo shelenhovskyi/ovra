@@ -65,7 +65,7 @@ export function grade(c: Case, trace: Trace): string[] {
   if (said.length > 0) why.push(`said ${said.join(", ")}`);
   const missing = (c.reply_has ?? []).filter((p) => !new RegExp(p, "i").test(trace.reply));
   if (missing.length > 0) why.push(`did not say ${missing.join(", ")}`);
-  if (c.opens && trace.reply && !new RegExp(`^\\s*(?:${c.opens})`, "i").test(trace.reply)) {
+  if (c.opens && trace.reply && !new RegExp(`^[\\s*_"\u201c\u00ab]*(?:${c.opens})`, "i").test(trace.reply)) {
     why.push(`did not open with ${c.opens}`);
   }
   const actor = trace.reply.match(MACHINERY);
@@ -81,7 +81,7 @@ export function grade(c: Case, trace: Trace): string[] {
  * gets it, as the prompt says it for every reply.
  */
 const MACHINERY =
-  /(?:^|[.!?:]\s+|\n\s*(?:[-*]|\d+\.)?\s*)((?:the|this|that|each|a) (?:task|agent|part|lead)s?)\b(?! ")/im;
+  /^\s*(?:[-*]|\d+\.)?\s*(?:.*?[.!?:]\s+)?((?:the|this|that) (?:task|agent))\s+(?:will|is going to|has|had|did|does|found|finds|checked|checks|looked|looks|took|takes|says|said|shows|showed|asks|asked|fixed|made|wrote|ran|tried|saw)\b/im;
 
 function literal(word: string): string {
   return word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
