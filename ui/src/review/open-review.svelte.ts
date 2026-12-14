@@ -11,7 +11,6 @@
 // call made for a person's press, through the shared `ReviewInbox`.
 
 import { SvelteMap } from "svelte/reactivity";
-import { plainLog } from "../inbox/describe";
 import { Explainer } from "../inbox/explain.svelte";
 import { commentsAfterDiscard } from "../inbox/hunks";
 import { ProtectedLooks } from "../inbox/protected.svelte";
@@ -21,9 +20,10 @@ import type { ReviewInbox } from "../inbox/reviews.svelte";
 import { type Opinion, opinionPrompt, readOpinion } from "../inbox/second-opinion";
 import type { AgentMessage, Hunk, LineComment, ProjectId, ReviewId, ReviewItem, SessionId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
+import { outputLines, plainLines } from "./check-output";
 import { type ReviewFile, stepFrom, type TaskReview, taskItems, taskReview } from "./model";
 import { type ReviewReads, reviewReads } from "./read.svelte";
-import { type ReviewSummary, reviewSummary } from "./summary";
+import { type CheckOutput, type ReviewSummary, reviewSummary } from "./summary";
 
 /** A line comment, with the item of the file it is on. */
 export type Comment = LineComment & { item: ReviewId };
@@ -416,19 +416,25 @@ export class OpenReview {
     return true;
   }
 
-  /** The failed check's command and output, for "Ask the agent to fix it". */
+  /** The failed check's command and output, for "Ask the agent to fix it": the lines the person's row shows, and more of the end. */
   async fixText(): Promise<string> {
-    const failed = this.items.find((i) => i.check?.state === "failed");
-    if (!failed?.check) return "";
-    let log = "";
+    const row = this.summary.checks.find((c) => c.result === "failed" && c.project);
+    if (!row?.output) return "";
+    const log = outputLines(await this.checkOutput(row.output), LOG_LINES).join("\n");
+    const head = `The check \`${row.command}\` failed. Fix it, then run it again.`;
+    return log
+      ? `${head}\n\nIts output (the lines that name what failed, then the end):\n\n\`\`\`\n${log}\n\`\`\``
+      : head;
+  }
+
+  /** A check row's output as plain lines; empty when it cannot be read (the agent can run the check itself). */
+  async checkOutput(output: CheckOutput): Promise<string[]> {
+    if ("text" in output) return plainLines(output.text.split("\n"));
     try {
-      const lines = await this.inbox.checkLog(failed.id);
-      log = plainLog(lines.slice(-LOG_LINES));
+      return plainLines(await this.inbox.checkLog(output.item));
     } catch {
-      // The agent can run the check itself.
+      return [];
     }
-    const head = `The check \`${failed.check.command}\` failed. Fix it, then run it again.`;
-    return log ? `${head}\n\nIts last lines:\n\n\`\`\`\n${log}\n\`\`\`` : head;
   }
 
   async fix(): Promise<boolean> {

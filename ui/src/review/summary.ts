@@ -11,13 +11,19 @@ import type { AgentMessage, ReviewItem, SessionId } from "../lib/protocol";
 
 export type CheckResult = "passed" | "failed" | "running" | "not_run" | "asks";
 
-export type CheckRow = {
+/** Where a check's output comes from: the core's log of the project's check, or the agent's own tool result. */
+export type CheckOutput = { item: ReviewItem["id"] } | { text: string };
+
+/** A failed row always carries its output: why it failed is what the person reads it for. */
+export type CheckRow = CheckRowBase &
+  ({ result: "failed"; output: CheckOutput } | { result: Exclude<CheckResult, "failed">; output: CheckOutput | null });
+
+type CheckRowBase = {
   command: string;
   /** What ran, in a few words, for a command the agent gave no description: "flutter test". */
   ran: string;
   /** What the command does in the agent's words (its description), shown instead of the command; null when it gave none. */
   about: string | null;
-  result: CheckResult;
   /** The result in words: "Passed", "Failed: 2 tests", "Not run: no sandbox". */
   text: string;
   /** The project's own check (Ovra ran it), not one the agent ran. */
@@ -167,14 +173,11 @@ function projectCheck(item: ReviewItem): CheckRow | null {
   if (check.detail && (check.state === "failed" || check.state === "not_run")) text += `: ${check.detail}`;
   if (check.stale && check.state !== "running") text += ", on earlier files";
   if (check.slow) text += ` · ${took(check.slow.took_secs)}, usually ${took(check.slow.usual_secs)}`;
-  const row: CheckRow = {
-    command: check.command,
-    ran: ranWords(check.command),
-    about: null,
-    result: check.state,
-    text,
-    project: true,
-  };
+  const base = { command: check.command, ran: ranWords(check.command), about: null, text, project: true };
+  if (check.state === "failed") return { ...base, result: "failed", output: { item: item.id } };
+  // A check that could not run says why in its output (the runner's own words).
+  const output = check.state === "not_run" ? { item: item.id } : null;
+  const row: CheckRow = { ...base, result: check.state, output };
   return check.state === "asks" ? { ...row, item: item.id } : row;
 }
 
@@ -207,28 +210,30 @@ function about(input: unknown): string | null {
 
 /** The check commands the agent ran, each with the result of its last run, oldest first. */
 export function checksRun(messages: readonly AgentMessage[]): CheckRow[] {
-  const results = new Map<string, boolean>();
-  for (const m of messages) if (m.kind === "tool_result") results.set(m.tool_use_id, m.is_error);
+  const results = new Map<string, { failed: boolean; output: string }>();
+  for (const m of messages)
+    if (m.kind === "tool_result") results.set(m.tool_use_id, { failed: m.is_error, output: m.output });
   const last = new Map<string, CheckRow>();
   for (const m of messages) {
     if (m.kind !== "tool_use" || m.call?.kind !== "execute") continue;
     const command = m.call.command?.trim();
     if (!command || !isCheck(command)) continue;
-    const failed = results.get(m.id);
+    const got = results.get(m.id);
+    const failed = got?.failed;
     // A failure says nothing of the check when other steps ran after it
     // (`pytest; cd $d && rm -rf $d`): the agent's own Checked line tells.
     if (failed && !isCheckStep(steps(command).at(-1) ?? "")) continue;
-    const result: CheckResult = failed === undefined ? "running" : failed ? "failed" : "passed";
+    const base = { command, ran: ranWords(command), about: about(m.input), project: false };
     // The latest run of a command is the one that counts; it moves to the end.
     last.delete(command);
-    last.set(command, {
+    last.set(
       command,
-      ran: ranWords(command),
-      about: about(m.input),
-      result,
-      text: WORDS[result],
-      project: false,
-    });
+      got === undefined
+        ? { ...base, result: "running", text: WORDS.running, output: null }
+        : got.failed
+          ? { ...base, result: "failed", text: WORDS.failed, output: { text: got.output } }
+          : { ...base, result: "passed", text: WORDS.passed, output: null },
+    );
   }
   return [...last.values()].slice(-MAX_RUN);
 }

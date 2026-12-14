@@ -19,6 +19,7 @@ import LookCloser from "../inbox/LookCloser.svelte";
 import PrPanel from "../inbox/PrPanel.svelte";
 import SecondOpinion from "../inbox/SecondOpinion.svelte";
 import Icon from "../shell/Icon.svelte";
+import CheckOutput from "./CheckOutput.svelte";
 import { fileKey } from "./model";
 import type { OpenReview } from "./open-review.svelte";
 import type { CheckResult } from "./summary";
@@ -99,6 +100,7 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus" | "warnin
               <code title={check.command}>{check.command}</code>
             {/if}
             <span class="result">{check.text}</span>
+            {#if check.output}<div class="output"><CheckOutput {review} output={check.output} /></div>{/if}
           </li>
           {/if}
         {/each}
@@ -207,6 +209,11 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus" | "warnin
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: baseline;
     gap: var(--sp-2);
+  }
+  /* The output reads under the row's words, as wide as they and the result. */
+  .checks .output {
+    grid-column: 2 / -1;
+    min-width: 0;
   }
   /* A long command stays on one line, the whole of it in its tooltip. */
   code,

@@ -24,7 +24,9 @@ Choose **After I review them** to keep each one yourself.
 
 An optional **check before Keep** runs your project's check
 (`.ovra/check.json`) or a checker agent on each ready agent's work. When it fails,
-the bar offers **Ask the agent to fix it** first and **Keep anyway**.
+the bar offers **Ask the agent to fix it** first and **Keep anyway**. The
+failed check's row in the Summary shows why: the lines that name what failed
+and the end of its output, with **Show all** and **Copy**.
 
 When a line the agent added looks like a key or password, the bar says
 where ("config.ts:12 looks like an AWS key"; several: "3 places look like

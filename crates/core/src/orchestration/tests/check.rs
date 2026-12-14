@@ -563,8 +563,9 @@ async fn a_persons_own_agent_is_checked_when_a_turn_leaves_new_changes() {
     assert_eq!(again, Some((ReviewCheckState::Failed, false)));
 }
 
-#[tokio::test]
-async fn a_finished_check_is_kept_across_a_restart_without_its_log() {
+/// Runs a solo task's check once, ending with `end` and printing `output`,
+/// then restarts the core on the same stores; the core after the restart.
+async fn restarted_after(end: SetupEnd, output: &[&str]) -> Core {
     let projects = Arc::new(MemoryProjects::default());
     let sessions = Arc::new(crate::fakes::MemorySessions::default());
     let wt = Arc::new(MemoryWorktrees::default());
@@ -601,11 +602,18 @@ async fn a_finished_check_is_kept_across_a_restart_without_its_log() {
     let mut rx = f.core.subscribe();
     let worktree = solo(&f, &mut rx).await;
     f.wt.put(&worktree, "a.rs", "two\n");
+    *f.dev.setup_end.lock().unwrap_or_else(|e| e.into_inner()) = Some(end);
+    *f.dev.setup_output.lock().unwrap_or_else(|e| e.into_inner()) =
+        output.iter().map(|l| (*l).to_owned()).collect();
     turn(&f.core, &mut rx, "go on").await;
     assert!(passes(&f, &mut rx, 1).await.is_some());
     drop(f);
+    build()
+}
 
-    let after = build();
+#[tokio::test]
+async fn a_passed_check_is_kept_across_a_restart_without_its_log() {
+    let after = restarted_after(SetupEnd::Done, &["ok 12 tests"]).await;
     let kept = check(&after).await.map(|c| (c.state, c.stale));
     assert_eq!(kept, Some((ReviewCheckState::Passed, false)));
     let lines = log(&after).await.unwrap_or_default();
@@ -613,6 +621,28 @@ async fn a_finished_check_is_kept_across_a_restart_without_its_log() {
         lines,
         ["Ovra keeps a check's output only until it restarts."]
     );
+}
+
+#[tokio::test]
+async fn a_failed_check_keeps_its_output_across_a_restart() {
+    // Why it failed is what the person needs to read, whenever they look.
+    let failed = SetupEnd::Failed {
+        step: 0,
+        code: Some(2),
+        reason: None,
+    };
+    let output = [
+        "running 3 tests",
+        "test a::b ... FAILED",
+        "make: *** [test] Error 2",
+    ];
+    let after = restarted_after(failed, &output).await;
+    let kept = check(&after).await.map(|c| (c.state, c.detail));
+    assert_eq!(
+        kept,
+        Some((ReviewCheckState::Failed, Some("exit code 2".to_owned())))
+    );
+    assert_eq!(log(&after).await.unwrap_or_default(), output);
 }
 
 #[tokio::test]

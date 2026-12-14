@@ -67,10 +67,17 @@ finds out only after Keep.
   worker it belongs to is idle while it runs.
 - Its output comes from code an agent wrote: it is shown as plain text
   with terminal escapes, control characters and direction overrides
-  removed, and never sent to an agent.
-- A finished result is saved with the review item and survives a restart;
-  its log stays in memory only and keeps the last 2000 lines (each cut at
-  2000 characters).
+  removed, and reaches an agent only when the person presses "Ask the
+  agent to fix it".
+- A check that did not pass shows its output under its row (owner,
+  2026-12-14): the earlier lines that name a failure, then the last 20
+  lines; Show all and Copy give the whole log. "Ask the agent to fix it"
+  sends the same lines with more of the end. A failed check the agent ran
+  itself shows its command's output the same way.
+- A finished result is saved with the review item and survives a restart.
+  Its log stays in memory and keeps the last 2000 lines (each cut at 2000
+  characters); a run that did not pass also saves its last 400 lines (at
+  most 64 KiB) with the result, so why it failed outlives a restart.
 
 ### A check Ovra finds (owner, 2026-12-05)
 

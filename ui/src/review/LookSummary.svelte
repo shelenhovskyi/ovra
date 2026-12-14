@@ -11,6 +11,7 @@ import AgentText from "../agents/AgentText.svelte";
 import { nothingLeft } from "../agents/summary";
 import { shotCaption } from "../inbox/shots";
 import Icon from "../shell/Icon.svelte";
+import CheckOutput from "./CheckOutput.svelte";
 import { donePoints, pointLead } from "./look-list";
 import { type Shot, TaskShots } from "./look-shots.svelte";
 import type { OpenReview } from "./open-review.svelte";
@@ -104,6 +105,7 @@ function said(check: CheckRow): string {
                 <Icon name={GLYPH[check.result]} small />
                 <div class="what">
                   <span>{said(check)}{check.result === "passed" ? "" : ` · ${check.text}`}</span>
+                  {#if check.output}<CheckOutput {review} output={check.output} />{/if}
                   <details class="cmd">
                     <summary>Command</summary>
                     <pre>{check.command}</pre>

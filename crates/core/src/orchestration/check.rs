@@ -7,7 +7,8 @@
 //! without one, below Auto, the person lets its command run first
 //! ([`must_ask`]). A finished
 //! result is saved with the review item, with the files it judged; its log
-//! stays in memory.
+//! stays in memory, and the end of a run that did not pass is saved with it
+//! (`SAVED_LINES`), so the person can read why it failed after a restart.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -46,6 +47,12 @@ const MAX_LINES: usize = 2000;
 /// ...each cut to this many characters.
 const MAX_LINE: usize = 2000;
 
+/// A run that did not pass saves at most this many of its last lines...
+const SAVED_LINES: usize = 400;
+
+/// ...and at most this many bytes of them, so the saved review stays small.
+const SAVED_BYTES: usize = 64 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Def {
     command: Vec<String>,
@@ -71,6 +78,10 @@ pub(super) struct Saved {
     /// A check Ovra found, not the person's (`found`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     found: bool,
+    /// The end of the output of a run that did not pass (`saved_tail`):
+    /// why it failed outlives a restart, the in-memory log does not.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    log: Vec<String>,
 }
 
 impl Saved {
@@ -294,6 +305,7 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
                 },
                 tree: None,
                 found: false,
+                log: Vec::new(),
             }),
             _ => None,
         };
@@ -587,6 +599,11 @@ fn finish(core: &Core, entry: &Entry, generation: u64, ran: Ran, tree: Option<St
         run.task = None;
         let command = run.command.clone();
         let found = run.found;
+        let log = if state == ReviewCheckState::Passed {
+            Vec::new()
+        } else {
+            saved_tail(&run.log)
+        };
         let slow = timed.then(|| timing(&mut guard.check_times, &entry.project, state, took));
         let saved = Saved {
             check: ReviewCheck {
@@ -598,6 +615,7 @@ fn finish(core: &Core, entry: &Entry, generation: u64, ran: Ran, tree: Option<St
             },
             tree,
             found,
+            log,
         };
         if let Some(e) = guard.reviews.iter_mut().find(|r| r.id == entry.id) {
             e.check = Some(saved);
@@ -700,6 +718,7 @@ pub(super) fn log(
     }
     drop(guard);
     match review::find(core, review)?.check {
+        Some(saved) if !saved.log.is_empty() => Ok(saved.log),
         Some(_) => Ok(vec![
             "Ovra keeps a check's output only until it restarts.".to_owned(),
         ]),
@@ -863,6 +882,24 @@ impl SetupSink for Sink {
     }
 }
 
+/// The last lines of `log` that fit [`SAVED_LINES`] and [`SAVED_BYTES`],
+/// oldest first.
+fn saved_tail(log: &VecDeque<String>) -> Vec<String> {
+    let mut bytes = 0;
+    let mut tail: Vec<String> = log
+        .iter()
+        .rev()
+        .take(SAVED_LINES)
+        .take_while(|line| {
+            bytes += line.len() + 1;
+            bytes <= SAVED_BYTES
+        })
+        .cloned()
+        .collect();
+    tail.reverse();
+    tail
+}
+
 fn cut(mut line: String) -> String {
     if let Some((at, _)) = line.char_indices().nth(MAX_LINE) {
         line.truncate(at);
@@ -935,6 +972,21 @@ mod tests {
             quick.add(secs(60));
         }
         assert_eq!(quick.usual(), Some(secs(60)));
+    }
+
+    #[test]
+    fn a_saved_tail_keeps_the_last_lines_within_its_limits() {
+        let log: VecDeque<String> = (0..SAVED_LINES + 10).map(|i| i.to_string()).collect();
+        let tail = saved_tail(&log);
+        assert_eq!(tail.len(), SAVED_LINES);
+        assert_eq!(tail.last().map(String::as_str), Some("409"));
+        assert_eq!(tail.first().map(String::as_str), Some("10"));
+
+        let long: VecDeque<String> = (0..100).map(|i| format!("{i:0>1999}")).collect();
+        let tail = saved_tail(&long);
+        assert!(tail.iter().map(|l| l.len() + 1).sum::<usize>() <= SAVED_BYTES);
+        assert_eq!(tail.len(), SAVED_BYTES / 2000);
+        assert_eq!(tail.last(), long.back());
     }
 
     #[test]

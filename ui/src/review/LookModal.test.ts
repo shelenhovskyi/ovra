@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { change, FakeReviewCore, review } from "../inbox/fake-review";
@@ -104,6 +104,32 @@ it("says how the work was checked in the agent's words first, the commands folde
     "Μετάβαση material χωριστά.",
     "Δεν ελέγχθηκε το iOS.",
   ]);
+});
+
+it("shows why a failed check failed: the failing lines and the end, the whole log and Copy one press away", async () => {
+  const { core, queue } = await setup([
+    review("r1", { files: [change("a.ts")], check: { state: "failed", command: "make test", detail: "exit code 2" } }),
+  ]);
+  const filler = Array.from({ length: 30 }, (_, i) => `ok ${i}`);
+  core.checkLogs.set("r1", ["test a::b ... \u001b[31mFAILED\u001b[0m", ...filler, "make: *** [test] Error 2"]);
+  queue.look("s1");
+  await settle();
+  const checked = look()?.querySelector("[data-testid=look-checked]");
+  expect(checked?.querySelector<HTMLDetailsElement>("details.ran")?.open).toBe(true);
+  const out = () => checked?.querySelector("[data-testid=check-output] pre")?.textContent?.split("\n") ?? [];
+  expect(out()).toEqual(["test a::b ... FAILED", "…", ...filler.slice(-19), "make: *** [test] Error 2"]);
+  const shown = (name: string) =>
+    [...(checked?.querySelectorAll<HTMLButtonElement>("[data-testid=check-output] button") ?? [])].find(
+      (b) => b.textContent === name,
+    );
+  shown("Show all")?.click();
+  await settle();
+  expect(out()).toHaveLength(32);
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  shown("Copy")?.click();
+  await settle();
+  expect(writeText).toHaveBeenCalledWith(["test a::b ... FAILED", ...filler, "make: *** [test] Error 2"].join("\n"));
 });
 
 it("keeps the work and goes on to the next task; after the last the window closes", async () => {

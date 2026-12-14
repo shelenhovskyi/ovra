@@ -145,13 +145,16 @@ describe("the open task's review", () => {
     expect(await task.ask("")).toBe(false);
   });
 
-  it("asks the agent to fix a failed check with its last lines", async () => {
+  it("asks the agent to fix a failed check with the lines that name what failed and its end", async () => {
     const failed = review("r1", { check: { state: "failed", command: "pnpm test" } });
     const { core, task } = await open([failed]);
-    core.checkLogs.set("r1", ["\u001b[31mFAIL\u001b[0m a.test.ts"]);
+    const filler = Array.from({ length: 60 }, (_, i) => `ok ${i}`);
+    core.checkLogs.set("r1", ["\u001b[31mFAIL\u001b[0m a.test.ts", ...filler, "Tests: 1 failed"]);
     await task.fix();
+    const tail = filler.slice(-39).join("\n");
     expect(core.sent("review.comment")[0]?.params.text).toBe(
-      "The check `pnpm test` failed. Fix it, then run it again.\n\nIts last lines:\n\n```\nFAIL a.test.ts\n```",
+      "The check `pnpm test` failed. Fix it, then run it again.\n\n" +
+        `Its output (the lines that name what failed, then the end):\n\n\`\`\`\nFAIL a.test.ts\n…\n${tail}\nTests: 1 failed\n\`\`\``,
     );
   });
 
@@ -239,6 +242,33 @@ describe("the summary", () => {
     expect(checksRun([run("1", "cd app && cargo test"), result("1", true)]).map((c) => c.text)).toEqual(["Failed"]);
   });
 
+  it("gives every failed check row its output, the project's and the agent's own", async () => {
+    // The whole class: a row that says Failed and offers no output leaves
+    // the person asking why (owner, 2026-12-14).
+    const states = ["passed", "failed", "running", "not_run", "asks"] as const;
+    const items = states.map((state, i) =>
+      review(`r${i}`, { session: `s${i}`, check: { state, command: `check ${state}`, detail: "exit code 2" } }),
+    );
+    const failing: AgentMessage = {
+      kind: "tool_result",
+      tool_use_id: "1",
+      output: "test b ... FAILED",
+      is_error: true,
+    };
+    const summary = reviewSummary(items, (s) => (s === "s0" ? [run("1", "cargo test"), failing] : []));
+    const failed = summary.checks.filter((c) => c.result === "failed");
+    expect(failed.map((c) => [c.command, c.output])).toEqual([
+      ["check failed", { item: "r1" }],
+      ["cargo test", { text: "test b ... FAILED" }],
+    ]);
+    const { core, task } = await open([items[1] as ReviewItem]);
+    core.checkLogs.set("r1", ["\u001b[31mtest a ... FAILED\u001b[0m"]);
+    expect(await Promise.all(failed.map((c) => task.checkOutput(c.output)))).toEqual([
+      ["test a ... FAILED"],
+      ["test b ... FAILED"],
+    ]);
+  });
+
   it("puts the project's check first and reads Done and Left from the agent's words", () => {
     const item = review("r1", {
       summary: "Done: tokens expire after 15 minutes\nChecked: tests\nLeft: set the secret",
@@ -255,6 +285,7 @@ describe("the summary", () => {
           result: "failed",
           text: "Failed: 2 tests, on earlier files",
           project: true,
+          output: { item: "r1" },
         },
       ],
       checked: "Tests",
