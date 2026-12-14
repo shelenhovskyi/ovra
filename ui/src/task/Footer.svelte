@@ -202,7 +202,8 @@ export async function focus(): Promise<void> {
         <span class="buttons">
           {#if task.fallback}
             {@const use = task.fallback.account}
-            <button type="button" class="btn primary" disabled={task.busy} onclick={() => {
+            <!-- Signing the task's own account back in is the way on; another account is the way round. -->
+            <button type="button" class="btn" disabled={task.busy} onclick={() => {
                 forgetSignIn?.();
                 again(use.id);
               }}>Use {use.name}</button
@@ -210,8 +211,7 @@ export async function focus(): Promise<void> {
           {/if}
           <button
             type="button"
-            class="btn"
-            class:primary={!task.fallback}
+            class="btn primary"
             title={signIn.command(session.account) ?? undefined}
             aria-disabled={signIn.account !== null}
             onclick={() => {

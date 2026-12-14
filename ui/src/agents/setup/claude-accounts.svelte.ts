@@ -44,6 +44,23 @@ export class Accounts {
     return this.signedIn?.account.id ?? own;
   }
 
+  /**
+   * What Ovra offers when `id` (null: the default account) is signed out,
+   * everywhere it says so (the new-task box, a task's card): signing that
+   * account back in first, since the person chose it, and only then another
+   * account that is signed in, to go on with that one instead.
+   */
+  signedOutOffer(id: string | null): { signIn: string; instead: AccountState | undefined } | null {
+    if (!this.signedOut(id)) return null;
+    return { signIn: id ?? DEFAULT_ACCOUNT, instead: this.insteadOf(id) };
+  }
+
+  /** A signed-in account other than `id` (null: the default account), to go on with instead. */
+  insteadOf(id: string | null): AccountState | undefined {
+    const ready = this.signedIn;
+    return ready && ready.account.id !== (id ?? DEFAULT_ACCOUNT) ? ready : undefined;
+  }
+
   /** The first account that is signed in and ready. */
   get signedIn(): AccountState | undefined {
     return this.list.find((s) => s.setup.state.state === "ready");

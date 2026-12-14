@@ -839,6 +839,11 @@ it("stops waiting for a sign-in once the person starts the task again with anoth
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
   await settle();
   const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("[data-testid=task-signed-out] button")];
+  // Signing the task's own account back in is the main way on; the signed-in account is the quiet one.
+  expect(buttons().map((b) => [b.textContent, b.classList.contains("primary")])).toEqual([
+    ["Use Work", false],
+    ["Sign in", true],
+  ]);
   buttons()
     .find((b) => b.textContent === "Sign in")
     ?.click();

@@ -397,6 +397,16 @@ export function focus(): void {
   {:else if blocker}
     <p class="note">
       <span>{blocker.text}</span>
+      <!-- The quiet way round first, so the way on stands at the end, where Start stands. -->
+      {#if blocker.instead}
+        {@const account = blocker.instead.account}
+        <button
+          type="button"
+          class="btn quiet sm"
+          title="Start with this account instead, here and in other projects"
+          onclick={() => void composer.useAccount(account)}>{blocker.instead.label}</button
+        >
+      {/if}
       {#if blocker.action && "open" in blocker.action}
         {@const session = blocker.action.open}
         <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>{blocker.action.label}</button>
@@ -409,11 +419,6 @@ export function focus(): void {
           title={signIn.command(account) ?? undefined}
           onclick={() => signIn.start(account, projectTerminal(workspace) ?? (() => {}))}
           >{signIn.waiting(account) ? "Waiting for sign-in…" : blocker.action.label}</button
-        >
-      {:else if blocker.action && "account" in blocker.action}
-        {@const account = blocker.action.account}
-        <button type="button" class="btn sm" onclick={() => void composer.useAccount(account)}
-          >{blocker.action.label}</button
         >
       {:else if blocker.action}
         {@const group = blocker.action.settings}

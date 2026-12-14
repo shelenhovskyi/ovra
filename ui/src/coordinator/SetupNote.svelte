@@ -5,10 +5,12 @@
 // ANTHROPIC_API_KEY warning (ADR 0006) once, until the person says Got it.
 // It also says when the project's own Claude settings are off or changed
 // while the trust card above is folded away (`trust-state`), and opens it.
-// When Claude is signed out for this project but another account on this
-// computer could run it (an added one that is signed in, or a found
-// `~/.claude-*` folder), the note offers that account in one press: people
-// who sign in through `CLAUDE_CONFIG_DIR` otherwise only see "Sign in".
+// When Claude is signed out for this project and a `~/.claude-*` folder on
+// this computer holds another account Ovra does not know yet, the note
+// offers that account in one press: people who sign in through
+// `CLAUDE_CONFIG_DIR` otherwise only see "Sign in". An added account that is
+// signed in is offered by the new-task box itself, beside its Sign in
+// (`Accounts.signedOutOffer`), so this note says nothing of it.
 import { untrack } from "svelte";
 import { nameFromFolder } from "../agents/setup/account-texts";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
@@ -25,7 +27,7 @@ const SEEN = "ovra.api-key-seen";
 let problems = $state<string[]>([]);
 let keyWarning = $state<string | null>(null);
 let keySeen = $state(seen());
-/** Another account that could run Claude here, offered instead of "Sign in to Claude". */
+/** A found account folder that could run Claude here, offered beside the box's "Sign in". */
 let other = $state<{ text: string; label: string; use: () => Promise<void> } | null>(null);
 let busy = $state(false);
 /** Bumped to check again after an account was put to use. */
@@ -58,32 +60,28 @@ async function check(project: string | null): Promise<Found> {
   const claude = rows.find((row) => row.id === "agent:claude");
   const claudeState = data.agents.find((a) => a.id === "claude")?.setup.state.state;
   const signedOut = claudeState === "signed_out" || claudeState === "signed_out_in_sandbox";
-  const offer = signedOut ? await otherAccount(project) : null;
+  if (signedOut) await accounts.load(project);
+  // Another account is signed in: the box below says so beside its Sign in (`Accounts.signedOutOffer`).
+  const boxSays = signedOut && accounts.signedIn !== undefined;
+  const offer = signedOut && !boxSays ? foundAccount(project) : null;
   return {
     // No sandbox is no warning here: it is off by default, and Settings > Access and Setup check say it (owner 2026-12-06).
     problems: rows
-      .filter((row) => row.level === "problem" && row.id !== "sandbox" && !(offer && row.id === "agent:claude"))
+      .filter(
+        (row) => row.level === "problem" && row.id !== "sandbox" && !((offer || boxSays) && row.id === "agent:claude"),
+      )
       .map((row) => row.title),
     key: claude?.level === "warning" && claude.fix?.includes("ANTHROPIC_API_KEY") ? claude.fix : null,
     other: offer,
   };
 }
 
-async function otherAccount(project: string | null): Promise<typeof other> {
-  await accounts.load(project);
-  const ready = accounts.signedIn;
-  if (ready && project) {
-    return {
-      text: `Claude is signed out for this project, but signed in as ${ready.account.name}`,
-      label: `Use ${ready.account.name}`,
-      use: () => accounts.makeDefault(ready.account.id, project),
-    };
-  }
+function foundAccount(project: string | null): typeof other {
   const dir = accounts.overview?.found[0];
   if (!dir) return null;
   const name = nameFromFolder(dir);
   return {
-    text: `Claude is signed out here. Another Claude account is in ${dir}`,
+    text: `Another Claude account is in ${dir}`,
     label: `Use ${name}`,
     use: async () => {
       await accounts.save({ provider: "claude", id: "", name, config_dir: dir });

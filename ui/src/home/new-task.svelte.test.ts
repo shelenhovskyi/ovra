@@ -144,7 +144,7 @@ describe("the Coordinator field", () => {
     expect(core.sent("orchestration.start")).toEqual([]);
   });
 
-  it("offers the signed-in account when the default one is signed out, and makes it the default", async () => {
+  it("offers signing the chosen account back in first, and the signed-in account only beside it", async () => {
     const { core, accounts, composer } = setup();
     const out = { ...core.setup, state: { state: "signed_out" as const } };
     core.accounts = [
@@ -157,8 +157,9 @@ describe("the Coordinator field", () => {
     await accounts.load("p1");
     composer.text = "Anything";
     expect(composer.blocker).toEqual({
-      text: "Default is signed out. Work is signed in.",
-      action: { label: "Use Work", account: "work" },
+      text: "Default is signed out.",
+      action: { label: "Sign in", signIn: "default" },
+      instead: { label: "Use Work", account: "work" },
     });
     await composer.useAccount("work");
     expect([composer.blocker, accounts.projectAccount, core.defaultAccount]).toEqual([null, "work", "work"]);
@@ -166,6 +167,34 @@ describe("the Coordinator field", () => {
     // Every project, not only this one: another starts with Work too.
     await accounts.load("p2");
     expect(accounts.projectAccount).toBe("work");
+  });
+
+  it("never offers switching in place of Sign in, whichever account is signed out", async () => {
+    // The whole class: for every signed-out state and every mix of other accounts, Sign in for the chosen one leads.
+    for (const state of ["signed_out", "signed_out_in_sandbox"] as const) {
+      for (const othersReady of [false, true]) {
+        const { core, accounts, composer } = setup();
+        const out = { ...core.setup, state: { state } };
+        core.accounts = [
+          {
+            account: { provider: "claude", id: "default", name: "Home", config_dir: null },
+            setup: othersReady ? core.setup : out,
+          },
+          {
+            account: { provider: "claude", id: "work", name: "Work", config_dir: "/home/me/.claude-work" },
+            setup: out,
+          },
+        ];
+        core.projectAccounts.set("p1", "work");
+        await accounts.load("p1");
+        composer.text = "Anything";
+        expect(composer.blocker?.action, `${state}, others ready: ${othersReady}`).toEqual({
+          label: "Sign in",
+          signIn: "work",
+        });
+        expect(composer.blocker?.instead).toEqual(othersReady ? { label: "Use Home", account: "default" } : undefined);
+      }
+    }
   });
 
   it("makes a chosen account the project's before the Coordinator starts with it, whatever was loaded", async () => {

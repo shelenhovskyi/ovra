@@ -27,17 +27,18 @@ export type How = "coordinator" | "solo" | "folder" | "research";
 
 /**
  * Why Start cannot work now, and the one thing that helps: a Settings page,
- * the task in the way, or a signed-in account to switch to.
+ * the task in the way, or signing the account in; `instead` is a quieter
+ * second way on, another signed-in account to switch to.
  */
 export type Blocker = {
   text: string;
   action:
     | { label: string; settings: "agents" | "extras" }
     | { label: string; open: SessionId }
-    | { label: string; account: string }
     /** Signs the account in with one press (agents/setup/sign-in.svelte.ts). */
     | { label: string; signIn: string }
     | null;
+  instead?: { label: string; account: string };
 };
 
 export type Started = { id: SessionId; title: string };
@@ -180,15 +181,14 @@ export class Composer {
     const account = this.account ?? this.accounts.projectAccount;
     const state = this.accounts.state(account)?.setup.state.state;
     const settings = { label: "Open Settings", settings: "agents" as const };
-    if (state === "signed_out" || state === "signed_out_in_sandbox") {
-      // Another account is signed in: one click switches to it and makes it every project's default.
-      const other = this.accounts.signedIn;
-      if (other)
-        return {
-          text: `${this.accounts.name(account)} is signed out. ${other.account.name} is signed in.`,
-          action: { label: `Use ${other.account.name}`, account: other.account.id },
-        };
-      return { text: "Claude is signed out.", action: { label: "Sign in", signIn: account } };
+    const offer = this.accounts.signedOutOffer(account);
+    if (offer) {
+      // The account chosen for this task signs back in; another signed-in account is only the second way on.
+      const name = this.accounts.list.length > 1 ? this.accounts.name(account) : "Claude";
+      const blocker: Blocker = { text: `${name} is signed out.`, action: { label: "Sign in", signIn: offer.signIn } };
+      if (offer.instead)
+        blocker.instead = { label: `Use ${offer.instead.account.name}`, account: offer.instead.account.id };
+      return blocker;
     }
     if (state === "not_found") return { text: "Install Claude to give it tasks.", action: settings };
     if (state && state !== "ready")

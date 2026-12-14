@@ -334,8 +334,13 @@ it("knows the open project's Claude account, and Use Work makes it every project
   workspace.project = { id: "p2", name: "other", root: "/other", last_opened_ms: null, trusted: false };
   await settle();
   expect(core.sent("agents.accounts").map((c) => c.params.project)).toContain("p2");
-  expect(note()).toContain("Home is signed out. Work is signed in.");
-  expect(banner()).toContain("signed in as Work");
+  // The box says it once, with Sign in for Home as the way on and Work beside it; the note above stays quiet.
+  expect(note()).toContain("Home is signed out.");
+  expect([...target.querySelectorAll<HTMLButtonElement>(".new-box .note button")].map((b) => b.textContent)).toEqual([
+    "Use Work",
+    "Sign in",
+  ]);
+  expect([banner(), target.querySelector("[data-testid=coordinator-checks]")]).toEqual(["", null]);
   [...target.querySelectorAll<HTMLButtonElement>(".new-box .note button")]
     .find((b) => b.textContent === "Use Work")
     ?.click();

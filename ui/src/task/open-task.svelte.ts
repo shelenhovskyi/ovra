@@ -18,7 +18,7 @@ import { REPORT_DIR, reportFile, reportOf, reportPath } from "../agents/report";
 import { answerScaffold, needsQuestions, readyItems } from "../agents/sections";
 import { viewItems } from "../agents/sees.svelte";
 import { type AgentSessions, agentSessions } from "../agents/sessions.svelte";
-import { type Accounts, claudeAccounts, DEFAULT_ACCOUNT } from "../agents/setup/claude-accounts.svelte";
+import { type Accounts, claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { asideQuestion } from "../agents/slash";
 import { rememberStarted, startedFrom } from "../agents/started-items";
 import { isBusy, isEnded } from "../agents/status";
@@ -422,8 +422,8 @@ export class OpenTask {
     // it a new solo task outside its coordinator's. Its task is retried from the coordinator.
     const role = current ? this.#d.sessions.roles.get(current.id) : undefined;
     if (role?.kind === "worker" && role.coordinator !== null) return undefined;
-    const ready = this.#d.accounts.signedIn;
-    return ready && ready.account.id !== (current?.account ?? DEFAULT_ACCOUNT) ? ready : undefined;
+    // The card stands on the session's own error, so it asks for the account beside, not `signedOutOffer`.
+    return current ? this.#d.accounts.insteadOf(current.account) : undefined;
   });
 
   /** The last turn ended in an error other than a signed-out account: Retry can ask again. */
