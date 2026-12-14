@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { failureLine, outputLines, plainLines } from "./check-output";
+import { cutShort, failureLine, outputLines, plainLines } from "./check-output";
 
 it("shows a short output whole", () => {
   expect(outputLines(["a", "b"], 3)).toEqual(["a", "b"]);
@@ -28,4 +28,12 @@ it("tells failure lines from passing ones", () => {
 it("drops colour codes", () => {
   expect(plainLines(["\u001b[31mFAIL\u001b[0m a"])).toEqual(["FAIL a"]);
   expect(plainLines([])).toEqual([]);
+});
+
+it("says the output is cut short even when the failing lines fill the gap exactly", () => {
+  const lines = ["FAIL a", "hidden", ...Array.from({ length: 20 }, (_, i) => `ok ${i}`)];
+  expect(outputLines(lines)).toHaveLength(lines.length);
+  expect(outputLines(lines)).not.toContain("hidden");
+  expect(cutShort(lines)).toBe(true);
+  expect(cutShort(lines.slice(2))).toBe(false);
 });

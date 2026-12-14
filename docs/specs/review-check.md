@@ -77,7 +77,8 @@ finds out only after Keep.
 - A finished result is saved with the review item and survives a restart.
   Its log stays in memory and keeps the last 2000 lines (each cut at 2000
   characters); a run that did not pass also saves its last 400 lines (at
-  most 64 KiB) with the result, so why it failed outlives a restart.
+  most 64 KiB) with the result, so why it failed outlives a restart; a
+  passed run has no output after a restart.
 
 ### A check Ovra finds (owner, 2026-12-05)
 

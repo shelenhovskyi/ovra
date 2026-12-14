@@ -255,6 +255,25 @@ describe("a task's Review tab", () => {
     unmount(second);
   });
 
+  it("shows a failed check's output under its row in the Summary, read once while the task changes", async () => {
+    const failed = review("r1", { check: { state: "failed", command: "make test", detail: "exit code 2" } });
+    const core = new FakeReviewCore();
+    core.items = [failed];
+    core.checkLogs.set("r1", ["test a ... FAILED"]);
+    const inbox = new ReviewInbox(core);
+    await inbox.show("p1");
+    const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
+    app = mount(TestHost, { target, props: { transport: core, review: task, workspace: new Workspace() } });
+    await settle();
+    const out = () => target.querySelector("[data-testid=review-summary] [data-testid=check-output] pre")?.textContent;
+    expect(out()).toBe("test a ... FAILED");
+    core.items = [{ ...failed, summary: "Tried again." }];
+    await inbox.show("p1");
+    await settle();
+    expect(out()).toBe("test a ... FAILED");
+    expect(core.sent("review.check_log")).toHaveLength(1);
+  });
+
   it("makes fixing a failed check the main button, ticks protected files once seen, and discards a copy at once", async () => {
     const { core } = await setup(
       review("r1", {

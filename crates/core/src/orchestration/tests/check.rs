@@ -616,11 +616,7 @@ async fn a_passed_check_is_kept_across_a_restart_without_its_log() {
     let after = restarted_after(SetupEnd::Done, &["ok 12 tests"]).await;
     let kept = check(&after).await.map(|c| (c.state, c.stale));
     assert_eq!(kept, Some((ReviewCheckState::Passed, false)));
-    let lines = log(&after).await.unwrap_or_default();
-    assert_eq!(
-        lines,
-        ["Ovra keeps a check's output only until it restarts."]
-    );
+    assert_eq!(log(&after).await.ok(), Some(Vec::new()));
 }
 
 #[tokio::test]

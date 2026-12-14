@@ -718,10 +718,10 @@ pub(super) fn log(
     }
     drop(guard);
     match review::find(core, review)?.check {
-        Some(saved) if !saved.log.is_empty() => Ok(saved.log),
-        Some(_) => Ok(vec![
-            "Ovra keeps a check's output only until it restarts.".to_owned(),
-        ]),
+        // The saved end of a run that did not pass; none for a passed run
+        // after a restart. Only the program's own lines: the UI shows them
+        // as its output.
+        Some(saved) => Ok(saved.log),
         None => Err(super::not_found(format!("a check of review {}", review.0))),
     }
 }

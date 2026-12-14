@@ -2,9 +2,10 @@
 // A check row's output, under a check that did not pass: the lines that
 // name what failed and the end of the log, the whole log one press away,
 // and Copy for all of it. The output is the program's text: plain, never
-// markup.
+// markup. A row with no output shows nothing more: its words say why.
+import { untrack } from "svelte";
 import { announce } from "../kit/announce.svelte";
-import { outputLines } from "./check-output";
+import { cutShort, outputLines } from "./check-output";
 import type { OpenReview } from "./open-review.svelte";
 import type { CheckOutput } from "./summary";
 
@@ -14,8 +15,12 @@ let lines = $state<string[] | null>(null);
 let all = $state(false);
 let copied = $state(false);
 
+/** The summary is built again on each new message: the output loads again only when it is another one. */
+const key = $derived("item" in output ? `item:${output.item}` : `text:${output.text}`);
+
 $effect(() => {
-  const from = output;
+  void key;
+  const from = untrack(() => output);
   let live = true;
   void review.checkOutput(from).then((got) => {
     if (live) lines = got;
@@ -26,28 +31,32 @@ $effect(() => {
 });
 
 const shown = $derived(lines === null ? [] : all ? lines : outputLines(lines));
-const more = $derived(lines !== null && outputLines(lines).length !== lines.length);
+const more = $derived(lines !== null && cutShort(lines));
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+$effect(() => () => clearTimeout(timer));
 
 async function copy(): Promise<void> {
   if (!lines) return;
-  await navigator.clipboard.writeText(lines.join("\n"));
+  try {
+    await navigator.clipboard.writeText(lines.join("\n"));
+  } catch {
+    return;
+  }
   copied = true;
   announce("Copied");
-  setTimeout(() => (copied = false), 1500);
+  clearTimeout(timer);
+  timer = setTimeout(() => (copied = false), 1500);
 }
 </script>
 
-{#if lines !== null}
+{#if lines !== null && lines.length > 0}
   <div class="check-output" data-testid="check-output">
-    {#if lines.length === 0}
-      <p class="none">No output was kept.</p>
-    {:else}
-      <pre aria-label="Output">{shown.join("\n")}</pre>
-      <div class="acts">
-        {#if more}<button type="button" class="btn sm" onclick={() => (all = !all)}>{all ? "Show less" : "Show all"}</button>{/if}
-        <button type="button" class="btn sm" onclick={() => void copy()}>{copied ? "Copied" : "Copy"}</button>
-      </div>
-    {/if}
+    <pre aria-label="Output">{shown.join("\n")}</pre>
+    <div class="acts">
+      {#if more}<button type="button" class="btn sm" onclick={() => (all = !all)}>{all ? "Show less" : "Show all"}</button>{/if}
+      <button type="button" class="btn sm" onclick={() => void copy()}>{copied ? "Copied" : "Copy"}</button>
+    </div>
   </div>
 {/if}
 
@@ -74,10 +83,5 @@ async function copy(): Promise<void> {
   .acts {
     display: flex;
     gap: var(--btn-gap);
-  }
-  .none {
-    margin: 0;
-    color: var(--text-2);
-    font: var(--t-caption);
   }
 </style>

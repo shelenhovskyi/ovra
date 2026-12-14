@@ -20,6 +20,11 @@ export function plainLines(lines: readonly string[]): string[] {
   return lines.length === 0 ? [] : plainLog([...lines]).split("\n");
 }
 
+/** Whether `lines` hold more than `outputLines` shows of them. */
+export function cutShort(lines: readonly string[], tail = TAIL): boolean {
+  return lines.length > tail;
+}
+
 /** Whether a line names a failure. */
 export function failureLine(line: string): boolean {
   return FAILS.test(line);
