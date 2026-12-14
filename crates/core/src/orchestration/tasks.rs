@@ -1968,6 +1968,44 @@ pub(super) async fn clean_up_at(
 ) {
     let in_project = by.is_some();
     let state = core.orchestration_state();
+    let (leads, gone) = {
+        let guard = state.lock();
+        let over: Vec<&Entry> = guard
+            .tasks
+            .iter()
+            .filter(|t| &t.project == project && over(core, &guard.go_on, t, now))
+            .collect();
+        let leads: Vec<SessionId> = over.iter().map(|t| t.coordinator.clone()).collect();
+        let gone: Vec<(TaskId, Worker)> = over
+            .iter()
+            .flat_map(|t| {
+                t.workers
+                    .iter()
+                    .filter(|w| t.cleaned.contains(&w.session))
+                    .map(|w| (t.id.clone(), w.clone()))
+            })
+            .collect();
+        (leads, gone)
+    };
+    // An over task asks the person nothing more: nothing works on it, and
+    // its copies go. A person's stop or archive withdraws at once
+    // (`docs/specs/flow-state.md`, B); a task that stopped by itself only
+    // here, once it was left alone for [`LEFT_ALONE_MS`].
+    for lead in &leads {
+        super::board::withdraw_over(core, lead, ASKS_NOTHING_MORE);
+    }
+    // A copy removed before its open review was closed with it (an Ovra
+    // before that did, or a folder removed by hand): nothing in it waits.
+    for (task, worker) in gone {
+        if review::waits_in(core, &worker.session) && copy_gone(core, &worker.worktree).await {
+            review::close_removed(core, &worker.session);
+            core.emit(OrchestrationEvent::Changed {
+                project: project.clone(),
+                task,
+            });
+            after::decided(core, &worker.session);
+        }
+    }
     let candidates: Vec<(TaskId, Worker, Vec<IncludedFile>)> = {
         let guard = state.lock();
         guard
@@ -2077,10 +2115,24 @@ pub(super) async fn clean_up_at(
             });
         }
         if removed {
+            // Nothing in it waited (`review::settled`): its open item goes
+            // with it, or it waited for a decision on a folder that is gone.
+            review::close_removed(core, &worker.session);
             // Tasks that follow it count it as discarded now.
             after::decided(core, &worker.session);
         }
     }
+}
+
+/// Why an over task's questions are withdrawn: what the asker hears.
+const ASKS_NOTHING_MORE: &str = "the task is over: nothing works on it any more.";
+
+/// Whether the copy at `dir` is gone from disk; on any doubt, no.
+async fn copy_gone(core: &Core, dir: &str) -> bool {
+    core.worktrees()
+        .look(PathBuf::from(dir))
+        .await
+        .is_err_and(|e| e.code == ErrorCode::NotFound)
 }
 
 /// How often [`tidy`] runs while Ovra is open.

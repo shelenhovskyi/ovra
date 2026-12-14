@@ -952,6 +952,43 @@ fn main_item(core: &Core, entry: &Entry) -> bool {
     own_project(core, &entry.session).is_none_or(|p| p == entry.project)
 }
 
+/// Whether an item of `session` waits for Keep or Discard (open, not a
+/// pull request: that one is decided on the remote).
+pub(super) fn waits_in(core: &Core, session: &SessionId) -> bool {
+    core.orchestration_state()
+        .lock()
+        .reviews
+        .iter()
+        .any(|r| &r.session == session && r.state == ReviewState::Open)
+}
+
+/// Drops the open items of `session`, whose copy was removed: removal
+/// waits until nothing in the copy needs a decision ([`settled`]), so
+/// what is left open holds nothing to keep, and a Keep of it could only
+/// fail on a folder that is gone. Nobody decided anything, so no record
+/// stays: every reader then sees what it sees of a copy that went with
+/// nothing to decide (no decision, `after` counts it discarded).
+pub(super) fn close_removed(core: &Core, session: &SessionId) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let mut dropped = Vec::new();
+    state.reviews.retain(|r| {
+        let open = &r.session == session && r.state == ReviewState::Open;
+        if open {
+            dropped.push((r.project.clone(), r.id.clone()));
+        }
+        !open
+    });
+    if dropped.is_empty() {
+        return;
+    }
+    orchestration.save(&state);
+    drop(state);
+    for (project, id) in dropped {
+        core.emit(ReviewEvent::Changed { project, id });
+    }
+}
+
 /// The base of `session`'s last decision, if nothing of its work waits for
 /// the person any more ([`settled_why`]). Unknown means no.
 pub(super) async fn settled(

@@ -409,3 +409,120 @@ async fn a_copy_ovra_cleaned_up_waits_for_nothing() {
     assert_eq!(removed(&f), vec![PathBuf::from(&worker.worktree)]);
     assert!(!crate::orchestration::waits_for_review(&f.core, &worker.session).await);
 }
+
+// What an over task leaves behind waits for nobody: no question of it asks
+// the person, no review of a copy that is gone waits for a Keep that could
+// only fail on the missing folder.
+
+/// The item of `worker`'s change, while it is listed.
+async fn item_of(core: &Core, worker: &Worker) -> ReviewItem {
+    let items = reviews(core).await;
+    let item = items.into_iter().find(|i| i.session == worker.session);
+    item.unwrap_or_else(|| panic!("no item"))
+}
+
+/// Whether the item `id` is gone: a Keep of it (a window that still shows
+/// it) finds nothing, rather than failing on its copy's folder.
+async fn decided(core: &Core, id: &str) -> bool {
+    let keep = json!({"method": "review.approve", "params": {"id": id, "commit": null}});
+    call(core, keep)
+        .await
+        .is_err_and(|e| e.code == ErrorCode::NotFound)
+}
+
+#[tokio::test]
+async fn a_left_alone_task_s_question_to_the_person_is_withdrawn() {
+    use crate::protocol::board::{Author, Choices, EntryBody};
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let send = json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Measure the export"}});
+    ok(&f.core, send).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let choices = Choices {
+        done: Some("Signed in".into()),
+        ..Choices::default()
+    };
+    let asked = f
+        .core
+        .board_ask_choosing(&boss, "person", "Sign in to Claude again", choices)
+        .unwrap_or_else(|e| panic!("{e}"));
+    // Its lead failed on its own: nobody stopped the task.
+    stopped_on_its_own(&f.core, &sid("s1"));
+
+    // The person may still answer and go on for a day.
+    crate::orchestration::tasks::tidy(&f.core, now()).await;
+    assert_eq!(f.core.questions_for_person().len(), 1);
+
+    crate::orchestration::tasks::tidy(&f.core, now() + crate::orchestration::tasks::LEFT_ALONE_MS)
+        .await;
+    assert!(f.core.questions_for_person().is_empty());
+    let (all, _) = f
+        .core
+        .board_read(&boss, 0)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(all.iter().any(|e| matches!(&e.body,
+        EntryBody::Answer { question, text, .. } if question == &asked.0.id && text.starts_with("Withdrawn:"))
+        && e.author == Author::Ovra));
+}
+
+#[tokio::test]
+async fn a_removed_copy_takes_its_open_review_with_it() {
+    let f = fx(say()).await;
+    let worker = solo_task(&f).await;
+    let item = item_of(&f.core, &worker).await;
+    // Its change went away again: nothing in the copy waits for a decision.
+    f.wt.put(&worker.worktree, "a.rs", "one\n");
+    stopped_on_its_own(&f.core, &worker.session);
+
+    crate::orchestration::tasks::tidy(&f.core, now() + crate::orchestration::tasks::LEFT_ALONE_MS)
+        .await;
+    assert_eq!(removed(&f), vec![PathBuf::from(&worker.worktree)]);
+    // Nothing waits for Keep: it is not listed, and a Keep of it finds
+    // nothing instead of failing on the folder.
+    assert!(
+        reviews(&f.core)
+            .await
+            .iter()
+            .all(|i| i.session != worker.session)
+    );
+    assert!(decided(&f.core, &item.id.0).await);
+}
+
+#[tokio::test]
+async fn an_open_review_of_a_copy_removed_before_is_closed() {
+    let f = fx(say()).await;
+    let worker = solo_task(&f).await;
+    let item = item_of(&f.core, &worker).await;
+    f.wt.put(&worker.worktree, "a.rs", "one\n");
+    stopped_on_its_own(&f.core, &worker.session);
+    // An Ovra before this one removed the copy and left its item open.
+    crate::orchestration::tasks::mark_cleaned(&f.core, &worker.session);
+    f.wt.vanish(&worker.worktree);
+
+    crate::orchestration::tasks::tidy(&f.core, now() + crate::orchestration::tasks::LEFT_ALONE_MS)
+        .await;
+    assert!(
+        reviews(&f.core)
+            .await
+            .iter()
+            .all(|i| i.session != worker.session)
+    );
+    assert!(decided(&f.core, &item.id.0).await);
+}
+
+#[tokio::test]
+async fn a_cleaned_copy_still_on_disk_keeps_its_open_review() {
+    let f = fx(say()).await;
+    let worker = solo_task(&f).await;
+    let item = item_of(&f.core, &worker).await;
+    stopped_on_its_own(&f.core, &worker.session);
+    // Marked while its removal runs: the folder and its change are still there.
+    crate::orchestration::tasks::mark_cleaned(&f.core, &worker.session);
+
+    crate::orchestration::tasks::tidy(&f.core, now() + crate::orchestration::tasks::LEFT_ALONE_MS)
+        .await;
+    assert!(removed(&f).is_empty());
+    // Only a folder that is gone closes its item: it is still there.
+    assert!(!decided(&f.core, &item.id.0).await);
+}

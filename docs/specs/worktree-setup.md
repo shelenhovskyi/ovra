@@ -262,6 +262,18 @@ Added:
   record goes. A project whose folder is gone (it was itself a worktree of
   another repository) has its copies removed through the repository they
   belong to; their branches then stay in that repository.
+- A removed copy's open review item goes with it: removal waits until the
+  copy holds nothing undecided, so what stays open holds nothing to keep,
+  and a Keep of it could only fail on the missing folder. Nobody decided
+  anything, so no record stays (`after` counts such a copy discarded). An
+  item an older Ovra left open over a copy that is gone goes the same way
+  at the next `tidy` (2026-12-14: a part's Keep all stopped on "The folder
+  ... is missing" in Needs you > Look, with nothing the person could
+  press).
+- A task left alone that long asks the person nothing more: its open
+  questions are withdrawn, without waking its lead, so a lead that failed
+  is neither retried nor reported again for it. Continue goes on with it
+  and it asks anew what it still needs.
 - Removing a project from the list (`projects.remove`) takes its sessions,
   and at the next start its tasks, with it, so its copies go first: its
   tasks end, the Undo of its discards ends and every settled copy goes.

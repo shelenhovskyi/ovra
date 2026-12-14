@@ -792,6 +792,20 @@ pub(super) fn any_working(core: &Core, project: &ProjectId) -> bool {
         .any(|t| working(core, &t))
 }
 
+/// Ovra withdrew `task`'s questions without looking at it again (it is
+/// over, `board::withdraw_over`): what it was reported as needing from
+/// the person no longer holds, and the same ask after a Continue is new.
+pub(super) fn withdrawn(core: &Core, task: &TaskId) {
+    core.orchestration_state().lead.with(|i| {
+        if matches!(
+            i.reported.get(task),
+            Some(Outcome::Question | Outcome::Approval)
+        ) {
+            i.reported.remove(task);
+        }
+    });
+}
+
 pub(super) fn facts(core: &Core, project: &ProjectId) -> Vec<(TaskId, String)> {
     let tasks: Vec<TaskId> = {
         let state = core.orchestration_state();
@@ -815,6 +829,9 @@ pub(super) fn facts(core: &Core, project: &ProjectId) -> Vec<(TaskId, String)> {
                 match (reported.get(&t.id), status(core, &t.lead)) {
                     (_, Some(AgentStatus::Stopped)) => "stopped by the person".to_owned(),
                     (Some(outcome), _) => words(outcome, None),
+                    (None, Some(AgentStatus::Failed { message })) => {
+                        format!("failed: {}", untrusted("failure", &message))
+                    }
                     (None, _) => "finished its turn".to_owned(),
                 }
             };

@@ -1159,6 +1159,28 @@ fn push_recorded(
     check: impl FnOnce(&mut Board) -> Result<()>,
     record: impl FnOnce(&mut State, &EntryId) -> Result<()>,
 ) -> Result<(BoardEntry, usize)> {
+    let pushed = write(core, seat, body, check, record)?;
+    if matches!(
+        pushed.0.body,
+        EntryBody::Question {
+            to: Recipient::Person,
+            ..
+        } | EntryBody::Answer { .. }
+    ) {
+        super::lead::changed(core, &seat.task.id);
+    }
+    Ok(pushed)
+}
+
+/// [`push_recorded`] without looking at the task's lead again: for what
+/// Ovra writes on a task that is over, which no lead takes up any more.
+fn write(
+    core: &Core,
+    seat: &Seat,
+    body: EntryBody,
+    check: impl FnOnce(&mut Board) -> Result<()>,
+    record: impl FnOnce(&mut State, &EntryId) -> Result<()>,
+) -> Result<(BoardEntry, usize)> {
     let state = core.orchestration_state();
     let mut guard = state.lock();
     let board = guard.boards.entry(seat.task.id.clone()).or_default();
@@ -1187,15 +1209,6 @@ fn push_recorded(
     });
     drop(guard);
     audited(core, seat, &entry);
-    if matches!(
-        entry.body,
-        EntryBody::Question {
-            to: Recipient::Person,
-            ..
-        } | EntryBody::Answer { .. }
-    ) {
-        super::lead::changed(core, &seat.task.id);
-    }
     Ok((entry, index))
 }
 
@@ -3232,10 +3245,34 @@ pub(super) fn settle_quoted(core: &Core, lead: &SessionId) {
 /// and it asks nothing (`docs/specs/flow-state.md`, B). A task that goes on
 /// again asks anew what it still needs.
 pub(crate) fn withdraw_open(core: &Core, lead: &SessionId, why: &str) {
-    let Ok(task) = tasks::of_coordinator(core, lead) else {
-        return;
+    let _ = withdraw(core, lead, why, true);
+}
+
+/// [`withdraw_open`] for a task that is over without anyone stopping it
+/// (`tasks::over`): its lead is not looked at again, so a lead that failed
+/// a day ago is neither retried nor reported twice for it.
+pub(super) fn withdraw_over(core: &Core, lead: &SessionId, why: &str) {
+    if let Some(task) = withdraw(core, lead, why, false) {
+        super::lead::withdrawn(core, &task);
+    }
+}
+
+/// The task it withdrew questions of, if any.
+fn withdraw(core: &Core, lead: &SessionId, why: &str, look: bool) -> Option<TaskId> {
+    let task = tasks::of_coordinator(core, lead).ok()?;
+    let open = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        state
+            .boards
+            .get(&task.id)
+            .map(|b| open_for_person(&b.entries))
+            .unwrap_or_default()
     };
-    let open = open_for_person(&entries_of(core, &task.id));
+    if open.is_empty() {
+        return None;
+    }
+    let id = task.id.clone();
     let seat = Seat {
         task,
         author: Author::Ovra,
@@ -3247,13 +3284,19 @@ pub(crate) fn withdraw_open(core: &Core, lead: &SessionId, why: &str) {
             text: format!("{WITHDRAWN} {why}"),
             taken: None,
         };
-        let _ = push(core, &seat, body, |board| {
+        let check = |board: &mut Board| {
             if let Some(r) = board.from_report.as_mut() {
                 r.questions.retain(|q| q != &question);
             }
             Ok(())
-        });
+        };
+        let _ = if look {
+            push(core, &seat, body, check)
+        } else {
+            write(core, &seat, body, check, |_, _| Ok(()))
+        };
     }
+    Some(id)
 }
 
 /// How many requests the `## Needs you` of the latest report in

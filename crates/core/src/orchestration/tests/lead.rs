@@ -2406,3 +2406,77 @@ async fn a_report_s_new_questions_reach_the_board_while_an_older_one_waits() {
         ["Which server?", "Ship to testers today?"]
     );
 }
+
+/// A task whose lead failed while its question to the person waited, left
+/// alone for a day: the tidy that withdraws the question neither reports
+/// the task again nor brings its lead back (it is over; only Continue goes on).
+async fn left_alone_after(failure: &'static str) {
+    let (core, agent) = core_with(vec![(vec!["Export"], vec![vec![Step::Fail(failure)]])]).await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Export the video").await;
+    let ended = |s: &AgentStatus| matches!(s, AgentStatus::Failed { .. });
+    while !core
+        .sessions()
+        .find(&lead, |s| ended(s.status()))
+        .unwrap_or(false)
+    {
+        Core::next_event(&mut rx).await;
+    }
+    let me = ToolCaller {
+        session: lead.clone(),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    let done = crate::protocol::board::Choices {
+        done: Some("Signed in".into()),
+        ..Default::default()
+    };
+    core.board_ask_choosing(&me, "person", "Sign in to Claude again", done)
+        .unwrap_or_else(|e| panic!("{e}"));
+    // Whatever it said by now (its failure, its question) was said.
+    let quiet = std::time::Duration::from_secs(30 * 60);
+    while tokio::time::timeout(quiet, next_report(&mut rx))
+        .await
+        .is_ok()
+    {}
+    let runs = || {
+        agent
+            .of("Export")
+            .started
+            .lock()
+            .map(|s| s.len())
+            .unwrap_or(0)
+    };
+    let before = runs();
+
+    crate::orchestration::tasks::tidy(
+        &core,
+        crate::agents::now_ms() + crate::orchestration::tasks::LEFT_ALONE_MS,
+    )
+    .await;
+    assert!(core.questions_for_person().is_empty(), "withdrawn");
+    let again = tokio::time::timeout(quiet, next_report(&mut rx)).await;
+    assert!(again.is_err(), "reported again: {again:?}");
+    assert_eq!(runs(), before, "resumed");
+    // The Coordinator no longer reads that it asks the person something.
+    let facts = crate::orchestration::lead::facts(&core, &ProjectId("p1".into()));
+    assert!(
+        facts.iter().all(|(_, f)| !f.contains("needs the person")),
+        "{facts:?}"
+    );
+    assert!(
+        core.sessions()
+            .find(&lead, |s| ended(s.status()))
+            .unwrap_or(false)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_left_alone_task_whose_lead_failed_on_a_busy_service_is_not_resumed() {
+    left_alone_after("API Error: 529 Overloaded").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_left_alone_task_whose_lead_was_signed_out_is_not_reported_again() {
+    left_alone_after("Not logged in · Please run /login").await;
+}

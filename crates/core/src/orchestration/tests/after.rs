@@ -451,3 +451,40 @@ async fn on_top_of_a_task_kept_with_its_protected_files_is_fine() {
     let on_top = solo("next", json!({"task": first.id.0, "start": "on_top"}));
     assert!(call(&f.core, on_top).await.is_ok());
 }
+
+#[tokio::test]
+async fn a_follower_hears_when_the_review_of_its_first_task_s_vanished_copy_goes() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let first = first(&f, &mut rx).await;
+    let worker = first.workers[0].clone();
+    let after = json!({"task": first.id.0, "start": "after_keep"});
+    let next = task_of(&f.core, solo("test the parser", after)).await;
+    let _ = reviews(&f.core).await;
+    // Its change went away and an Ovra before this one removed its copy,
+    // leaving its item open.
+    f.wt.put(&worker.worktree, "a.rs", "one\n");
+    ok(
+        &f.core,
+        json!({"method": "agents.stop", "params": {"session": worker.session.0}}),
+    )
+    .await;
+    until(&mut rx, &worker.session.0, AgentStatus::Stopped).await;
+    crate::orchestration::tasks::mark_cleaned(&f.core, &worker.session);
+    f.wt.vanish(&worker.worktree);
+
+    let mut events = f.core.subscribe();
+    crate::orchestration::tasks::tidy(
+        &f.core,
+        crate::agents::now_ms() + crate::orchestration::tasks::LEFT_ALONE_MS,
+    )
+    .await;
+    let mut heard = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if let Event::Orchestration(OrchestrationEvent::Changed { task, .. }) = event {
+            heard.push(task.0);
+        }
+    }
+    assert!(heard.contains(&first.id.0), "{heard:?}");
+    assert!(heard.contains(&next.id.0), "{heard:?}");
+}

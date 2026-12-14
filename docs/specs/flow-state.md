@@ -17,6 +17,10 @@ reason, when:
 
 - the person stops the task (its Stop, the Coordinator's `STOP`) or archives
   it: nothing works on it any more, so it asks nothing;
+- the task is over without anyone stopping it: its agents all stopped by
+  themselves and were left alone for a day (`tasks::over`, the same rule
+  that removes its copies). Before, such a question (a lead's "Sign in to
+  Claude again" after one expired token) waited in Needs you for weeks;
 - the asker's newer report asks the same thing again: the newer card stands.
 
 A task that goes on again asks anew what it still needs. What links a lead's
