@@ -171,11 +171,13 @@ fn cut_own_log() {
 /// The core's socket, bound while the data folder's lock is held: a
 /// leftover one is removed, anything else in its place is refused.
 pub fn bind(run: &Private) -> anyhow::Result<UnixListener> {
-    bind_at(run, SOCKET)
+    Ok(UnixListener::from_std(bind_at(run, SOCKET)?)?)
 }
 
 /// Socket `name` in `run`, this user's alone, as [`bind`] makes the core's.
-fn bind_at(run: &Private, name: &str) -> anyhow::Result<UnixListener> {
+/// A std listener, so binding needs no Tokio runtime: the app binds before
+/// its runtime is entered.
+fn bind_at(run: &Private, name: &str) -> anyhow::Result<std::os::unix::net::UnixListener> {
     match rustix::fs::statat(&run.fd, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW) {
         Ok(stat) => {
             anyhow::ensure!(
@@ -198,7 +200,7 @@ fn bind_at(run: &Private, name: &str) -> anyhow::Result<UnixListener> {
         rustix::fs::AtFlags::empty(),
     )?;
     listener.set_nonblocking(true)?;
-    Ok(UnixListener::from_std(listener)?)
+    Ok(listener)
 }
 
 /// What one client's task tells the core.

@@ -91,13 +91,21 @@ pub fn allowed(request: &Request) -> bool {
     )
 }
 
-/// Binds the control socket in `run`, this user's alone.
-pub fn bind(run: &Private) -> anyhow::Result<UnixListener> {
+/// Binds the control socket in `run`, this user's alone; callable outside
+/// a Tokio runtime, unlike [`serve`].
+pub fn bind(run: &Private) -> anyhow::Result<std::os::unix::net::UnixListener> {
     bind_at(run, SOCKET)
 }
 
 /// Serves `listener` for as long as the process runs.
-pub async fn serve(listener: UnixListener, control: Arc<dyn Control>) {
+pub async fn serve(listener: std::os::unix::net::UnixListener, control: Arc<dyn Control>) {
+    let listener = match UnixListener::from_std(listener) {
+        Ok(listener) => listener,
+        Err(error) => {
+            tracing::warn!(%error, "the control socket is off");
+            return;
+        }
+    };
     let at_once = Arc::new(Semaphore::new(AT_ONCE));
     loop {
         let Ok((mut stream, _)) = listener.accept().await else {

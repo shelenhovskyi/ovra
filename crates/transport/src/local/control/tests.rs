@@ -192,6 +192,14 @@ fn a_peer_under_ovra_is_one_of_its_agents() {
     assert!(descends_from(5, &[99], |pid| Some(pid + 1)));
 }
 
+/// The app binds while starting, before any Tokio runtime is entered.
+#[test]
+fn binding_needs_no_runtime() {
+    let dir = ok(tempfile::tempdir());
+    let run = ok(ok(Private::open(dir.path())).child_run());
+    ok(bind(&run));
+}
+
 /// A served socket in a new private folder.
 async fn served(control: Arc<dyn Control>) -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = ok(tempfile::tempdir());
