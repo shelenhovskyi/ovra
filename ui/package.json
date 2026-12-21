@@ -14,10 +14,10 @@
     "@codemirror/commands": "6.11.2",
     "@codemirror/language": "6.13.1",
     "@codemirror/lint": "6.9.8",
-    "@codemirror/lsp-client": "6.3.1",
+    "@codemirror/lsp-client": "6.3.2",
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.44.2",
+    "@codemirror/view": "6.44.3",
     "@tauri-apps/api": "2.13.0",
     "@tree-sitter-grammars/tree-sitter-toml": "0.7.0",
     "@tree-sitter-grammars/tree-sitter-yaml": "0.7.1",
@@ -30,7 +30,7 @@
     "pdfjs-dist": "6.5.438",
     "tree-sitter-bash": "0.25.1",
     "tree-sitter-c": "0.24.1",
-    "tree-sitter-c-sharp": "0.24.0",
+    "tree-sitter-c-sharp": "0.25.0",
     "tree-sitter-cpp": "0.23.4",
     "tree-sitter-css": "0.25.0",
     "tree-sitter-go": "0.25.0",
@@ -43,7 +43,7 @@
     "tree-sitter-ruby": "0.23.1",
     "tree-sitter-rust": "0.24.0",
     "tree-sitter-typescript": "0.23.2",
-    "web-tree-sitter": "0.27.2"
+    "web-tree-sitter": "0.27.3"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.2",

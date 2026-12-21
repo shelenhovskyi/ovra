@@ -12,7 +12,7 @@ license = "Apache-2.0"
 cargo-fuzz = true
 
 [dependencies]
-libfuzzer-sys = "=0.4.10"
+libfuzzer-sys = "=0.4.13"
 ovra-core = { path = "../crates/core", features = ["fuzzing"] }
 ovra-netproxy = { path = "../crates/netproxy", features = ["fuzzing"] }
 
