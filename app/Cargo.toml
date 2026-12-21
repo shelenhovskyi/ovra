@@ -17,8 +17,8 @@ name = "ovra"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "=2.7.6", features = [] }
-sha2 = "=0.10.9"
+tauri-build = { version = "=2.8.1", features = [] }
+sha2 = "=0.11.3"
 
 [dev-dependencies]
 insta.workspace = true
@@ -56,11 +56,11 @@ ovra-resources.workspace = true
 ovra-transport = { workspace = true, features = ["local"] }
 serde.workspace = true
 serde_json.workspace = true
-base64 = "=0.22.1"
+base64 = "=0.23.1"
 # `unstable`: child webviews for extension screens (`src/screens.rs`,
 # `Window::add_child`); covered by the screens' security re-test on upgrade.
-tauri = { version = "=2.12.7", features = ["tray-icon", "image-png", "unstable", "macos-private-api"] }
-tauri-plugin-dialog = "=2.8.4"
+tauri = { version = "=2.13.1", features = ["tray-icon", "image-png", "unstable", "macos-private-api"] }
+tauri-plugin-dialog = "=2.9.0"
 # Open at login (`src/background.rs`), from Rust only.
 tauri-plugin-autostart = "=2.7.0"
 # The shortcut that brings Ovra up from any app (`src/outside.rs`).
@@ -71,14 +71,14 @@ tauri-plugin-single-instance = "=2.5.5"
 # Ovra's own updates, from Rust only, in release builds (`src/updates.rs`, ADR 0043).
 tauri-plugin-updater = "=2.14.1"
 # Remembers each window's size, place and maximized state between runs.
-tauri-plugin-window-state = "=2.5.0"
+tauri-plugin-window-state = "=2.5.1"
 tokio = { workspace = true, features = ["sync", "time", "rt-multi-thread", "signal"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Extension screens on WebKitGTK (`src/screens/linux.rs`): their settings,
 # permission requests and place over the main webview. The versions Tauri
 # uses.
-gtk = "=0.18.2"
+gtk = "=0.19.0"
 webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -88,7 +88,7 @@ objc2 = "=0.6.5"
 # in Settings > Extras is on (`src/devtools.rs`). macOS only: a release build
 # elsewhere has none. `macos-private-api` repeats the line above so that
 # `tauri build` (macOSPrivateApi in tauri.conf.json) leaves this file as is.
-tauri = { version = "=2.12.7", features = ["devtools", "macos-private-api"] }
+tauri = { version = "=2.13.1", features = ["devtools", "macos-private-api"] }
 # System notifications with Allow once / Deny (`src/notices/mac.rs`) and the
 # file promise a dropped screenshot hands only to Ovra (`src/drop_promise.rs`),
 # files dragged or copied out to other apps (`src/files_out/mac.rs`), and
